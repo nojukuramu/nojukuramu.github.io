@@ -21,8 +21,8 @@
  *    resource here is same-origin, so require-corp costs nothing. */
 "use strict";
 
-var VERSION = "campor-v2";
-var ASSET_V = "2";
+var VERSION = "campor-v3";
+var ASSET_V = "3";
 var SHELL = VERSION + "-shell";
 var LIB = "campor-lib-1";
 

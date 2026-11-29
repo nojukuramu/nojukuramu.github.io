@@ -671,7 +671,17 @@ var CP = CP || {};
     requestAnimationFrame(frame);
   }
 
-  CP.app = { params: params, state: function () { return { focus: focus, subj: subj, zoom: zoom, tier: tier, crop: crop, depth: !!latest.depth, mask: !!latest.mask, shots: shots.length }; } };
+  /* For tools/e2e.js: is the newest map a real one? */
+  function depthStats() {
+    var D = latest.depth;
+    if (!D) return null;
+    var v = [], bad = 0;
+    for (var i = 0; i < D.data.length; i += 17) { if (isFinite(D.data[i])) v.push(D.data[i]); else bad++; }
+    v.sort(function (a, b) { return a - b; });
+    return { bad: bad, p5: v[Math.floor(v.length * 0.05)], p95: v[Math.floor(v.length * 0.95)] };
+  }
+
+  CP.app = { params: params, state: function () { return { focus: focus, subj: subj, zoom: zoom, tier: tier, crop: crop, depth: !!latest.depth, mask: !!latest.mask, depthStats: depthStats(), shots: shots.length }; } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

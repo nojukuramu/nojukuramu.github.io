@@ -138,10 +138,15 @@ CP.render = (function () {
 
   var FS_COMP = "#version 300 es\nprecision highp float;\nin vec2 vUv; out vec4 o;\n" + COMMON + "\n" + [
     "uniform sampler2D tA, tB; uniform int uView; uniform float uFlipY;",
+    /* Inferno, as a polynomial fit: dark violet far, through red and
+       orange, to pale near. Perceptually even, so equal steps of depth read
+       as equal steps of colour, and it is legible to most colour-blind
+       eyes. The old ramp ended in yellow, the colour of the focal plane. */
     "vec3 ramp(float t){",
-    /* A dark-to-warm ramp for the depth view: far is cool and dark, near is bright. */
     "  t = clamp(t,0.,1.);",
-    "  return clamp(vec3(1.6*t-.25, 1.4*t*t+.05, .55-.5*t+.6*t*t*t), 0., 1.);",
+    "  const vec3 c0 = vec3(.0002189,.001651,-.01948), c1 = vec3(.1065,.5639,3.933), c2 = vec3(11.6,-3.973,-15.94);",
+    "  const vec3 c3 = vec3(-41.70,17.44,44.35), c4 = vec3(77.16,-33.40,-81.81), c5 = vec3(-71.32,32.63,73.21), c6 = vec3(25.13,-12.24,-23.07);",
+    "  return clamp(c0+t*(c1+t*(c2+t*(c3+t*(c4+t*(c5+t*c6))))), 0., 1.);",
     "}",
     "void main(){",
     "  vec2 f = vec2(vUv.x, mix(vUv.y, 1.-vUv.y, uFlipY));",
@@ -154,8 +159,13 @@ CP.render = (function () {
     "  vec3 col = mix(sharp, b.rgb, t);",
     "  if (uView == 1) {",
     "    col = ramp(z);",
-    "    float band = 1. - smoothstep(.006, .016, abs(z-uFocus));",
-    "    col = mix(col, vec3(1.,.84,.35), band*.85);",
+    /* The focal plane as a contour line, one or two pixels wide wherever
+       the depth crosses it. Only where depth is changing: a region that
+       sits flat at the focal distance is in focus, not a line, and must
+       not flood the view. */
+    "    float fw = max(fwidth(z), 1e-5);",
+    "    float line = (1. - smoothstep(fw*.75, fw*2., abs(z-uFocus))) * smoothstep(.0004, .002, fw);",
+    "    col = mix(col, vec3(.35,.95,1.), line);",
     "  } else if (uView == 2) {",
     /* the focus zone: what this aperture keeps sharp, in colour */
     "    float keep = 1.-smoothstep(.15,.6,abs(cs));",

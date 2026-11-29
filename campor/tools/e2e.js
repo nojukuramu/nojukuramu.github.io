@@ -40,7 +40,9 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = "http://127.0.0.1:" + server.address().port + "/campor/";
-  const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+  const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+    /* WebGPU on SwiftShader, so the GPU path and its self-test run too */
+    "--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--use-webgpu-adapter=swiftshader", "--disable-vulkan-surface"] });
   const ctx = await browser.newContext({ viewport: { width: 400, height: 820 }, permissions: ["camera"] });
   const page = await ctx.newPage();
   const errors = [];
@@ -59,6 +61,14 @@ const server = http.createServer((req, res) => {
     process.stdout.write("    (" + st.ep + ", " + st.w + "x" + st.h + ")\n");
     await page.waitForFunction(() => CP.app.state().depth, null, { timeout: 120000 });
     check("depth maps arrive", true);
+    if (await page.evaluate(() => !!navigator.gpu)) check("WebGPU is used, and passed its self-test", st.ep === "webgpu", st.ep);
+    await page.setInputFiles("#file-input", path.join(__dirname, "..", "icons", "icon-512.png"));
+    await page.waitForFunction(() => CP.camera.source() && CP.camera.source().still && CP.app.state().depth, null, { timeout: 120000 });
+    await page.waitForTimeout(3000);
+    const ds = await page.evaluate(() => CP.app.state().depthStats);
+    check("the map is a real one: all numbers, and not flat", ds && ds.bad === 0 && ds.p95 - ds.p5 > 0.2, JSON.stringify(ds));
+    await page.evaluate(() => document.getElementById("btn-camera").click());
+    await page.waitForFunction(() => CP.camera.source() && !CP.camera.source().still, null, { timeout: 30000 });
     await page.waitForFunction(() => CP.subject.phase() !== "loading", null, { timeout: 60000 });
     check("the person finder loads", await page.evaluate(() => CP.subject.ready()));
     const gl = await page.evaluate(() => CP.render.gl().getError());

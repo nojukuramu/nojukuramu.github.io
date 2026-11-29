@@ -100,9 +100,13 @@ section("Static: the shell and the vendor files");
   check("every manifest icon exists", !icons.length, icons.join(", "));
 
   const worker = read("js/depth-worker.js");
-  const models = ["q4f16", "int8"].map((k) => "vendor/models/depth-anything-v2-small-" + k + ".onnx");
+  const models = ["q4", "int8"].map((k) => "vendor/models/depth-anything-v2-small-" + k + ".onnx");
   check("both depth models are vendored", models.every(exists), models.filter((m) => !exists(m)).join(", "));
-  check("the worker names both models", /"q4f16"/.test(worker) && /"int8"/.test(worker) && /depth-anything-v2-small-/.test(worker));
+  check("the worker names both models", /webgpu: "q4"/.test(worker) && /wasm: "int8"/.test(worker) && /depth-anything-v2-small-/.test(worker));
+  /* q4f16 on WebGPU returned all zeros: DINOv2 overflows float16. */
+  check("no half-precision model on WebGPU", !/webgpu: "[^"]*f16/.test(worker));
+  check("the worker self-tests a backend before using it", /selfTest\(/.test(worker) && /testScene\(\)/.test(worker));
+  check("a broken map is never smoothed in", /broken\(raw\)/.test(worker));
   const ort = ["vendor/ort/ort.webgpu.min.mjs", "vendor/ort/ort-wasm-simd-threaded.jsep.mjs", "vendor/ort/ort-wasm-simd-threaded.jsep.wasm"];
   check("ONNX Runtime is vendored", ort.every(exists), ort.filter((m) => !exists(m)).join(", "));
   const mp = ["vendor/mediapipe/vision_bundle.mjs", "vendor/mediapipe/wasm/vision_wasm_internal.js", "vendor/mediapipe/wasm/vision_wasm_internal.wasm", "vendor/mediapipe/selfie_segmenter.tflite", "vendor/mediapipe/blaze_face_short_range.tflite"];
