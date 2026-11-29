@@ -221,6 +221,31 @@
       c.beginPath(); c.arc(cx + dx, cy + dy, rh * 0.26, 0, 6.283); c.fill();
     },
 
+    /* a head and shoulders held sharp while the lights behind it melt into
+       discs, and the focus breathing between them now and then */
+    bokeh: function (c, w, h, p, a) {
+      var pull = clamp(Math.sin(p * 0.7) * 1.4, 0, 1);
+      for (var i = 0; i < 11; i++) {
+        var bx = ((i * 0.618 + p * 0.012) % 1) * w, by = h * (0.18 + ((i * 0.37) % 1) * 0.5);
+        var r = h * (0.04 + (i % 3) * 0.018) * (1 - pull * 0.75) + 1.2;
+        c.globalAlpha = (0.16 + (i % 4) * 0.07) * (1 - pull * 0.4);
+        c.fillStyle = i % 3 === 0 ? "#FFF3E2" : a;
+        c.beginPath(); c.arc(bx, by, r, 0, 6.283); c.fill();
+      }
+      var cx = w / 2, hy = h * 0.46, hr = h * 0.13;
+      c.globalAlpha = 1 - pull * 0.55;
+      c.fillStyle = "#0b0b0c"; c.strokeStyle = a; c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(cx - h * 0.34, h);
+      c.quadraticCurveTo(cx - h * 0.3, hy + hr * 1.5, cx, hy + hr * 1.35);
+      c.quadraticCurveTo(cx + h * 0.3, hy + hr * 1.5, cx + h * 0.34, h);
+      c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); c.arc(cx, hy, hr, 0, 6.283); c.fill(); c.stroke();
+      c.globalAlpha = 0.8 * (1 - pull);
+      c.beginPath(); c.roundRect(cx - hr * 1.5, hy - hr * 1.5, hr * 3, hr * 3, 6); c.stroke();
+      c.globalAlpha = 1;
+    },
+
     /* frames going past, and the odd shutter */
     reel: function (c, w, h, p, a) {
       var fw = h * 0.46, gap = 8, y = h / 2 - fw * 0.36;
@@ -636,6 +661,10 @@
       desc: "A quiet walk across an empty Antarctica, lighting beacons for anyone out there.",
       hi: ["A generated coast of eroded ranges, glacier, sastrugi and sea ice, eight kilometres from base to East Cape", "Food, warmth and fuel, kept gently; no enemies, only the wind and what people left", "A sun that circles the sky and sinks a little every turn, into the polar night"],
       tags: ["Three.js", "open world", "offline"] },
+    { name: "Campor", href: "campor/", badge: "Camera", accent: "#F5B841", kind: "tools", motif: "bokeh",
+      desc: "A portrait camera with a depth map, worked out on the phone, behind every blur.",
+      hi: ["A neural network maps the scene's depth live, on the device", "Finds the person, or the thing you tap, and keeps it sharp", "Aperture, focus and zoom from 1x to 10x, the blur following the depth"],
+      tags: ["WebGPU", "ONNX", "camera"] },
     { name: "ARCO", href: "arco/", badge: "Instrument", accent: "#E0A24C", kind: "sound", motif: "strings",
       desc: "A guitar for a phone held sideways.",
       hi: ["A six-string neck that hammers, pulls, slides and bends", "Tap frets to play, or pick, strum and palm-mute the body", "Power chords under one thumb, in any tuning"],
