@@ -79,6 +79,8 @@ const server = http.createServer((req, res) => {
 
     await page.evaluate(() => { const r = document.getElementById("f-range"); r.value = "0"; r.dispatchEvent(new Event("input")); });
     check("the aperture slider sets f/1", await page.evaluate(() => CP.app.params().fstop === 1 && document.getElementById("tab-f").textContent === "1"));
+    /* back to f/2.8: f/1 is the most expensive blur there is, and software GL crawls under it */
+    await page.evaluate(() => { const r = document.getElementById("f-range"); r.value = "5"; r.dispatchEvent(new Event("input")); });
 
     const box = await page.locator("#view").boundingBox();
     await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.8);
