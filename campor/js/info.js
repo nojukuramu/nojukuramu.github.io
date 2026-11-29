@@ -10,7 +10,7 @@ CP.info = (function () {
   var TOPICS = {
     depth: {
       title: "The depth map",
-      body: "<p>Every frame, a small neural network (<strong>Depth Anything V2 Small</strong>) guesses how far away each part of the picture is. That map alone decides how much each pixel is blurred, so a shoulder in front of the face blurs differently from a wall behind it.</p><p>It runs <strong>on this device</strong>: on the graphics chip where the browser allows it (GPU), otherwise on the processor (CPU). Nothing is uploaded. The chip shows which, and how long one map takes.</p><p>The model is about 20 to 27 MB. It downloads once and is kept, so the next launch starts at once. While it loads the first time, a stand-in map shaped like a portrait is used, so the camera works from the first frame.</p><p>The picture is drawn at your screen's frame rate; the depth map updates as fast as the device can make one, and the picture always uses the newest.</p>"
+      body: "<p>Every frame, a small neural network (<strong>Depth Anything V2 Small</strong>) guesses how far away each part of the picture is. That map alone decides how much each pixel is blurred, so a shoulder in front of the face blurs differently from a wall behind it.</p><p>It runs <strong>on this device</strong>: on the graphics chip where the browser allows it (GPU), otherwise on the processor (CPU). Nothing is uploaded. The chip shows which, and how long one map takes.</p><p>The model is about 27 MB. It downloads once and is kept, so the next launch starts at once. While it loads the first time, a stand-in map shaped like a portrait is used, so the camera works from the first frame.</p><p>The picture is drawn at your screen's frame rate; the depth map updates as fast as the device can make one, and the picture always uses the newest.</p>"
     },
     aperture: {
       title: "Aperture",
@@ -30,7 +30,7 @@ CP.info = (function () {
     },
     view: {
       title: "Views",
-      body: "<p>The layers button cycles through three views of the same live picture.</p><p><strong>Photo</strong> is the finished image.</p><p><strong>Depth</strong> shows the depth map: near is bright and warm, far is dark. The gold line is the focal plane.</p><p><strong>Focus zone</strong> greys out everything that will be blurred and keeps in colour what this aperture holds sharp. Close the aperture and watch it grow.</p>"
+      body: "<p>The layers button cycles through three views of the same live picture.</p><p><strong>Photo</strong> is the finished image.</p><p><strong>Depth</strong> shows the depth map: near is pale, far is dark violet. The thin cyan line is where the focal plane cuts through the scene.</p><p><strong>Focus zone</strong> greys out everything that will be blurred and keeps in colour what this aperture holds sharp. Close the aperture and watch it grow.</p>"
     },
     quality: {
       title: "Quality",

@@ -40,6 +40,45 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = "http://127.0.0.1:" + server.address().port + "/campor/";
+  /* The GPU path, on its own. WebGPU here is SwiftShader, on the CPU; with
+     the app's WebGL (also on the CPU) drawing beside it, a single map takes
+     minutes. So the depth worker is driven alone: it must pick WebGPU, pass
+     its self-test there, and answer a frame with real numbers. */
+  process.stdout.write("\nThe depth worker on WebGPU\n");
+  {
+    const gpu = await chromium.launch({ args: ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--use-webgpu-adapter=swiftshader", "--disable-vulkan-surface"] });
+    const p = await gpu.newPage();
+    await p.goto(base + "icons/icon.svg");
+    const r = await p.evaluate((b) => new Promise((resolve) => {
+      if (!navigator.gpu) { resolve({ skipped: true }); return; }
+      const w = new Worker(b + "js/depth-worker.js", { type: "module" });
+      const notes = [];
+      w.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "note") notes.push(m.text);
+        if (m.type === "error") resolve({ error: m.text, notes });
+        if (m.type === "ready") {
+          const px = new Uint8ClampedArray(m.w * m.h * 4);
+          for (let i = 0; i < m.w * m.h; i++) { const y = Math.floor(i / m.w) / m.h; px[i * 4] = 60 + 150 * y; px[i * 4 + 1] = 80 + 100 * y; px[i * 4 + 2] = 120; px[i * 4 + 3] = 255; }
+          w.postMessage({ type: "frame", id: 1, pixels: px.buffer, crop: [0, 0, 1, 1], reset: true }, [px.buffer]);
+          w.ready = m;
+        }
+        if (m.type === "depth") {
+          const d = new Float32Array(m.data);
+          resolve({ ep: w.ready.ep, n: d.length, finite: d.every(Number.isFinite), notes });
+        }
+        if (m.type === "skip" && m.text) resolve({ ep: w.ready && w.ready.ep, skipped: m.text, notes });
+      };
+      w.postMessage({ type: "init", base: b });
+    }), base);
+    if (r.skipped === true) process.stdout.write("    (no WebGPU in this browser; skipped)\n");
+    else {
+      check("it picks WebGPU and passes its self-test there", r.ep === "webgpu", JSON.stringify(r));
+      check("a frame comes back as real numbers", r.finite === true && r.n > 0, JSON.stringify(r));
+    }
+    await gpu.close();
+  }
+
   const browser = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
   const ctx = await browser.newContext({ viewport: { width: 400, height: 820 }, permissions: ["camera"] });
   const page = await ctx.newPage();
@@ -59,6 +98,13 @@ const server = http.createServer((req, res) => {
     process.stdout.write("    (" + st.ep + ", " + st.w + "x" + st.h + ")\n");
     await page.waitForFunction(() => CP.app.state().depth, null, { timeout: 120000 });
     check("depth maps arrive", true);
+    await page.setInputFiles("#file-input", path.join(__dirname, "..", "icons", "icon-512.png"));
+    await page.waitForFunction(() => CP.camera.source() && CP.camera.source().still && CP.app.state().depth, null, { timeout: 120000 });
+    await page.waitForTimeout(3000);
+    const ds = await page.evaluate(() => CP.app.state().depthStats);
+    check("the map is a real one: all numbers, and not flat", ds && ds.bad === 0 && ds.p95 - ds.p5 > 0.2, JSON.stringify(ds));
+    await page.evaluate(() => document.getElementById("btn-camera").click());
+    await page.waitForFunction(() => CP.camera.source() && !CP.camera.source().still, null, { timeout: 30000 });
     await page.waitForFunction(() => CP.subject.phase() !== "loading", null, { timeout: 60000 });
     check("the person finder loads", await page.evaluate(() => CP.subject.ready()));
     const gl = await page.evaluate(() => CP.render.gl().getError());
