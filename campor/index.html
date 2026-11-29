@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Campor — portrait camera</title>
+<meta name="description" content="A portrait camera in the browser: live depth from an on-device neural network, automatic subject detection, adjustable aperture, focus and subject, and a lens blur that follows the depth of the scene. Nothing leaves the device." />
+<meta name="theme-color" content="#0a0a0b" />
+<meta name="color-scheme" content="dark" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="mobile-web-app-capable" content="yes" />
+
+<link rel="manifest" href="manifest.webmanifest?v=1" />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icons/apple-touch.png" />
+
+<link rel="stylesheet" href="css/campor.css?v=1" />
+<!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. -->
+<script>window.CP_VERSION = "1"; window.CP_ASSET_V = "1";</script>
+<!-- The models are the slow part, so the browser is told about them before any script runs. -->
+<link rel="modulepreload" href="vendor/ort/ort.webgpu.min.mjs" />
+<link rel="modulepreload" href="vendor/mediapipe/vision_bundle.mjs" />
+</head>
+<body>
+
+<div id="update-bar" hidden>
+  <span>A new version is ready.</span>
+  <button id="update-go">Reload</button>
+  <button id="update-later">Later</button>
+</div>
+
+<div class="app">
+  <header class="top">
+    <a class="icon-btn" href="../" aria-label="All projects" data-icon="home"></a>
+    <button id="status-chip" class="chip" data-info="depth" data-phase="idle" aria-label="About the depth map">
+      <span class="dot" aria-hidden="true"></span><span id="status-text">Depth 0%</span>
+    </button>
+    <div class="top-right">
+      <button id="btn-view" class="icon-btn" aria-label="View: photo" data-icon="layers"></button>
+      <button id="btn-settings" class="icon-btn" aria-label="Settings" data-icon="settings"></button>
+    </div>
+  </header>
+
+  <main class="finder-wrap">
+    <div id="finder" class="finder">
+      <canvas id="view" width="480" height="640" aria-label="Viewfinder. Tap to pick the subject."></canvas>
+      <video id="video" playsinline muted autoplay></video>
+      <div id="reticle" class="reticle" hidden aria-hidden="true"></div>
+      <div id="view-label" class="view-label" hidden></div>
+      <div id="flash" class="flash" aria-hidden="true"></div>
+      <div id="cam-overlay" class="cam-overlay" hidden>
+        <p id="cam-msg">The camera is off.</p>
+        <button id="cam-start" class="btn">Start camera</button>
+        <button id="cam-photo" class="btn ghost">Open a photo</button>
+      </div>
+    </div>
+  </main>
+
+  <section class="controls" aria-label="Lens">
+    <div class="zoom" role="radiogroup" aria-label="Zoom">
+      <button data-zoom="0" role="radio">1<small>x</small></button>
+      <button data-zoom="1" role="radio">1.3<small>x</small></button>
+      <button data-zoom="2" role="radio">2<small>x</small></button>
+      <button data-zoom="3" role="radio">3<small>x</small></button>
+      <button data-zoom="4" role="radio">5<small>x</small></button>
+      <button data-zoom="5" role="radio">10<small>x</small></button>
+      <button class="info-dot" data-info="zoom" aria-label="About zoom" data-icon="info"></button>
+    </div>
+
+    <div class="dial">
+      <div class="dial-tabs" role="tablist">
+        <button data-tab="aperture" role="tab">f/<b id="tab-f">1.8</b></button>
+        <button data-tab="focus" role="tab">Focus <b id="tab-focus">AF</b></button>
+        <button data-tab="subject" role="tab">Subject <b id="tab-subject">Auto</b></button>
+      </div>
+
+      <div class="dial-panel" data-panel="aperture" role="tabpanel">
+        <div class="row">
+          <span class="end">f/1</span>
+          <input type="range" id="f-range" min="0" max="10" step="1" aria-label="Aperture" />
+          <span class="end">f/16</span>
+          <span class="value" id="f-value">f/1.8</span>
+          <button class="info-dot" data-info="aperture" aria-label="About aperture" data-icon="info"></button>
+        </div>
+      </div>
+
+      <div class="dial-panel" data-panel="focus" role="tabpanel" hidden>
+        <div class="row">
+          <button id="af-btn" class="pill on">AF</button>
+          <span class="end">Near</span>
+          <input type="range" id="focus-range" min="0" max="1000" step="1" aria-label="Focus distance" />
+          <span class="end">Far</span>
+          <button class="info-dot" data-info="focus" aria-label="About focus" data-icon="info"></button>
+        </div>
+      </div>
+
+      <div class="dial-panel" data-panel="subject" role="tabpanel" hidden>
+        <div class="row">
+          <button id="subject-auto" class="pill on">Auto</button>
+          <span class="end">Cutout</span>
+          <input type="range" id="hold-range" min="0" max="100" step="1" aria-label="Cutout strength" />
+          <button class="info-dot" data-info="subject" aria-label="About the subject" data-icon="info"></button>
+        </div>
+        <p class="hint">Tap the picture to pick a subject.</p>
+      </div>
+    </div>
+
+    <div class="shutter-row">
+      <button id="thumb" class="thumb" aria-label="Photos taken" disabled></button>
+      <button id="shutter" class="shutter" aria-label="Take photo"><span></span></button>
+      <button id="flip" class="icon-btn round" aria-label="Switch camera" data-icon="flip"></button>
+    </div>
+  </section>
+</div>
+
+<input type="file" id="file-input" accept="image/*" hidden />
+
+<div id="settings-scrim" class="scrim" hidden></div>
+<div id="settings" class="sheet" role="dialog" aria-label="Settings" hidden>
+  <div class="sheet-head">
+    <h2>Settings</h2>
+    <button id="settings-close" class="icon-btn" aria-label="Close" data-icon="x"></button>
+  </div>
+
+  <div class="field">
+    <div class="label">Quality <button class="info-dot" data-info="quality" aria-label="About quality" data-icon="info"></button></div>
+    <div class="seg">
+      <label><input type="radio" name="quality" value="auto" /><span>Auto</span></label>
+      <label><input type="radio" name="quality" value="low" /><span>Low</span></label>
+      <label><input type="radio" name="quality" value="medium" /><span>Medium</span></label>
+      <label><input type="radio" name="quality" value="high" /><span>High</span></label>
+    </div>
+  </div>
+
+  <label class="toggle"><input type="checkbox" id="opt-highlights" /><span>Bokeh highlights</span></label>
+  <label class="toggle"><input type="checkbox" id="opt-mirror" /><span>Mirror the front camera's preview</span></label>
+
+  <div class="field">
+    <div class="label">Source</div>
+    <div class="buttons">
+      <button id="btn-camera" class="btn ghost" data-icon="camera">Camera</button>
+      <button id="btn-photo" class="btn ghost" data-icon="image">Open a photo</button>
+    </div>
+  </div>
+
+  <div class="field">
+    <div class="label">Views <button class="info-dot" data-info="view" aria-label="About the views" data-icon="info"></button></div>
+    <p class="hint">The layers button cycles photo, depth and subject.</p>
+  </div>
+
+  <div class="field">
+    <div class="label">Depth engine <button class="info-dot" data-info="depth" aria-label="About the depth map" data-icon="info"></button></div>
+    <p class="hint" id="engine-line">Loading</p>
+  </div>
+
+  <div class="field">
+    <div class="label">Photos <button class="info-dot" data-info="photos" aria-label="About your photos" data-icon="info"></button></div>
+    <p class="hint">Kept in this tab until you save them.</p>
+  </div>
+
+  <div class="version-line">
+    <span id="version-num">v1</span>
+    <button id="btn-check-update" class="link">Check for updates</button>
+    <span id="update-status"></span>
+  </div>
+</div>
+
+<div id="viewer" class="viewer" role="dialog" aria-label="Photo" hidden>
+  <div class="viewer-top">
+    <button id="viewer-close" class="icon-btn" aria-label="Close" data-icon="x"></button>
+    <span id="viewer-count"></span>
+    <button class="icon-btn" data-info="photos" aria-label="About your photos" data-icon="info"></button>
+  </div>
+  <div class="viewer-stage">
+    <button id="viewer-prev" class="icon-btn" aria-label="Previous photo" data-icon="prev"></button>
+    <img id="viewer-img" alt="The photo you took" />
+    <button id="viewer-next" class="icon-btn" aria-label="Next photo" data-icon="next"></button>
+  </div>
+  <div class="viewer-actions">
+    <button id="viewer-save" class="btn" data-icon="download">Save</button>
+    <button id="viewer-share" class="btn ghost" data-icon="share" hidden>Share</button>
+    <button id="viewer-delete" class="btn ghost danger" data-icon="trash">Delete</button>
+  </div>
+</div>
+
+<script src="js/icons.js?v=1"></script>
+<script>CP.icons.paint();</script>
+<script src="js/info.js?v=1"></script>
+<script src="js/update.js?v=1"></script>
+<script src="js/camera.js?v=1"></script>
+<script src="js/depth.js?v=1"></script>
+<script src="js/subject.js?v=1"></script>
+<script src="js/render.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
