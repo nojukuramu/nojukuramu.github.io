@@ -5,8 +5,7 @@
  *   prep   at blur resolution: the frame, and each pixel's signed circle of
  *          confusion. Depth is upsampled jointly with the colour (a 3x3
  *          joint bilateral), so a depth edge snaps to the edge in the
- *          picture instead of the model's 14-pixel patches. The person mask
- *          pulls the subject onto the focal plane.
+ *          picture instead of the model's 14-pixel patches.
  *   tile   the largest blur in each 16x16 tile, so the gather below stops
  *          as soon as nothing near can reach the pixel any more.
  *   blur   a scatter-as-gather disc blur on a golden-angle spiral (after
@@ -16,8 +15,14 @@
  *          background behind it while a blurred foreground still spills
  *          over it. Bright samples weigh more: that is the bokeh ball.
  *   comp   at output resolution: the sharp frame, the blurred one, mixed by
- *          the circle of confusion re-evaluated with the full-resolution
- *          mask so the subject's edge is as crisp as the sensor's.
+ *          the circle of confusion re-evaluated here, with the same joint
+ *          upsample against the full-resolution frame, so where sharp turns
+ *          to blurred follows the edges in the picture.
+ *
+ * Nothing is masked. The subject finder only decides where the focal plane
+ * is (app.js); every pixel's blur then comes from the depth map alone, as
+ * through a real lens: a face in focus, an ear a little soft, a hand held
+ * out at the camera blurred, the background falling away by distance.
  *
  * Why disparity: the model returns inverse depth, and a thin lens's blur
  * diameter is proportional to |1/z - 1/z_focus|. So the circle of
@@ -37,7 +42,6 @@ CP.render = (function () {
   var rgbaFmt = null;
   var videoSize = [0, 0];
   var depthSize = [1, 1];
-  var maskSize = [1, 1];
   var capFb = null, capTex = null, capSize = [0, 0];
 
   var VS = "#version 300 es\n" +
@@ -47,23 +51,14 @@ CP.render = (function () {
 
   /* Shared by prep and comp. q is image space: (0,0) top left. */
   var COMMON = [
-    "uniform sampler2D tVideo, tDepth, tMask;",
-    "uniform vec4 uCrop, uDMap, uMMap;",
+    "uniform sampler2D tVideo, tDepth;",
+    "uniform vec4 uCrop, uDMap;",
     "uniform vec2 uDepthSize;",
-    "uniform float uFocus, uStrength, uSubjD, uMaskOn, uHold, uBand, uMaxR, uSubjTol;",
+    "uniform float uFocus, uStrength, uBand, uMaxR;",
     "vec3 vid(vec2 q){ return texture(tVideo, uCrop.xy + clamp(q,0.,1.)*uCrop.zw).rgb; }",
     "float depthAt(vec2 q){ return texture(tDepth, q*uDMap.zw + uDMap.xy).r; }",
-    "float maskAt(vec2 q){ vec2 m = q*uMMap.zw + uMMap.xy; if (m.x<0.||m.y<0.||m.x>1.||m.y>1.) return 0.; return texture(tMask, m).r; }",
-    /* How much a pixel belongs to the protected subject: inside the mask,
-       and near the subject's own depth, so a second person far behind the
-       first is not kept sharp along with them. */
-    "float protect(vec2 q, float z){ float m = maskAt(q)*uMaskOn; float near = 1. - smoothstep(uSubjTol, uSubjTol*2., abs(z-uSubjD)); return smoothstep(.25,.7,m)*uHold*near; }",
-    "float cocOf(float z, float p){ float dz = z-uFocus; float a = sign(dz)*max(abs(dz)-uBand,0.); return clamp(a*uStrength*(1.-p), -uMaxR, uMaxR); }",
-    "float luma(vec3 c){ return dot(c, vec3(.299,.587,.114)); }"
-  ].join("\n");
-
-  var FS_PREP = "#version 300 es\nprecision highp float;\nin vec2 vUv; out vec4 o;\n" + COMMON + "\n" + [
-    "uniform vec2 uTexel;",
+    "float cocOf(float z){ float dz = z-uFocus; float a = sign(dz)*max(abs(dz)-uBand,0.); return clamp(a*uStrength, -uMaxR, uMaxR); }",
+    "float luma(vec3 c){ return dot(c, vec3(.299,.587,.114)); }",
     "float depthJBU(vec2 q, vec3 c){",
     "  vec2 duv = q*uDMap.zw + uDMap.xy;",
     "  vec2 p = duv*uDepthSize - .5; vec2 b = floor(p+.5);",
@@ -79,13 +74,17 @@ CP.render = (function () {
     "    ws += w; zs += z*w;",
     "  }",
     "  return zs/ws;",
-    "}",
+    "}"
+  ].join("\n");
+
+  var FS_PREP = "#version 300 es\nprecision highp float;\nin vec2 vUv; out vec4 o;\n" + COMMON + "\n" + [
+    "uniform vec2 uTexel;",
     "void main(){",
     "  vec2 q = vec2(vUv.x, 1.-vUv.y);",
     "  vec2 h = uTexel*.25;",
     "  vec3 c = (vid(q+vec2(-h.x,-h.y))+vid(q+vec2(h.x,-h.y))+vid(q+vec2(-h.x,h.y))+vid(q+h))*.25;",
     "  float z = depthJBU(q, c);",
-    "  float coc = cocOf(z, protect(q, z));",
+    "  float coc = cocOf(z);",
     "  o = vec4(c, coc/uMaxR*.5+.5);",
     "}"
   ].join("\n");
@@ -149,20 +148,19 @@ CP.render = (function () {
     "  vec2 q = vec2(f.x, 1.-f.y);",
     "  vec3 sharp = vid(q);",
     "  vec4 a = texture(tA, f); vec4 b = texture(tB, f);",
-    "  float z = depthAt(q);",
-    "  float p = protect(q, z);",
-    "  float cs = (a.a*2.-1.)*uMaxR;",
-    "  float t = smoothstep(.2, .9, abs(cs)*(1.-p));",
+    "  float z = depthJBU(q, sharp);",
+    "  float cs = cocOf(z);",
+    "  float t = smoothstep(.2, .9, abs(cs));",
     "  vec3 col = mix(sharp, b.rgb, t);",
     "  if (uView == 1) {",
     "    col = ramp(z);",
     "    float band = 1. - smoothstep(.006, .016, abs(z-uFocus));",
     "    col = mix(col, vec3(1.,.84,.35), band*.85);",
     "  } else if (uView == 2) {",
-    "    float g = luma(col)*.4;",
-    "    float keep = max(p, 1.-smoothstep(.15,.6,abs(cs)));",
-    "    col = mix(vec3(g), col, keep);",
-    "    col = mix(col, vec3(1.,.78,.3), p*.22);",
+    /* the focus zone: what this aperture keeps sharp, in colour */
+    "    float keep = 1.-smoothstep(.15,.6,abs(cs));",
+    "    col = mix(vec3(luma(col)*.4), col, keep);",
+    "    col = mix(col, vec3(1.,.78,.3), keep*.18);",
     "  }",
     "  o = vec4(col, 1.);",
     "}"
@@ -234,8 +232,6 @@ CP.render = (function () {
     vao = gl.createVertexArray();
     tex.video = makeTex(gl.LINEAR);
     tex.depth = makeTex(gl.LINEAR);
-    tex.mask = makeTex(gl.LINEAR);
-    setMask(new Float32Array([0]), 1, 1);
     setDepth(prior(48, 64), 48, 64);
     gl.bindTexture(gl.TEXTURE_2D, tex.video);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
@@ -260,7 +256,6 @@ CP.render = (function () {
   }
 
   function setDepth(data, w, h) { depthSize = [w, h]; uploadFloat(tex.depth, data, w, h); }
-  function setMask(data, w, h) { maskSize = [w, h]; uploadFloat(tex.mask, data, w, h); }
 
   function uploadSource(el, w, h) {
     gl.bindTexture(gl.TEXTURE_2D, tex.video);
@@ -295,22 +290,16 @@ CP.render = (function () {
   function common(u, s) {
     gl.uniform4fv(u.uCrop, s.crop);
     gl.uniform4fv(u.uDMap, s.dMap);
-    gl.uniform4fv(u.uMMap, s.mMap);
     if (u.uDepthSize) gl.uniform2f(u.uDepthSize, depthSize[0], depthSize[1]);
     gl.uniform1f(u.uFocus, s.focus);
     gl.uniform1f(u.uStrength, s.strength);
-    gl.uniform1f(u.uSubjD, s.subjD);
-    gl.uniform1f(u.uMaskOn, s.maskOn);
-    gl.uniform1f(u.uHold, s.hold);
     gl.uniform1f(u.uBand, s.band);
     gl.uniform1f(u.uMaxR, s.maxR);
-    gl.uniform1f(u.uSubjTol, s.subjTol);
     bind(0, tex.video, u.tVideo);
     bind(1, tex.depth, u.tDepth);
-    bind(2, tex.mask, u.tMask);
   }
 
-  /* s: { crop, dMap, mMap, focus, fstop, zoomGain, subjD, maskOn, hold,
+  /* s: { crop, dMap, focus, fstop, zoomGain,
           view, hi, bh, rs } — see app.js for where each comes from. */
   function draw(s, out) {
     ensureTargets(s.bh);
@@ -320,7 +309,6 @@ CP.render = (function () {
        f-number, up with focal length. */
     s.strength = 0.05 * 1.4 / s.fstop * s.zoomGain * s.bh;
     s.band = 0.012;
-    if (s.subjTol == null) s.subjTol = 0.16;
     gl.bindVertexArray(vao);
     gl.disable(gl.BLEND);
 
@@ -390,7 +378,6 @@ CP.render = (function () {
     init: init,
     uploadSource: uploadSource,
     setDepth: setDepth,
-    setMask: setMask,
     priorDepth: function () { setDepth(prior(48, 64), 48, 64); },
     draw: draw,
     capture: capture,

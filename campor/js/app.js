@@ -18,14 +18,14 @@ var CP = CP || {};
 
   var $ = function (id) { return document.getElementById(id); };
 
-  var settings = { stop: 3, quality: "auto", hold: 90, highlights: true, mirror: true, zoom: 0 };
+  var settings = { stop: 3, quality: "auto", highlights: true, mirror: true, zoom: 0 };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
   function save() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} }
 
   var view = 0;                 /* 0 photo, 1 depth, 2 subject */
   var zoom = { cur: ZOOMS[settings.zoom] || 1, target: ZOOMS[settings.zoom] || 1 };
   var focus = { auto: true, manual: 0.6, cur: 0.75, target: 0.75 };
-  var subj = { mode: "auto", pt: null, d: 0.75, maskOn: 0, at: [0.5, 0.45], person: false };
+  var subj = { mode: "auto", pt: null, track: null, d: 0.75, at: [0.5, 0.45], person: false };
   var latest = { depth: null, mask: null };
   var tier = settings.quality === "auto" ? 1 : ({ low: 0, medium: 1, high: 2 })[settings.quality] || 1;
   var perf = { ema: 16, slowFor: 0, fastFor: 0, last: 0, dropped: {} };
@@ -140,51 +140,50 @@ var CP = CP || {};
     return { d: median(band.map(function (p) { return p[2]; })), at: [sx / band.length, (a + b) / 2] };
   }
 
-  /* The mask the renderer gets: the segmenter's soft edge, kept only for
-     the chosen person (their grid cells, grown by one so the soft edge
-     survives). */
-  function maskFor(M, P, id) {
-    var out = new Float32Array(M.w * M.h);
-    var keep = new Uint8Array(P.gw * P.gh);
-    for (var i = 0; i < P.label.length; i++) {
-      if (P.label[i] !== id) continue;
-      var x = i % P.gw, y = (i / P.gw) | 0;
-      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) {
-        var xx = x + dx, yy = y + dy;
-        if (xx >= 0 && yy >= 0 && xx < P.gw && yy < P.gh) keep[yy * P.gw + xx] = 1;
-      }
-    }
-    for (var py = 0; py < M.h; py++) {
-      var row = ((py / G) | 0) * P.gw;
-      for (var px = 0; px < M.w; px++) {
-        if (keep[row + ((px / G) | 0)]) out[py * M.w + px] = M.data[py * M.w + px];
-      }
-    }
-    return out;
+  function nearestComp(P, x, y) {
+    var chosen = null, best = 1e9;
+    P.comps.forEach(function (c) {
+      c.pts.forEach(function (p) {
+        var e = (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y);
+        if (e < best) { best = e; chosen = c; }
+      });
+    });
+    return best < 0.02 ? chosen : null;
   }
 
-  /* Who the picture is of, and how far away. With people in frame, the
-     nearest and most central one (or the one tapped), focused on the face;
-     without, the depth at the tapped point, or the worker's guess at the
-     nearer middle of the frame. */
+  /* What the picture is of, and so where the focal plane goes. This is all
+     the person finder is for: it answers "what and where", the depth map
+     answers "how far", and from there every pixel's blur is the depth map's
+     alone. No pixel is held sharp because it is a person; a person is sharp
+     because they are at the distance the lens is focused at.
+
+       auto       the nearest, most central person, focused on the face;
+                  with nobody in frame, the nearer middle of the picture
+       person     a person who was tapped, followed as they move
+       point      anything else that was tapped, by where it is on screen */
   function updateSubject() {
     var D = latest.depth, M = latest.mask;
     var P = M ? people(M, D) : { comps: [] };
     var chosen = null, d0 = null;
 
-    if (subj.mode === "point" && subj.pt) {
-      var dTap = D ? depthNear(subj.pt[0], subj.pt[1]) : 0.8;
-      if (M && (sampleMap(M, subj.pt[0], subj.pt[1]) || 0) > 0.5) {
-        /* the component under the finger, or the nearest one to it */
-        var best = 1e9;
-        P.comps.forEach(function (c) {
-          c.pts.forEach(function (p) {
-            var e = (p[0] - subj.pt[0]) * (p[0] - subj.pt[0]) + (p[1] - subj.pt[1]) * (p[1] - subj.pt[1]);
-            if (e < best) { best = e; chosen = c; }
-          });
-        });
+    if (subj.mode === "point" && subj.pt && M && (sampleMap(M, subj.pt[0], subj.pt[1]) || 0) > 0.5) {
+      /* a tap on a person picks the person, not the pixel */
+      chosen = nearestComp(P, subj.pt[0], subj.pt[1]);
+      if (chosen) { subj.mode = "person"; subj.track = headOf(chosen).at; }
+    }
+
+    if (subj.mode === "person") {
+      chosen = chosen || nearestComp(P, subj.track[0], subj.track[1]);
+      if (chosen) {
+        var h = headOf(chosen);
+        d0 = h.d; subj.at = h.at; subj.track = h.at;
+      } else {
+        /* they stepped out, or the finder lost them for a frame: hold the
+           focus where it was rather than hunting */
+        subj.at = subj.track.slice();
       }
-      d0 = dTap;
+    } else if (subj.mode === "point" && subj.pt) {
+      d0 = D ? depthNear(subj.pt[0], subj.pt[1]) : 0.8;
       subj.at = subj.pt.slice();
     } else if (P.comps.length) {
       P.comps.forEach(function (c) {
@@ -199,9 +198,7 @@ var CP = CP || {};
       subj.at = [0.5, 0.45];
     }
 
-    subj.person = !!chosen;
-    subj.maskOn = chosen ? 1 : 0;
-    if (chosen) CP.render.setMask(maskFor(M, P, chosen.id), M.w, M.h);
+    subj.person = !!chosen || subj.mode === "person";
     if (d0 != null) subj.d = d0;
     focus.target = focus.auto ? subj.d : focus.manual;
 
@@ -215,7 +212,12 @@ var CP = CP || {};
   function labels() {
     $("tab-f").textContent = fmtStop(STOPS[settings.stop]);
     $("tab-focus").textContent = focus.auto ? "AF" : "MF";
-    $("tab-subject").textContent = subj.mode === "point" ? "Picked" : subj.person ? "Person" : "Auto";
+    $("tab-subject").textContent = subj.mode !== "auto" ? "Picked" : subj.person ? "Person" : "Auto";
+    $("subject-line").textContent =
+      subj.mode === "person" ? "Following the person you tapped." :
+      subj.mode === "point" ? "Focused where you tapped." :
+      subj.person ? "Nearest person's face. Tap to pick another." :
+      "Nobody in frame: the nearer middle. Tap to pick.";
     $("af-btn").classList.toggle("on", focus.auto);
     $("subject-auto").classList.toggle("on", subj.mode === "auto");
   }
@@ -273,7 +275,7 @@ var CP = CP || {};
 
   function setView(v) {
     view = v;
-    var names = ["Photo", "Depth", "Subject"];
+    var names = ["Photo", "Depth", "Focus zone"];
     var l = $("view-label");
     l.textContent = names[v];
     l.hidden = v === 0;
@@ -311,9 +313,8 @@ var CP = CP || {};
     latest.depth = null;
     latest.mask = null;
     CP.render.priorDepth();
-    CP.render.setMask(new Float32Array([0]), 1, 1);
     CP.depth.reset();
-    subj.mode = "auto"; subj.pt = null;
+    subj.mode = "auto"; subj.pt = null; subj.track = null;
     updateSubject();
     $("finder").classList.toggle("mirror", mirrored());
     resize();
@@ -373,17 +374,11 @@ var CP = CP || {};
     return {
       crop: crop,
       dMap: latest.depth ? mapFor(latest.depth.crop) : [0, 0, 1, 1],
-      mMap: latest.mask ? mapFor(latest.mask.crop) : [0, 0, 1, 1],
       focus: focus.cur,
       fstop: STOPS[settings.stop],
       /* A longer lens blurs more at the same f-number. A digital crop
          only enlarges the blur it already had; this sits between the two. */
       zoomGain: Math.pow(zoom.cur, 0.6),
-      subjD: subj.d,
-      /* the mask is already cut down to one person, so depth gating is off */
-      subjTol: 2,
-      maskOn: subj.maskOn && latest.mask ? 1 : 0,
-      hold: settings.hold / 100,
       view: view,
       hi: settings.highlights ? 1 : 0,
       bh: t.bh,
@@ -495,10 +490,7 @@ var CP = CP || {};
     });
     $("af-btn").addEventListener("click", function () { focus.auto = true; focus.target = subj.d; labels(); showReticle(); });
 
-    var hr = $("hold-range");
-    hr.value = String(settings.hold);
-    hr.addEventListener("input", function () { settings.hold = +hr.value; save(); });
-    $("subject-auto").addEventListener("click", function () { subj.mode = "auto"; subj.pt = null; focus.auto = true; updateSubject(); showReticle(); });
+    $("subject-auto").addEventListener("click", function () { subj.mode = "auto"; subj.pt = null; subj.track = null; focus.auto = true; updateSubject(); showReticle(); });
 
     var finder = $("finder");
     finder.addEventListener("click", function (e) {
@@ -514,7 +506,7 @@ var CP = CP || {};
     });
     finder.addEventListener("dblclick", function (e) {
       if (e.target.closest("button")) return;
-      subj.mode = "auto"; subj.pt = null; updateSubject(); showReticle();
+      subj.mode = "auto"; subj.pt = null; subj.track = null; updateSubject(); showReticle();
     });
 
     $("btn-view").addEventListener("click", function () { setView((view + 1) % 3); });

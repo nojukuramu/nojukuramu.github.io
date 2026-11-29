@@ -11,13 +11,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="mobile-web-app-capable" content="yes" />
 
-<link rel="manifest" href="manifest.webmanifest?v=1" />
+<link rel="manifest" href="manifest.webmanifest?v=2" />
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="icons/apple-touch.png" />
 
-<link rel="stylesheet" href="css/campor.css?v=1" />
+<link rel="stylesheet" href="css/campor.css?v=2" />
 <!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. -->
-<script>window.CP_VERSION = "1"; window.CP_ASSET_V = "1";</script>
+<script>window.CP_VERSION = "2"; window.CP_ASSET_V = "2";</script>
 <!-- The models are the slow part, so the browser is told about them before any script runs. -->
 <link rel="modulepreload" href="vendor/ort/ort.webgpu.min.mjs" />
 <link rel="modulepreload" href="vendor/mediapipe/vision_bundle.mjs" />
@@ -98,11 +98,9 @@
       <div class="dial-panel" data-panel="subject" role="tabpanel" hidden>
         <div class="row">
           <button id="subject-auto" class="pill on">Auto</button>
-          <span class="end">Cutout</span>
-          <input type="range" id="hold-range" min="0" max="100" step="1" aria-label="Cutout strength" />
+          <span class="hint subject-line" id="subject-line">Tap the picture to pick a subject.</span>
           <button class="info-dot" data-info="subject" aria-label="About the subject" data-icon="info"></button>
         </div>
-        <p class="hint">Tap the picture to pick a subject.</p>
       </div>
     </div>
 
@@ -146,7 +144,7 @@
 
   <div class="field">
     <div class="label">Views <button class="info-dot" data-info="view" aria-label="About the views" data-icon="info"></button></div>
-    <p class="hint">The layers button cycles photo, depth and subject.</p>
+    <p class="hint">The layers button cycles photo, depth and focus zone.</p>
   </div>
 
   <div class="field">
@@ -184,14 +182,14 @@
   </div>
 </div>
 
-<script src="js/icons.js?v=1"></script>
+<script src="js/icons.js?v=2"></script>
 <script>CP.icons.paint();</script>
-<script src="js/info.js?v=1"></script>
-<script src="js/update.js?v=1"></script>
-<script src="js/camera.js?v=1"></script>
-<script src="js/depth.js?v=1"></script>
-<script src="js/subject.js?v=1"></script>
-<script src="js/render.js?v=1"></script>
-<script src="js/app.js?v=1"></script>
+<script src="js/info.js?v=2"></script>
+<script src="js/update.js?v=2"></script>
+<script src="js/camera.js?v=2"></script>
+<script src="js/depth.js?v=2"></script>
+<script src="js/subject.js?v=2"></script>
+<script src="js/render.js?v=2"></script>
+<script src="js/app.js?v=2"></script>
 </body>
 </html>

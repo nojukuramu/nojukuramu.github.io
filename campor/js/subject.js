@@ -2,10 +2,14 @@
  *
  * MediaPipe's selfie segmenter, loaded the way cpr loads its face detector
  * (cpr/index.html, the PA.tasks import): the vendored vision bundle, its
- * wasm folder, a .tflite beside them. It answers "where is the person" at
- * 30 frames a second on a 192x256 copy of the frame, which is what gives a
- * portrait its edge: the depth map says how far things are, the mask says
- * exactly where the hair stops.
+ * wasm folder, a .tflite beside them. It answers "is there a person, and
+ * where" at 30 frames a second on a 192x256 copy of the frame.
+ *
+ * That answer only chooses the subject (app.js, updateSubject): which
+ * person, where their face is, so the focal plane can be put at the face's
+ * depth. The mask never reaches the renderer. Every blur is the depth map's,
+ * so a person is sharp because they are at the focused distance, the way a
+ * lens does it, not because they were cut out.
  *
  * It loads in parallel with the depth model and the camera. Until it is
  * ready, or if it never is, the camera works on depth alone. */

@@ -10,7 +10,7 @@ CP.info = (function () {
   var TOPICS = {
     depth: {
       title: "The depth map",
-      body: "<p>Every frame, a small neural network (<strong>Depth Anything V2 Small</strong>) guesses how far away each part of the picture is. That map is what decides how much each pixel is blurred, so a shoulder in front of the face blurs differently from a wall behind it.</p><p>It runs <strong>on this device</strong>: on the graphics chip where the browser allows it (GPU), otherwise on the processor (CPU). Nothing is uploaded. The chip shows which, and how long one map takes.</p><p>The model is about 20 to 27 MB. It downloads once and is kept, so the next launch starts at once. While it loads the first time, a stand-in map shaped like a portrait is used, so the camera works from the first frame.</p><p>The picture is drawn at your screen's frame rate; the depth map updates as fast as the device can make one, and the picture always uses the newest.</p>"
+      body: "<p>Every frame, a small neural network (<strong>Depth Anything V2 Small</strong>) guesses how far away each part of the picture is. That map alone decides how much each pixel is blurred, so a shoulder in front of the face blurs differently from a wall behind it.</p><p>It runs <strong>on this device</strong>: on the graphics chip where the browser allows it (GPU), otherwise on the processor (CPU). Nothing is uploaded. The chip shows which, and how long one map takes.</p><p>The model is about 20 to 27 MB. It downloads once and is kept, so the next launch starts at once. While it loads the first time, a stand-in map shaped like a portrait is used, so the camera works from the first frame.</p><p>The picture is drawn at your screen's frame rate; the depth map updates as fast as the device can make one, and the picture always uses the newest.</p>"
     },
     aperture: {
       title: "Aperture",
@@ -22,7 +22,7 @@ CP.info = (function () {
     },
     subject: {
       title: "The subject",
-      body: "<p>In <strong>Auto</strong>, the camera looks for a person; if there is more than one, it takes the nearest. With nobody in frame it focuses on the nearer part of the middle of the picture.</p><p><strong>Tap</strong> anything to make it the subject: a person, a cup, a flower. Double-tap, or press Auto, to go back.</p><p><strong>Cutout</strong> is how firmly a detected person is held sharp. At the top, the whole person is kept on the focal plane with a clean edge, as a phone's portrait mode does. Lower, it follows the depth map alone, so a hand held out towards the lens blurs like it would through a real lens.</p>"
+      body: "<p>The subject decides one thing: <strong>where the lens is focused</strong>. The blur itself comes from the depth map alone, as through a real lens: the further something is from the subject's distance, in front or behind, the softer it gets. Nothing is cut out and pasted sharp.</p><p>In <strong>Auto</strong>, the camera looks for people and focuses on the face of the nearest, most central one. With nobody in frame it focuses on the nearer part of the middle of the picture.</p><p><strong>Tap a person</strong> to pick them; the focus follows their face as they move. <strong>Tap anything else</strong> (a cup, a flower) to focus at that spot. Double-tap, or press Auto, to go back.</p><p>Because it is a real depth of field, a wide aperture can leave an ear or a shoulder a little soft while the eyes are sharp. Close the aperture to bring more of the person in.</p>"
     },
     zoom: {
       title: "Zoom",
@@ -30,7 +30,7 @@ CP.info = (function () {
     },
     view: {
       title: "Views",
-      body: "<p>The layers button cycles through three views of the same live picture.</p><p><strong>Photo</strong> is the finished image.</p><p><strong>Depth</strong> shows the depth map: near is bright and warm, far is dark. The gold line is the focal plane.</p><p><strong>Subject</strong> greys out everything that will be blurred, and tints the detected person. Useful for checking the cutout before you shoot.</p>"
+      body: "<p>The layers button cycles through three views of the same live picture.</p><p><strong>Photo</strong> is the finished image.</p><p><strong>Depth</strong> shows the depth map: near is bright and warm, far is dark. The gold line is the focal plane.</p><p><strong>Focus zone</strong> greys out everything that will be blurred and keeps in colour what this aperture holds sharp. Close the aperture and watch it grow.</p>"
     },
     quality: {
       title: "Quality",

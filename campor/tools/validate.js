@@ -162,6 +162,8 @@ section("Static: house rules");
   check("zoom offers 1x, 1.3x, 2x, 3x, 5x and 10x", /var ZOOMS = \[1, 1\.3, 2, 3, 5, 10\]/.test(read("js/app.js")));
   const zoomBtns = [...html.matchAll(/data-zoom="(\d)"/g)].length;
   check("one zoom button per step", zoomBtns === 6, String(zoomBtns));
+  const render = read("js/render.js");
+  check("the blur is the depth map's alone: no mask reaches the renderer", !/tMask|setMask|protect\(/.test(render) && !/setMask/.test(read("js/app.js")));
   const external = [...html.matchAll(/(?:src|href)="(https?:[^"]+)"/g)].map((m) => m[1]);
   check("nothing loaded from another origin (COEP would refuse it)", !external.length, external.join(", "));
 }
