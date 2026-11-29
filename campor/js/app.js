@@ -25,7 +25,9 @@ var CP = CP || {};
   var view = 0;                 /* 0 photo, 1 depth, 2 subject */
   var zoom = { cur: ZOOMS[settings.zoom] || 1, target: ZOOMS[settings.zoom] || 1 };
   var focus = { auto: true, manual: 0.6, cur: 0.75, target: 0.75 };
-  var subj = { mode: "auto", pt: null, track: null, d: 0.75, at: [0.5, 0.45], person: false };
+  var subj = { mode: "auto", pt: null, track: null, d: 0.75, at: [0.5, 0.45], person: false, comp: null, headSize: 0, mag: 1, magTarget: 1 };
+  var face = null;
+  var lastFaceLook = 0;
   var latest = { depth: null, mask: null };
   var tier = settings.quality === "auto" ? 1 : ({ low: 0, medium: 1, high: 2 })[settings.quality] || 1;
   var perf = { ema: 16, slowFor: 0, fastFor: 0, last: 0, dropped: {} };
@@ -94,7 +96,7 @@ var CP = CP || {};
     var comps = [], stack = [];
     for (var i = 0; i < on.length; i++) {
       if (!on[i] || label[i] >= 0) continue;
-      var c = { id: comps.length, cells: [], pts: [], minY: 1, maxY: 0, sx: 0 };
+      var c = { id: comps.length, cells: [], pts: [], minY: 1, maxY: 0, minX: 1, maxX: 0, sx: 0 };
       label[i] = c.id; stack.push(i);
       while (stack.length) {
         var k = stack.pop(), kx = k % gw, ky = (k / gw) | 0;
@@ -114,6 +116,7 @@ var CP = CP || {};
         if (d == null) d = 0.5;
         c.pts.push([qx, qy, d]);
         c.minY = Math.min(c.minY, qy); c.maxY = Math.max(c.maxY, qy); c.sx += qx;
+        c.minX = Math.min(c.minX, qx); c.maxX = Math.max(c.maxX, qx);
       }
       comps.push(c);
     }
@@ -127,17 +130,55 @@ var CP = CP || {};
     return { comps: comps, label: label, gw: gw, gh: gh };
   }
 
-  /* Where on a person to focus: the face. A bust that runs off the bottom
-     of the frame has its face a little below the top of the mask (hair
-     first); a whole figure has it in the top seventh. */
+  /* Where on a person to focus: the face. The face detector's box when it
+     has a recent one inside this person; otherwise the top of the person,
+     which for a standing figure is the head and for a close portrait at
+     least the hairline, a little behind the eyes. */
   function headOf(c) {
+    var f = face;
+    if (f && performance.now() - f.t < 900) {
+      var fx = f.q[0] + f.q[2] / 2, fy = f.q[1] + f.q[3] / 2;
+      if (fx > c.minX - 0.03 && fx < c.maxX + 0.03 && fy > c.minY - 0.03 && fy < c.maxY) {
+        var v = [];
+        /* the middle of the face box: eyes, nose, cheeks; not the hair or
+           the background at its corners */
+        for (var j = 0.25; j <= 0.75; j += 0.125) for (var i = 0.25; i <= 0.75; i += 0.125) {
+          var d = sampleMap(latest.depth, f.q[0] + f.q[2] * i, f.q[1] + f.q[3] * j);
+          if (d != null) v.push(d);
+        }
+        if (v.length) return { d: median(v), at: [fx, fy], size: f.q[3], face: true };
+      }
+    }
     var h = c.maxY - c.minY;
-    var bust = c.maxY > 0.97 && h > 0.45;
-    var a = c.minY + h * (bust ? 0.08 : 0), b = c.minY + h * (bust ? 0.4 : 0.14);
+    var a = c.minY, b = c.minY + Math.max(0.03, h * 0.14);
     var band = c.pts.filter(function (p) { return p[1] >= a && p[1] <= b; });
     if (!band.length) band = c.pts;
     var sx = 0; band.forEach(function (p) { sx += p[0]; });
-    return { d: median(band.map(function (p) { return p[2]; })), at: [sx / band.length, (a + b) / 2] };
+    return { d: median(band.map(function (p) { return p[2]; })), at: [sx / band.length, (a + b) / 2], size: h * 0.14, face: false };
+  }
+
+  /* Where to look for the chosen person's face: a square over the top of
+     them, in source coordinates, wide enough for head and shoulders. */
+  function faceSearchRect(c) {
+    var wpx = (c.maxX - c.minX) * 3, hpx = (c.maxY - c.minY) * 4;
+    var side = Math.min(hpx, Math.max(wpx, hpx * 0.3, 0.4));
+    var top = c.pts.filter(function (p) { return p[1] < c.minY + side / 4 * 0.5; });
+    var cx = 0; top.forEach(function (p) { cx += p[0]; });
+    cx = top.length ? cx / top.length : (c.minX + c.maxX) / 2;
+    var qw = side / 3, qh = side / 4;
+    var qx = Math.max(0, Math.min(1 - qw, cx - qw / 2)), qy = Math.max(0, c.minY - 0.02);
+    qh = Math.min(qh, 1 - qy);
+    return [crop[0] + qx * crop[2], crop[1] + qy * crop[3], qw * crop[2], qh * crop[3]];
+  }
+
+  function lookForFace(src) {
+    var c = subj.comp;
+    if (!c || !CP.subject.hasFaces()) return;
+    var rect = faceSearchRect(c);
+    var found = CP.subject.findFaces(src.el, src.w, src.h, rect);
+    if (!found.length) return;
+    var f = found[0];
+    face = { t: performance.now(), q: [(f.x - crop[0]) / crop[2], (f.y - crop[1]) / crop[3], f.w / crop[2], f.h / crop[3]] };
   }
 
   function nearestComp(P, x, y) {
@@ -176,13 +217,14 @@ var CP = CP || {};
       chosen = chosen || nearestComp(P, subj.track[0], subj.track[1]);
       if (chosen) {
         var h = headOf(chosen);
-        d0 = h.d; subj.at = h.at; subj.track = h.at;
+        d0 = h.d; subj.at = h.at; subj.track = h.at; subj.headSize = h.size;
       } else {
         /* they stepped out, or the finder lost them for a frame: hold the
            focus where it was rather than hunting */
         subj.at = subj.track.slice();
       }
     } else if (subj.mode === "point" && subj.pt) {
+      subj.headSize = 0;
       d0 = D ? depthNear(subj.pt[0], subj.pt[1]) : 0.8;
       subj.at = subj.pt.slice();
     } else if (P.comps.length) {
@@ -193,12 +235,21 @@ var CP = CP || {};
       var head = headOf(chosen);
       d0 = head.d;
       subj.at = head.at;
+      subj.headSize = head.size;
     } else {
+      subj.headSize = 0;
       d0 = D ? D.focus : 0.8;
       subj.at = [0.5, 0.45];
     }
 
     subj.person = !!chosen || subj.mode === "person";
+    if (chosen) subj.comp = chosen; else if (subj.mode !== "person") subj.comp = null;
+    /* How big the subject is in the frame stands in for how far away it is,
+       which a relative depth map cannot say. A real lens blurs less round a
+       small, distant subject than round a face filling the frame (blur goes
+       with magnification), so a full-length figure gets a gentler blur and
+       stays sharp from head to foot, as it would at that distance. */
+    subj.magTarget = subj.headSize ? Math.pow(Math.max(0.2, Math.min(1, subj.headSize / 0.25)), 0.75) : 1;
     if (d0 != null) subj.d = d0;
     focus.target = focus.auto ? subj.d : focus.manual;
 
@@ -314,7 +365,7 @@ var CP = CP || {};
     latest.mask = null;
     CP.render.priorDepth();
     CP.depth.reset();
-    subj.mode = "auto"; subj.pt = null; subj.track = null;
+    subj.mode = "auto"; subj.pt = null; subj.track = null; subj.comp = null; face = null;
     updateSubject();
     $("finder").classList.toggle("mirror", mirrored());
     resize();
@@ -362,7 +413,12 @@ var CP = CP || {};
     }
     if (!src.still || stillRuns < 6) CP.subject.submit(src.el, src.w, src.h, crop);
 
+    /* the face detector is the costliest thing on this thread; five looks
+       a second is plenty to follow a face */
+    if (subj.comp && now - lastFaceLook > 200 && (!src.still || stillRuns < 6)) { lastFaceLook = now; lookForFace(src); }
+
     focus.cur += (focus.target - focus.cur) * (1 - Math.exp(-dt * 9));
+    subj.mag += (subj.magTarget - subj.mag) * (1 - Math.exp(-dt * 4));
     if (focus.auto) $("focus-range").value = String(Math.round((1 - focus.cur) * 1000));
 
     CP.render.draw(params(), null);
@@ -378,7 +434,7 @@ var CP = CP || {};
       fstop: STOPS[settings.stop],
       /* A longer lens blurs more at the same f-number. A digital crop
          only enlarges the blur it already had; this sits between the two. */
-      zoomGain: Math.pow(zoom.cur, 0.6),
+      zoomGain: Math.pow(zoom.cur, 0.6) * subj.mag,
       view: view,
       hi: settings.highlights ? 1 : 0,
       bh: t.bh,

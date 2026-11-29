@@ -54,7 +54,8 @@ var LIB_FILES = [
   "./vendor/ort/ort-wasm-simd-threaded.jsep.mjs",
   "./vendor/mediapipe/vision_bundle.mjs",
   "./vendor/mediapipe/wasm/vision_wasm_internal.js",
-  "./vendor/mediapipe/selfie_segmenter.tflite"
+  "./vendor/mediapipe/selfie_segmenter.tflite",
+  "./vendor/mediapipe/blaze_face_short_range.tflite"
 ];
 
 self.addEventListener("install", function (e) {

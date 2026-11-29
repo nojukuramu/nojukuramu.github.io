@@ -71,11 +71,12 @@ const server = http.createServer((req, res) => {
     check("and cycles back to the photo", await page.evaluate(() => document.getElementById("view-label").hidden));
 
     await click('[data-zoom="5"]');
-    await page.waitForTimeout(1500);
+    /* the zoom eases in, and software GL draws few frames a second */
+    await page.waitForFunction(() => Math.abs(CP.app.state().zoom.cur - 10) < 0.05, null, { timeout: 60000 }).catch(() => {});
     const z = await page.evaluate(() => CP.app.state());
     check("10x zoom crops to a tenth", Math.abs(z.zoom.cur - 10) < 0.05 && z.crop[3] < 0.11, JSON.stringify(z.crop));
     await click('[data-zoom="0"]');
-    await page.waitForTimeout(1500);
+    await page.waitForFunction(() => Math.abs(CP.app.state().zoom.cur - 1) < 0.01, null, { timeout: 60000 }).catch(() => {});
 
     await page.evaluate(() => { const r = document.getElementById("f-range"); r.value = "0"; r.dispatchEvent(new Event("input")); });
     check("the aperture slider sets f/1", await page.evaluate(() => CP.app.params().fstop === 1 && document.getElementById("tab-f").textContent === "1"));
@@ -111,7 +112,7 @@ const server = http.createServer((req, res) => {
       await page.waitForFunction(() => CP.app.state().depth && CP.camera.source() && CP.camera.source().still, null, { timeout: 120000 });
       await page.waitForTimeout(5000);
       const s = await page.evaluate(() => CP.app.state().subj);
-      process.stdout.write("    subject: " + (s.person ? "person" : "depth") + " at " + s.at.map((v) => v.toFixed(2)).join(", ") + ", focus " + s.d.toFixed(2) + "\n");
+      process.stdout.write("    subject: " + (s.person ? "person" : "depth") + ", blur x" + s.mag.toFixed(2) + " for its size, at " + s.at.map((v) => v.toFixed(2)).join(", ") + ", focus " + s.d.toFixed(2) + "\n");
       await click("#shutter");
       await page.waitForFunction(() => CP.app.state().shots === 2, null, { timeout: 120000 });
       const b64 = await page.evaluate(async () => {

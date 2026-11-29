@@ -25,6 +25,7 @@ CP.subject = (function () {
   var busy = false;
   var lastTs = 0;
   var listeners = [];
+  var faces = null, faceCanvas = null, faceCtx = null, FACE = 256;
 
   function load(base) {
     if (phase !== "idle") return;
@@ -42,10 +43,24 @@ CP.subject = (function () {
         }
         /* The GPU delegate keeps the main thread free; some devices refuse
            it, and the CPU one still runs in a few milliseconds at this size. */
-        return make("GPU").catch(function () { return make("CPU"); });
+        var segP = make("GPU").catch(function () { return make("CPU"); });
+        /* The face detector is cpr's (blaze_face_short_range). It is a
+           close-range model, so it is never run on the whole frame: app.js
+           hands it the top of the chosen person, blown up to 256 pixels,
+           where even a face across the street is big enough to find. */
+        var faceP = mp.FaceDetector.createFromOptions(fs, {
+          baseOptions: { modelAssetPath: dir + "blaze_face_short_range.tflite", delegate: "CPU" },
+          runningMode: "IMAGE",
+          minDetectionConfidence: 0.45
+        }).catch(function (e) { console.warn("subject: no face detector", e); return null; });
+        return Promise.all([segP, faceP]);
       });
-    }).then(function (s) {
-      seg = s;
+    }).then(function (r) {
+      seg = r[0];
+      faces = r[1];
+      faceCanvas = document.createElement("canvas");
+      faceCanvas.width = FACE; faceCanvas.height = FACE;
+      faceCtx = faceCanvas.getContext("2d");
       canvas = document.createElement("canvas");
       canvas.width = W; canvas.height = H;
       ctx = canvas.getContext("2d");
@@ -79,9 +94,37 @@ CP.subject = (function () {
     return true;
   }
 
+  /* Faces inside rect = [x, y, w, h] of the source (0..1). Returned in the
+     same 0..1 source coordinates, best first. */
+  function findFaces(el, srcW, srcH, rect) {
+    if (!faces) return [];
+    var sx = rect[0] * srcW, sy = rect[1] * srcH, sw = rect[2] * srcW, sh = rect[3] * srcH;
+    if (sw < 4 || sh < 4) return [];
+    faceCtx.fillStyle = "#000";
+    faceCtx.fillRect(0, 0, FACE, FACE);
+    var k = FACE / Math.max(sw, sh);
+    faceCtx.drawImage(el, sx, sy, sw, sh, 0, 0, sw * k, sh * k);
+    var out = [];
+    try {
+      var r = faces.detect(faceCanvas);
+      (r.detections || []).forEach(function (d) {
+        var b = d.boundingBox;
+        if (!b) return;
+        out.push({
+          x: rect[0] + (b.originX / k) / srcW, y: rect[1] + (b.originY / k) / srcH,
+          w: (b.width / k) / srcW, h: (b.height / k) / srcH,
+          score: d.categories && d.categories[0] ? d.categories[0].score : 0
+        });
+      });
+    } catch (e) { console.warn("subject: face", e); }
+    return out.sort(function (a, b) { return b.score - a.score; });
+  }
+
   return {
     load: load,
     submit: submit,
+    findFaces: findFaces,
+    hasFaces: function () { return !!faces; },
     on: function (f) { listeners.push(f); },
     ready: function () { return phase === "ready"; },
     phase: function () { return phase; }

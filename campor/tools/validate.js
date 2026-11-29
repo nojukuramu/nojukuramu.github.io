@@ -105,7 +105,7 @@ section("Static: the shell and the vendor files");
   check("the worker names both models", /"q4f16"/.test(worker) && /"int8"/.test(worker) && /depth-anything-v2-small-/.test(worker));
   const ort = ["vendor/ort/ort.webgpu.min.mjs", "vendor/ort/ort-wasm-simd-threaded.jsep.mjs", "vendor/ort/ort-wasm-simd-threaded.jsep.wasm"];
   check("ONNX Runtime is vendored", ort.every(exists), ort.filter((m) => !exists(m)).join(", "));
-  const mp = ["vendor/mediapipe/vision_bundle.mjs", "vendor/mediapipe/wasm/vision_wasm_internal.js", "vendor/mediapipe/wasm/vision_wasm_internal.wasm", "vendor/mediapipe/selfie_segmenter.tflite"];
+  const mp = ["vendor/mediapipe/vision_bundle.mjs", "vendor/mediapipe/wasm/vision_wasm_internal.js", "vendor/mediapipe/wasm/vision_wasm_internal.wasm", "vendor/mediapipe/selfie_segmenter.tflite", "vendor/mediapipe/blaze_face_short_range.tflite"];
   check("MediaPipe and the segmenter are vendored", mp.every(exists), mp.filter((m) => !exists(m)).join(", "));
   const big = [];
   (function walk(dir) {
@@ -164,6 +164,7 @@ section("Static: house rules");
   check("one zoom button per step", zoomBtns === 6, String(zoomBtns));
   const render = read("js/render.js");
   check("the blur is the depth map's alone: no mask reaches the renderer", !/tMask|setMask|protect\(/.test(render) && !/setMask/.test(read("js/app.js")));
+  check("the blur scales with the subject's size in frame", /zoomGain: [^\n]*subj\.mag/.test(read("js/app.js")));
   const external = [...html.matchAll(/(?:src|href)="(https?:[^"]+)"/g)].map((m) => m[1]);
   check("nothing loaded from another origin (COEP would refuse it)", !external.length, external.join(", "));
 }
