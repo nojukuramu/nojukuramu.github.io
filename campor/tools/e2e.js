@@ -126,7 +126,8 @@ const server = http.createServer((req, res) => {
       check("the photo is shot and saved to " + path.basename(out), fs.statSync(out).size > 10000);
     }
 
-    const real = errors.filter((e) => !/GPU stall|GL Driver Message/.test(e));
+    /* TFLite announces its CPU delegate on the error stream; that is not an error */
+    const real = errors.filter((e) => !/GPU stall|GL Driver Message|XNNPACK delegate/.test(e));
     check("no page errors", !real.length, real.slice(0, 3).join(" | "));
   } catch (e) {
     check("the run finished", false, e.message.split("\n")[0]);
