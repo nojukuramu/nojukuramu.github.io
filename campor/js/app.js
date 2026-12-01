@@ -18,19 +18,25 @@ var CP = CP || {};
 
   var $ = function (id) { return document.getElementById(id); };
 
-  var settings = { stop: 3, quality: "auto", highlights: true, mirror: true, zoom: 0 };
+  var EYES = ["near", "left", "right"];
+  var settings = { stop: 3, quality: "auto", highlights: true, mirror: true, zoom: 0, eye: "near" };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
+  if (EYES.indexOf(settings.eye) < 0) settings.eye = "near";
   function save() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch (e) {} }
 
   var view = 0;                 /* 0 photo, 1 depth, 2 subject */
   var zoom = { cur: ZOOMS[settings.zoom] || 1, target: ZOOMS[settings.zoom] || 1 };
   var focus = { auto: true, manual: 0.6, cur: 0.75, target: 0.75 };
-  var subj = { mode: "auto", pt: null, track: null, d: 0.75, at: [0.5, 0.45], person: false, comp: null, headSize: 0, mag: 1, magTarget: 1 };
+  var subj = { mode: "auto", pt: null, track: null, eye: "", d: 0.75, at: [0.5, 0.45], person: false, comp: null, headSize: 0, mag: 1, magTarget: 1 };
   var face = null;
   var lastFaceLook = 0;
   var latest = { depth: null, mask: null };
   var tier = settings.quality === "auto" ? 1 : ({ low: 0, medium: 1, high: 2 })[settings.quality] || 1;
   var perf = { ema: 16, slowFor: 0, fastFor: 0, last: 0, dropped: {} };
+  /* crop1 is the whole 1x frame: what both models see and what is blurred.
+     crop is the zoomed part of it that is on screen. Everything the subject
+     code calls q (taps, the reticle, the face) is in crop's space. */
+  var crop1 = [0, 0, 1, 1];
   var crop = [0, 0, 1, 1];
   var srcKey = "";
   var stillRuns = 0;
@@ -48,12 +54,12 @@ var CP = CP || {};
     return [(1 - cw) / 2, (1 - ch) / 2, cw, ch];
   }
 
-  /* Output (q) space to a map computed for another crop: the map was made
-     from the frame as it was cropped then, the picture is cropped as it is
-     now, and during a zoom the two differ. */
-  function mapFor(mc) {
-    if (!mc) return [0, 0, 1, 1];
-    return [(crop[0] - mc[0]) / mc[2], (crop[1] - mc[1]) / mc[3], crop[2] / mc[2], crop[3] / mc[3]];
+  /* One crop's 0..1 space to a map made for another: the maps are made
+     from crop1, the screen shows crop. c defaults to the screen. */
+  function mapFor(mc, c) {
+    c = c || crop;
+    if (!mc) mc = crop1;
+    return [(c[0] - mc[0]) / mc[2], (c[1] - mc[1]) / mc[3], c[2] / mc[2], c[3] / mc[3]];
   }
 
   function sampleMap(m, qx, qy) {
@@ -112,6 +118,8 @@ var CP = CP || {};
         var vx = M.crop[0] + (kx * G + 1.5) / M.w * M.crop[2];
         var vy = M.crop[1] + (ky * G + 1.5) / M.h * M.crop[3];
         var qx = (vx - crop[0]) / crop[2], qy = (vy - crop[1]) / crop[3];
+        /* zoomed in, only the part of a person that is on screen counts */
+        if (qx < 0 || qy < 0 || qx > 1 || qy > 1) continue;
         var d = D ? sampleMap(D, qx, qy) : 0.8;
         if (d == null) d = 0.5;
         c.pts.push([qx, qy, d]);
@@ -121,24 +129,53 @@ var CP = CP || {};
       comps.push(c);
     }
     var total = gw * gh;
-    comps = comps.filter(function (c) { return c.cells.length / total > 0.006; });
+    /* area in screen terms, so a zoomed-in person is as big as they look */
+    var shown = total * crop1[2] * crop1[3] / (crop[2] * crop[3]);
+    comps = comps.filter(function (c) { return c.pts.length / shown > 0.006; });
     comps.forEach(function (c) {
-      c.area = c.cells.length / total;
+      c.area = c.pts.length / shown;
       c.cx = c.sx / c.pts.length;
       c.dMed = median(c.pts.map(function (p) { return p[2]; }));
     });
     return { comps: comps, label: label, gw: gw, gh: gh };
   }
 
-  /* Where on a person to focus: the face. The face detector's box when it
-     has a recent one inside this person; otherwise the top of the person,
-     which for a standing figure is the head and for a close portrait at
-     least the hairline, a little behind the eyes. */
+  /* The depth at an eye: a small patch, the size of the eye socket, so the
+     median is the eye and lid and not the bridge of the nose. */
+  function eyeDepth(e, fw) {
+    var r = fw * 0.07, v = [];
+    for (var j = -1; j <= 1; j++) for (var i = -1; i <= 1; i++) {
+      var d = sampleMap(latest.depth, e[0] + i * r, e[1] + j * r);
+      if (d != null) v.push(d);
+    }
+    return median(v);
+  }
+
+  /* Which eye to focus on: the subject's left or right as chosen, or the
+     nearer of the two (larger disparity). Eyes come sorted by image x, and
+     the one on the image's left is the subject's right eye. */
+  function pickEye(f) {
+    if (!f.eyes) return null;
+    var R = { at: f.eyes[0], d: eyeDepth(f.eyes[0], f.q[2]), which: "right" };
+    var L = { at: f.eyes[1], d: eyeDepth(f.eyes[1], f.q[2]), which: "left" };
+    if (R.d == null || L.d == null) return R.d == null ? (L.d == null ? null : L) : R;
+    if (settings.eye === "left") return L;
+    if (settings.eye === "right") return R;
+    return L.d > R.d ? L : R;
+  }
+
+  /* Where on a person to focus: an eye. The face detector's eyes when it has
+     a recent face inside this person, its box when it found no eyes;
+     otherwise the top of the person, which for a standing figure is the
+     head and for a close portrait at least the hairline, a little behind
+     the eyes. */
   function headOf(c) {
     var f = face;
     if (f && performance.now() - f.t < 900) {
       var fx = f.q[0] + f.q[2] / 2, fy = f.q[1] + f.q[3] / 2;
       if (fx > c.minX - 0.03 && fx < c.maxX + 0.03 && fy > c.minY - 0.03 && fy < c.maxY) {
+        var eye = pickEye(f);
+        if (eye) return { d: eye.d, at: eye.at, size: f.q[3], face: true, eye: eye.which };
         var v = [];
         /* the middle of the face box: eyes, nose, cheeks; not the hair or
            the background at its corners */
@@ -178,7 +215,8 @@ var CP = CP || {};
     var found = CP.subject.findFaces(src.el, src.w, src.h, rect);
     if (!found.length) return;
     var f = found[0];
-    face = { t: performance.now(), q: [(f.x - crop[0]) / crop[2], (f.y - crop[1]) / crop[3], f.w / crop[2], f.h / crop[3]] };
+    var toQ = function (p) { return [(p[0] - crop[0]) / crop[2], (p[1] - crop[1]) / crop[3]]; };
+    face = { t: performance.now(), q: [(f.x - crop[0]) / crop[2], (f.y - crop[1]) / crop[3], f.w / crop[2], f.h / crop[3]], eyes: f.eyes ? f.eyes.map(toQ) : null };
   }
 
   function nearestComp(P, x, y) {
@@ -204,6 +242,7 @@ var CP = CP || {};
        point      anything else that was tapped, by where it is on screen */
   function updateSubject() {
     var D = latest.depth, M = latest.mask;
+    subj.eye = "";
     var P = M ? people(M, D) : { comps: [] };
     var chosen = null, d0 = null;
 
@@ -217,7 +256,7 @@ var CP = CP || {};
       chosen = chosen || nearestComp(P, subj.track[0], subj.track[1]);
       if (chosen) {
         var h = headOf(chosen);
-        d0 = h.d; subj.at = h.at; subj.track = h.at; subj.headSize = h.size;
+        d0 = h.d; subj.at = h.at; subj.track = h.at; subj.headSize = h.size; subj.eye = h.eye || "";
       } else {
         /* they stepped out, or the finder lost them for a frame: hold the
            focus where it was rather than hunting */
@@ -236,6 +275,7 @@ var CP = CP || {};
       d0 = head.d;
       subj.at = head.at;
       subj.headSize = head.size;
+      subj.eye = head.eye || "";
     } else {
       subj.headSize = 0;
       d0 = D ? D.focus : 0.8;
@@ -263,14 +303,20 @@ var CP = CP || {};
   function labels() {
     $("tab-f").textContent = fmtStop(STOPS[settings.stop]);
     $("tab-focus").textContent = focus.auto ? "AF" : "MF";
-    $("tab-subject").textContent = subj.mode !== "auto" ? "Picked" : subj.person ? "Person" : "Auto";
+    $("tab-subject").textContent = subj.eye ? (subj.eye === "left" ? "L eye" : "R eye") : subj.mode !== "auto" ? "Picked" : subj.person ? "Person" : "Auto";
     $("subject-line").textContent =
       subj.mode === "person" ? "Following the person you tapped." :
       subj.mode === "point" ? "Focused where you tapped." :
-      subj.person ? "Nearest person's face. Tap to pick another." :
+      subj.eye ? "On the " + (settings.eye === "near" ? "nearer eye (" + subj.eye + ")" : subj.eye + " eye") + ". Tap to pick another." :
+      subj.person ? "Nearest person. Tap to pick another." :
       "Nobody in frame: the nearer middle. Tap to pick.";
     $("af-btn").classList.toggle("on", focus.auto);
     $("subject-auto").classList.toggle("on", subj.mode === "auto");
+    document.querySelectorAll("[data-eye]").forEach(function (b) {
+      var on = b.getAttribute("data-eye") === settings.eye;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
   }
 
   function fmtStop(n) { return n < 10 && n % 1 ? n.toFixed(1) : String(n); }
@@ -321,7 +367,6 @@ var CP = CP || {};
       b.classList.toggle("on", on);
       b.setAttribute("aria-checked", on ? "true" : "false");
     });
-    CP.camera.setHardwareZoom(zoom.target);
   }
 
   function setView(v) {
@@ -348,7 +393,6 @@ var CP = CP || {};
       wasLive = true;
       onNewSource();
       $("flip").disabled = false;
-      CP.camera.setHardwareZoom(zoom.target);
     }, function (err) {
       var n = err && err.name;
       if (n === "NotAllowedError" || n === "SecurityError") overlay("Camera access was not allowed.", true);
@@ -399,19 +443,23 @@ var CP = CP || {};
     var lz = Math.log(zoom.cur), lt = Math.log(zoom.target);
     var zooming = Math.abs(lz - lt) > 0.002;
     zoom.cur = zooming ? Math.exp(lz + (lt - lz) * (1 - Math.exp(-dt * 10))) : zoom.target;
-    var dz = Math.max(1, zoom.cur / CP.camera.hardwareZoom());
-    var nc = cropFor(src.w, src.h, dz);
-    if (Math.abs(nc[2] - crop[2]) > 1e-4 || Math.abs(nc[0] - crop[0]) > 1e-4) { stillRuns = 0; resize(); }
+    /* The models always get the 1x frame; the zoom only moves what is
+       shown, so a zoom never restarts the depth map or a still's runs. */
+    var c1 = cropFor(src.w, src.h, 1);
+    if (Math.abs(c1[2] - crop1[2]) > 1e-4 || Math.abs(c1[0] - crop1[0]) > 1e-4) stillRuns = 0;
+    crop1 = c1;
+    var nc = cropFor(src.w, src.h, zoom.cur);
+    var zoomed = Math.abs(nc[2] - crop[2]) > 1e-4;
     crop = nc;
+    if (zoomed) { resize(); if (!zooming) updateSubject(); }
 
     if (!src.still || stillRuns === 0) CP.render.uploadSource(src.el, src.w, src.h);
 
-    if (zooming) CP.depth.reset();
     CP.depth.unstick();
     if (!src.still || stillRuns < 4) {
-      if (CP.depth.submit(src.el, src.w, src.h, crop, src.still) && src.still) stillRuns++;
+      if (CP.depth.submit(src.el, src.w, src.h, crop1, src.still) && src.still) stillRuns++;
     }
-    if (!src.still || stillRuns < 6) CP.subject.submit(src.el, src.w, src.h, crop);
+    if (!src.still || stillRuns < 6) CP.subject.submit(src.el, src.w, src.h, crop1);
 
     /* the face detector is the costliest thing on this thread; five looks
        a second is plenty to follow a face */
@@ -427,14 +475,26 @@ var CP = CP || {};
 
   function params() {
     var t = TIERS[tier];
+    var N = STOPS[settings.stop];
+    var mc = latest.depth ? latest.depth.crop : crop1;
     return {
+      crop1: crop1,
+      dMap1: mapFor(mc, crop1),
       crop: crop,
-      dMap: latest.depth ? mapFor(latest.depth.crop) : [0, 0, 1, 1],
+      dMap: mapFor(mc, crop),
+      /* where the screen sits inside the 1x frame, for the renderer's crop */
+      sub: mapFor(crop1, crop),
       focus: focus.cur,
-      fstop: STOPS[settings.stop],
-      /* A longer lens blurs more at the same f-number. A digital crop
-         only enlarges the blur it already had; this sits between the two. */
-      zoomGain: Math.pow(zoom.cur, 0.6) * subj.mag,
+      fstop: N,
+      /* Depth of field: the half-width, in disparity, of the zone either
+         side of the focal plane that stays sharp. It grows with the
+         f-number, as a real lens's does, and with a smaller (further)
+         subject, which is why a full-length figure at f/8 is sharp head to
+         foot while a face at f/1.4 has soft ears. */
+      band: Math.min(0.6, 0.01 * N / subj.mag),
+      /* Zoom is a crop of this picture, so it adds no blur of its own: the
+         crop simply magnifies the blur that is there. */
+      zoomGain: subj.mag,
       view: view,
       hi: settings.highlights ? 1 : 0,
       bh: t.bh,
@@ -546,6 +606,9 @@ var CP = CP || {};
     });
     $("af-btn").addEventListener("click", function () { focus.auto = true; focus.target = subj.d; labels(); showReticle(); });
 
+    document.querySelectorAll("[data-eye]").forEach(function (b) {
+      b.addEventListener("click", function () { settings.eye = b.getAttribute("data-eye"); save(); updateSubject(); showReticle(); });
+    });
     $("subject-auto").addEventListener("click", function () { subj.mode = "auto"; subj.pt = null; subj.track = null; focus.auto = true; updateSubject(); showReticle(); });
 
     var finder = $("finder");
@@ -681,7 +744,7 @@ var CP = CP || {};
     return { bad: bad, p5: v[Math.floor(v.length * 0.05)], p95: v[Math.floor(v.length * 0.95)] };
   }
 
-  CP.app = { params: params, state: function () { return { focus: focus, subj: subj, zoom: zoom, tier: tier, crop: crop, depth: !!latest.depth, mask: !!latest.mask, depthStats: depthStats(), shots: shots.length }; } };
+  CP.app = { params: params, state: function () { return { focus: focus, subj: subj, zoom: zoom, tier: tier, crop: crop, crop1: crop1, eye: settings.eye, depth: !!latest.depth, mask: !!latest.mask, depthStats: depthStats(), shots: shots.length }; } };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
