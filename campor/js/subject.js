@@ -95,7 +95,11 @@ CP.subject = (function () {
   }
 
   /* Faces inside rect = [x, y, w, h] of the source (0..1). Returned in the
-     same 0..1 source coordinates, best first. */
+     same 0..1 source coordinates, best first, each with its two eyes when
+     the detector gave them. BlazeFace's first two keypoints are the eyes;
+     rather than trust its idea of which is "right", they are sorted by
+     where they sit in the unmirrored frame: the one on the image's left is
+     the subject's own right eye, as a photographer would say it. */
   function findFaces(el, srcW, srcH, rect) {
     if (!faces) return [];
     var sx = rect[0] * srcW, sy = rect[1] * srcH, sw = rect[2] * srcW, sh = rect[3] * srcH;
@@ -110,7 +114,16 @@ CP.subject = (function () {
       (r.detections || []).forEach(function (d) {
         var b = d.boundingBox;
         if (!b) return;
+        var eyes = null, kp = d.keypoints || [];
+        if (kp.length >= 2) {
+          eyes = [kp[0], kp[1]].map(function (p) {
+            /* normalised to the 256 square, though some builds give pixels */
+            var px = p.x > 1.5 ? p.x : p.x * FACE, py = p.y > 1.5 ? p.y : p.y * FACE;
+            return [rect[0] + (px / k) / srcW, rect[1] + (py / k) / srcH];
+          }).sort(function (a, c) { return a[0] - c[0]; });
+        }
         out.push({
+          eyes: eyes,
           x: rect[0] + (b.originX / k) / srcW, y: rect[1] + (b.originY / k) / srcH,
           w: (b.width / k) / srcW, h: (b.height / k) / srcH,
           score: d.categories && d.categories[0] ? d.categories[0].score : 0

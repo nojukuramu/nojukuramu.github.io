@@ -160,6 +160,13 @@ svg { width: 22px; height: 22px; display: block; flex: none; }
 }
 .pill.on { background: var(--accent); color: var(--accent-ink); }
 
+.eyes { display: flex; flex: none; background: var(--panel-2); border-radius: 14px; padding: 2px; }
+.eyes button { height: 24px; padding: 0 9px; border-radius: 12px; font-size: 12px; font-weight: 600; color: var(--dim); }
+.eyes button.on { background: var(--bg); color: var(--accent); }
+/* on a narrow phone the eye picker needs the room; the reticle and the tab
+   already say what is in focus */
+@media (max-width: 400px) { .subject-line { visibility: hidden; } }
+
 input[type=range] {
   -webkit-appearance: none; appearance: none; background: transparent; height: 32px; margin: 0;
 }

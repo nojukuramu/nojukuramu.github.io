@@ -19,6 +19,12 @@
  *          upsample against the full-resolution frame, so where sharp turns
  *          to blurred follows the edges in the picture.
  *
+ * Zoom is a crop, and only comp knows about it. prep, tile and blur always
+ * work on the whole 1x frame with the whole 1x depth map; comp draws the
+ * zoomed part of that. So zooming in never changes what the model saw or
+ * how anything was blurred, it only magnifies it: the depth view at 10x is
+ * the 1x depth map under a loupe, which is the point of it.
+ *
  * Nothing is masked. The subject finder only decides where the focal plane
  * is (app.js); every pixel's blur then comes from the depth map alone, as
  * through a real lens: a face in focus, an ear a little soft, a hand held
@@ -26,8 +32,15 @@
  *
  * Why disparity: the model returns inverse depth, and a thin lens's blur
  * diameter is proportional to |1/z - 1/z_focus|. So the circle of
- * confusion is simply strength * (d - d_focus), with strength falling as
- * the f-number rises and growing with focal length (zoom). */
+ * confusion is strength * (d - d_focus).
+ *
+ * The f-number works mostly through depth of field, not through blur
+ * strength: uBand is a zone of disparity either side of the focal plane
+ * that stays sharp, and it widens in proportion to the f-number (as a real
+ * lens's DoF does). Beyond it the blur grows at a rate that falls only
+ * gently with the f-number. So stopping down brings more of the scene in
+ * front of and behind the subject into focus, while what is still outside
+ * the zone is still visibly out of focus. */
 "use strict";
 
 var CP = CP || {};
@@ -137,7 +150,7 @@ CP.render = (function () {
   ].join("\n");
 
   var FS_COMP = "#version 300 es\nprecision highp float;\nin vec2 vUv; out vec4 o;\n" + COMMON + "\n" + [
-    "uniform sampler2D tA, tB; uniform int uView; uniform float uFlipY;",
+    "uniform sampler2D tA, tB; uniform int uView; uniform float uFlipY; uniform vec4 uSub;",
     /* Inferno, as a polynomial fit: dark violet far, through red and
        orange, to pale near. Perceptually even, so equal steps of depth read
        as equal steps of colour, and it is legible to most colour-blind
@@ -152,7 +165,8 @@ CP.render = (function () {
     "  vec2 f = vec2(vUv.x, mix(vUv.y, 1.-vUv.y, uFlipY));",
     "  vec2 q = vec2(f.x, 1.-f.y);",
     "  vec3 sharp = vid(q);",
-    "  vec4 a = texture(tA, f); vec4 b = texture(tB, f);",
+"  vec2 q1 = uSub.xy + q*uSub.zw;",
+    "  vec4 b = texture(tB, vec2(q1.x, 1.-q1.y));",
     "  float z = depthJBU(q, sharp);",
     "  float cs = cocOf(z);",
     "  float t = smoothstep(.2, .9, abs(cs));",
@@ -166,6 +180,10 @@ CP.render = (function () {
     "    float fw = max(fwidth(z), 1e-5);",
     "    float line = (1. - smoothstep(fw*.75, fw*2., abs(z-uFocus))) * smoothstep(.0004, .002, fw);",
     "    col = mix(col, vec3(.35,.95,1.), line);",
+    /* and the edges of the sharp zone, fainter: everything between the two
+       dashed-looking contours is inside the depth of field */
+    "    float edge = (1. - smoothstep(fw*.75, fw*2., abs(abs(z-uFocus)-uBand))) * smoothstep(.0004, .002, fw) * step(.004, uBand);",
+    "    col = mix(col, vec3(.35,.95,1.), edge*.45);",
     "  } else if (uView == 2) {",
     /* the focus zone: what this aperture keeps sharp, in colour */
     "    float keep = 1.-smoothstep(.15,.6,abs(cs));",
@@ -297,9 +315,10 @@ CP.render = (function () {
     if (loc) gl.uniform1i(loc, unit);
   }
 
-  function common(u, s) {
-    gl.uniform4fv(u.uCrop, s.crop);
-    gl.uniform4fv(u.uDMap, s.dMap);
+  /* full: the 1x frame (prep); otherwise the zoomed crop (comp). */
+  function common(u, s, full) {
+    gl.uniform4fv(u.uCrop, full ? s.crop1 : s.crop);
+    gl.uniform4fv(u.uDMap, full ? s.dMap1 : s.dMap);
     if (u.uDepthSize) gl.uniform2f(u.uDepthSize, depthSize[0], depthSize[1]);
     gl.uniform1f(u.uFocus, s.focus);
     gl.uniform1f(u.uStrength, s.strength);
@@ -309,23 +328,23 @@ CP.render = (function () {
     bind(1, tex.depth, u.tDepth);
   }
 
-  /* s: { crop, dMap, focus, fstop, zoomGain,
+  /* s: { crop1, dMap1, crop, dMap, sub, focus, fstop, band, zoomGain,
           view, hi, bh, rs } — see app.js for where each comes from. */
   function draw(s, out) {
     ensureTargets(s.bh);
     s.maxR = Math.round(s.bh * 0.042);
-    /* Blur radius, in blur-resolution pixels, per unit of disparity: about
-       5% of the frame's height per unit at f/1.4, inversely with the
-       f-number, up with focal length. */
-    s.strength = 0.05 * 1.4 / s.fstop * s.zoomGain * s.bh;
-    s.band = 0.012;
+    /* Blur radius, in blur-resolution pixels, per unit of disparity beyond
+       the sharp zone: about 5% of the 1x frame's height per unit at f/1.4,
+       falling gently as the aperture closes. The zone (s.band) does most of
+       the aperture's work. */
+    s.strength = 0.05 * Math.pow(1.4 / s.fstop, 0.6) * s.zoomGain * s.bh;
     gl.bindVertexArray(vao);
     gl.disable(gl.BLEND);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb.a.f);
     gl.viewport(0, 0, size.bw, size.bh);
     var P = progs.prep; gl.useProgram(P.p);
-    common(P.u, s);
+    common(P.u, s, true);
     gl.uniform2f(P.u.uTexel, 1 / size.bw, 1 / size.bh);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -353,7 +372,8 @@ CP.render = (function () {
     else { gl.bindFramebuffer(gl.FRAMEBUFFER, null); w = cv.width; h = cv.height; }
     gl.viewport(0, 0, w, h);
     P = progs.comp; gl.useProgram(P.p);
-    common(P.u, s);
+    common(P.u, s, false);
+    gl.uniform4fv(P.u.uSub, s.sub);
     bind(3, fb.a.t, P.u.tA);
     bind(4, fb.b.t, P.u.tB);
     gl.uniform1i(P.u.uView, out ? 0 : s.view);

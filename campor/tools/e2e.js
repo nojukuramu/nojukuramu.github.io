@@ -121,11 +121,19 @@ const server = http.createServer((req, res) => {
     await page.waitForFunction(() => Math.abs(CP.app.state().zoom.cur - 10) < 0.05, null, { timeout: 60000 }).catch(() => {});
     const z = await page.evaluate(() => CP.app.state());
     check("10x zoom crops to a tenth", Math.abs(z.zoom.cur - 10) < 0.05 && z.crop[3] < 0.11, JSON.stringify(z.crop));
+    check("and the models still see the whole frame", z.crop1[3] > 0.99 || z.crop1[2] > 0.99, JSON.stringify(z.crop1));
     await click('[data-zoom="0"]');
     await page.waitForFunction(() => Math.abs(CP.app.state().zoom.cur - 1) < 0.01, null, { timeout: 60000 }).catch(() => {});
 
     await page.evaluate(() => { const r = document.getElementById("f-range"); r.value = "0"; r.dispatchEvent(new Event("input")); });
     check("the aperture slider sets f/1", await page.evaluate(() => CP.app.params().fstop === 1 && document.getElementById("tab-f").textContent === "1"));
+    const b1 = await page.evaluate(() => CP.app.params().band);
+    await page.evaluate(() => { const r = document.getElementById("f-range"); r.value = "10"; r.dispatchEvent(new Event("input")); });
+    const b16 = await page.evaluate(() => CP.app.params().band);
+    check("closing the aperture deepens the sharp zone", b16 > b1 * 10, b1 + " to " + b16);
+    await click('[data-eye="left"]');
+    check("the eye picker sets the left eye", await page.evaluate(() => CP.app.state().eye === "left"));
+    await click('[data-eye="near"]');
     /* back to f/2.8: f/1 is the most expensive blur there is, and software GL crawls under it */
     await page.evaluate(() => { const r = document.getElementById("f-range"); r.value = "5"; r.dispatchEvent(new Event("input")); });
 
@@ -158,7 +166,7 @@ const server = http.createServer((req, res) => {
       await page.waitForFunction(() => CP.app.state().depth && CP.camera.source() && CP.camera.source().still, null, { timeout: 120000 });
       await page.waitForTimeout(5000);
       const s = await page.evaluate(() => CP.app.state().subj);
-      process.stdout.write("    subject: " + (s.person ? "person" : "depth") + ", blur x" + s.mag.toFixed(2) + " for its size, at " + s.at.map((v) => v.toFixed(2)).join(", ") + ", focus " + s.d.toFixed(2) + "\n");
+      process.stdout.write("    subject: " + (s.person ? "person" : "depth") + (s.eye ? ", " + s.eye + " eye" : "") + ", blur x" + s.mag.toFixed(2) + " for its size, at " + s.at.map((v) => v.toFixed(2)).join(", ") + ", focus " + s.d.toFixed(2) + "\n");
       await click("#shutter");
       await page.waitForFunction(() => CP.app.state().shots === 2, null, { timeout: 120000 });
       const b64 = await page.evaluate(async () => {

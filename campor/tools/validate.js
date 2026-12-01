@@ -169,6 +169,13 @@ section("Static: house rules");
   const render = read("js/render.js");
   check("the blur is the depth map's alone: no mask reaches the renderer", !/tMask|setMask|protect\(/.test(render) && !/setMask/.test(read("js/app.js")));
   check("the blur scales with the subject's size in frame", /zoomGain: [^\n]*subj\.mag/.test(read("js/app.js")));
+  const app = read("js/app.js");
+  check("zoom is a crop after depth: both models get the 1x frame", /CP\.depth\.submit\([^)]*crop1/.test(app) && /CP\.subject\.submit\([^)]*crop1/.test(app));
+  check("zoom never asks the sensor", !/setHardwareZoom|hardwareZoom/.test(app + read("js/camera.js")));
+  check("the blur passes run on the 1x frame, only comp is cropped", /common\(P\.u, s, true\)/.test(render) && /uSub/.test(render));
+  check("the aperture sets a sharp zone that widens with the f-number", /band: [^\n]*\* N/.test(app) && /uBand/.test(render));
+  const eyes = [...html.matchAll(/data-eye="(\w+)"/g)].map((m) => m[1]).join(",");
+  check("the eye picker offers near, left and right", eyes === "near,left,right", eyes);
   const external = [...html.matchAll(/(?:src|href)="(https?:[^"]+)"/g)].map((m) => m[1]);
   check("nothing loaded from another origin (COEP would refuse it)", !external.length, external.join(", "));
 }

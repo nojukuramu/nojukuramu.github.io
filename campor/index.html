@@ -11,13 +11,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="mobile-web-app-capable" content="yes" />
 
-<link rel="manifest" href="manifest.webmanifest?v=3" />
+<link rel="manifest" href="manifest.webmanifest?v=4" />
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="icons/apple-touch.png" />
 
-<link rel="stylesheet" href="css/campor.css?v=3" />
+<link rel="stylesheet" href="css/campor.css?v=4" />
 <!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. -->
-<script>window.CP_VERSION = "3"; window.CP_ASSET_V = "3";</script>
+<script>window.CP_VERSION = "4"; window.CP_ASSET_V = "4";</script>
 <!-- The models are the slow part, so the browser is told about them before any script runs. -->
 <link rel="modulepreload" href="vendor/ort/ort.webgpu.min.mjs" />
 <link rel="modulepreload" href="vendor/mediapipe/vision_bundle.mjs" />
@@ -98,7 +98,12 @@
       <div class="dial-panel" data-panel="subject" role="tabpanel" hidden>
         <div class="row">
           <button id="subject-auto" class="pill on">Auto</button>
-          <span class="hint subject-line" id="subject-line">Tap the picture to pick a subject.</span>
+          <div class="eyes" role="radiogroup" aria-label="Which eye">
+            <button data-eye="near" role="radio">Near eye</button>
+            <button data-eye="left" role="radio">Left</button>
+            <button data-eye="right" role="radio">Right</button>
+          </div>
+          <span class="hint subject-line" id="subject-line" aria-live="polite">Tap the picture to pick a subject.</span>
           <button class="info-dot" data-info="subject" aria-label="About the subject" data-icon="info"></button>
         </div>
       </div>
@@ -182,14 +187,14 @@
   </div>
 </div>
 
-<script src="js/icons.js?v=3"></script>
+<script src="js/icons.js?v=4"></script>
 <script>CP.icons.paint();</script>
-<script src="js/info.js?v=3"></script>
-<script src="js/update.js?v=3"></script>
-<script src="js/camera.js?v=3"></script>
-<script src="js/depth.js?v=3"></script>
-<script src="js/subject.js?v=3"></script>
-<script src="js/render.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/info.js?v=4"></script>
+<script src="js/update.js?v=4"></script>
+<script src="js/camera.js?v=4"></script>
+<script src="js/depth.js?v=4"></script>
+<script src="js/subject.js?v=4"></script>
+<script src="js/render.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
 </body>
 </html>
