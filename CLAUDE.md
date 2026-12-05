@@ -94,6 +94,7 @@ next time that app is touched — reusing `routecast/static/js/update.js` or
 | `burst_dump` | yes | yes |
 | `bloomworks` | yes | yes |
 | `ballzooka` | yes | yes |
+| `idle_falling` | yes | yes |
 | `lastflame` | yes | yes |
 | `longlight` | yes | yes |
 | `rubiks` | yes | yes |
