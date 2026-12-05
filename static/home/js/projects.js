@@ -472,6 +472,36 @@
       c.fillStyle = "rgba(255,243,226,.85)"; c.fillRect(cx - 3, base - 16, 6, 10);
       c.fillStyle = a; c.fillRect(cx - 10, base - 7, 20, 8);
     },
+    /* a lit ball bouncing on a row of numbered boxes down a dark shaft;
+       the box under it counts down, breaks, and the ball drops through to
+       the next row — which is a little tougher */
+    fall: function (c, w, h, p, a) {
+      var bw = w * 0.11, gap = w * 0.012, n = 5, x0 = w / 2 - (n * bw + (n - 1) * gap) / 2;
+      var cyc = p % 3, row = Math.floor(p / 3), under = 2, hit = Math.floor(cyc / 0.5), broke = cyc > 2.4;
+      c.strokeStyle = "rgba(255,243,226,.18)"; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(x0 - gap * 3, 0); c.lineTo(x0 - gap * 3, h); c.moveTo(w - x0 + gap * 3, 0); c.lineTo(w - x0 + gap * 3, h); c.stroke();
+      var drop = broke ? Math.min(1, (cyc - 2.4) / 0.6) : 0, ry = h * 0.62 - drop * h * 0.34;
+      for (var r = 0; r < 2; r++) {
+        var y = ry + r * h * 0.34;
+        for (var i = 0; i < n; i++) {
+          if (r === 0 && i === under && broke) continue;
+          if ((i + row + r) % 4 === 3) continue;
+          var bx = x0 + i * (bw + gap), life = 3 + (row + r) * 2 + ((i * 7 + row) % 3);
+          if (r === 0 && i === under) life = Math.max(1, life - hit);
+          c.fillStyle = "rgba(120,86,56,.55)"; c.fillRect(bx, y - bw * 0.4, bw, bw * 0.8);
+          c.strokeStyle = "rgba(255,243,226,.35)"; c.strokeRect(bx, y - bw * 0.4, bw, bw * 0.8);
+          c.fillStyle = "#FFF3E2"; c.font = "800 " + Math.round(bw * 0.38) + "px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+          c.fillText(String(life), bx + bw / 2, y + 1);
+        }
+      }
+      var t = (cyc % 0.5) / 0.5, bxc = x0 + under * (bw + gap) + bw / 2;
+      var by = broke ? ry - bw * 0.4 - 6 + drop * h * 0.34 : ry - bw * 0.4 - 6 - Math.sin(t * Math.PI) * h * 0.2;
+      var g = c.createRadialGradient(bxc, by, 1, bxc, by, h * 0.3);
+      g.addColorStop(0, "rgba(255,170,90,.35)"); g.addColorStop(1, "rgba(255,120,40,0)");
+      c.fillStyle = g; c.fillRect(0, 0, w, h);
+      c.fillStyle = a; c.beginPath(); c.arc(bxc, by, 5, 0, 6.283); c.fill();
+      c.fillStyle = "#FFF3E2"; c.beginPath(); c.arc(bxc - 1.5, by - 1.5, 1.6, 0, 6.283); c.fill();
+    },
     /* an oil lamp in the dark, its flame guttering, and now and then two
        points of eyeshine where the light does not reach */
     lamp: function (c, w, h, p, a) {
@@ -649,6 +679,10 @@
       desc: "The cannon game from the ads, in 3D, except you can actually play it.",
       hi: ["Steer a stream of balls through gates that multiply it", "Perks, Fever, bosses, a shop, Endless and a Daily", "No ads — the free revive and the bonus wheel are free"],
       tags: ["Three.js", "arcade", "offline"] },
+    { name: "Idle Falling", href: "idle_falling/", badge: "Idle game", accent: "#FF9A3D", kind: "games", motif: "fall",
+      desc: "A ball falls forever down a shaft of boxes, and every box has a number of lives.",
+      hi: ["Break a box and the ball falls straight through; fail and it bounces and chips away", "Upgrades for gold, a draft of abilities and perks for every level, cores for every rebirth", "Six biomes in real CC0 textures and recordings, with four graphics settings"],
+      tags: ["Three.js", "idle", "offline"] },
     { name: "Velvet Room", href: "casino/", badge: "Casino", accent: "#D9A441", kind: "games", motif: "reels",
       desc: "A casino for play money: spin for chips, not cash.",
       hi: ["Three slots, roulette, blackjack and Gem Mines", "1,000 free chips every hour, nothing to buy or cash out", "Slots tuned to pay back about 96%, dealt by a secure RNG"],

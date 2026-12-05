@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Idle Falling — an endless fall through boxes</title>
+<meta name="description" content="A ball falls down an endless shaft, breaking boxes that each carry a number of lives. Breaking them pays for upgrades and drafts abilities; the shaft gets tougher forever. Idle, in 3D, with real textures and sound. Plays offline.">
+<meta name="theme-color" content="#120c08">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Idle Falling">
+<link rel="stylesheet" href="css/idle.css">
+<script type="importmap">{"imports":{"three":"./vendor/build/three.module.min.js"}}</script>
+<!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. Bumping it is what publishes an update. -->
+<script>window.IF_VERSION = "1";</script>
+</head>
+<body>
+<canvas id="view" aria-label="The shaft"></canvas>
+<canvas id="overlay" aria-hidden="true"></canvas>
+
+<div id="hud" hidden>
+  <div class="hud-top">
+    <div class="depth"><b id="depthTxt">0 m</b><small id="biomeTxt"></small></div>
+    <div class="grow"></div>
+    <div class="money"><span class="chip gold"><i data-icon="coin"></i><b id="goldTxt">0</b></span><small id="rateTxt"></small></div>
+    <button id="rebirthBtn" class="ibtn" aria-label="Rebirth and cores"><i data-icon="core"></i></button>
+    <button id="menuBtn" class="ibtn" aria-label="Pause and settings"><i data-icon="pause"></i></button>
+  </div>
+  <div class="bars">
+    <div class="xp" title="Experience"><i id="xpFill"></i><span id="lvlTxt">LV 1</span></div>
+    <div class="fever" title="Fever"><i id="feverFill"></i></div>
+  </div>
+  <div id="bossBar" class="boss" hidden><span>SEAL</span><div><i id="bossFill"></i></div><b id="bossTxt"></b></div>
+  <div class="hud-bot">
+    <button id="shopBtn" class="dockbtn" aria-label="Upgrades"><i data-icon="shop"></i><span>Upgrades</span><em id="shopDot" hidden></em></button>
+    <div id="abilities" class="abilities"></div>
+    <button id="draftBtn" class="dockbtn draft" aria-label="Level up" disabled><i data-icon="cards"></i><span>Level up</span><em id="draftN" hidden></em></button>
+  </div>
+</div>
+
+<aside id="sheet" class="sheet" hidden aria-label="Upgrades">
+  <div class="sheet-tabs" role="tablist">
+    <button data-tab="upgrades" class="on"><i data-icon="shop"></i>Upgrades</button>
+    <button data-tab="cores"><i data-icon="core"></i>Cores</button>
+    <button data-tab="skins"><i data-icon="ball"></i>Balls</button>
+    <button data-tab="stats"><i data-icon="chart"></i>Run</button>
+    <button id="sheetClose" class="ibtn small" aria-label="Close"><i data-icon="close"></i></button>
+  </div>
+  <div id="sheetBody" class="sheet-body"></div>
+</aside>
+
+<div id="screen" hidden></div>
+<div id="toast" hidden aria-live="polite"></div>
+<div id="loading"><b>IDLE FALLING</b><div class="lbar"><i id="loadFill"></i></div></div>
+
+<div id="info-scrim" hidden></div>
+<div id="info-sheet" role="dialog" aria-modal="true" aria-labelledby="info-title" hidden>
+  <div class="sheet-head"><h2 id="info-title"></h2><button id="info-close" class="ibtn" aria-label="Close"><i data-icon="close"></i></button></div>
+  <div id="info-body"></div>
+</div>
+
+<div id="update-bar" hidden>
+  <span>A new version of Idle Falling is ready.</span>
+  <button id="update-go" class="btn primary small">Reload</button>
+  <button id="update-later" class="ibtn small" aria-label="Later"><i data-icon="close"></i></button>
+</div>
+
+<noscript><p class="noscript">Idle Falling is a game, and games need JavaScript.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
