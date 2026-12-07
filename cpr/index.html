@@ -268,6 +268,7 @@
   #rm-cmp table { font-size:13px; margin:4px 0 6px; }
   .maplibregl-popup-content { background:var(--card); color:var(--ink); border-radius:12px; padding:8px 10px; font:13px Figtree, sans-serif; box-shadow:0 2px 10px #0004; }
   .maplibregl-popup-tip { border-top-color:var(--card) !important; border-bottom-color:var(--card) !important; }
+  .pin .i, #c-sun .i, #sunchip .i { width:1.05em; height:1.05em; vertical-align:-.17em; margin-right:.25em; }
   .pin { font:700 11px Figtree, sans-serif; color:#111; background:#fff; border-radius:8px; padding:2px 6px; box-shadow:0 1px 4px #0006; white-space:nowrap; border:2px solid var(--c, #E8962E); }
 </style>
 </head>
@@ -309,6 +310,10 @@
   <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 3.5l3 3-3 3M4 11.5v-1a4 4 0 0 1 4-4h12M7 20.5l-3-3 3-3M20 12.5v1a4 4 0 0 1-4 4H4"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><path d="M12 4.5 19.5 12 12 19.5 4.5 12z"/></symbol>
   <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.6 3.8 3.8 0 0 1-.3 7.4z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-peak" viewBox="0 0 24 24"><path d="M12 5 19.5 18.5h-15z"/></symbol>
   <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10" rx="1.5"/><path d="M2.5 19h19"/></symbol>
 </svg>
 
@@ -6289,31 +6294,42 @@ var qrcode = function() {
     }
   });
 
-  /* ---------- Send from the phone: PeerJS (WebRTC) data channel, protocol v1. The phone sends the same bytes Export for PC saves. ---------- */
-  var pcl = { peer: null, code: "", conn: null, timer: 0, dead: false };
+  /* ---------- Send from the phone: PeerJS (WebRTC) data channel, protocol v2 (v1 metas still accepted).
+     The phone sends the same bytes Export for PC saves. It dials twice with one session id (sid): first
+     LAN-only (no ICE servers, 6 s), then over the internet with CP_ICE (25 s). So a second connection with
+     the same sid is the same phone trying again, not a stranger, and a connection that drops before its
+     meta is a failed attempt, not a failed transfer: the code stays, because the phone is still using it. ---------- */
+  // Identical to the phone's list: the TURN relay only works when both ends offer it.
+  var CP_ICE = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" },
+    { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" }];
+  var STALL_MS = 60000, RENEW_MS = 600000;
+  var LINK = { lan: "Wi-Fi", internet: "the internet", relay: "a relay" };
+  var pcl = { peer: null, code: "", cur: null, timer: 0, dead: false, note: "" };
   function lst(t) { var e = $("pc-st"); if (e) e.textContent = t; }
   function lbar(f) { var b = $("pc-bar"); if (!b) return; b.hidden = f == null; if (f != null) $("pc-barf").style.width = Math.round(f * 100) + "%"; }
   function pcLink() {
     if (!window.Peer) return;
     var box = $("pc-link"); box.hidden = false;
-    var ICE = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" },
-      { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" }];
     function showCode(c) {
       pcl.code = c; $("pc-code").textContent = c.slice(0, 3) + " " + c.slice(3);
+      var cv = $("pc-qr");
       try {
-        var q = qrcode(0, "M"); q.addData("clickpanion://send?c=" + c); q.make();
-        var cv = $("pc-qr"), n = q.getModuleCount(), px = Math.floor(cv.width / (n + 2)), off = Math.floor((cv.width - px * n) / 2), x = cv.getContext("2d");
+        var q = qrcode(0, "M"); q.addData("clickpanion://send?c=" + c + "&v=2"); q.make();
+        var n = q.getModuleCount(), px = Math.floor(cv.width / (n + 2)), off = Math.floor((cv.width - px * n) / 2), x = cv.getContext("2d");
         x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = "#000";
         for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect(off + k * px, off + r * px, px, px);
       } catch (e) { cv.style.display = "none"; }
     }
     function newCode() { return String(Math.floor(Math.random() * 1e6)).padStart(6, "0"); }
     function stop() { clearTimeout(pcl.timer); try { pcl.peer && pcl.peer.destroy(); } catch (e) {} pcl.peer = null; }
+    function rotate() { if (!pcl.dead) { stop(); open(0); } }
+    // The reason the last transfer failed stays in front of "Waiting", or the new code would wipe it out.
+    function idle() { if (!pcl.cur && !pcl.dead) lst(pcl.note ? pcl.note + " Waiting for the phone." : pcl.code ? "Waiting for the phone" : "Getting a code…"); }
     function open(tries) {
       if (pcl.dead) return;
-      var c = newCode(), peer = new Peer("cpr-" + c, { config: { iceServers: ICE } });
+      var c = newCode(), peer = new Peer("cpr-" + c, { host: "0.peerjs.com", port: 443, path: "/", key: "peerjs", secure: true, config: { iceServers: CP_ICE } });
       pcl.peer = peer; var up = false;
-      peer.on("open", function () { up = true; showCode(c); if (!pcl.conn) lst("Waiting for the phone"); scheduleRenew(); });
+      peer.on("open", function () { up = true; showCode(c); idle(); scheduleRenew(); });
       peer.on("error", function (e) {
         if (peer !== pcl.peer) return;
         if (e && e.type === "unavailable-id" && tries < 8) { try { peer.destroy(); } catch (x) {} return open(tries + 1); }
@@ -6324,35 +6340,63 @@ var qrcode = function() {
       peer.on("disconnected", function () { if (peer === pcl.peer && !pcl.dead) { try { peer.reconnect(); } catch (e) {} } });
       peer.on("connection", onConn);
     }
+    // Every 10 minutes a fresh code, unless a transfer is under way (one that has sent its meta).
     function scheduleRenew() {
       clearTimeout(pcl.timer);
-      pcl.timer = setTimeout(function () { if (pcl.conn || pcl.dead) return scheduleRenew(); stop(); open(0); }, 600000);
+      pcl.timer = setTimeout(function () { if (pcl.dead) return; if (pcl.cur && pcl.cur.st.meta) return scheduleRenew(); drop(pcl.cur); rotate(); }, RENEW_MS);
     }
+    function refuse(conn) {
+      try { conn.send(JSON.stringify({ t: "hello", v: 2, busy: true })); } catch (e) {}
+      setTimeout(function () { try { conn.close(); } catch (e) {} }, 500);
+    }
+    // Retire a connection quietly: its close and error handlers see it is no longer current and do nothing.
+    function drop(c) { if (!c) return; clearTimeout(c.st.stall); if (pcl.cur === c) pcl.cur = null; try { c.conn.close(); } catch (e) {} }
     function onConn(conn) {
-      if (pcl.conn) { conn.on("open", function () { try { conn.send(JSON.stringify({ t: "hello", v: 1, busy: true })); } catch (e) {} setTimeout(function () { try { conn.close(); } catch (e) {} }, 500); }); return; }
-      if (loaded) { conn.on("open", function () { try { conn.send(JSON.stringify({ t: "hello", v: 1, busy: true })); } catch (e) {} setTimeout(function () { try { conn.close(); } catch (e) {} }, 500); }); return; }
-      pcl.conn = conn;
-      var st = { meta: null, chunks: [], got: 0, lastAck: 0, done: false };
+      var md = conn.metadata || {};
+      var c = { conn: conn, sid: typeof md.sid === "string" ? md.sid : "", attempt: +md.attempt || 0,
+        st: { meta: null, chunks: [], got: 0, lastAck: 0, done: false, stall: 0 } }, st = c.st;
+      if (!pcl.cur) { pcl.note = ""; lst("Phone found, connecting"); }
       function send(o) { try { conn.send(JSON.stringify(o)); } catch (e) {} }
+      // A failure before the meta leaves the code alone (the phone may be about to retry on it);
+      // one after the meta, or the end of a transfer, gets a fresh code so an old QR cannot be reused.
       function reset(msg) {
-        if (pcl.conn !== conn) return; pcl.conn = null; lbar(null); lst(msg);
-        try { conn.close(); } catch (e) {}
-        // a fresh code after every transfer, so an old QR cannot be reused
-        stop(); open(0);
+        if (pcl.cur !== c) return;
+        var past = !!st.meta; drop(c); lbar(null);
+        if (past) { pcl.note = msg; lst(msg); rotate(); } else idle();
       }
-      conn.on("open", function () { send({ t: "hello", v: 1, busy: false }); lst("Phone connected"); });
-      conn.on("close", function () { if (!st.done && pcl.conn === conn) reset("The phone disconnected. Try again."); });
-      conn.on("error", function () { if (!st.done && pcl.conn === conn) reset("The connection failed. Try again."); });
+      function armStall() {
+        clearTimeout(st.stall);
+        st.stall = setTimeout(function () { if (pcl.cur !== c || st.done) return; send({ t: "cancel" }); reset("Nothing arrived for a minute. Try again."); }, STALL_MS);
+      }
+      conn.on("open", function () {
+        if (pcl.dead) return refuse(conn);
+        if (loaded) return refuse(conn);
+        var cur = pcl.cur;
+        if (cur) {
+          var same = c.sid && cur.sid === c.sid;
+          // Busy only when a different phone (another sid) is already sending.
+          if (cur.st.meta && !same) return refuse(conn);
+          // The same phone, but an older attempt opening late, must not cut off the newer one mid-transfer.
+          if (cur.st.meta && same && c.attempt && cur.attempt > c.attempt) return refuse(conn);
+          drop(cur); lbar(null);
+        }
+        pcl.cur = c;
+        send({ t: "hello", v: 2, busy: false }); lst("Phone connected");
+      });
+      conn.on("close", function () { if (!st.done && pcl.cur === c) reset("The phone disconnected. Try again."); else if (!pcl.cur) idle(); });
+      conn.on("error", function () { if (!st.done && pcl.cur === c) reset("The connection failed. Try again."); else if (!pcl.cur) idle(); });
       conn.on("data", function (d) {
-        if (st.done) return;
+        if (st.done || pcl.cur !== c) return;
         if (typeof d === "string") {
           var m; try { m = JSON.parse(d); } catch (e) { return; }
           if (m.t === "meta") {
-            if (m.v !== 1) { send({ t: "no", why: "This page and the app are different versions. Reload the page and update the app." }); return reset("Version mismatch. Reload this page and update the app."); }
-            if (!(m.size > 0) || m.size > 1.5 * 1073741824) { send({ t: "no", why: "That ride is too big to send (over 1.5 GB). Use Export for PC." }); return reset("That ride is too big to send. Choose the file instead."); }
-            st.meta = m; send({ t: "ready" }); lst("Receiving 0 / " + Math.round(m.size / 1048576) + " MB"); lbar(0);
+            if (m.v !== 1 && m.v !== 2) { send({ t: "no", why: "This page and the app are different versions. Reload the page and update the app." }); st.meta = m; return reset("Version mismatch. Reload this page and update the app."); }
+            if (!(m.size > 0) || m.size > 1.5 * 1073741824) { send({ t: "no", why: "That ride is too big to send (over 1.5 GB). Use Export for PC." }); st.meta = m; return reset("That ride is too big to send. Choose the file instead."); }
+            st.meta = m; st.via = LINK[m.link] ? " over " + LINK[m.link] : "";
+            send({ t: "ready" }); lst("Receiving" + st.via + ": 0 / " + Math.round(m.size / 1048576) + " MB"); lbar(0); armStall();
           } else if (m.t === "end") {
             if (!st.meta) return;
+            clearTimeout(st.stall);
             if (st.got !== st.meta.size) { send({ t: "bad", why: "Size mismatch" }); return reset("The file didn't arrive complete. Try again."); }
             lst("Checking"); st.done = true;
             var blob = new Blob(st.chunks); st.chunks = []; // the Blob has its own copy; a long ride with photos is a lot to hold twice
@@ -6361,18 +6405,18 @@ var qrcode = function() {
               if (hex !== String(st.meta.sha256).toLowerCase()) { st.done = false; send({ t: "bad", why: "Checksum mismatch" }); return reset("The file arrived damaged. Try again."); }
               send({ t: "ok" });
               var file = new File([blob], st.meta.name || "ride.cpreplay.json", { type: "application/json" });
-              pcl.dead = true; pcl.conn = null; stop(); $("pc-link").hidden = true;
+              pcl.dead = true; pcl.cur = null; stop(); $("pc-link").hidden = true;
               setTimeout(function () { try { conn.close(); } catch (e) {} }, 800);
               go(file);
             }, function () { st.done = false; send({ t: "bad", why: "Could not check" }); reset("Could not check the file. Choose the file instead."); });
-          } else if (m.t === "cancel") { st.done = true; reset("The phone cancelled."); st.done = false; }
+          } else if (m.t === "cancel") { reset("The phone cancelled."); }
           return;
         }
         if (!st.meta) return;
         var n = d.byteLength != null ? d.byteLength : (d.size || 0);
         if (st.got + n > st.meta.size) { send({ t: "bad", why: "Too much data" }); return reset("The file arrived damaged. Try again."); }
-        st.chunks.push(d); st.got += n;
-        lbar(st.got / st.meta.size); lst("Receiving " + Math.round(st.got / 1048576) + " / " + Math.round(st.meta.size / 1048576) + " MB");
+        st.chunks.push(d); st.got += n; armStall();
+        lbar(st.got / st.meta.size); lst("Receiving" + st.via + ": " + Math.round(st.got / 1048576) + " / " + Math.round(st.meta.size / 1048576) + " MB");
         if (st.got - st.lastAck >= 1048576) { st.lastAck = st.got; send({ t: "ack", got: st.got }); }
       });
     }
@@ -6753,6 +6797,16 @@ var qrcode = function() {
   if (q.get("dark") === "1") document.documentElement.setAttribute("data-theme", "dark");
   var B = window.CPRides || { list: function () { return "[]"; }, close: function () { history.back(); }, open: function (p) { location.search = "?mode=" + p.split("/")[0] + "&id=" + p.split("/")[1]; } };
   function $(id) { return document.getElementById(id); }
+  /** Fills el with [iconId, text] runs: an SVG from the sprite, then plain text (never HTML, ride names are user input). */
+  function iconText(el, runs) {
+    el.textContent = "";
+    runs.forEach(function (r) {
+      if (!r) return;
+      if (r[0]) { var sv = document.createElementNS("http://www.w3.org/2000/svg", "svg"), u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+        sv.setAttribute("class", "i"); sv.setAttribute("aria-hidden", "true"); u.setAttribute("href", "#" + r[0]); sv.appendChild(u); el.appendChild(sv); }
+      if (r[1]) el.appendChild(document.createTextNode(r[1]));
+    });
+  }
   /** A photo's picture: served by the app at /photos/, or by the PC player from the imported file. */
   function photoSrc(f) { return (B.photoUrl && B.photoUrl(f)) || "/photos/" + ID + "/" + f; }
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
@@ -8029,7 +8083,8 @@ var qrcode = function() {
       starsDraw();
       if (shadows) try { shadows.update(su.az, su.alt, (day * (1 - 0.5 * gold) + 0.5 * gold) * (1 - 0.8 * grey), lat, lon); } catch (e) {}
       var chip = $("sunchip");
-      if (chip) chip.textContent = (su.alt > -1 ? "☀ " + Math.round(su.alt) + "°" : mo.alt > 0 ? "☾ " + Math.round(lit * 100) + "%" : "☾") + " " + P.name + (cl ? " · ☁ " + Math.round(cl.all) + "%" : "") + " · " + new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      if (chip) iconText(chip, [[su.alt > -1 ? "i-sun" : "i-moon", (su.alt > -1 ? Math.round(su.alt) + "°" : mo.alt > 0 ? Math.round(lit * 100) + "%" : "") + " " + P.name + (cl ? " · " : "")],
+        cl ? ["i-cloud", Math.round(cl.all) + "%"] : null, [null, " · " + new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })]]);
     }
 
     function starsDraw() {} // the star sky was removed: it cost a lot per frame at night
@@ -9839,7 +9894,7 @@ var qrcode = function() {
       statKeys.forEach(function (key) { var v = cleanStat[key](k, s), el = $("cs-" + key); if (el) el.textContent = v[0]; });
       if (chosen.prof && profImg) profDraw(k);
       if (chosen.trail) trailSet(k);
-      if (chosen.sun && sunNow) { var sn = sunNow; $("c-sun").textContent = (sn.su.alt > -1 ? "☀ " : "☾ ") + sn.phase + (sn.su.alt > -1 ? " · sun " + Math.round(sn.su.alt) + "°" : sn.mo.alt > 0 ? " · moon " + Math.round(sn.lit * 100) + "% lit" : "") + (sn.cloud ? " · ☁ " + Math.round(sn.cloud.all) + "%" : ""); } else $("c-sun").textContent = "";
+      if (chosen.sun && sunNow) { var sn = sunNow; iconText($("c-sun"), [[sn.su.alt > -1 ? "i-sun" : "i-moon", sn.phase + (sn.su.alt > -1 ? " · sun " + Math.round(sn.su.alt) + "°" : sn.mo.alt > 0 ? " · moon " + Math.round(sn.lit * 100) + "% lit" : "") + (sn.cloud ? " · cloud " + Math.round(sn.cloud.all) + "%" : "")]]); } else $("c-sun").textContent = "";
     }
     var rendering = false;
     function cleanStart(render) {
@@ -11099,8 +11154,8 @@ var qrcode = function() {
       if (EMBED) $("rm-mini").innerHTML = by === "ride" ? list.map(function (r) { return "<i style='display:inline-block;width:10px;height:6px;border-radius:2px;margin:0 3px 0 6px;background:" + r.color + "'></i>" + new Date(r.startMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }).join("") + " · tap a line" : h;
     }
     function clearPins() { pins.forEach(function (m) { m.remove(); }); pins = []; }
-    function pin(lnglat, text, color) {
-      var el = document.createElement("div"); el.className = "pin"; el.style.setProperty("--c", color); el.textContent = text;
+    function pin(lnglat, icon, text, color) {
+      var el = document.createElement("div"); el.className = "pin"; el.style.setProperty("--c", color); iconText(el, [[icon, text]]);
       pins.push(new maplibregl.Marker({ element: el }).setLngLat(lnglat).addTo(map));
     }
     // Start, finish and top speed of each ride, plus its name when only a few are shown.
@@ -11113,10 +11168,10 @@ var qrcode = function() {
         var P = R.pts, a = P[0], z = P[P.length - 1], ti = 0;
         P.forEach(function (p, i) { if ((p.s || 0) > (P[ti].s || 0) && p.s < 300) ti = i; });
         if (few) {
-          pin([a.lo, a.la], "▶ " + (r.name.length > 18 ? r.name.slice(0, 17) + "…" : r.name), r.color);
-          pin([z.lo, z.la], "■ " + new Date(z.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), r.color);
+          pin([a.lo, a.la], "i-play", (r.name.length > 18 ? r.name.slice(0, 17) + "…" : r.name), r.color);
+          pin([z.lo, z.la], "i-stop", new Date(z.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), r.color);
         }
-        if (P[ti].s > 0) pin([P[ti].lo, P[ti].la], "▲ " + fmt(P[ti].s, 0) + " km/h " + dirName(P[ti].c), r.color);
+        if (P[ti].s > 0) pin([P[ti].lo, P[ti].la], "i-peak", fmt(P[ti].s, 0) + " km/h " + dirName(P[ti].c), r.color);
       });
     }
     function compare(list) {
