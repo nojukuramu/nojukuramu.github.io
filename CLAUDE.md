@@ -100,6 +100,7 @@ next time that app is touched — reusing `routecast/static/js/update.js` or
 | `rubiks` | yes | yes |
 | `magic_circles` | yes | yes |
 | `campor` | yes | yes |
+| `bulong` | yes | yes |
 | `task-notes` | yes | **no** — the worker waits for a handover nobody ever asks for |
 | `pwg` | **no** — `skipWaiting()` in `install` | partial |
 | `3dtd`, `antiafk`, `citybuilder` | **no** | **no** |

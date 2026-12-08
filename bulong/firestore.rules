@@ -1,0 +1,155 @@
+rules_version = '2';
+
+// =====================================================================
+// Bulong — Firestore security rules
+//
+// READ README.md BEFORE PUBLISHING THESE. The Firebase project is shared
+// with other apps, and publishing this file as it stands REPLACES every
+// rule they rely on. Paste the block between the two BULONG markers into
+// your existing rules, inside `match /databases/{database}/documents`.
+//
+// The numbers below are the same as static/js/config.js; tools/validate.js
+// fails if they drift apart.
+//
+// What these rules can and cannot do: they can make sure every whisper is
+// whole, small, anonymous, counted against a daily limit and erasable by
+// whoever left it; that its audio cannot be listed, only fetched one id at
+// a time; that it stops being readable when it expires or when enough
+// people report it. They CANNOT check where the reader is standing: a
+// request carries no location, and a phone's location is whatever the
+// phone says it is. The location lock is a promise the app keeps, not a
+// wall. See the "lock" topic in static/js/info.js.
+// =====================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- BULONG BEGIN ------------------------------------------------
+
+    function blLifetimeH() { return 168; }
+    function blMaxSeconds() { return 30; }
+    function blMaxB64() { return 240000; }
+    function blHideAt() { return 3; }
+    function blDailyLimit() { return 8; }
+    function blGapS() { return 60; }
+    function blQueryLimit() { return 200; }
+
+    function blIn() { return request.auth != null; }
+    function blDoc(col, id) { return /databases/$(database)/documents/$(col)/$(id); }
+    function blNew() { return request.resource.data; }
+
+    function blExpiryOk(d) {
+      return d.expiresAt is timestamp
+        && d.expiresAt > request.time
+        && d.expiresAt <= request.time + duration.value(blLifetimeH() + 1, 'h');
+    }
+    function blExpired(d) { return d.expiresAt < request.time; }
+    function blOwns(id) {
+      return exists(blDoc('bulong_owners', id))
+        && get(blDoc('bulong_owners', id)).data.uid == request.auth.uid;
+    }
+
+    // Where a whisper is, and nothing about who left it.
+    match /bulong_pins/{id} {
+      allow get: if blIn();
+      // A query must say how many it wants, and it cannot be "everything".
+      allow list: if blIn() && request.query.limit <= blQueryLimit();
+
+      allow create: if blIn()
+        && blNew().keys().hasOnly(['g6', 'lat', 'lng', 'createdAt', 'expiresAt', 'dur', 'reports'])
+        && blNew().keys().hasAll(['g6', 'lat', 'lng', 'createdAt', 'expiresAt', 'dur', 'reports'])
+        && blNew().g6 is string && blNew().g6.matches('^[0-9b-hjkmnp-z]{6}$')
+        && blNew().lat is number && blNew().lat >= -90 && blNew().lat <= 90
+        && blNew().lng is number && blNew().lng >= -180 && blNew().lng <= 180
+        && blNew().createdAt == request.time
+        && blExpiryOk(blNew())
+        && blNew().dur is int && blNew().dur >= 1 && blNew().dur <= blMaxSeconds()
+        && blNew().reports == 0
+        // ...and it arrives whole: audio, owner and a quota tick, same batch.
+        && existsAfter(blDoc('bulong_audio', id))
+        && getAfter(blDoc('bulong_owners', id)).data.uid == request.auth.uid
+        && getAfter(blDoc('bulong_quota', request.auth.uid)).data.last == request.time;
+
+      // The only change anyone may make: +1 report, alongside a report of
+      // their own that did not exist before.
+      allow update: if blIn()
+        && blNew().diff(resource.data).affectedKeys().hasOnly(['reports'])
+        && blNew().reports == resource.data.reports + 1
+        && !exists(blDoc('bulong_reports', id + '_' + request.auth.uid))
+        && existsAfter(blDoc('bulong_reports', id + '_' + request.auth.uid));
+
+      // Its owner, any time. Anybody, once it has expired (housekeeping).
+      allow delete: if blIn() && (blExpired(resource.data) || blOwns(id));
+    }
+
+    // The clip. Fetched by id, never listed; gone when expired or hidden.
+    match /bulong_audio/{id} {
+      allow get: if blIn()
+        && !blExpired(resource.data)
+        && get(blDoc('bulong_pins', id)).data.reports < blHideAt();
+
+      allow create: if blIn()
+        && blNew().keys().hasOnly(['mime', 'data', 'expiresAt'])
+        && blNew().keys().hasAll(['mime', 'data', 'expiresAt'])
+        && blNew().mime is string && blNew().mime.size() <= 64
+        && blNew().mime.matches('^audio/(webm|ogg|mp4|aac|mpeg)(;.*)?$')
+        && blNew().data is string && blNew().data.size() > 0 && blNew().data.size() <= blMaxB64()
+        && !exists(blDoc('bulong_pins', id))
+        && getAfter(blDoc('bulong_pins', id)).data.expiresAt == blNew().expiresAt;
+
+      allow delete: if blIn() && (resource == null || blExpired(resource.data) || blOwns(id));
+    }
+
+    // Who left it. Only they can read it.
+    match /bulong_owners/{id} {
+      allow get: if blIn() && resource.data.uid == request.auth.uid;
+
+      allow create: if blIn()
+        && blNew().keys().hasOnly(['uid', 'expiresAt'])
+        && blNew().uid == request.auth.uid
+        && !exists(blDoc('bulong_pins', id))
+        && getAfter(blDoc('bulong_pins', id)).data.expiresAt == blNew().expiresAt;
+
+      allow delete: if blIn()
+        && (resource == null || resource.data.uid == request.auth.uid || blExpired(resource.data));
+    }
+
+    // How many you have left today: at most blDailyLimit() per rolling day,
+    // and at least blGapS() seconds apart. No delete: it cannot be reset.
+    match /bulong_quota/{uid} {
+      allow get: if blIn() && request.auth.uid == uid;
+
+      allow create: if blIn() && request.auth.uid == uid
+        && blNew().keys().hasOnly(['n', 'since', 'last'])
+        && blNew().n == 1 && blNew().since == request.time && blNew().last == request.time;
+
+      allow update: if blIn() && request.auth.uid == uid
+        && blNew().keys().hasOnly(['n', 'since', 'last'])
+        && blNew().last == request.time
+        && request.time > resource.data.last + duration.value(blGapS(), 's')
+        && (
+          (request.time > resource.data.since + duration.value(24, 'h')
+            && blNew().n == 1 && blNew().since == request.time)
+          ||
+          (blNew().since == resource.data.since
+            && blNew().n == resource.data.n + 1
+            && blNew().n <= blDailyLimit())
+        );
+    }
+
+    // One report per person per whisper. Nobody reads these from the app;
+    // they are for whoever looks after the project, in the Firebase console.
+    match /bulong_reports/{rid} {
+      allow create: if blIn()
+        && blNew().keys().hasOnly(['pin', 'uid', 'reason', 'at'])
+        && blNew().uid == request.auth.uid
+        && blNew().pin is string
+        && rid == blNew().pin + '_' + request.auth.uid
+        && blNew().reason in ['harm', 'sexual', 'private', 'spam', 'other']
+        && blNew().at == request.time
+        && getAfter(blDoc('bulong_pins', blNew().pin)).data.reports
+             == get(blDoc('bulong_pins', blNew().pin)).data.reports + 1;
+    }
+
+    // ---- BULONG END --------------------------------------------------
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "//": "For the local emulators ONLY (tools/rules-test.js, tools/e2e.js). Named so that a bare `firebase deploy` will not find it. Never `firebase deploy` with this: it would replace the shared project's rules with Bulong's alone. See README.md.",
+  "firestore": { "rules": "firestore.rules" },
+  "emulators": {
+    "auth": { "host": "127.0.0.1", "port": 9099 },
+    "firestore": { "host": "127.0.0.1", "port": 8080 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}
