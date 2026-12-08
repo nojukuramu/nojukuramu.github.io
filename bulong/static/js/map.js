@@ -6,8 +6,10 @@
    tiles is one quiet colour and the light on it is the whispers'.
 
    Each whisper is drawn as mist: a circle in a pane that is blurred as a
-   whole, positioned by BL.geo.hint so it never gives away the spot. One
-   that is open — you are standing in it — gets warmer and breathes.
+   whole, positioned by BL.geo.hint so it never gives away the spot, with
+   its fireflies (BL.fireflies) drifting inside it. One that is open — you
+   are standing in it — gets warmer and breathes. Mist is gold for a
+   whisper people kept, pale blue for one they let fade.
 
    The map follows you until you drag it, and the round button brings it
    back. It only ever shows whispers around where you actually are; dragging
@@ -74,7 +76,7 @@ BL.map = (function () {
      open: {id: true} for whispers you are standing in. */
   function draw(pins, fix, open) {
     if (!ready) return;
-    var keep = {}, now = Date.now();
+    var keep = {}, now = Date.now(), swarm = [];
     pins.forEach(function (p) {
       keep[p.id] = true;
       var d = BL.haversine(fix, p);
@@ -82,7 +84,8 @@ BL.map = (function () {
       var life = (p.expiresAt - now) / (p.expiresAt - (p.createdAt || p.expiresAt - BL_CONFIG.LIFETIME_H * 3600e3));
       var fade = 0.35 + 0.65 * BL.clamp(life, 0, 1);
       var isOpen = !!open[p.id];
-      var cls = "bl-mist" + (isOpen ? " is-open" : h.last ? " is-near" : "");
+      var st = BL.whispers.standing(p);
+      var cls = "bl-mist is-" + st + (isOpen ? " is-open" : h.last ? " is-near" : "");
       var l = layers[p.id];
       if (!l) {
         l = layers[p.id] = L.circle([h.lat, h.lon], { pane: "mist", radius: h.r, className: cls, interactive: false }).addTo(map);
@@ -95,10 +98,12 @@ BL.map = (function () {
         path.setAttribute("class", cls + " leaflet-interactive");
         path.style.opacity = String(fade);
       }
+      swarm.push({ id: p.id, lat: h.lat, lon: h.lon, r: h.r, step: h.step, standing: st, open: isOpen, fade: fade });
     });
     Object.keys(layers).forEach(function (id) {
       if (!keep[id]) { map.removeLayer(layers[id]); delete layers[id]; }
     });
+    if (BL.fireflies) BL.fireflies.set(swarm);
   }
 
   /* Your own whispers: you were there, so they are shown where they are. */
@@ -127,6 +132,7 @@ BL.map = (function () {
     },
     onFollow: function (fn) { onFollow = fn; },
     following: function () { return follow; },
-    invalidate: function () { if (ready) map.invalidateSize(); }
+    invalidate: function () { if (ready) map.invalidateSize(); },
+    leaflet: function () { return map; }
   };
 })();

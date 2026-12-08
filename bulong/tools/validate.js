@@ -79,7 +79,9 @@ var topics = vm.runInContext("BL.info.keys()", phone.ctx);
 var infoKeys = [];
 html.replace(/data-info="([^"]+)"/g, function (_, k) { infoKeys.push(k); });
 jsFiles.forEach(function (f) {
-  read(f).replace(/(?:status|setRecHint)\([^;]*?,\s*"([a-z]+)"\)/g, function (_, k) { infoKeys.push(k); });
+  // status(text, mood, info) and setRecHint(text, info): the last word is a topic
+  read(f).replace(/status\([^;]*?,\s*"[a-z]+",\s*"([a-z]+)"\)|setRecHint\([^;]*?,\s*"([a-z]+)"\)/g,
+    function (_, a, b) { infoKeys.push(a || b); });
 });
 var noTopic = infoKeys.filter(function (k) { return topics.indexOf(k) < 0; });
 check("every (i) opens a topic that exists", !noTopic.length, noTopic.join(", "));
@@ -87,7 +89,7 @@ check("every (i) opens a topic that exists", !noTopic.length, noTopic.join(", ")
 var shell = [];
 sw.replace(/"\.\/([^"]*)"/g, function (_, p) { shell.push(p); });
 var loaded = [];
-html.replace(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g, function (_, p) { loaded.push(p); });
+html.replace(/<(?:script src|link rel="stylesheet" href|img[^>]*?src)="([^"]+)"/g, function (_, p) { if (loaded.indexOf(p) < 0) loaded.push(p); });
 var notCached = loaded.filter(function (p) { return shell.indexOf(p) < 0; });
 check("everything the page loads is in the worker's shell", !notCached.length, notCached.join(", "));
 var gone = shell.filter(function (p) { return p && !fs.existsSync(path.join(ROOT, p)); });
@@ -105,7 +107,8 @@ check("the worker waits to be asked", install && !/skipWaiting/.test(install) &&
 
 var C = phone.BL_CONFIG;
 var pairs = { blLifetimeH: "LIFETIME_H", blMaxSeconds: "MAX_SECONDS", blMaxB64: "MAX_B64",
-              blHideAt: "HIDE_AT_REPORTS", blDailyLimit: "DAILY_LIMIT", blGapS: "GAP_S", blQueryLimit: "QUERY_LIMIT" };
+              blHideAt: "HIDE_AT_REPORTS", blDailyLimit: "DAILY_LIMIT", blGapS: "GAP_S", blQueryLimit: "QUERY_LIMIT",
+              blSinkAt: "SINK_AT", blBurstDown: "BURST_DOWN", blBurstWindowH: "BURST_WINDOW_H" };
 var drift = Object.keys(pairs).filter(function (fn) {
   var m = rules.match(new RegExp("function " + fn + "\\(\\) \\{ return (\\d+); \\}"));
   return !m || Number(m[1]) !== C[pairs[fn]];
@@ -117,6 +120,15 @@ check("every collection is namespaced bulong_", cols.length >= 5 && cols.every(f
 var used = [];
 read("static/js/whispers.js").replace(/"(bulong_[a-z]+)"/g, function (_, c) { used.push(c); });
 check("the app writes only collections the rules cover", used.every(function (c) { return cols.indexOf(c) >= 0; }), used.join(", "));
+var moods = [];
+jsFiles.forEach(function (f) {
+  read(f).replace(/status\([^;]*?,\s*"([a-z]+)"(?:,|\))/g, function (_, m) { moods.push(m); });
+});
+var css = read("static/css/app.css");
+var badMood = moods.filter(function (m) { return m !== "calm" && topics.indexOf(m) < 0 && css.indexOf('[data-mood="' + m + '"]') < 0; });
+check("every mood Kislap is given has a look in the stylesheet", moods.length > 4 && !badMood.length, badMood.join(", "));
+check("the art is drawn by the tool that says so", fs.existsSync(path.join(ROOT, "static/art/dusk.svg")) &&
+      /prefers-reduced-motion/.test(read("static/art/dusk.svg")));
 check("the rules are fenced for pasting into shared rules", /BULONG BEGIN/.test(rules) && /BULONG END/.test(rules));
 check("no `firebase.json` that a bare deploy would pick up", !fs.existsSync(path.join(ROOT, "firebase.json")));
 
@@ -178,6 +190,24 @@ check("whole numbers go as integers, fractions as doubles", "integerValue" in F.
 var w = F.W.create("bulong_pins", "abc", { g6: "wdw4f8" }, ["createdAt"]);
 check("a create is conditional on the document not existing", w.currentDocument.exists === false && w.updateTransforms[0].setToServerValue === "REQUEST_TIME");
 check("the emulator switch is ignored off localhost", phone.BL.fire.emulated === false);
+
+var Wh = BL.whispers;
+var pin0 = { reports: 0, up: 0, down: 0, burst: 0 };
+function st(o) { return Wh.standing(Object.assign({}, pin0, o)); }
+check("a whisper nobody has voted on is new, and waits for a tap", st({}) === "new");
+check("more ups than downs: warm (the only kind that plays by itself)", st({ up: 2, down: 1 }) === "warm");
+check("an even vote is not warm", st({ up: 2, down: 2 }) === "new");
+check("one report and it never plays by itself, however loved", st({ up: 9, reports: 1 }) === "quiet");
+check("more downs than ups: dim, still playable", st({ up: 1, down: 2, burst: 2 }) === "dim");
+check("three downs in a burst, downs ahead: gone", st({ down: 3, burst: 3 }) === "gone");
+check("three downs in a burst, ups ahead: survives", st({ up: 4, down: 3, burst: 3 }) === "warm");
+check("downs ahead by " + C.SINK_AT + ", however slowly: gone", st({ up: 1, down: 1 + C.SINK_AT, burst: 1 }) === "gone");
+check("downs ahead by " + (C.SINK_AT - 1) + ", slowly: only dim", st({ up: 1, down: C.SINK_AT, burst: 1 }) === "dim");
+check(C.HIDE_AT_REPORTS + " reports: gone", st({ reports: C.HIDE_AT_REPORTS }) === "gone");
+// the rules say the same, word for word
+check("standing() and the rules agree on what removes a whisper",
+  /d\.down - d\.up >= blSinkAt\(\)/.test(rules) && /d\.burst >= blBurstDown\(\) && d\.down > d\.up/.test(rules) &&
+  /d\.reports >= blHideAt\(\)/.test(rules));
 
 var fmt = [BL.fmtLeft(3 * 24 * 3600e3), BL.fmtLeft(5 * 3600e3), BL.fmtLeft(10 * 60e3), BL.fmtLeft(-1)];
 check("time left reads in days, hours, minutes", fmt.join("|") === "3 days left|5 h left|10 min left|fading now", fmt.join("|"));

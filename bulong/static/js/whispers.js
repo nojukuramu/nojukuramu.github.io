@@ -13,6 +13,7 @@
                           (which anyone can list) saying who left them.
      bulong_quota/{uid}   how many you have left today. Your own only.
      bulong_reports/{pin}_{uid}  one per person per whisper. Write-only.
+     bulong_votes/{pin}_{uid}    up or down, one per person, final.
 
    The split is the point: the map query moves a few hundred bytes per
    whisper, and the 40-80 KB of audio moves only when somebody is standing
@@ -28,7 +29,7 @@ BL.whispers = (function () {
 
   var C = BL_CONFIG;
   var PINS = "bulong_pins", AUDIO = "bulong_audio", OWNERS = "bulong_owners",
-      QUOTA = "bulong_quota", REPORTS = "bulong_reports";
+      QUOTA = "bulong_quota", REPORTS = "bulong_reports", VOTES = "bulong_votes";
   var DAY_MS = 24 * 3600 * 1000;
 
   var swept = {};       // ids this session already tried to clear away
@@ -36,7 +37,25 @@ BL.whispers = (function () {
 
   function toPin(d) {
     return { id: d.id, lat: d.lat, lon: d.lng, g6: d.g6, createdAt: d.createdAt,
-             expiresAt: d.expiresAt, dur: d.dur, reports: d.reports || 0 };
+             expiresAt: d.expiresAt, dur: d.dur, reports: d.reports || 0,
+             up: d.up || 0, down: d.down || 0, burst: d.burst || 0, burstAt: d.burstAt || d.createdAt || 0 };
+  }
+
+  /* How a whisper stands, in one word, the same test the rules make:
+       gone   silenced by reports, or voted away. Not shown, not playable.
+       quiet  reported at least once. Plays only by hand.
+       dim    more downs than ups. Plays only by hand.
+       warm   more ups than downs, never reported. Plays by itself when you
+              walk into it (if you let it).
+       new    nobody has said yet. Plays by hand. */
+  function standing(p) {
+    if (p.reports >= C.HIDE_AT_REPORTS) return "gone";
+    if (p.down - p.up >= C.SINK_AT) return "gone";
+    if (p.burst >= C.BURST_DOWN && p.down > p.up) return "gone";
+    if (p.reports > 0) return "quiet";
+    if (p.down > p.up) return "dim";
+    if (p.up > p.down) return "warm";
+    return "new";
   }
 
   /* ---------------------------------------------------------
@@ -47,9 +66,11 @@ BL.whispers = (function () {
     return BL.fire.whereIn(PINS, "g6", cells, C.QUERY_LIMIT).then(function (docs) {
       var now = Date.now(), live = [], dead = [];
       docs.forEach(function (d) {
-        var p = toPin(d);
-        if (!(p.expiresAt > now)) dead.push(p.id);
-        else if (p.reports < C.HIDE_AT_REPORTS) live.push(p);
+        var p = toPin(d), st = standing(p);
+        // Expired and voted-away ones are cleared; reported ones are left
+        // alone for review, just never shown.
+        if (!(p.expiresAt > now) || (st === "gone" && p.reports < C.HIDE_AT_REPORTS)) dead.push(p.id);
+        else if (st !== "gone") live.push(p);
       });
       sweep(dead);
       return live;
@@ -59,7 +80,7 @@ BL.whispers = (function () {
   /* Expired whispers are deleted by Firestore's TTL policy if one is set up
      (README.md), within a day or so. Until then, whoever's phone happens to
      see one clears it: the rules let anybody delete a whisper whose time is
-     up. A handful per session at most — it is housekeeping, not a job. */
+     up, or that has been voted away. A handful per session at most — it is housekeeping, not a job. */
   function sweep(ids) {
     ids.forEach(function (id) {
       if (swept[id] || sweeps >= 5) return;
@@ -116,8 +137,8 @@ BL.whispers = (function () {
           g6: BL.geo.encode(lat, lon, C.CELL_PRECISION),
           lat: lat, lng: lon, expiresAt: exp,
           dur: Math.max(C.MIN_SECONDS, Math.min(C.MAX_SECONDS, Math.round(clip.seconds))),
-          reports: 0
-        }, ["createdAt"]),
+          reports: 0, up: 0, down: 0, burst: 0
+        }, ["createdAt", "burstAt"]),
         W.create(AUDIO, id, { mime: clip.mime, data: data, expiresAt: exp }),
         W.create(OWNERS, id, { uid: uid, expiresAt: exp }),
         q
@@ -127,7 +148,8 @@ BL.whispers = (function () {
       mine.unshift({ id: id, lat: lat, lon: lon, exp: exp.getTime(), at: Date.now() });
       BL.store.set("mine", mine.slice(0, 50));
       return { id: id, lat: lat, lon: lon, expiresAt: exp.getTime(), createdAt: Date.now(),
-               dur: Math.round(clip.seconds), reports: 0, mine: true };
+               dur: Math.round(clip.seconds), reports: 0, up: 0, down: 0, burst: 0,
+               burstAt: Date.now(), mine: true };
     });
   }
 
@@ -184,6 +206,39 @@ BL.whispers = (function () {
   }
 
   /* ---------------------------------------------------------
+     Voting. An up is +1 on the pin. A down is +1 too, and also counts
+     toward the burst: within BURST_WINDOW_H of the burst's start it adds
+     one, after that it starts a new burst of one. The phone guesses which
+     from the pin it has; if the server's clock says otherwise the rules
+     refuse it, and the other guess is tried once.
+     --------------------------------------------------------- */
+  function vote(p, v) {
+    var W = BL.fire.W;
+    function attempt(uid, fresh) {
+      var pinWrite;
+      if (v === 1) pinWrite = W.increment(PINS, p.id, "up");
+      else if (fresh) pinWrite = W.patch(PINS, p.id, { burst: 1 }, ["burstAt"], ["down"]);
+      else pinWrite = W.patch(PINS, p.id, {}, null, ["down", "burst"]);
+      return BL.fire.commit([
+        W.create(VOTES, p.id + "_" + uid, { pin: p.id, uid: uid, v: v }, ["at"]),
+        pinWrite
+      ]);
+    }
+    return BL.fire.signIn().then(function (uid) {
+      var fresh = Date.now() - (p.burstAt || 0) > C.BURST_WINDOW_H * 3600e3;
+      return attempt(uid, fresh).catch(function (e) {
+        if (v === 1 || e.status !== "PERMISSION_DENIED") throw e;
+        return attempt(uid, !fresh);
+      });
+    }).then(function () {
+      if (v === 1) p.up++; else p.down++;
+      var votes = BL.store.get("votes", {});
+      votes[p.id] = v;
+      BL.store.set("votes", votes);
+    });
+  }
+
+  /* ---------------------------------------------------------
      Yours
      --------------------------------------------------------- */
   function mine() {
@@ -204,6 +259,8 @@ BL.whispers = (function () {
   return {
     nearby: nearby, quota: quota, leave: leave, listen: listen,
     report: report, mine: mine, erase: erase, REASONS: REASONS,
+    vote: vote, standing: standing,
+    voted: function (id) { return BL.store.get("votes", {})[id] || 0; },
     isMine: function (id) { return BL.store.get("mine", []).some(function (m) { return m.id === id; }); },
     reported: function (id) { return BL.store.get("reported", []).indexOf(id) >= 0; },
     // exposed for the harness

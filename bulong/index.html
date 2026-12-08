@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bulong</title>
 <meta name="description" content="Voice whispers left in real places. You can only hear one standing where it was left.">
-<meta name="theme-color" content="#0B0C14">
+<meta name="theme-color" content="#0D0A18">
 <meta name="color-scheme" content="dark">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="static/icon.svg" type="image/svg+xml">
@@ -18,17 +18,27 @@
 <body>
 
 <div id="map" aria-label="Map of whispers around you"></div>
+<canvas id="flies" class="flies" aria-hidden="true"></canvas>
 <div class="veil" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
 
 <header class="top">
   <div class="brand" aria-label="Bulong">bulong</div>
-  <button id="about-btn" class="icon-btn" type="button" data-info="about" aria-label="What is Bulong">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
-  </button>
+  <button id="about-btn" class="icon-btn" type="button" data-info="about" aria-label="What is Bulong"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
   <button id="menu-btn" class="icon-btn" type="button" aria-label="Menu">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg>
   </button>
 </header>
+
+<!-- Kislap, and what Kislap says: the app's one status line -->
+<div class="guide">
+  <div class="kislap" data-kislap></div>
+  <p id="say" class="say" hidden>
+    <span id="say-text" aria-hidden="true"></span>
+    <button id="say-info" class="info-dot" type="button" data-info="mist" aria-label="More about this" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
+  </p>
+  <span id="say-live" class="sr-only" role="status" aria-live="polite"></span>
+</div>
 
 <div id="update-bar" class="update-bar" hidden>
   <span>A new version of Bulong is ready.</span>
@@ -36,18 +46,11 @@
   <button id="update-later" type="button" class="btn-quiet">Later</button>
 </div>
 
-<p id="status" class="status" role="status" aria-live="polite" hidden>
-  <span id="status-text"></span>
-  <button id="status-info" class="info-dot" type="button" data-info="mist" aria-label="More about this" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
-  </button>
-</p>
-
 <button id="recenter-btn" class="fab fab-small" type="button" aria-label="Back to where you are" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/></svg>
 </button>
 
-<section id="near" class="near" hidden aria-live="polite">
+<section id="near" class="near" hidden>
   <button id="near-play" class="play" type="button" aria-label="Listen">
     <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>
     <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
@@ -57,62 +60,82 @@
     <p id="near-sub" class="near-sub"></p>
     <div class="progress"><div id="near-progress" class="progress-fill"></div></div>
   </div>
+  <div id="near-votes" class="votes" hidden>
+    <button id="near-up" class="vote" type="button" aria-label="Keep it glowing">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/></svg>
+    </button>
+    <button id="near-down" class="vote" type="button" aria-label="Let it fade">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13M6.5 12.5L12 18l5.5-5.5"/></svg>
+    </button>
+  </div>
   <button id="near-report" class="icon-btn" type="button" aria-label="Report this whisper">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg>
   </button>
 </section>
 
-<button id="leave-btn" class="fab fab-leave" type="button" aria-label="Leave a whisper here">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
-</button>
+<button id="leave-btn" class="fab fab-leave" type="button" aria-label="Leave a whisper here"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button>
 
 <p id="toast" class="toast" role="status" aria-live="polite" hidden></p>
 
 <div id="scrim" class="scrim" hidden></div>
 
-<!-- First visit -->
-<section id="intro" class="sheet intro" hidden aria-labelledby="intro-title">
-  <h1 id="intro-title" class="brand-big">bulong</h1>
-  <p class="lede">Voices left in real places. You can only hear one standing where it was left.</p>
-  <p class="fine">Asks for your location to find them, and your microphone only when you leave one.
-    <button class="link" type="button" data-info="privacy">What leaves your phone</button></p>
-  <button id="intro-go" class="btn-main" type="button">Begin</button>
+<!-- First visit: a province road at dusk, and Kislap -->
+<section id="intro" class="intro" hidden aria-labelledby="intro-title">
+  <img class="intro-art" src="static/art/dusk.svg" alt="">
+  <div class="intro-body">
+    <h1 id="intro-title" class="brand-big">bulong</h1>
+    <p class="lede">Voices left in real places. You can only hear one standing where it was left.</p>
+    <div class="intro-meet">
+      <div class="kislap kislap-big" data-kislap></div>
+      <p class="meet-line">Hi, I&rsquo;m Kislap. I&rsquo;ll listen for whispers with you.</p>
+    </div>
+    <p class="fine">Asks for your location to find them, and your microphone only when you leave one.
+      <button class="link" type="button" data-info="privacy">What leaves your phone</button></p>
+    <button id="intro-go" class="btn-main" type="button">Begin</button>
+  </div>
 </section>
 
-<!-- Leaving a whisper -->
+<!-- Leaving a whisper: your voice, caught in a jar -->
 <section id="rec-sheet" class="sheet rec" hidden data-state="idle" aria-label="Leave a whisper">
-  <button id="rec-close" class="icon-btn sheet-close" type="button" aria-label="Discard and close">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-  </button>
-  <div class="rec-dial">
-    <svg class="rec-ring" viewBox="0 0 120 120" aria-hidden="true">
-      <circle class="rec-ring-bg" cx="60" cy="60" r="54"/>
-      <circle id="rec-ring-fg" class="rec-ring-fg" cx="60" cy="60" r="54"/>
+  <button id="rec-close" class="icon-btn sheet-close" type="button" aria-label="Discard and close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <button id="rec-btn" class="jar-btn" type="button" aria-label="Record">
+    <svg class="jar" viewBox="0 0 120 160" aria-hidden="true">
+      <defs>
+        <radialGradient id="jarGlow"><stop offset="0" stop-color="#FFE7A8" stop-opacity=".7"/><stop offset=".5" stop-color="#FFC46B" stop-opacity=".18"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/></radialGradient>
+        <linearGradient id="jarLight" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FFC46B" stop-opacity=".55"/><stop offset="1" stop-color="#FFE7A8" stop-opacity=".12"/></linearGradient>
+        <clipPath id="jarInside"><path d="M32 44Q32 38 39 38H81Q88 38 88 44V130Q88 142 76 142H44Q32 142 32 130Z"/></clipPath>
+      </defs>
+      <circle id="rec-level" class="jar-glow" cx="60" cy="96" r="58" fill="url(#jarGlow)"/>
+      <g clip-path="url(#jarInside)">
+        <rect id="rec-fill" class="jar-fill" x="30" y="38" width="60" height="106" fill="url(#jarLight)"/>
+        <g class="jar-flies"><circle class="jar-ff" cx="48" cy="118" r="2.2" style="animation-delay:-0s"/><circle class="jar-ff" cx="70" cy="104" r="2.2" style="animation-delay:-0.6s"/><circle class="jar-ff" cx="58" cy="88" r="2.2" style="animation-delay:-1.2s"/><circle class="jar-ff" cx="76" cy="126" r="2.2" style="animation-delay:-1.8s"/><circle class="jar-ff" cx="44" cy="96" r="2.2" style="animation-delay:-2.4s"/><circle class="jar-ff" cx="66" cy="72" r="2.2" style="animation-delay:-0.3s"/><circle class="jar-ff" cx="52" cy="62" r="2.2" style="animation-delay:-1.5s"/><circle class="jar-ff" cx="78" cy="84" r="2.2" style="animation-delay:-2.1s"/><circle class="jar-ff" cx="60" cy="120" r="2.2" style="animation-delay:-0.9s"/><circle class="jar-ff" cx="46" cy="76" r="2.2" style="animation-delay:-2.7s"/></g>
+      </g>
+      <path class="jar-glass" d="M32 44Q32 38 39 38H81Q88 38 88 44V130Q88 142 76 142H44Q32 142 32 130Z"/>
+      <path class="jar-shine" d="M40 52Q38 90 41 126"/>
+      <rect class="jar-neck" x="37" y="28" width="46" height="10" rx="2"/>
+      <g class="jar-lid">
+        <rect x="34" y="14" width="52" height="15" rx="3.5"/>
+        <path d="M38 19h44M38 23.5h44" class="jar-lid-ridge"/>
+      </g>
+      <g class="jar-icon jar-icon-mic"><rect x="55" y="76" width="10" height="18" rx="5"/><path d="M49 88a11 11 0 0 0 22 0M60 99v6"/></g>
+      <g class="jar-icon jar-icon-stop"><rect x="52" y="82" width="16" height="16" rx="2.5"/></g>
     </svg>
-    <div id="rec-level" class="rec-level" aria-hidden="true"></div>
-    <button id="rec-btn" class="rec-btn" type="button" aria-label="Record">
-      <svg class="i-mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
-      <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
-    </button>
-  </div>
+    <span class="jar-escape" aria-hidden="true"></span>
+  </button>
   <p id="rec-time" class="rec-time">0:00</p>
   <p class="hint"><span id="rec-hint-text"></span>
-    <button id="rec-hint-info" class="info-dot" type="button" data-info="leave" aria-label="More about leaving a whisper">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
-    </button></p>
+    <button id="rec-hint-info" class="info-dot" type="button" data-info="leave" aria-label="More about leaving a whisper"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button></p>
   <div id="rec-review" class="row" hidden>
     <button id="rec-preview" class="btn-quiet" type="button">Listen back</button>
     <button id="rec-again" class="btn-quiet" type="button">Again</button>
-    <button id="rec-leave" class="btn-main" type="button">Leave it here</button>
+    <button id="rec-leave" class="btn-main" type="button">Let it go here</button>
   </div>
 </section>
 
 <!-- Reporting -->
 <section id="report-sheet" class="sheet" hidden aria-labelledby="report-title">
   <h2 id="report-title" class="sheet-title">Report this whisper
-    <button class="info-dot" type="button" data-info="report" aria-label="How reporting works">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
-    </button></h2>
+    <button class="info-dot" type="button" data-info="report" aria-label="How reporting works"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button></h2>
   <div class="choices">
     <button type="button" class="choice" data-reason="harm">Cruel, threatening or hateful</button>
     <button type="button" class="choice" data-reason="sexual">Sexual</button>
@@ -124,13 +147,19 @@
 </section>
 
 <!-- Menu -->
-<section id="menu-sheet" class="sheet" hidden aria-labelledby="menu-title">
-  <button id="menu-close" class="icon-btn sheet-close" type="button" aria-label="Close">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-  </button>
+<section id="menu-sheet" class="sheet menu" hidden aria-labelledby="menu-title">
+  <img class="menu-art" src="static/art/dusk.svg" alt="">
+  <button id="menu-close" class="icon-btn sheet-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <h2 id="menu-title" class="sheet-title">Your whispers</h2>
   <ul id="mine-list" class="mine"></ul>
-  <p id="mine-empty" class="fine">None yet.</p>
+  <p id="mine-empty" class="fine">None yet. The night is waiting.</p>
+  <div class="opts">
+    <button id="opt-autoplay" class="opt" type="button" role="switch" aria-checked="true">
+      <span>Play warm whispers as I walk into them</span><i class="knob" aria-hidden="true"></i></button>
+    <button class="info-dot" type="button" data-info="votes" aria-label="What makes a whisper warm"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
+    <button id="opt-night" class="opt" type="button" role="switch" aria-checked="true">
+      <span>Night sounds</span><i class="knob" aria-hidden="true"></i></button>
+  </div>
   <div class="links">
     <button class="link" type="button" data-info="lock">Why you have to be there</button>
     <button class="link" type="button" data-info="privacy">What leaves your phone</button>
@@ -146,9 +175,7 @@
 <div id="info-sheet" class="info" hidden>
   <div id="info-scrim" class="info-scrim"></div>
   <section class="sheet info-card" role="dialog" aria-modal="true" aria-labelledby="info-title">
-    <button id="info-close" class="icon-btn sheet-close" type="button" aria-label="Close">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
+    <button id="info-close" class="icon-btn sheet-close" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <h2 id="info-title" class="sheet-title"></h2>
     <div id="info-body" class="info-body"></div>
   </section>
@@ -163,6 +190,8 @@
 <script src="static/js/recorder.js"></script>
 <script src="static/js/sound.js"></script>
 <script src="static/js/map.js"></script>
+<script src="static/js/fireflies.js"></script>
+<script src="static/js/kislap.js"></script>
 <script src="static/js/info.js"></script>
 <script src="static/js/update.js"></script>
 <script src="static/js/app.js"></script>

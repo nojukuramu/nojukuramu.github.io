@@ -15,7 +15,7 @@
    site is a referrer restriction on it in the Google Cloud console (see
    README.md). Only the two values the REST calls need are kept.
    ============================================================ */
-window.BL_VERSION = "1";
+window.BL_VERSION = "2";
 
 var BL_CONFIG = {
   firebase: {
@@ -48,8 +48,17 @@ var BL_CONFIG = {
   // and it is all that is ever published about where somebody stood.
   PIN_DECIMALS: 4,
 
-  /* Care. */
+  /* Care. Reports are for harm and go to a person; votes are taste.
+     Any report, or more downs than ups, and a whisper never plays by
+     itself again — it can still be played by hand. Three reports silence it
+     for review. It is removed outright when downs outnumber ups by SINK_AT,
+     or when BURST_DOWN downs land within BURST_WINDOW_H of each other while
+     downs outnumber ups: a quick pile-up is a clearer signal than a slow
+     one. */
   HIDE_AT_REPORTS: 3,
+  SINK_AT: 5,
+  BURST_DOWN: 3,
+  BURST_WINDOW_H: 1,
   DAILY_LIMIT: 8,
   GAP_S: 60,
 

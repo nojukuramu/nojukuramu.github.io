@@ -178,16 +178,19 @@ BL.fire = (function () {
                      currentDocument: { exists: false } }, now);
     },
     /* Only the named fields change; everything else on the document stays
-       exactly as the server has it. */
-    patch: function (col, id, fields, now) {
-      return stamp({ update: { name: name(col, id), fields: encFields(fields) },
-                     updateMask: { fieldPaths: Object.keys(fields) },
-                     currentDocument: { exists: true } }, now);
+       exactly as the server has it. `inc` lists fields to add one to,
+       on the server, whatever they are by then. */
+    patch: function (col, id, fields, now, inc) {
+      var w = stamp({ update: { name: name(col, id), fields: encFields(fields) },
+                      updateMask: { fieldPaths: Object.keys(fields) },
+                      currentDocument: { exists: true } }, now);
+      (inc || []).forEach(function (f) {
+        (w.updateTransforms = w.updateTransforms || []).push({ fieldPath: f, increment: { integerValue: "1" } });
+      });
+      return w;
     },
     increment: function (col, id, field) {
-      return { transform: { document: name(col, id),
-                            fieldTransforms: [{ fieldPath: field, increment: { integerValue: "1" } }] },
-               currentDocument: { exists: true } };
+      return W.patch(col, id, {}, null, [field]);
     },
     remove: function (col, id) { return { "delete": name(col, id) }; }
   };

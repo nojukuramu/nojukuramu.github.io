@@ -8,12 +8,13 @@
    CACHE is the app's version, and the page carries the same number as
    BL_VERSION (static/js/config.js); tools/validate.js refuses to let the two
    drift apart. Bumping it is what publishes an update. */
-var CACHE = "bulong-v1";
+var CACHE = "bulong-v2";
 var SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./static/icon.svg",
+  "./static/art/dusk.svg",
   "./static/icon-192.png",
   "./static/icon-512.png",
   "./static/icon-maskable-512.png",
@@ -27,6 +28,8 @@ var SHELL = [
   "./static/js/recorder.js",
   "./static/js/sound.js",
   "./static/js/map.js",
+  "./static/js/fireflies.js",
+  "./static/js/kislap.js",
   "./static/js/info.js",
   "./static/js/update.js",
   "./static/js/app.js",

@@ -24,7 +24,9 @@ BL.info = (function () {
         "standing where it was left.</p>" +
         "<p>The map shows that something is there, never what. There is no list, no " +
         "feed, and nothing to listen to from your sofa. You have to go.</p>" +
-        "<p>No names and no profiles. Every whisper fades after " + DAYS + " days.</p>"
+        "<p>No names and no profiles. Every whisper fades after " + DAYS + " days.</p>" +
+        "<p>Kislap, the firefly at the top, listens with you and tells you what it " +
+        "hears.</p>"
     },
 
     mist: {
@@ -34,7 +36,22 @@ BL.info = (function () {
         "middle, just inside.</p>" +
         "<p>Walk toward it and the patch tightens. It shifts a little each time it " +
         "does, so you will not find one by staring at the map; only by walking.</p>" +
-        "<p>Fainter patches are older ones, closer to fading.</p>"
+        "<p>Gold ones are whispers other people kept glowing; pale blue ones, they " +
+        "let fade. Fainter patches are older, closer to their last night.</p>"
+    },
+
+    votes: {
+      title: "Glowing and fading",
+      body:
+        "<p>Once you have heard a whisper you can <b>keep it glowing</b> or <b>let it " +
+        "fade</b>. One vote each, and not on your own.</p>" +
+        "<p>A whisper with more glow than fade, that nobody has reported, plays by " +
+        "itself when you walk into it &mdash; if the switch in the menu is on. Every " +
+        "other whisper waits for you to press play.</p>" +
+        "<p>A few fades only dim a whisper; you can still play it. It is gone for " +
+        "good when fades outnumber glows by " + C.SINK_AT + ", or sooner if " +
+        C.BURST_DOWN + " people let it fade within " + (C.BURST_WINDOW_H === 1 ? "an hour" : C.BURST_WINDOW_H + " hours") +
+        " of each other while fades lead.</p>"
     },
 
     lock: {
@@ -78,8 +95,10 @@ BL.info = (function () {
       title: "Reporting",
       body:
         "<p>If a whisper is cruel, sexual, gives away someone's private details, or " +
-        "is spam, report it. After " + C.HIDE_AT_REPORTS + " people do, it goes silent " +
-        "for everyone, and stays on record for review.</p>" +
+        "is spam, report it. A reported whisper never plays by itself again. After " +
+        C.HIDE_AT_REPORTS + " people report it, it goes silent for everyone, and stays " +
+        "on record for review.</p>" +
+        "<p>For a whisper that is just not to your taste, let it fade instead.</p>" +
         "<p>Reports are anonymous too. One per person per whisper.</p>"
     },
 

@@ -29,6 +29,9 @@ service cloud.firestore {
     function blMaxSeconds() { return 30; }
     function blMaxB64() { return 240000; }
     function blHideAt() { return 3; }
+    function blSinkAt() { return 5; }
+    function blBurstDown() { return 3; }
+    function blBurstWindowH() { return 1; }
     function blDailyLimit() { return 8; }
     function blGapS() { return 60; }
     function blQueryLimit() { return 200; }
@@ -43,6 +46,15 @@ service cloud.firestore {
         && d.expiresAt <= request.time + duration.value(blLifetimeH() + 1, 'h');
     }
     function blExpired(d) { return d.expiresAt < request.time; }
+    // Silenced by reports: kept, unplayable, for whoever reviews them.
+    function blSilenced(d) { return d.reports >= blHideAt(); }
+    // Voted away: unplayable, and anybody may clear it.
+    function blSunk(d) {
+      return d.down - d.up >= blSinkAt()
+        || (d.burst >= blBurstDown() && d.down > d.up);
+    }
+    function blRemoved(d) { return blSilenced(d) || blSunk(d); }
+    function blVote(id) { return blDoc('bulong_votes', id + '_' + request.auth.uid); }
     function blOwns(id) {
       return exists(blDoc('bulong_owners', id))
         && get(blDoc('bulong_owners', id)).data.uid == request.auth.uid;
@@ -55,37 +67,65 @@ service cloud.firestore {
       allow list: if blIn() && request.query.limit <= blQueryLimit();
 
       allow create: if blIn()
-        && blNew().keys().hasOnly(['g6', 'lat', 'lng', 'createdAt', 'expiresAt', 'dur', 'reports'])
-        && blNew().keys().hasAll(['g6', 'lat', 'lng', 'createdAt', 'expiresAt', 'dur', 'reports'])
+        && blNew().keys().hasOnly(['g6', 'lat', 'lng', 'createdAt', 'expiresAt', 'dur', 'reports', 'up', 'down', 'burst', 'burstAt'])
+        && blNew().keys().hasAll(['g6', 'lat', 'lng', 'createdAt', 'expiresAt', 'dur', 'reports', 'up', 'down', 'burst', 'burstAt'])
         && blNew().g6 is string && blNew().g6.matches('^[0-9b-hjkmnp-z]{6}$')
         && blNew().lat is number && blNew().lat >= -90 && blNew().lat <= 90
         && blNew().lng is number && blNew().lng >= -180 && blNew().lng <= 180
         && blNew().createdAt == request.time
         && blExpiryOk(blNew())
         && blNew().dur is int && blNew().dur >= 1 && blNew().dur <= blMaxSeconds()
-        && blNew().reports == 0
+        && blNew().reports == 0 && blNew().up == 0 && blNew().down == 0
+        && blNew().burst == 0 && blNew().burstAt == request.time
         // ...and it arrives whole: audio, owner and a quota tick, same batch.
         && existsAfter(blDoc('bulong_audio', id))
         && getAfter(blDoc('bulong_owners', id)).data.uid == request.auth.uid
         && getAfter(blDoc('bulong_quota', request.auth.uid)).data.last == request.time;
 
-      // The only change anyone may make: +1 report, alongside a report of
-      // their own that did not exist before.
-      allow update: if blIn()
-        && blNew().diff(resource.data).affectedKeys().hasOnly(['reports'])
-        && blNew().reports == resource.data.reports + 1
-        && !exists(blDoc('bulong_reports', id + '_' + request.auth.uid))
-        && existsAfter(blDoc('bulong_reports', id + '_' + request.auth.uid));
+      // The only changes anyone may make, each alongside a document of
+      // their own that did not exist before — so one person counts once:
+      allow update: if blIn() && (
+        // +1 report, with a report;
+        (blNew().diff(resource.data).affectedKeys().hasOnly(['reports'])
+          && blNew().reports == resource.data.reports + 1
+          && !exists(blDoc('bulong_reports', id + '_' + request.auth.uid))
+          && existsAfter(blDoc('bulong_reports', id + '_' + request.auth.uid)))
+        ||
+        // +1 up, with an up vote;
+        (!blRemoved(resource.data)
+          && blNew().diff(resource.data).affectedKeys().hasOnly(['up'])
+          && blNew().up == resource.data.up + 1
+          && !exists(blVote(id))
+          && getAfter(blVote(id)).data.v == 1)
+        ||
+        // +1 down, with a down vote, counting the burst: a down more than
+        // blBurstWindowH() after the burst began starts a new one.
+        (!blRemoved(resource.data)
+          && blNew().diff(resource.data).affectedKeys().hasOnly(['down', 'burst', 'burstAt'])
+          && blNew().down == resource.data.down + 1
+          && !exists(blVote(id))
+          && getAfter(blVote(id)).data.v == -1
+          && (
+            (request.time > resource.data.burstAt + duration.value(blBurstWindowH(), 'h')
+              && blNew().burst == 1 && blNew().burstAt == request.time)
+            ||
+            (request.time <= resource.data.burstAt + duration.value(blBurstWindowH(), 'h')
+              && blNew().burstAt == resource.data.burstAt
+              && blNew().burst == resource.data.burst + 1)
+          ))
+      );
 
-      // Its owner, any time. Anybody, once it has expired (housekeeping).
-      allow delete: if blIn() && (blExpired(resource.data) || blOwns(id));
+      // Its owner, any time. Anybody, once it has expired or been voted
+      // away (housekeeping). Not when reported: that one waits for review.
+      allow delete: if blIn()
+        && (blExpired(resource.data) || blSunk(resource.data) || blOwns(id));
     }
 
     // The clip. Fetched by id, never listed; gone when expired or hidden.
     match /bulong_audio/{id} {
       allow get: if blIn()
         && !blExpired(resource.data)
-        && get(blDoc('bulong_pins', id)).data.reports < blHideAt();
+        && !blRemoved(get(blDoc('bulong_pins', id)).data);
 
       allow create: if blIn()
         && blNew().keys().hasOnly(['mime', 'data', 'expiresAt'])
@@ -96,7 +136,9 @@ service cloud.firestore {
         && !exists(blDoc('bulong_pins', id))
         && getAfter(blDoc('bulong_pins', id)).data.expiresAt == blNew().expiresAt;
 
-      allow delete: if blIn() && (resource == null || blExpired(resource.data) || blOwns(id));
+      allow delete: if blIn() && (resource == null || blExpired(resource.data) || blOwns(id)
+        || (exists(blDoc('bulong_pins', id)) && blSunk(get(blDoc('bulong_pins', id)).data))
+        || !exists(blDoc('bulong_pins', id)));
     }
 
     // Who left it. Only they can read it.
@@ -110,7 +152,9 @@ service cloud.firestore {
         && getAfter(blDoc('bulong_pins', id)).data.expiresAt == blNew().expiresAt;
 
       allow delete: if blIn()
-        && (resource == null || resource.data.uid == request.auth.uid || blExpired(resource.data));
+        && (resource == null || resource.data.uid == request.auth.uid || blExpired(resource.data)
+          || !exists(blDoc('bulong_pins', id))
+          || blSunk(get(blDoc('bulong_pins', id)).data));
     }
 
     // How many you have left today: at most blDailyLimit() per rolling day,
@@ -148,6 +192,21 @@ service cloud.firestore {
         && blNew().at == request.time
         && getAfter(blDoc('bulong_pins', blNew().pin)).data.reports
              == get(blDoc('bulong_pins', blNew().pin)).data.reports + 1;
+    }
+
+    // One vote per person per whisper, up or down, final. Not on your own.
+    match /bulong_votes/{vid} {
+      allow create: if blIn()
+        && blNew().keys().hasOnly(['pin', 'uid', 'v', 'at'])
+        && blNew().uid == request.auth.uid
+        && blNew().pin is string
+        && vid == blNew().pin + '_' + request.auth.uid
+        && blNew().v in [1, -1]
+        && blNew().at == request.time
+        && !blOwns(blNew().pin)
+        && (blNew().v == 1
+              ? getAfter(blDoc('bulong_pins', blNew().pin)).data.up == get(blDoc('bulong_pins', blNew().pin)).data.up + 1
+              : getAfter(blDoc('bulong_pins', blNew().pin)).data.down == get(blDoc('bulong_pins', blNew().pin)).data.down + 1);
     }
 
     // ---- BULONG END --------------------------------------------------
