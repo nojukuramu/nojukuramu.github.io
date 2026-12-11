@@ -28,6 +28,12 @@
  * is 3, the open column is 0), v the string (0 the low E) — so a recording
  * survives a change of screen, view, hand or hidden strings.
  *
+ * Two chords can share almost everything: a D and a Dsus4 differ by one
+ * finger on one string, a G and a Cadd9 are the same three fingers a string
+ * apart. When the two nearest chords are that close, the question becomes
+ * the one a guitarist would ask — is there a finger where they differ? — and
+ * only those points are looked at (see contrast()).
+ *
  * No DOM here: the pad's drawing is in fretboard.js and its sheet in
  * chordui.js, which keeps this testable in tools/validate.js.
  */
@@ -332,6 +338,22 @@ window.ARCO = window.ARCO || {};
    * Older presses stay stored. */
   var FRAME_CAP = 360;
   var SWITCH_SHARE = 0.58;
+  /* Telling look-alikes apart: a point of one chord further than UNIQ from
+   * every point of the other is where they differ; a live finger within AT
+   * of such a point is there, and one further than 2 AT away is not; SURE
+   * is how firmly an average point of difference decides; and the question
+   * is only asked when the two chords' distances are within AMBIG. */
+  var UNIQ = 0.5;
+  var AT = 0.6;
+  var SURE = 6;
+  var AMBIG = 0.45;
+  /* Keeping the chord that was playing protects against a stray touch only
+   * while it is still a chord the hand could be making. Once its share of
+   * the vote is below DROP, the hand is plainly not making it any more (three
+   * fingers down and the chord is a two-finger Dsus2), and the best guess,
+   * if it has at least GUESS of the vote, is better than a certain mistake. */
+  var DROP = 0.1;
+  var GUESS = 0.4;
 
   var index = null;
 
@@ -415,6 +437,39 @@ window.ARCO = window.ARCO || {};
     return (sa / na + sb / nb) / 2 + 0.45 * Math.abs(na - nb);
   }
 
+  function nearestDist(x, y, pts, n) {
+    var m = 1e9;
+    for (var i = 0; i < n; i++) {
+      var du = x - pts[2 * i], dv = y - pts[2 * i + 1], d = du * du + dv * dv;
+      if (d < m) m = d;
+    }
+    return Math.sqrt(m);
+  }
+
+  /* How much more the live hand looks like shape a than shape b, 0..1, from
+   * the points where the two differ. Each such point asks whether a finger is
+   * there: +1 for a finger right on it, falling through 0 at AT to -1 for
+   * none within twice that. Fingers on a's own points count for a, fingers
+   * on b's own points against it — and an empty spot counts the other way,
+   * so a D (three fingers) and a Dsus2 (the same two, without the third) are
+   * told apart by whether the third is there. Points the two share say
+   * nothing either way, which is the point: an overall distance lets the
+   * shared fingers drown out the one that matters. 0.5 when the shapes do
+   * not differ anywhere. */
+  function presence(d) { var x = (AT - d) / AT; return x > 1 ? 1 : x < -1 ? -1 : x; }
+  function contrast(pts, n, a, na, b, nb) {
+    var score = 0, cnt = 0, i;
+    for (i = 0; i < na; i++) {
+      if (nearestDist(a[2 * i], a[2 * i + 1], b, nb) < UNIQ) continue;
+      score += presence(nearestDist(a[2 * i], a[2 * i + 1], pts, n)); cnt++;
+    }
+    for (i = 0; i < nb; i++) {
+      if (nearestDist(b[2 * i], b[2 * i + 1], a, na) < UNIQ) continue;
+      score -= presence(nearestDist(b[2 * i], b[2 * i + 1], pts, n)); cnt++;
+    }
+    return cnt ? 1 / (1 + Math.exp(-SURE * score / cnt)) : 0.5;
+  }
+
   /* pts: [u0, v0, u1, v1, ...]. Every chord is as far away as the mean of its
    * NEAR closest recorded moments — one, for a chord known only by its chart —
    * so a single odd press cannot speak for a chord on its own, and a chord with
@@ -423,7 +478,11 @@ window.ARCO = window.ARCO || {};
    * changing: from then on the moments recorded on the way into a chord are
    * held further off, or the first two fingers of a D would keep outvoting a
    * finished A. And one finger alone only ever means a one-finger chord: the
-   * first finger of a press, or a stray, is no chord at all. */
+   * first finger of a press, or a stray, is no chord at all.
+   *
+   * When the two nearest chords are within AMBIG of each other, their share
+   * of the vote is split again by contrast() on each one's nearest moment,
+   * and the one with the finger where it differs wins. */
   function classify(pts, settled) {
     var n = pts.length / 2;
     var idx = getIndex();
@@ -435,10 +494,10 @@ window.ARCO = window.ARCO || {};
         if (strict && Math.abs(e.n - n) > 1) continue;
         var d = setDist(pts, n, e.pts, e.n) + (1 - e.w) * 0.25 + (settled && e.partial ? PARTIAL : 0);
         var l = near[e.id] || (near[e.id] = []);
-        if (l.length < NEAR || d < l[l.length - 1]) {
+        if (l.length < NEAR || d < l[l.length - 1].d) {
           var k = l.length < NEAR ? l.length : l.length - 1;
-          while (k > 0 && l[k - 1] > d) k--;
-          l.splice(k, 0, d);
+          while (k > 0 && l[k - 1].d > d) k--;
+          l.splice(k, 0, { d: d, e: e });
           if (l.length > NEAR) l.pop();
         }
         any = true;
@@ -447,17 +506,62 @@ window.ARCO = window.ARCO || {};
     scan(true);
     if (!any) scan(false);
     if (!any) return { id: null, share: 0, dist: 99, votes: {} };
-    var votes = {}, tot = 0, id = null, bd = 1e9;
+    var votes = {}, mean = {}, tot = 0, id = null, bd = 1e9;
     for (var c in near) {
       var l = near[c], m = 0;
-      for (var j = 0; j < l.length; j++) m += l[j];
+      for (var j = 0; j < l.length; j++) m += l[j].d;
       m /= l.length;
+      mean[c] = m;
       if (m < bd) { bd = m; id = c; }
       votes[c] = Math.exp(-(m * m) / (TAU * TAU)) + 1e-12;
       tot += votes[c];
     }
     for (c in votes) votes[c] /= tot;
-    return { id: id, share: votes[id], dist: bd, votes: votes };
+
+    var b = null, db = 1e9;
+    for (c in mean) if (c !== id && mean[c] < db) { db = mean[c]; b = c; }
+    if (b && db - bd < AMBIG) {
+      /* Against each chord's few nearest moments, not just the nearest one:
+       * one recorded press is one hand on one day, and the differences that
+       * matter are the ones that keep showing up. */
+      var la = near[id], lb = near[b], pa = 0, np = 0;
+      for (var x = 0; x < la.length; x++) {
+        for (var y = 0; y < lb.length; y++) { pa += contrast(pts, n, la[x].e.pts, la[x].e.n, lb[y].e.pts, lb[y].e.n); np++; }
+      }
+      pa /= np;
+      var w = 1 - (db - bd) / AMBIG;
+      var pair = votes[id] + votes[b];
+      var soft = votes[id] / pair;
+      var mixd = w * pa + (1 - w) * soft;
+      votes[id] = pair * mixd;
+      votes[b] = pair * (1 - mixd);
+      if (votes[b] > votes[id]) { var t = id; id = b; b = t; var td = bd; bd = db; db = td; }
+    }
+    return { id: id, share: votes[id], dist: bd, votes: votes, rival: b };
+  }
+
+  /* Chords of the active set a hand could take for this one: their newest
+   * settled press, or their chart, within reach of each other. For the list
+   * in the drawer, so a pair that needs a clear difference says so. */
+  function shapeOf(cid) {
+    var list = samples[cid];
+    if (list && list.length) {
+      var fr = list[list.length - 1].f, row = fr[fr.length - 1];
+      return { n: (row.length - 2) / 2, pts: row.slice(2) };
+    }
+    return templateOf(chord(cid).frets);
+  }
+  function lookalikes(cid) {
+    var set = activeSet(), out = [];
+    if (!set || !chord(cid)) return out;
+    var a = shapeOf(cid);
+    if (!a.n) return out;
+    set.chords.forEach(function (other) {
+      if (other === cid || !chord(other)) return;
+      var b = shapeOf(other);
+      if (b.n && setDist(a.pts, a.n, b.pts, b.n) < 0.75) out.push(other);
+    });
+    return out;
   }
 
   /* ---------------------------------------------------------- the live hand */
@@ -472,6 +576,7 @@ window.ARCO = window.ARCO || {};
   var lastChange = 0;      // when the hand last changed shape
   var settledDone = true;  // looked at it again once it stopped changing
   var afterLift = false;   // the change was a finger coming off
+  var holding = false;     // the hand on the pad is making the current chord
   var recordingId = null;
   var recorded = 0;        // presses recorded since recording started
   var listeners = [];
@@ -496,9 +601,19 @@ window.ARCO = window.ARCO || {};
     changed("chord", { from: prev, to: id });
   }
 
+  /* Whether the chord is being held. A chord stays held through a stray
+   * touch or an unclear moment — mistouches change nothing — and is let go
+   * only when every finger leaves the pad. Recognising a chord, the same one
+   * again included, takes hold of it. */
+  function setHolding(on) {
+    if (holding === on) return;
+    holding = on;
+    changed("hold", { on: on, id: current });
+  }
+
   function recognize(now, settled) {
     status.at = now;
-    if (recordingId) { status.unknown = false; status.share = 1; status.dist = 0; setCurrent(recordingId); return; }
+    if (recordingId) { status.unknown = false; status.share = 1; status.dist = 0; setCurrent(recordingId); setHolding(true); return; }
     var pts = livePoints();
     if (!pts.length) return;
     var r = classify(pts, settled);
@@ -519,7 +634,26 @@ window.ARCO = window.ARCO || {};
     for (var id in acc) { tot += acc[id]; if (acc[id] > bv) { bv = acc[id]; best = id; } }
     status.share = tot > 0 ? bv / tot : 0;
     status.unknown = false;
-    if (best && best !== current && status.share >= SWITCH_SHARE) setCurrent(best);
+    var curShare = current && acc[current] ? acc[current] / tot : 0;
+    if (best && (status.share >= SWITCH_SHARE || (curShare < DROP && status.share >= GUESS))) {
+      if (best !== current) setCurrent(best);
+      setHolding(true);
+    }
+  }
+
+  /* A strum is the moment the hand is asked what it is. Whatever it looks
+   * like right now decides, without waiting for it to settle or for the
+   * votes of a moment ago to fade: a chord changed just before the stroke is
+   * the chord the stroke plays. */
+  function commit(now) {
+    if (!count || recordingId) return;
+    var r = classify(livePoints(), now - lastChange >= 90);
+    var cur = current && r.votes[current] ? r.votes[current] : 0;
+    if (!r.id || r.dist > MAX_DIST || (r.share < SWITCH_SHARE && !(cur < DROP && r.share >= GUESS))) return;
+    if (r.id !== current) setCurrent(r.id);
+    acc = {};
+    acc[r.id] = 1;
+    setHolding(true);
   }
 
   /* A frame of the press under way, for recording: kept only until the first
@@ -581,6 +715,7 @@ window.ARCO = window.ARCO || {};
       return;
     }
     settledDone = true;
+    setHolding(false);
     endGesture(now);
   }
 
@@ -635,6 +770,7 @@ window.ARCO = window.ARCO || {};
     var set = activeSet();
     if (!set || set.chords.indexOf(id) < 0) return false;
     setCurrent(id);
+    setHolding(true);
     return true;
   }
 
@@ -645,6 +781,7 @@ window.ARCO = window.ARCO || {};
     acc = {};
     settledDone = true;
     afterLift = false;
+    holding = false;
   }
 
   /* -------------------------------------------------------------- recording */
@@ -686,6 +823,113 @@ window.ARCO = window.ARCO || {};
     return true;
   }
 
+  /* ------------------------------------------------------- export, import */
+
+  /* One file holds everything a hand has taught ARCO: the chords made here,
+   * the sets, and every recorded press, of built-in chords too. It is plain
+   * JSON, so it can be shared, kept, or shipped as somebody's starting set.
+   * Nothing in it identifies anyone: names of chords and sets, frets, and
+   * finger positions with their timing. */
+  var FORMAT = "arco-chords";
+
+  function exportData() {
+    var chords = [];
+    for (var id in lib.custom) chords.push({ id: id, name: lib.custom[id].name, frets: lib.custom[id].frets.slice() });
+    var sm = {};
+    for (var cid in samples) sm[cid] = samples[cid].map(function (x) { return { at: x.at, f: x.f.map(function (r) { return r.slice(); }) }; });
+    return {
+      format: FORMAT, version: 1, exported: new Date().toISOString(),
+      chords: chords,
+      sets: lib.sets.map(function (s) { return { id: s.id, name: s.name, chords: s.chords.slice() }; }),
+      active: lib.active,
+      samples: sm
+    };
+  }
+
+  function num(x, lo, hi) { return typeof x === "number" && isFinite(x) && x >= lo && x <= hi; }
+
+  /* A press from a file is held to the same shape as one recorded here, and
+   * anything else in it is dropped: a file is somebody else's data. */
+  function cleanSample(x) {
+    if (!x || !Array.isArray(x.f) || !x.f.length || x.f.length > 16) return null;
+    var rows = [];
+    for (var i = 0; i < x.f.length; i++) {
+      var r = x.f[i];
+      if (!Array.isArray(r) || r.length < 4 || r.length % 2 !== 0 || r.length > 26) return null;
+      if (!num(r[0], 0, 60000) || !num(r[1], 0, 60000)) return null;
+      var row = [Math.round(r[0]), Math.round(r[1])];
+      for (var j = 2; j < r.length; j += 2) {
+        if (!num(r[j], -1, 25) || !num(r[j + 1], -1, 7)) return null;
+        row.push(Math.round(r[j] * 100) / 100, Math.round(r[j + 1] * 100) / 100);
+      }
+      rows.push(row);
+    }
+    return { at: num(x.at, 0, 1e15) ? Math.round(x.at) : 0, f: rows };
+  }
+
+  /* Adds a file to what is here and never takes anything away: chords that
+   * already exist (same name, same frets) are the same chord, sets with the
+   * same name are merged, and a press already here is not added twice. */
+  function importData(o) {
+    if (!o || typeof o !== "object" || o.format !== FORMAT || !num(o.version, 1, 1)) {
+      return { ok: false, error: "That file is not a set of ARCO chords." };
+    }
+    var map = {}, added = { chords: 0, sets: 0, presses: 0 };
+    (Array.isArray(o.chords) ? o.chords : []).forEach(function (c) {
+      if (!c || typeof c.id !== "string" || typeof c.name !== "string" || !validFrets(c.frets)) return;
+      var name = c.name.slice(0, 24) || "Chord", hit = null;
+      for (var id in lib.custom) {
+        if (lib.custom[id].name === name && lib.custom[id].frets.join() === c.frets.join()) { hit = id; break; }
+      }
+      if (!hit) { hit = uid("c"); lib.custom[hit] = { name: name, frets: c.frets.slice() }; added.chords++; }
+      map[c.id] = hit;
+    });
+    function resolve(id) { return typeof id === "string" ? (BUILT[id] ? id : map[id] || null) : null; }
+
+    (Array.isArray(o.sets) ? o.sets : []).forEach(function (st) {
+      if (!st || typeof st.name !== "string" || !Array.isArray(st.chords)) return;
+      var ids = [];
+      st.chords.forEach(function (id) { var r = resolve(id); if (r && ids.indexOf(r) < 0) ids.push(r); });
+      var name = st.name.slice(0, 32) || "Imported";
+      var ex = null;
+      lib.sets.forEach(function (t) { if (t.name === name) ex = t; });
+      if (ex) ids.forEach(function (id) { if (ex.chords.indexOf(id) < 0) ex.chords.push(id); });
+      else { lib.sets.push({ id: uid("s"), name: name, chords: ids }); added.sets++; }
+    });
+
+    if (o.samples && typeof o.samples === "object") {
+      for (var cid in o.samples) {
+        var to = resolve(cid);
+        if (!to || !Array.isArray(o.samples[cid])) continue;
+        var list = samples[to] || [];
+        var seen = {};
+        list.forEach(function (x) { seen[x.at + ":" + x.f[x.f.length - 1].join()] = true; });
+        o.samples[cid].forEach(function (x) {
+          var c = cleanSample(x);
+          if (!c) return;
+          var key = c.at + ":" + c.f[c.f.length - 1].join();
+          if (seen[key]) return;
+          seen[key] = true;
+          list.push(c);
+          added.presses++;
+        });
+        /* Oldest first, as recorded: the newest are the ones compared. */
+        list.sort(function (a, b) { return a.at - b.at; });
+        if (list.length) samples[to] = list;
+      }
+    }
+    index = null;
+    var saved = saveLib() && saveSamples();
+    changed("data");
+    return { ok: true, saved: saved, chords: added.chords, sets: added.sets, presses: added.presses };
+  }
+
+  function totalPresses() {
+    var n = 0;
+    for (var cid in samples) n += samples[cid].length;
+    return n;
+  }
+
   /* -------------------------------------------------------------- export */
 
   A.chords = {
@@ -710,6 +954,8 @@ window.ARCO = window.ARCO || {};
     nameFor: nameFor,
     templateOf: templateOf,
     classify: classify,
+    contrast: contrast,
+    lookalikes: lookalikes,
     distance: setDist,
     touchDown: touchDown,
     touchMove: touchMove,
@@ -719,6 +965,8 @@ window.ARCO = window.ARCO || {};
     touches: function () { return touches; },
     pressing: function () { return count > 0; },
     current: function () { return current ? chord(current) : null; },
+    holding: function () { return holding; },
+    commit: commit,
     choose: choose,
     status: function () { return status; },
     startRecording: startRecording,
@@ -729,6 +977,10 @@ window.ARCO = window.ARCO || {};
     clearSamples: clearSamples,
     dropLastSample: dropLastSample,
     error: function () { return lastError; },
+    exportData: exportData,
+    importData: importData,
+    totalPresses: totalPresses,
+    FORMAT: FORMAT,
     on: function (fn) { listeners.push(fn); }
   };
 })(window.ARCO);

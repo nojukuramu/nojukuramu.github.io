@@ -15,6 +15,17 @@
  * a felt pulse and it is struck, a bow-friction nonlinearity and it is bowed.
  * Nothing here is a sample, which is why bends, slides and double-stops behave.
  *
+ * What makes it sound like a string and not a synth, beyond the loop itself:
+ *   - the delays are read with cubic interpolation, so a note is as bright as
+ *     its bridge says, not duller or brighter depending on its pitch;
+ *   - a second, slightly detuned loop is the string swinging the other way —
+ *     the quick first decay and the long, slowly beating tail of a real one;
+ *   - an acoustic body is a handful of resonant modes, not an EQ curve;
+ *   - an electric string is heard through a pickup at one place on it, whose
+ *     comb is most of what an electric guitar sounds like;
+ *   - and the hands make noise: the pick ticks, a finger squeaks along a
+ *     wound string, and a pick on a ringing string stops it before it plucks.
+ *
  * Bow friction follows the Smith / STK bowed-string model: the difference
  * between bow velocity and string velocity goes through a sharply peaked
  * friction curve, so the string sticks to the bow and then slips (Helmholtz
@@ -39,14 +50,26 @@ var HAMMER_GAIN = 4;
 /* A string quieter than this is inaudible under anything else, so it stops
  * costing anything: its loop is cleared and skipped until something wakes it. */
 var SLEEP_PEAK = 2e-4;
+/* The pickup's view of the string is a short history of what reached the
+ * bridge: a quarter of the longest period fits with room to spare. */
+var PK_LEN = 1024;
+/* How loud the hands are against the strings they play. */
+var CLICK_PICK = 0.55;
+var CLICK_THUD = 0.9;
+var SQUEAK_GAIN = 0.05;
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /* ------------------------------------------------------------ delay line */
 
+/* A power-of-two length, so every wrap in the loop is a mask instead of a
+ * compare: the string loop reads twelve samples a step, and the branches were
+ * costing more than the arithmetic. */
 function Delay(max) {
-  this.buf = new Float32Array(max);
-  this.max = max;
+  var n = 16;
+  while (n < max) n <<= 1;
+  this.buf = new Float32Array(n);
+  this.max = n;
   this.w = 0;
 }
 Delay.prototype.clear = function () { this.buf.fill(0); this.w = 0; };
@@ -98,6 +121,8 @@ Biquad.prototype.tick = function (x) {
   this.z2 = this.b2 * x - this.a2 * y;
   return y;
 };
+
+function scaleBuf(b, k) { for (var i = 0; i < b.length; i++) b[i] *= k; }
 
 function chain(specs, sr) {
   var out = [];
@@ -165,14 +190,35 @@ function StringVoice(sr) {
   this.peak = 0;
   this.quiet = 0;       // quanta in a row below SLEEP_PEAK
   this.asleep = true;
+
+  this.pk = new Float32Array(PK_LEN);   // what reached the bridge, for the pickup
+  this.pkw = 0;
+
+  this.ck = 0;          // pick tick or hammer thud: samples left
+  this.ckA = 0;         // its level, decaying
+  this.ckDec = 0.99;
+  this.ckHp = 0.1;      // one-pole coefficients: the high-pass's corner, the low-pass's
+  this.ckLp = 0.5;
+  this.ckh = 0;
+  this.ckl = 0;
+
+  this.sqT = 0;         // finger squeak: target level, from how fast the finger slides
+  this.sqA = 0;
+  this.sqHz = 600;      // the winding rate the finger crosses
+  this.sqPh = 0;
+  this.sqAt = 0;        // quanta since the last report of the slide
+  this.sqBp = new Biquad();
 }
 
 StringVoice.prototype.sleep = function () {
   this.neck.clear();
   this.bridge.clear();
   this.uni.clear();
+  this.pk.fill(0);
   this.lp = this.ulp = this.dc1 = this.dc2 = 0;
   this.exc = 0;
+  this.ck = 0; this.ckh = this.ckl = 0;
+  this.sqA = this.sqT = 0; this.sqBp.reset();
   this.energy = 0;
   this.quiet = 0;
   this.asleep = true;
@@ -194,18 +240,55 @@ function lossFor(freq, tau) {
   return Math.exp(-1 / (Math.max(MIN_FREQ, freq) * Math.max(0.012, tau)));
 }
 
-StringVoice.prototype.startPluck = function (p, kind) {
+StringVoice.prototype.startPluck = function (p, kind, tn) {
   var freq = this.freq;
   /* A silent string has no pitch to glide from, so start it in tune. So does
    * a fresh attack: a pick on a new fret is that fret at once. A hammer-on
    * keeps the glide, which is the sound of it. */
   if (this.energy < 0.004 || p.snap || this.asleep) this.freqSmooth = freq;
+  /* A pick landing on a string that is still ringing pins it before it lets
+   * go, so most of the old vibration is gone by the time the new one starts.
+   * Adding the new pluck on top instead made every quick repeat louder than
+   * the last, and a fast strum pattern climb until the limiter caught it. */
+  if (!this.asleep && p.snap && kind === 0 && this.energy > 0.002) {
+    scaleBuf(this.neck.buf, 0.42); scaleBuf(this.bridge.buf, 0.42); scaleBuf(this.uni.buf, 0.42);
+    this.lp *= 0.42; this.ulp *= 0.42;
+  }
+  /* A fresh attack starts at full level; a hammer-on or a chord change on a
+   * string that was being let go glides back up, or the step would click. */
+  if (p.snap || this.asleep) this.gain = 1;
   this.asleep = false;
   this.quiet = 0;
   this.gainTarget = 1;
-  this.gain = 1;
   this.loop = 1;
   this.dark = 0;
+
+  /* The plectrum's own tick, or the felt's thud — the hand, not the string.
+   * Only on a real attack, and scaled by how hard and how bright it was. A
+   * hammer-on gets the fingertip's softer knock on the fingerboard instead. */
+  var clickAmt = tn ? tn.click : 0;
+  if (clickAmt > 0 && !p.snap && kind === 0 && p.amp > 0.06) {
+    this.ck = Math.round(this.sr * 0.012);
+    this.ckA = p.amp * clickAmt * 0.5;
+    this.ckDec = Math.exp(-1 / (0.0025 * this.sr));
+    this.ckHp = 1 - Math.exp(-2 * Math.PI * 150 / this.sr);
+    this.ckLp = 1 - Math.exp(-2 * Math.PI * 900 / this.sr);
+  } else if (clickAmt > 0 && p.snap && p.amp > 0.04) {
+    var sr = this.sr;
+    if (kind === 1) {
+      this.ck = Math.round(sr * 0.03);
+      this.ckA = p.amp * clickAmt * CLICK_THUD;
+      this.ckDec = Math.exp(-1 / (0.006 * sr));
+      this.ckHp = 1 - Math.exp(-2 * Math.PI * 40 / sr);
+      this.ckLp = 1 - Math.exp(-2 * Math.PI * 320 / sr);
+    } else {
+      this.ck = Math.round(sr * 0.008);
+      this.ckA = p.amp * clickAmt * CLICK_PICK * (0.55 + 0.9 * p.tone) * (p.pm > 0 ? 0.6 : 1);
+      this.ckDec = Math.exp(-1 / (0.0011 * sr));
+      this.ckHp = 1 - Math.exp(-2 * Math.PI * 1400 / sr);
+      this.ckLp = 1 - Math.exp(-2 * Math.PI * (2600 + 5200 * p.tone) / sr);
+    }
+  }
 
   var period = this.sr / Math.max(MIN_FREQ, freq);
   this.excKind = kind;
@@ -472,6 +555,33 @@ Verb.prototype.run = function (L, R, n, amt, mix) {
   }
 };
 
+/* An acoustic body: its strongest modes — the air in the box, the top
+ * plate's first bendings — as resonators added to the string's own sound.
+ * An EQ curve only says which notes are louder; a resonance keeps ringing
+ * after the string has moved on, which is what wood sounds like. */
+function modeBank(specs, sr) {
+  var out = [];
+  for (var i = 0; specs && i < specs.length; i++) {
+    var q = new Biquad();
+    q.set("bandpass", specs[i][0], specs[i][1], 0, sr);
+    out.push({ q: q, g: +specs[i][2] || 0 });
+  }
+  return out;
+}
+function runModes(buf, n, modes) {
+  var m = modes.length;
+  for (var i = 0; i < n; i++) {
+    var x = buf[i], y = x;
+    for (var k = 0; k < m; k++) y += modes[k].q.tick(x) * modes[k].g;
+    buf[i] = y;
+  }
+  for (var j = 0; j < m; j++) {
+    var q = modes[j].q;
+    if (q.z1 < 1e-20 && q.z1 > -1e-20) q.z1 = 0;
+    if (q.z2 < 1e-20 && q.z2 > -1e-20) q.z2 = 0;
+  }
+}
+
 var PEDAL_ORDER = ["wah", "drive", "destroy", "chorus", "trance", "delay", "reverb"];
 var PRE_PEDALS = ["wah", "drive", "destroy"];
 var POST_PEDALS = ["chorus", "trance", "delay", "reverb"];
@@ -568,6 +678,17 @@ class ArcoProcessor extends AudioWorkletProcessor {
       case "freq":
         if (v) v.freq = clamp(d.hz, MIN_FREQ, MAX_FREQ);
         break;
+      case "squeak":
+        /* A finger sliding along a wound string: the windings it crosses per
+         * second are the squeak's pitch. Only wound strings squeak, and only
+         * on a tone that has them. */
+        if (!v || this.tone.squeak <= 0 || d.s >= this.tone.wound) return;
+        var rate = clamp(+d.v || 0, 0, 40);
+        v.sqT = rate > 0.6 ? Math.min(1, (rate - 0.6) / 9) * this.tone.squeak : 0;
+        v.sqHz = clamp(170 + 105 * rate, 170, 4200);
+        v.sqAt = 0;
+        if (v.sqT > 0) { v.wake(); this.chainIdle = false; this.wasSilent = false; }
+        break;
       case "bow":
         if (!v) return;
         v.bowTarget = clamp(d.v, 0, 1);
@@ -603,17 +724,32 @@ class ArcoProcessor extends AudioWorkletProcessor {
    * what it uses. */
   setTone(t) {
     var sr = this.sr;
+    /* The second loop: a piano's second string, or a plucked string's other
+     * plane of motion — the same thing to the waveguide, set up differently. */
+    var u = t.second || null;
+    var sus = clamp(+t.sustain || 0.9993, 0.9, 0.99995);
     this.tone = {
       exc: t.exc | 0,
-      sustain: clamp(+t.sustain || 0.9993, 0.9, 0.99995),
+      sustain: sus,
       level: clamp(+t.level || 0.25, 0, 2),
-      unison: +t.unison || 0,
-      mono: !!t.mono
+      mono: !!t.mono,
+      uni: !!u,
+      uRatio: u ? Math.pow(2, -(+u.cents || 0) / 1200) : 1,
+      uExc: u ? +u.exc || 0 : 0,
+      uMix: u ? +u.mix || 0 : 0,
+      mMix: u ? (u.main === undefined ? 1 : +u.main) : 1,
+      uSus: u ? clamp(1 - (1 - sus) * (1 - clamp(+u.hold || 0, 0, 0.95)), 0.9, 0.99995) : sus,
+      pickup: clamp(+t.pickup || 0, 0, 0.3),
+      click: clamp(+t.click || 0, 0, 2),
+      squeak: clamp(+t.squeak || 0, 0, 2),
+      wound: clamp(t.wound | 0, 0, 6)
     };
     this.brightT = this.bright = clamp(+t.bright || 0.6, 0, 1);
     this.forceT = this.force = clamp(t.bowForce === undefined ? 0.5 : +t.bowForce, 0, 1);
     this.bodyL = chain(t.body, sr);
     this.bodyR = chain(t.body, sr);
+    this.modesL = modeBank(t.modes, sr);
+    this.modesR = modeBank(t.modes, sr);
     var a = t.amp;
     this.amp = a ? {
       pre: chain([["highpass", a.hp || 80, 0.7071, 0], ["peaking", a.mid[0], a.mid[1], a.mid[2]]], sr),
@@ -647,6 +783,7 @@ class ArcoProcessor extends AudioWorkletProcessor {
   resetChain() {
     var i;
     for (i = 0; i < this.bodyL.length; i++) { this.bodyL[i].reset(); this.bodyR[i].reset(); }
+    for (i = 0; i < this.modesL.length; i++) { this.modesL[i].q.reset(); this.modesR[i].q.reset(); }
     if (this.amp) {
       this.amp.sh.reset(); this.amp.dc1 = this.amp.dc2 = 0;
       for (i = 0; i < this.amp.pre.length; i++) this.amp.pre[i].reset();
@@ -661,15 +798,27 @@ class ArcoProcessor extends AudioWorkletProcessor {
    * touches is pulled into locals first: this runs six times per quantum,
    * 375 quanta a second, on the audio thread. */
   renderString(v, s, i0, i1, out, outR, mono, gL, gR, lpc, tau, pos, slope, sus, level) {
-    var sr = this.sr, glide = this.glide;
-    var nb = v.neck.buf, bb = v.bridge.buf, ub = v.uni.buf, max = v.neck.max;
+    var sr = this.sr, glide = this.glide, tn = this.tone;
+    var nb = v.neck.buf, bb = v.bridge.buf, ub = v.uni.buf, max = v.neck.max, MK = max - 1;
     var nw = v.neck.w, bw = v.bridge.w, uw = v.uni.w;
     var fs = v.freqSmooth, ft = v.freq, lp = v.lp, ulp = v.ulp, dc1 = v.dc1, dc2 = v.dc2;
     var gain = v.gain, gainT = v.gainTarget, loop = v.loop;
     var bow = v.bow, bowT = v.bowTarget, bowK = v.bowK;
     var exc = v.exc, excLen = v.excLen, excAmp = v.excAmp, excLp = v.excLp, excA = v.excA, kind = v.excKind;
-    var uni = this.tone.unison !== 0, uRatio = Math.pow(2, -this.tone.unison / 1200);
+    var uni = tn.uni, uRatio = tn.uRatio, uExc = tn.uExc, uMix = tn.uMix, mMix = tn.mMix;
+    var uSus = tn.uSus / sus;
+    var pkf = tn.pickup, pb = v.pk, pw = v.pkw, PKM = PK_LEN - 1;
+    var ck = v.ck, ckA = v.ckA, ckDec = v.ckDec, ckHp = v.ckHp, ckLp = v.ckLp, ckh = v.ckh, ckl = v.ckl;
+    /* The squeak: a buzz at the winding rate, in a band of noise around it.
+     * Its filter is retuned once per quantum; a finger does not change speed
+     * faster than that. */
+    var sqA = v.sqA, sqT = v.sqT, squeaking = sqT > 0 || sqA > 1e-4, sqPh = v.sqPh, sqInc = v.sqHz / sr, sqBp = v.sqBp;
+    /* Friction noise has nothing to ring on: it stops nearly as fast as the
+     * finger does. */
+    var sqUp = 1 - Math.exp(-1 / (0.012 * sr)), sqDown = 1 - Math.exp(-1 / (0.02 * sr));
+    if (squeaking) sqBp.set("bandpass", v.sqHz, 2.4, 0, sr);
     var sq = 0, peak = v.peak;
+    var ri = 0, rf = 0, ym = 0, y0 = 0, y1 = 0, y2 = 0;
 
     for (var i = i0; i < i1; i++) {
       /* Glide toward the target pitch. Instant jumps would click the delay
@@ -677,17 +826,27 @@ class ArcoProcessor extends AudioWorkletProcessor {
       fs += (ft - fs) * glide;
       /* The loop is the two delays plus the bridge filter's own delay, so the
        * filter's share comes off the delays. Leaving it in is what made every
-       * note flat, and the higher the note the flatter. */
+       * note flat, and the higher the note the flatter. Two samples is the
+       * least a cubic read can look back. */
       var total = sr / fs - tau;
-      var dn = total * pos; if (dn < 1) dn = 1;
-      var db = total - dn; if (db < 1) db = 1;
+      var dn = total * pos; if (dn < 2) dn = 2;
+      var db = total - dn; if (db < 2) db = 2;
 
+      /* Both delays are read with a cubic (third-order Lagrange). Linear
+       * interpolation, which this replaces, is a lowpass whose depth depends
+       * on the fraction: every note had its own extra dullness, and the
+       * highest notes, with the shortest loops, the most. Written out inline:
+       * as a function call it doubled the cost of the whole loop. */
       var rp = bw - db; if (rp < 0) rp += max;
-      var ri = rp | 0, rf = rp - ri, rj = ri + 1 === max ? 0 : ri + 1;
-      var bridgeOut = bb[ri] + (bb[rj] - bb[ri]) * rf;
+      ri = rp | 0; rf = rp - ri;
+      ym = bb[(ri - 1) & MK]; y0 = bb[ri]; y1 = bb[(ri + 1) & MK]; y2 = bb[(ri + 2) & MK];
+      var bridgeOut = (((((y2 - ym) * 0.1666666667 + 0.5 * (y0 - y1)) * rf + (0.5 * (ym + y1) - y0)) * rf +
+        (y1 - ym * 0.3333333333 - y0 * 0.5 - y2 * 0.1666666667)) * rf) + y0;
       rp = nw - dn; if (rp < 0) rp += max;
-      ri = rp | 0; rf = rp - ri; rj = ri + 1 === max ? 0 : ri + 1;
-      var neckOut = nb[ri] + (nb[rj] - nb[ri]) * rf;
+      ri = rp | 0; rf = rp - ri;
+      ym = nb[(ri - 1) & MK]; y0 = nb[ri]; y1 = nb[(ri + 1) & MK]; y2 = nb[(ri + 2) & MK];
+      var neckOut = (((((y2 - ym) * 0.1666666667 + 0.5 * (y0 - y1)) * rf + (0.5 * (ym + y1) - y0)) * rf +
+        (y1 - ym * 0.3333333333 - y0 * 0.5 - y2 * 0.1666666667)) * rf) + y0;
 
       gain += (gainT - gain) * 0.0009;
       /* Bridge: one-pole lowpass, phase-inverted reflection, slight loss. */
@@ -718,26 +877,59 @@ class ArcoProcessor extends AudioWorkletProcessor {
         drive += e;
       }
 
-      nb[nw] = bridgeRefl + drive; nw = nw + 1 === max ? 0 : nw + 1;
-      bb[bw] = nutRefl + drive; bw = bw + 1 === max ? 0 : bw + 1;
+      nb[nw] = bridgeRefl + drive; nw = (nw + 1) & MK;
+      bb[bw] = nutRefl + drive; bw = (bw + 1) & MK;
 
       var y = bridgeOut;
       if (uni) {
-        /* A piano note is two or three strings a hair apart. Their beating
-         * and their two-stage decay are what a single string lacks. */
-        var ud = total * uRatio + tau * (uRatio - 1); if (ud < 1) ud = 1;
+        /* The second loop: a piano's second string a hair apart, or the same
+         * string swinging in its other plane, which the bridge holds on to
+         * less — the long tail under the first decay, beating slowly. */
+        var ud = total * uRatio + tau * (uRatio - 1); if (ud < 2) ud = 2;
         rp = uw - ud; if (rp < 0) rp += max;
-        ri = rp | 0; rf = rp - ri; rj = ri + 1 === max ? 0 : ri + 1;
-        var uo = ub[ri] + (ub[rj] - ub[ri]) * rf;
+        ri = rp | 0; rf = rp - ri;
+        ym = ub[(ri - 1) & MK]; y0 = ub[ri]; y1 = ub[(ri + 1) & MK]; y2 = ub[(ri + 2) & MK];
+        var uo = (((((y2 - ym) * 0.1666666667 + 0.5 * (y0 - y1)) * rf + (0.5 * (ym + y1) - y0)) * rf +
+          (y1 - ym * 0.3333333333 - y0 * 0.5 - y2 * 0.1666666667)) * rf) + y0;
         ulp = uo + lpc * (ulp - uo);
-        ub[uw] = ulp * refl * 0.9995 + e * 1.4; uw = uw + 1 === max ? 0 : uw + 1;
-        y = y * 0.7 + uo * 0.55;
+        ub[uw] = ulp * refl * uSus * 0.9995 + e * uExc; uw = (uw + 1) & MK;
+        y = y * mMix + uo * uMix;
+      }
+
+      if (pkf > 0) {
+        /* A pickup sits a short way up the string from the bridge and hears
+         * the wave go past twice, once each way, the second time inverted:
+         * a comb that makes the bridge pickup thin and biting and the neck
+         * pickup round. */
+        pb[pw] = y;
+        var dp = pkf * sr / fs; if (dp < 1) dp = 1;
+        var rq = pw - dp; if (rq < 0) rq += PK_LEN;
+        var qi = rq | 0, qf = rq - qi, qj = (qi + 1) & PKM;
+        var yp = pb[qi] + (pb[qj] - pb[qi]) * qf;
+        pw = (pw + 1) & PKM;
+        y = y - 0.92 * yp;
       }
 
       /* DC blocker — the friction nonlinearity and the hammer both leak offset. */
       var yd = y - dc1 + 0.995 * dc2;
       dc1 = y; dc2 = yd;
       yd *= gain;
+
+      if (ck > 0) {
+        var nz = Math.random() * 2 - 1;
+        ckh += (nz - ckh) * ckHp;
+        ckl += ((nz - ckh) - ckl) * ckLp;
+        yd += ckl * ckA;
+        ckA *= ckDec;
+        ck--;
+      }
+      if (squeaking) {
+        sqA += (sqT - sqA) * (sqT > sqA ? sqUp : sqDown);
+        sqPh += sqInc; if (sqPh >= 1) sqPh -= 1;
+        var buzz = (sqPh < 0.5 ? 4 * sqPh - 1 : 3 - 4 * sqPh) * 0.6 + (Math.random() * 2 - 1);
+        yd += sqBp.tick(buzz) * sqA * SQUEAK_GAIN;
+      }
+
       sq += yd * yd;
       var a = yd < 0 ? -yd : yd; if (a > peak) peak = a;
 
@@ -746,10 +938,16 @@ class ArcoProcessor extends AudioWorkletProcessor {
       else { out[i] += o * gL; outR[i] += o * gR; }
     }
 
-    v.neck.w = nw; v.bridge.w = bw; v.uni.w = uw;
+    v.neck.w = nw; v.bridge.w = bw; v.uni.w = uw; v.pkw = pw;
     v.freqSmooth = fs; v.lp = lp; v.ulp = ulp; v.dc1 = dc1; v.dc2 = dc2;
     v.gain = gain; v.bow = bow;
     v.exc = exc; v.excLp = excLp;
+    v.ck = ck; v.ckA = ckA; v.ckh = ckh; v.ckl = ckl;
+    v.sqA = sqA < 1e-5 && sqT <= 0 ? 0 : sqA; v.sqPh = sqPh;
+    if (squeaking) {
+      if (sqBp.z1 < 1e-20 && sqBp.z1 > -1e-20) sqBp.z1 = 0;
+      if (sqBp.z2 < 1e-20 && sqBp.z2 > -1e-20) sqBp.z2 = 0;
+    }
     v.sq += sq; v.peak = peak;
   }
 
@@ -792,7 +990,7 @@ class ArcoProcessor extends AudioWorkletProcessor {
       var dst = mono ? M : L;
       if (startAt >= 0) {
         if (startAt > 0 && !v.asleep) this.renderString(v, s, 0, startAt, dst, R, mono, gL, gR, this.lpcOf(v, lpBase), this.tauOf(v, lpBase), this.pos, slope, tone.sustain, tone.level);
-        v.startPluck(v.pending, tone.exc);
+        v.startPluck(v.pending, tone.exc, tone);
         v.pending = null;
         this.renderString(v, s, startAt, n, dst, R, mono, gL, gR, this.lpcOf(v, lpBase), this.tauOf(v, lpBase), this.pos, slope, tone.sustain, tone.level);
       } else {
@@ -801,7 +999,10 @@ class ArcoProcessor extends AudioWorkletProcessor {
 
       var rms = Math.sqrt(v.sq / n);
       v.energy += (rms - v.energy) * 0.5;
-      if (v.exc <= 0 && !v.pending && v.bowTarget <= 0 && v.bow < 1e-4 && v.peak < SLEEP_PEAK) {
+      /* A squeak needs a steady stream of reports while the finger slides;
+       * if they stop, the finger stopped. */
+      if (v.sqT > 0 && ++v.sqAt > 12) v.sqT = 0;
+      if (v.exc <= 0 && v.ck <= 0 && !v.pending && v.bowTarget <= 0 && v.bow < 1e-4 && v.sqT <= 0 && v.sqA < 1e-4 && v.peak < SLEEP_PEAK) {
         if (++v.quiet > 3) v.sleep();
       } else {
         v.quiet = 0;
@@ -819,11 +1020,13 @@ class ArcoProcessor extends AudioWorkletProcessor {
     var liveFx = !this.lite;
     if (mono) {
       for (i = 0; i < this.bodyL.length; i++) this.bodyL[i].run(M, n);
+      if (this.modesL.length) runModes(M, n, this.modesL);
       if (liveFx) this.runPre(M, n, 0);
       if (this.amp) this.runAmp(M, n);
       for (i = 0; i < n; i++) { L[i] = M[i]; R[i] = M[i]; }
     } else {
       for (i = 0; i < this.bodyL.length; i++) { this.bodyL[i].run(L, n); this.bodyR[i].run(R, n); }
+      if (this.modesL.length) { runModes(L, n, this.modesL); runModes(R, n, this.modesR); }
       if (liveFx) { this.runPre(L, n, 0); this.runPre(R, n, 1); }
     }
 

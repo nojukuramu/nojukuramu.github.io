@@ -69,11 +69,102 @@ window.ARCO = window.ARCO || {};
     return out;
   }
 
-  function apply() {
+  function apply(keep) {
     var id = A.input.state.tone;
     E().setPedals(board(id));
-    save();
+    if (keep !== false) save();
     render();
+  }
+
+  /* ---------------------------------------------------------------- knobs */
+
+  /* A knob turns through 270 degrees, seven o'clock to five o'clock; the arc
+   * behind the pointer is how far it is turned. */
+  var K0 = 135, K1 = 405, KR = 15;
+  function pol(deg, r) { var a = deg * Math.PI / 180; return [18 + r * Math.cos(a), 18 + r * Math.sin(a)]; }
+  function arc(a0, a1) {
+    var p0 = pol(a0, KR), p1 = pol(a1, KR);
+    return "M" + p0[0].toFixed(2) + " " + p0[1].toFixed(2) + "A" + KR + " " + KR + " 0 " + (a1 - a0 > 180 ? 1 : 0) + " 1 " +
+      p1[0].toFixed(2) + " " + p1[1].toFixed(2);
+  }
+  var NS = "http://www.w3.org/2000/svg";
+  function svgEl(tag, attrs) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+
+  function makeKnob(label) {
+    var k = document.createElement("div");
+    k.className = "knob";
+    k.tabIndex = 0;
+    k.setAttribute("role", "slider");
+    k.setAttribute("aria-label", label);
+    k.setAttribute("aria-valuemin", "0");
+    k.setAttribute("aria-valuemax", "100");
+    var sv = svgEl("svg", { viewBox: "0 0 36 36", "aria-hidden": "true" });
+    sv.appendChild(svgEl("path", { "class": "trk", d: arc(K0, K1), fill: "none", "stroke-width": "3", "stroke-linecap": "round" }));
+    var val = svgEl("path", { "class": "val", d: arc(K0, K0 + 1), fill: "none", "stroke-width": "3", "stroke-linecap": "round" });
+    sv.appendChild(val);
+    sv.appendChild(svgEl("circle", { "class": "cap", cx: "18", cy: "18", r: "10" }));
+    var ptr = svgEl("line", { "class": "ptr", x1: "18", y1: "18", x2: "18", y2: "10", "stroke-width": "2", "stroke-linecap": "round" });
+    sv.appendChild(ptr);
+    k.appendChild(sv);
+    k._val = val;
+    k._ptr = ptr;
+    return k;
+  }
+
+  function setKnob(k, v) {
+    var a = K0 + (K1 - K0) * v;
+    k._val.setAttribute("d", v > 0.004 ? arc(K0, a) : "M0 0");
+    var p0 = pol(a, 3), p1 = pol(a, 8.5);
+    k._ptr.setAttribute("x1", p0[0].toFixed(2)); k._ptr.setAttribute("y1", p0[1].toFixed(2));
+    k._ptr.setAttribute("x2", p1[0].toFixed(2)); k._ptr.setAttribute("y2", p1[1].toFixed(2));
+    k.setAttribute("aria-valuenow", String(Math.round(v * 100)));
+  }
+
+  /* Drag up or to the right to turn it up, as on a plug-in; arrow keys step
+   * it. Turning a knob on a pedal that is off means "I want this", so it
+   * switches the pedal on. */
+  function wireKnob(k, id) {
+    var drag = null;
+    function set(v, keep) {
+      var b = boardOf(A.input.state.tone);
+      b[id][1] = Math.max(0, Math.min(1, v));
+      b[id][0] = true;
+      apply(keep);
+    }
+    k.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      try { k.setPointerCapture(e.pointerId); } catch (err) { /* synthetic */ }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, v: boardOf(A.input.state.tone)[id][1] };
+    });
+    k.addEventListener("pointermove", function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      /* Up and to the right turn it up — as the player sees the page, which
+       * is the screen turned round while the rotation is held by the page. */
+      var way = A.shell && A.shell.flipped() ? -1 : 1;
+      set(drag.v + way * ((drag.y - e.clientY) + (e.clientX - drag.x)) / 130, false);
+    });
+    function end(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null;
+      save();
+    }
+    k.addEventListener("pointerup", end);
+    k.addEventListener("pointercancel", end);
+    k.addEventListener("keydown", function (e) {
+      var v = boardOf(A.input.state.tone)[id][1], d = 0;
+      if (e.key === "ArrowUp" || e.key === "ArrowRight") d = 0.05;
+      else if (e.key === "ArrowDown" || e.key === "ArrowLeft") d = -0.05;
+      else if (e.key === "Home") d = -1;
+      else if (e.key === "End") d = 1;
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      set(v + d);
+    });
   }
 
   /* ---------------------------------------------------------------- drawer */
@@ -92,11 +183,11 @@ window.ARCO = window.ARCO || {};
     var tiles = $("pedalList").querySelectorAll("[data-pedal]");
     for (i = 0; i < tiles.length; i++) {
       var p = tiles[i].dataset.pedal, v = b[p];
-      var led = tiles[i].querySelector("button");
-      var rng = tiles[i].querySelector("input");
+      var foot = tiles[i].querySelector(".foot");
+      var knob = tiles[i].querySelector(".knob");
       tiles[i].classList.toggle("on", v[0]);
-      led.setAttribute("aria-pressed", v[0] ? "true" : "false");
-      if (document.activeElement !== rng) rng.value = String(Math.round(v[1] * 100));
+      foot.setAttribute("aria-pressed", v[0] ? "true" : "false");
+      setKnob(knob, v[1]);
     }
     $("liteNote").hidden = !S.lite;
     $("pedalList").classList.toggle("bypassed", !!S.lite);
@@ -111,11 +202,15 @@ window.ARCO = window.ARCO || {};
       b.className = "tone";
       b.dataset.tone = id;
       b.style.setProperty("--c", t.accent);
-      var dot = document.createElement("i");
-      var lbl = document.createElement("span");
-      lbl.textContent = t.label;
-      b.appendChild(dot);
-      b.appendChild(lbl);
+      var led = document.createElement("i");
+      led.className = "led";
+      var name = document.createElement("b");
+      name.textContent = t.label;
+      var note = document.createElement("span");
+      note.textContent = t.note || "";
+      b.appendChild(led);
+      b.appendChild(name);
+      b.appendChild(note);
       tl.appendChild(b);
     });
     tl.addEventListener("click", function (e) {
@@ -125,40 +220,31 @@ window.ARCO = window.ARCO || {};
 
     var pl = $("pedalList");
     E().PEDAL_ORDER.forEach(function (id) {
+      var label = E().PEDALS[id].label;
       var tile = document.createElement("div");
       tile.className = "pedal";
       tile.dataset.pedal = id;
-      var led = document.createElement("button");
-      led.type = "button";
+      var foot = document.createElement("button");
+      foot.type = "button";
+      foot.className = "foot";
+      foot.setAttribute("aria-label", label + " on or off");
+      var led = document.createElement("i");
       led.className = "led";
-      led.setAttribute("aria-label", E().PEDALS[id].label + " on or off");
-      var dot = document.createElement("i");
       var lbl = document.createElement("span");
-      lbl.textContent = E().PEDALS[id].label;
-      led.appendChild(dot);
-      led.appendChild(lbl);
-      var rng = document.createElement("input");
-      rng.type = "range";
-      rng.min = "0";
-      rng.max = "100";
-      rng.step = "1";
-      rng.setAttribute("aria-label", E().PEDALS[id].label + " amount");
-      tile.appendChild(led);
-      tile.appendChild(rng);
+      lbl.textContent = label;
+      foot.appendChild(led);
+      foot.appendChild(lbl);
+      var knob = makeKnob(label + " amount");
+      tile.appendChild(foot);
+      tile.appendChild(knob);
       pl.appendChild(tile);
 
-      led.addEventListener("click", function () {
+      foot.addEventListener("click", function () {
         var b = boardOf(A.input.state.tone);
         b[id][0] = !b[id][0];
         apply();
       });
-      rng.addEventListener("input", function () {
-        var b = boardOf(A.input.state.tone);
-        b[id][1] = Math.max(0, Math.min(1, (parseInt(rng.value, 10) || 0) / 100));
-        /* Turning a knob on a pedal that is off means "I want this". */
-        b[id][0] = true;
-        apply();
-      });
+      wireKnob(knob, id);
     });
 
     $("fxNone").addEventListener("click", function () {
@@ -177,12 +263,16 @@ window.ARCO = window.ARCO || {};
     if (A.chordui) A.chordui.close();
     render();
     $("sound").hidden = false;
+    var b = $("btnTone");
+    if (b) b.setAttribute("aria-expanded", "true");
   }
 
   function close() {
     var d = $("sound");
     if (!d || d.hidden) return false;
     d.hidden = true;
+    var b = $("btnTone");
+    if (b) b.setAttribute("aria-expanded", "false");
     return true;
   }
 

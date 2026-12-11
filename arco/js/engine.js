@@ -26,65 +26,95 @@ window.ARCO = window.ARCO || {};
   /* Filters are [type, Hz, Q, dB]; the worklet works out the coefficients for
    * its own sample rate. `level` is the strings into the tone; an amp's `out`
    * is the level after it, matched by ear and by tools/validate.js so that
-   * switching tones does not jump in loudness. */
+   * switching tones does not jump in loudness.
+   *
+   *   second  the second loop: for a piano its second string, for a plucked
+   *           string its other plane of motion — cents apart, how much of the
+   *           pluck it gets, how loud it is against the first (main), and how
+   *           much longer it holds on (hold, 0..1 of the loss taken away)
+   *   modes   a body's resonances, [Hz, Q, gain], added to the string
+   *   pickup  where an electric's pickup sits, as a share of the string
+   *           measured from the bridge: 0.07 is a bridge pickup, 0.2 a neck
+   *   click   how loud the pick's tick (or the hammer's thud) is
+   *   squeak  how loud a finger sliding on a wound string is, and `wound`
+   *           how many strings from the bass are wound */
   var TONES = {
     clean: {
-      label: "Clean", accent: "#ffd166",
-      exc: 0, sustain: 0.9996, bright: 0.7, level: 0.25,
+      label: "Clean", note: "glassy, open", accent: "#ffd166",
+      exc: 0, sustain: 0.9996, bright: 0.7, level: 0.1535,
       pickRange: [0.05, 0.24], bendRange: 2,
+      second: { cents: 0.45, exc: 0.3, mix: 0.5, hold: 0.45 },
+      pickup: 0.16, click: 0.6, squeak: 0.8, wound: 3,
       body: [["highpass", 75, 0.7071, 0], ["peaking", 2600, 1.0, 3]],
       amp: { hp: 70, mid: [600, 0.8, -2], gain: 1.4, bias: 0.04, out: 0.59,
         cab: [["peaking", 120, 1.0, 2], ["lowpass", 6800, 0.7071, 0], ["peaking", 2200, 1.0, 1.5]] },
       pedals: { chorus: 0.35, reverb: 0.3 }
     },
     acoustic: {
-      label: "Acoustic", accent: "#ffb454",
-      exc: 0, sustain: 0.9993, bright: 0.62, level: 0.25,
+      label: "Acoustic", note: "spruce and steel", accent: "#ffb454",
+      exc: 0, sustain: 0.9993, bright: 0.62, level: 0.2764,
       pickRange: [0.06, 0.28], bendRange: 2,
-      body: [["peaking", 100, 1.1, 6], ["peaking", 215, 1.4, 4], ["peaking", 420, 2.0, 3], ["highshelf", 3200, 0.7071, -2]],
+      second: { cents: 0.6, exc: 0.35, mix: 0.55, hold: 0.5 },
+      click: 1, squeak: 1, wound: 4,
+      /* A dreadnought's air mode, its top's first bendings, and a little of
+       * what is above them. */
+      modes: [[98, 16, 0.85], [196, 18, 0.6], [232, 14, 0.35], [405, 20, 0.32], [520, 12, 0.22], [1180, 8, 0.12]],
+      body: [["peaking", 100, 1.1, 2], ["peaking", 215, 1.4, 1.5], ["highshelf", 3200, 0.7071, -2]],
       amp: null,
       pedals: { reverb: 0.3 }
     },
     crunch: {
-      label: "Crunch", accent: "#ff9a4d",
-      exc: 0, sustain: 0.9995, bright: 0.66, level: 0.42,
+      label: "Crunch", note: "edge of breakup", accent: "#ff9a4d",
+      exc: 0, sustain: 0.9995, bright: 0.66, level: 0.2966,
       pickRange: [0.05, 0.26], bendRange: 2,
+      second: { cents: 0.4, exc: 0.3, mix: 0.45, hold: 0.35 },
+      pickup: 0.07, click: 0.5, squeak: 0.8, wound: 3,
       body: [["highpass", 80, 0.7071, 0]],
       amp: { hp: 100, mid: [800, 0.8, 4], gain: 7, bias: 0.12, out: 0.116,
         cab: [["peaking", 110, 1.2, 3], ["lowpass", 5200, 0.8, 0], ["lowpass", 6500, 0.6, 0], ["peaking", 1800, 1.0, 2]] },
       pedals: { reverb: 0.2 }
     },
     slasher: {
-      label: "Slasher", accent: "#ff6b45",
-      exc: 0, sustain: 0.9997, bright: 0.68, level: 0.42,
+      label: "Slasher", note: "singing lead", accent: "#ff6b45",
+      exc: 0, sustain: 0.9997, bright: 0.68, level: 0.2794,
       pickRange: [0.05, 0.26], bendRange: 2,
+      second: { cents: 0.4, exc: 0.3, mix: 0.45, hold: 0.4 },
+      pickup: 0.2, click: 0.5, squeak: 0.8, wound: 3,
       body: [["highpass", 80, 0.7071, 0]],
       amp: { hp: 110, mid: [900, 0.9, 6], gain: 24, bias: 0.15, out: 0.098,
         cab: [["peaking", 120, 1.0, 3], ["lowpass", 4800, 0.9, 0], ["lowpass", 6200, 0.6, 0], ["peaking", 2400, 1.2, 2]] },
       pedals: { delay: 0.35, reverb: 0.3 }
     },
     metal: {
-      label: "Metal", accent: "#ff4f6e",
-      exc: 0, sustain: 0.9996, bright: 0.72, level: 0.42,
+      label: "Metal", note: "tight and heavy", accent: "#ff4f6e",
+      exc: 0, sustain: 0.9996, bright: 0.72, level: 0.2852,
       pickRange: [0.05, 0.24], bendRange: 2,
+      second: { cents: 0.35, exc: 0.25, mix: 0.4, hold: 0.3 },
+      pickup: 0.065, click: 0.6, squeak: 0.7, wound: 3,
       body: [["highpass", 80, 0.7071, 0]],
       amp: { hp: 160, mid: [1000, 0.7, 5], gain: 50, bias: 0.08, out: 0.144,
         cab: [["lowshelf", 110, 0.7071, 5], ["peaking", 700, 0.8, -6], ["lowpass", 4600, 0.9, 0], ["lowpass", 6000, 0.6, 0]] },
       pedals: { reverb: 0.15 }
     },
     piano: {
-      label: "Piano", accent: "#e9e1cc",
-      exc: 1, sustain: 0.99975, bright: 0.5, level: 0.25, unison: 1.1,
+      label: "Piano", note: "felt hammers", accent: "#e9e1cc",
+      exc: 1, sustain: 0.99975, bright: 0.5, level: 0.2328,
       pickRange: [0.11, 0.14], bendRange: 1,
+      second: { cents: 1.1, exc: 1.4, mix: 0.55, main: 0.7, hold: 0 },
+      click: 0.5,
+      /* The soundboard's lowest few modes, broad and soft. */
+      modes: [[92, 6, 0.28], [185, 8, 0.22], [410, 6, 0.16]],
       body: [["highpass", 38, 0.7071, 0], ["peaking", 140, 0.8, 3], ["peaking", 900, 0.7, 1.5], ["highshelf", 4800, 0.7071, -5]],
       amp: null,
       pedals: { reverb: 0.45 }
     },
     bow: {
-      label: "Bow", accent: "#6fd0ff", bow: true,
-      exc: 0, sustain: 0.9975, bright: 0.5, bowForce: 0.55, level: 0.24,
+      label: "Bow", note: "bowed strings", accent: "#6fd0ff", bow: true,
+      exc: 0, sustain: 0.9975, bright: 0.5, bowForce: 0.55, level: 0.259,
       pickRange: [0.04, 0.20], bendRange: 1,
-      body: [["peaking", 275, 1.2, 5], ["peaking", 460, 1.5, 6], ["peaking", 3000, 0.8, 5], ["highpass", 140, 0.7071, 0]],
+      /* A violin's air mode, its two main body modes, and the bridge hill. */
+      modes: [[275, 18, 0.7], [460, 22, 0.65], [550, 20, 0.5]],
+      body: [["peaking", 275, 1.2, 2], ["peaking", 460, 1.5, 2.5], ["peaking", 3000, 0.8, 5], ["highpass", 140, 0.7071, 0]],
       amp: null,
       pedals: { reverb: 0.5 }
     }
@@ -140,9 +170,10 @@ window.ARCO = window.ARCO || {};
 
   function toneMessage(t) {
     return {
-      exc: t.exc, sustain: t.sustain, bright: t.bright, level: t.level, unison: t.unison || 0,
+      exc: t.exc, sustain: t.sustain, bright: t.bright, level: t.level,
       bowForce: t.bowForce === undefined ? 0.5 : t.bowForce,
-      body: t.body, amp: t.amp
+      body: t.body, amp: t.amp, second: t.second || null, modes: t.modes || null,
+      pickup: t.pickup || 0, click: t.click || 0, squeak: t.squeak || 0, wound: t.wound || 0
     };
   }
 
@@ -243,6 +274,16 @@ window.ARCO = window.ARCO || {};
   }
 
   function damp(i, amt) { send({ type: "damp", s: i, amt: amt }); }
+
+  /* A finger sliding along string i at v frets a second; 0 when it stops. The
+   * worklet stops the squeak by itself if the reports stop coming. */
+  var lastSqueak = [0, 0, 0, 0, 0, 0];
+  function squeak(i, v) {
+    v = v > 0 ? Math.round(v * 4) / 4 : 0;
+    if (v === lastSqueak[i] && v === 0) return;
+    lastSqueak[i] = v;
+    send({ type: "squeak", s: i, v: v });
+  }
   function setSpread(n) { send({ type: "spread", n: n }); }
   function clear() { send({ type: "clear" }); }
 
@@ -301,6 +342,10 @@ window.ARCO = window.ARCO || {};
     setBow: setBow,
     pluck: pluck,
     damp: damp,
+    squeak: squeak,
+    /* For tools/validate.js and the calibration scripts: the tone as the
+     * worklet receives it. */
+    toneMessage: toneMessage,
     setSpread: setSpread,
     clear: clear,
     bodyHit: bodyHit,

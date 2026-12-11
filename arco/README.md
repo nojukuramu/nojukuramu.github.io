@@ -102,6 +102,25 @@ A tone could not have been a pedal preset: a piano is a hammer on two strings,
 not an effect on a guitar. Being fixed, it costs only what it uses, so a tone
 with no pedals is the plainest and quickest sound there is.
 
+What makes them sound like the thing and not like a synthesiser:
+
+- **Two planes of vibration.** A real string swings in two directions at
+  slightly different rates, and a piano note is two strings. Each voice has
+  a second loop a cent or so apart, so a note dies in two stages, a quick
+  bloom and then a long tail, and shimmers slowly as it rings.
+- **Bodies with resonances.** Acoustic, Piano and Bow ring through a handful
+  of tuned body modes (the air cavity, the top plate), not just an EQ curve.
+  The electric tones hear the string through a pickup near the bridge, which
+  is what gives them their bite.
+- **In tune everywhere.** The strings' delay lines are read with cubic
+  interpolation, so every tone measures within a cent of true from the open
+  strings to the 15th fret; `tools/validate.js` holds them to 5 cents.
+- **The hands are heard.** The pick ticks as it leaves the string, brighter
+  near the bridge; a hammer-on knocks; a finger sliding along a wound string
+  squeaks, more for a faster slide, and stops when the finger does. Picking a
+  ringing string again stops what it had first, so a fast pattern never
+  climbs in volume, and no two strings of a strum are struck quite alike.
+
 **Pedals** go on top, in signal order: wah (follows how hard you play), drive,
 destroy (fuzz, then fewer samples, then fewer bits), chorus, trance (a
 sixteenth-note gate that starts on your first note), delay and reverb. Each
@@ -112,7 +131,7 @@ and `tools/validate.js` holds them to it.
 
 ## The chord pad
 
-**chords** turns the neck into a pseudo-fretboard. Touching it plays nothing:
+**Chords** turns the neck into a pseudo-fretboard. Touching it plays nothing:
 it only watches the shape the hand makes, decides which chord of the active
 **set** that is, and the body (always the strum pad here) strums it on every
 string the chord does not mark **x**. Single strings cannot be picked; that is
@@ -132,10 +151,34 @@ the point, since a stray finger then never sounds.
   from the hand as the mean of its three nearest recorded moments; a chord
   nobody has recorded is compared with its chart. A shape far from every
   chord, or a single finger that is not a one-finger chord, changes nothing,
-  and lifting the hand keeps the chord, so a slip is never a wrong chord.
-  In a simulation of hands landing a third of a fret or string off at
-  random, it gets the next chord right 96-99% of the time, on charts alone
-  or on recordings.
+  so a slip is never a wrong chord. In a simulation of hands landing a third
+  of a fret or string off at random, it gets the next chord right 96-99% of
+  the time, on charts alone or on recordings.
+- **Look-alikes** (D and Dsus4, C and Cadd9: a single finger a fret apart)
+  are settled by the finger they differ by. When the two closest chords are
+  close to each other, each point where their shapes differ is checked on
+  its own (is there a finger here, or not?) and that decides between them,
+  instead of a distance that the three fingers they share would swamp. The
+  chord list marks such pairs, since recording a few presses of each makes
+  the difference clearer still.
+- **Changing chord** under ringing strings moves them to the new notes, a
+  hammer-on rather than a new pick, so a strum of one chord carries on into
+  the next without another stroke. The strings follow once the hand has
+  stopped changing for 60 ms: fingers land one at a time, and two fingers of
+  a C are an Em for the moment between them, which would otherwise be heard
+  as a warble. A stroke never waits: it asks the hand what it is making as it
+  lands, so a chord changed just before the strum is the chord the strum
+  plays. Strings the new chord marks x are stopped.
+- **Lifting the hand** is the fretting hand leaving the strings: what was
+  ringing starts to fade at once and stops 130 ms later, unless the next
+  chord lands first, in which case the strings carry on into it. A strum
+  with no chord held is a muted scratch. Setup can **keep the chord**
+  instead, the way the pad used to work.
+- **Sharing**: Export writes the chords you made, your sets and every
+  recorded press to one JSON file (through the share sheet on a phone).
+  Import adds a file to what is there and never takes anything away: a chord
+  already there is kept, a set of the same name is merged, and a press is
+  never added twice. Everything in a file is checked before it is kept.
 
 Everything stays in `localStorage` on the phone: `arco.chords.v1` for the
 chords and sets, `arco.chordSamples.v1` for the presses.
@@ -188,9 +231,14 @@ root is.
 - **Key and mode** mark their scale on the neck, numbered from the root (in
   teal). They mark but never restrict, and they are what the chord shape
   builds from.
-- **Setup** has the tuning (standard, drop D, half and whole step down, drop
-  C, open G, open D, DADGAD), how many frets show at once, tab view (low E at
-  the bottom, the default) or player view, and a **left-handed** mirror.
+- **Setup** is in tabs (Play, Chord pad, Sound, Screen, Learn, About). It has
+  the tuning (standard, drop D, half and whole step down, drop C, open G,
+  open D, DADGAD), how many frets show at once, tab view (low E at the
+  bottom, the default) or player view, and a **left-handed** mirror.
+- **The toolbar** holds what changes mid-song: key, frets or chord pad,
+  shape, tap, and the tone. Toggles are a label with an LED, choices are
+  segments, and anything that opens a panel has a caret. On a narrow phone
+  the labels go before the controls do.
 - **Tilt**, when switched on, moves the tone between warm and bright, and
   tipping the phone forward and back bends every string together like a
   whammy bar.
@@ -225,6 +273,13 @@ too.
   gesture. This is bound to the portrait overlay only, never to the playing
   surface, because a fast repeated tap there is tremolo picking.
 - **The fullscreen button** works at any time.
+- **Lock rotation** (Setup, Screen) keeps ARCO on the side of landscape it is
+  on, so tipping the phone past upright mid-song does not turn the whole
+  instrument over. Where the browser offers an orientation lock (fullscreen
+  or installed, on most Android phones) it holds the screen itself. Where it
+  does not, the page holds it: when the screen turns over, ARCO turns itself
+  half a turn back, with the touch coordinates, the safe-area insets and the
+  tilt turned to match.
 - **Install it** to launch fullscreen in landscape with no browser chrome. It
   plays with no network, since the strings are synthesised on the device.
   iPhone Safari has neither the Fullscreen API nor orientation lock, so there
@@ -246,15 +301,15 @@ too.
 | `js/neck.js` | the neck: tunings, frets, shapes, hammer-ons, pull-offs, bends and their limit, hidden strings, picking, the strum pad, the chord pad, the position map |
 | `js/chords.js` | chords, sets, recorded presses, and the recogniser; no DOM, so the harness runs it |
 | `js/sound.js` | the tone and pedal drawer, and each tone's remembered board |
-| `js/chordui.js` | the chords drawer: sets, the chord chart editor, the recording strip |
+| `js/chordui.js` | the chords drawer: sets, chord diagrams, the chart editor, the recording strip, export and import |
 | `js/render.js` | canvas and sizing, the low-latency canvas, skipping frames when nothing moves; draws the arcs |
 | `js/fretboard.js` | draws the neck: cached board and scale layers, live strings, fingers, the chord pad, the map |
 | `js/info.js` | the info sheet behind every (i), lifted from RouteCast |
 | `js/update.js` | notices and offers a new version, lifted from RouteCast |
-| `js/shell.js` | fullscreen, orientation lock, install prompt, service worker |
+| `js/shell.js` | fullscreen, orientation and rotation lock (the browser's, or the page turning itself back), install prompt, service worker |
 | `js/app.js` | toolbar, Setup, remembered settings, trainer, frame loop |
 | `sw.js` | caches the whole shell so it plays offline |
-| `tools/validate.js` | `node tools/validate.js`: static checks; the neck, strum pad and chord pad against a fake engine; and the real engine and worklet rendering real samples (intonation, levels, pedals, bypass, timing, idle) |
+| `tools/validate.js` | `node tools/validate.js`: static checks; the neck, strum pad and chord pad against a fake engine (chord changes, lifting, look-alikes, sharing); and the real engine and worklet rendering real samples (intonation, levels, pedals, bypass, timing, re-picking, squeak, idle) |
 
 Needs AudioWorklet. Tilt needs HTTPS, and iOS asks permission the first time.
 Installing and the service worker need HTTPS too, so both are inert on

@@ -170,10 +170,13 @@ window.ARCO = window.ARCO || {};
       title: "Tones",
       body:
         "<p>A tone is the whole instrument, and it is fixed: how the string is struck, how long " +
-        "it rings, and what it is played through — a wooden body for <b>Acoustic</b>, " +
-        "<b>Piano</b> and <b>Bow</b>, an amp and a cabinet for <b>Clean</b>, <b>Crunch</b>, " +
-        "<b>Slasher</b> and <b>Metal</b>. The amps answer how hard you play: dig in and they " +
-        "break up more.</p>" +
+        "it rings, and what it is played through — a wooden body with its own resonances for " +
+        "<b>Acoustic</b>, <b>Piano</b> and <b>Bow</b>; a pickup, an amp and a cabinet for " +
+        "<b>Clean</b>, <b>Crunch</b>, <b>Slasher</b> and <b>Metal</b>, the bridge pickup biting " +
+        "and the neck pickup round. The amps answer how hard you play: dig in and they break up " +
+        "more.</p>" +
+        "<p>The hands are heard too: the pick ticks, a finger squeaks sliding along a wound " +
+        "string, and a hammer-on knocks.</p>" +
         "<p><b>Piano</b> strikes two slightly detuned strings with a felt hammer. <b>Bow</b> " +
         "bows them on the body: keep moving and the note lives.</p>" +
         "<p>Tones are built, not stacked out of pedals, so a tone with no pedals is the " +
@@ -223,10 +226,50 @@ window.ARCO = window.ARCO || {};
         "as you like, the way you really play it, quick changes and lazy fingers included. Each " +
         "press is kept with how the fingers landed over time, and the more there are, the surer " +
         "it is. They stay on this phone.</p>" +
-        "<p>A touch it cannot place keeps the chord you had, so a slip is never a wrong chord, " +
-        "and lifting the hand keeps it too. A <b>set</b> keeps a song's chords together; make " +
-        "your own chords from any frets, with any strings muted. On a keyboard, <b>A</b> to " +
-        "<b>L</b> choose the set's chords.</p>"
+        "<p>A touch it cannot place keeps the chord you had, so a slip is never a wrong chord. " +
+        "Changing chord while it rings moves the strings to the new notes at once; lifting the " +
+        "hand lets them go, unless the next chord lands straight away. A <b>set</b> keeps a " +
+        "song's chords together; make your own chords from any frets, with any strings muted. " +
+        "On a keyboard, <b>A</b> to <b>L</b> choose the set's chords.</p>" +
+        "<p>Chords that look nearly alike — a D and a Dsus4, a G and a Cadd9 — are told apart " +
+        "by the finger where they differ, not by everything they share. The list marks pairs " +
+        "like that, so their presses can make the difference clear.</p>"
+    },
+
+    lift: {
+      title: "Lifting the hand",
+      body:
+        "<p>On the chord pad, lifting every finger is the fretting hand leaving the strings: " +
+        "what was ringing starts to fade at once, and stops a moment later. Come straight back " +
+        "with the next chord and the strings carry on into it instead, the way they do through " +
+        "a quick change on a guitar. A strum with no chord held is a dead, muted scratch.</p>" +
+        "<p><b>Keep the chord</b> lets the chord ring on after the hand lifts and stay ready, so " +
+        "a strum with no hand on the pad still plays it.</p>"
+    },
+
+    share: {
+      title: "Sharing chords",
+      body:
+        "<p><b>Export</b> writes everything you have taught the chord pad to one file: the " +
+        "chords you made, your sets, and every recorded press, of the built-in chords too. On " +
+        "a phone it opens the share sheet, so it can go straight into a message; elsewhere it " +
+        "downloads.</p>" +
+        "<p><b>Import</b> adds such a file to what is here and never takes anything away: chords " +
+        "that already exist are kept, sets with the same name are merged, and a press already " +
+        "here is not added twice.</p>" +
+        "<p>The file holds chord and set names, frets, and finger positions with their timing " +
+        "— nothing about you.</p>"
+    },
+
+    rotation: {
+      title: "Locking the rotation",
+      body:
+        "<p>Landscape has two sides, and a phone tipped past upright mid-song turns the whole " +
+        "instrument over. <b>Lock rotation</b> keeps it on the side it is on now.</p>" +
+        "<p>Where the browser allows a lock — fullscreen or installed, on most Android phones — " +
+        "it holds the screen itself. Where it does not, on an iPhone or in a plain browser tab, " +
+        "ARCO turns itself back whenever the screen turns over, so the strings stay where your " +
+        "hands are.</p>"
     },
 
     tilt: {
