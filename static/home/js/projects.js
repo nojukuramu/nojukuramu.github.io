@@ -701,7 +701,7 @@
       tags: ["WebGPU", "ONNX", "camera"] },
     { name: "ARCO", href: "arco/", badge: "Instrument", accent: "#E0A24C", kind: "sound", motif: "strings",
       desc: "A guitar for a phone held sideways.",
-      hi: ["A six-string neck that hammers, pulls, slides and bends", "Tap frets to play, or pick, strum and palm-mute the body", "Power chords under one thumb, in any tuning"],
+      hi: ["A six-string neck that hammers, pulls, slides and bends", "Seven tones from clean to metal, piano and bow, with pedals on top", "A chord pad that learns how your hand makes each chord"],
       tags: ["AudioWorklet", "waveguide", "offline"] }
   ];
 

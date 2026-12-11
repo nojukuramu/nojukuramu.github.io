@@ -23,13 +23,13 @@ window.ARCO = window.ARCO || {};
         "<p><b>Hammer-on</b>: hold a fret, tap a higher one on the same string. " +
         "<b>Pull-off</b>: lift the higher one again. <b>Slide</b>: move along the string. " +
         "<b>Bend</b>: push across the string — up or down, the note only goes up, a whole step " +
-        "per string's width. Rock it for vibrato.</p>" +
+        "per string's width, as far as the bend limit in Setup lets it. Rock it for vibrato.</p>" +
         "<p><b>Lifting</b> stops the string, the way easing off a fret does. <b>Flicking off</b> " +
         "— still moving as you leave — is a pull-off to the open string instead.</p>" +
         "<p>The column behind the nut is the <b>open strings</b>, and it is always there " +
         "wherever you are on the neck.</p>" +
-        "<p>Drag the <b>fret numbers</b> under the neck to move up and down it; the arrows at " +
-        "their ends step one fret. Setup has how many frets show at once.</p>"
+        "<p>The strip under the neck is the <b>whole neck in miniature</b>: drag the box on it, " +
+        "or touch anywhere along it, to move up and down the neck.</p>"
     },
 
     tap: {
@@ -56,8 +56,9 @@ window.ARCO = window.ARCO || {};
         "<p>A strum skips the strings below your lowest fretted note, the way a chord is " +
         "voiced from its root. Picking one of those on purpose still plays it — that is a " +
         "pedal tone. A string a shape marks with an <b>x</b> stays quiet either way.</p>" +
-        "<p>In <b>Bow</b> mode, moving along a string bows it, and the note lives only while " +
-        "you keep moving.</p>"
+        "<p>With the <b>Bow</b> tone, moving along a string here bows it, and the note lives " +
+        "only while you keep moving.</p>" +
+        "<p>Setup can swap this body for a narrow <b>strum</b> pad that gives the neck more room.</p>"
     },
 
     shapes: {
@@ -106,6 +107,126 @@ window.ARCO = window.ARCO || {};
         "the lower three strings and lets the melody string keep following the thumb — " +
         "comp underneath, tune on top.</p>" +
         "<p><b>Diatonic</b> hides the chromatic wedges; <b>chromatic</b> shows them.</p>"
+    },
+
+    rail: {
+      title: "Moving along the neck",
+      body:
+        "<p>The strip under the neck is the <b>whole neck in miniature</b>, open strings to the " +
+        "22nd fret, and the box on it is the part on screen. Drag the box, or touch anywhere " +
+        "along the strip and it jumps there.</p>" +
+        "<p><b>Frets shown</b> sets how wide the box is: fewer frets are bigger targets, more " +
+        "frets reach further without moving.</p>" +
+        "<p>The open strings keep their column behind the nut wherever the box is. On a " +
+        "keyboard, the arrow keys step one fret.</p>"
+    },
+
+    bend: {
+      title: "Bend limit",
+      body:
+        "<p>How far a push across a string can bend it, in tones: <b>½</b> is a half step, " +
+        "<b>1</b> the usual whole-step bend, and on up to <b>3</b>, which no real string " +
+        "would survive.</p>" +
+        "<p><b>Off</b> stops bends altogether. A finger that drifts across its string then " +
+        "never pulls the note sharp — worth having for chords and fast runs.</p>" +
+        "<p>On the arcs a wiggle bends a little under a half step at most, unless this is off.</p>"
+    },
+
+    strings: {
+      title: "Hiding strings",
+      body:
+        "<p>Tap a string's note to take it off the neck. The strings left share the height, " +
+        "so each gets a wider lane and fewer neighbours to catch by mistake — four for bass " +
+        "lines, two or three for riffs.</p>" +
+        "<p>A hidden string is not played by anything: not a strum, a shape or the chord pad. " +
+        "At least one string always stays.</p>" +
+        "<p>A bend still takes the same push as on six strings, so a whole step feels the same " +
+        "however many show.</p>"
+    },
+
+    strum: {
+      title: "Pick or strum",
+      body:
+        "<p><b>Pick</b> is the full body: the strings carry on across it, to pick one, strum " +
+        "several or tremolo, and aim.</p>" +
+        "<p><b>Strum</b> is a narrow body that gives the neck the room. There is nothing on it " +
+        "to aim at; it reads the stroke instead. Toward the high strings is a <b>downstroke</b>, " +
+        "toward the low ones an <b>upstroke</b>, and how fast is how hard: a quick stroke is " +
+        "loud and tight, a slow one soft and spread out, and a light upstroke only catches the " +
+        "top strings, as a real one does. A tap without a stroke is a <b>chuck</b>.</p>" +
+        "<p>The strip at the bridge end palm-mutes. The chord pad always uses this body.</p>"
+    },
+
+    hide: {
+      title: "Hiding the controls",
+      body:
+        "<p>The toolbar goes and the strings take its room: the neck runs up to the top of the " +
+        "screen.</p>" +
+        "<p>To bring it back, tap the <b>eye</b> in the bottom corner on the body side, or press " +
+        "<b>Esc</b> on a keyboard. Everything else keeps working as it was.</p>"
+    },
+
+    tones: {
+      title: "Tones",
+      body:
+        "<p>A tone is the whole instrument, and it is fixed: how the string is struck, how long " +
+        "it rings, and what it is played through — a wooden body for <b>Acoustic</b>, " +
+        "<b>Piano</b> and <b>Bow</b>, an amp and a cabinet for <b>Clean</b>, <b>Crunch</b>, " +
+        "<b>Slasher</b> and <b>Metal</b>. The amps answer how hard you play: dig in and they " +
+        "break up more.</p>" +
+        "<p><b>Piano</b> strikes two slightly detuned strings with a felt hammer. <b>Bow</b> " +
+        "bows them on the body: keep moving and the note lives.</p>" +
+        "<p>Tones are built, not stacked out of pedals, so a tone with no pedals is the " +
+        "plainest and quickest sound there is. <b>Pedals</b> go on top, and each tone keeps its " +
+        "own board.</p>"
+    },
+
+    pedals: {
+      title: "Pedals",
+      body:
+        "<p>In signal order, as they would sit on the floor. <b>Wah</b> follows how hard you " +
+        "play, a quack on every pick. <b>Drive</b> pushes the tone into overdrive. " +
+        "<b>Destroy</b> is fuzz, then fewer samples, then fewer bits. <b>Chorus</b> thickens. " +
+        "<b>Trance</b> chops the sound into sixteenths, starting with your first note. " +
+        "<b>Delay</b> echoes side to side, <b>Reverb</b> puts it in a room.</p>" +
+        "<p>The switch turns a pedal on; the slider is how much, and moving it turns the pedal " +
+        "on too.</p>" +
+        "<p><b>None</b> switches every pedal off — the bare tone. <b>Reset</b> brings back the " +
+        "board the tone starts with. A pedal that is off costs nothing at all.</p>"
+    },
+
+    latency: {
+      title: "Low latency",
+      body:
+        "<p>Everything that makes sound already runs on the audio thread, on the smallest " +
+        "buffer the browser offers, with nothing in front of the speaker that waits to look " +
+        "ahead. <b>Low latency</b> goes further: the pedals are bypassed, the screen draws " +
+        "without glow or animation, and the canvas is handed to the display without waiting " +
+        "for the page.</p>" +
+        "<p>The number under it is what the browser reports between ARCO and the speaker. " +
+        "Bluetooth headphones add a fifth of a second on their own, more than everything else " +
+        "together: wired or the phone's speaker are what make it feel immediate.</p>" +
+        "<p>Why not the GPU: sound has to be made on the audio thread, which the GPU cannot " +
+        "reach without a round trip that costs more than it saves, and the drawing is already " +
+        "done by the GPU.</p>"
+    },
+
+    chordpad: {
+      title: "The chord pad",
+      body:
+        "<p>With <b>chords</b> on, the neck stops being frets. It watches the shape your hand " +
+        "makes and decides which chord of the set it is, and the body strums that chord on " +
+        "every string except the ones it marks <b>x</b>. There is no picking single strings " +
+        "here: that is what keeps a stray finger from ever sounding.</p>" +
+        "<p>Out of the box it compares the hand with each chord's chart. <b>Record</b> a chord " +
+        "and it learns your hand instead: press it on the pad, lift, and again — as many times " +
+        "as you like, the way you really play it, quick changes and lazy fingers included. Each " +
+        "press is kept with how the fingers landed over time, and the more there are, the surer " +
+        "it is. They stay on this phone.</p>" +
+        "<p>A touch it cannot place keeps the chord you had, so a slip is never a wrong chord, " +
+        "and lifting the hand keeps it too. A <b>set</b> keeps a song's chords together; make " +
+        "your own chords from any frets, with any strings muted. On a keyboard, <b>A</b> to " +
+        "<b>L</b> choose the set's chords.</p>"
     },
 
     tilt: {

@@ -36,11 +36,19 @@ window.ARCO = window.ARCO || {};
     tap: true,           // a fret sounds by itself, without a pick
     shape: "note",       // what one finger holds: note, power, octave, chord
     scaleDots: true,     // mark the key's scale on the neck
+    shown: 63,           // which strings have a lane: bit s is string s, low E = bit 0
+    bendMax: 2,          // the furthest a bend goes, in semitones; 0 = no bends
+    body: "pick",        // "pick" (lanes to aim at) or "strum" (a narrow pad of strokes)
+    chordPad: false,     // the neck only recognises chords; the body strums them
+
+    hideUI: false,       // the toolbar out of the way, the strings get its room
+    lite: false,         // low latency: no pedals, plain drawing
 
     key: 0,
     mode: "major",
     octave: 3,
-    instrument: "guitar",
+    tone: "acoustic",    // see js/engine.js TONES
+    instrument: "guitar", // what the tone is played like: "guitar", or "violin" for the bow
     lock: true,          // diatonic lock — hides the chromatic wedges
     invert: false,       // string order: false = melody nearest the corner
     sevenths: false,
@@ -89,10 +97,11 @@ window.ARCO = window.ARCO || {};
      * screen, and the outer ring has to clear the toolbar, so both the sweep and
      * the reach are capped rather than left to spill. */
     var reach = state.reach;
-    var rMax = Math.min(W * 0.44, H - 52) * reach;
+    var room = state.hideUI ? 14 : 52;
+    var rMax = Math.min(W * 0.44, H - room) * reach;
     /* Clamped after the reach multiplier, not before: a long-thumb setting must
      * still not push the outer ring off the screen or under the toolbar. */
-    rMax = Math.min(rMax, W * 0.46, H - 46);
+    rMax = Math.min(rMax, W * 0.46, H - room + 6);
     var rMin = rMax * 0.33;
     var A0 = 7 * D2R, A1 = 86 * D2R;
 
@@ -268,9 +277,25 @@ window.ARCO = window.ARCO || {};
     emit("input");
   }
 
+  /* pointerrawupdate (Chromium) delivers a move the moment the hardware
+   * reports it instead of once per frame, which takes up to a frame off every
+   * bend, slide and strum. Once a pointer has had one, its ordinary
+   * pointermoves are the same samples again, so they are ignored. */
+  function onRaw(e) {
+    var rec = pointers[e.pointerId];
+    if (!rec) return;
+    rec.raw = true;
+    handleMove(e, rec);
+  }
+
   function onMove(e) {
     var rec = pointers[e.pointerId];
-    if (!rec || !geom) return;
+    if (!rec || rec.raw) return;
+    handleMove(e, rec);
+  }
+
+  function handleMove(e, rec) {
+    if (!geom) return;
     var p = local(e);
     var now = performance.now();
     if (rec.neck) {
@@ -296,11 +321,13 @@ window.ARCO = window.ARCO || {};
       var zi = zoneIndexOf(offset);
       var zw = zi >= 0 ? geom.zones[zi].w : 0.1;
       var bend = ((po.a - state.left.refA) / (zw * 0.5)) * 0.6;
+      /* The bend limit caps the wiggle too, and switching bends off stills it. */
+      var cap = Math.min(0.9, state.bendMax);
       state.left.offset = offset;
       state.left.ring = ring;
       state.left.r = po.r;
       state.left.a = po.a;
-      state.left.bend = Math.max(-0.9, Math.min(0.9, bend));
+      state.left.bend = Math.max(-cap, Math.min(cap, bend));
 
       if (offset !== prevOffset || ring !== prevRing) onFingerChange(false);
     }
@@ -478,7 +505,7 @@ window.ARCO = window.ARCO || {};
      * and very audible thing on both instruments. */
     var contact = 0.5 + state.tiltLR * 0.5;
     A.engine.setContact(contact);
-    A.engine.setBright(0.5 + state.tiltLR * 0.32 + (state.instrument === "guitar" ? 0.12 : 0));
+    A.engine.setBright(Math.max(0, Math.min(1, A.engine.preset().bright + state.tiltLR * 0.32)));
 
     pushFreqs();
     decayRings(dt);
@@ -623,7 +650,17 @@ window.ARCO = window.ARCO || {};
   /* The same degree row on the neck, where each key frets the degree at the
    * nearest place in the window. 1-6 are strings by guitar numbering — 1 is
    * the high e — and the arrows move up and down the neck. */
+  /* On the chord pad the home row picks the set's chords in order. */
+  var CHORD_KEYS = "asdfghjkl";
+
   function neckKeyDown(ev, k) {
+    if (state.chordPad && k.length === 1 && CHORD_KEYS.indexOf(k) >= 0) {
+      ev.preventDefault();
+      var set = A.chords.activeSet(), id = set && set.chords[CHORD_KEYS.indexOf(k)];
+      if (id) A.chords.choose(id);
+      emit("input");
+      return;
+    }
     if (k in KEYMAP) {
       ev.preventDefault();
       if (heldKey === k) return;
@@ -663,13 +700,26 @@ window.ARCO = window.ARCO || {};
 
   /* ------------------------------------------------------------------ setup */
 
-  function attach(cv) {
+  function noMenu(e) { e.preventDefault(); }
+
+  /* The canvas can be swapped for a new one (see render.setLowLatency), so
+   * its listeners are attached separately from the window's, which are
+   * attached once. Whatever was under a finger on the old one is let go. */
+  function attachCanvas(cv) {
+    pointers = {};
+    state.left = null;
+    state.right = null;
     canvas = cv;
     cv.addEventListener("pointerdown", onDown);
     cv.addEventListener("pointermove", onMove);
+    if ("onpointerrawupdate" in window) cv.addEventListener("pointerrawupdate", onRaw);
     cv.addEventListener("pointerup", onUp);
     cv.addEventListener("pointercancel", onUp);
-    cv.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    cv.addEventListener("contextmenu", noMenu);
+  }
+
+  function attach(cv) {
+    attachCanvas(cv);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
   }
@@ -700,6 +750,7 @@ window.ARCO = window.ARCO || {};
   A.input = {
     state: state,
     attach: attach,
+    attachCanvas: attachCanvas,
     layout: layout,
     geom: function () { return geom; },
     rebuildZones: rebuildZones,

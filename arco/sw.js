@@ -18,7 +18,7 @@
  */
 "use strict";
 
-var VERSION = "arco-v3";
+var VERSION = "arco-v4";
 var SHELL = VERSION + "-shell";
 
 var SHELL_FILES = [
@@ -31,10 +31,13 @@ var SHELL_FILES = [
   "./js/theory.js",
   "./js/engine.js",
   "./js/dsp-worklet.js",
+  "./js/chords.js",
   "./js/input.js",
   "./js/neck.js",
   "./js/render.js",
   "./js/fretboard.js",
+  "./js/sound.js",
+  "./js/chordui.js",
   "./js/app.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
