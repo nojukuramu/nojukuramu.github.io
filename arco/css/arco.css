@@ -6,10 +6,12 @@
   --muted: #93a0c4;
   --line: rgba(150, 170, 230, 0.16);
   --panel: rgba(13, 16, 27, 0.94);
+  /* The tone's own colour, set by js/app.js from the engine's preset, so a
+   * second copy of every accent does not have to live here. */
   --accent: #ffb454;
   --teal: #34e0c0;
+  --rec: #ff5a5a;
 }
-body[data-inst="violin"] { --accent: #6fd0ff; }
 
 * { box-sizing: border-box; }
 
@@ -136,11 +138,49 @@ a.mini { display: inline-flex; align-items: center; justify-content: center; col
 button svg { display: block; width: 14px; height: 14px; margin: auto; pointer-events: none; }
 .mini.wide svg { display: inline-block; vertical-align: -2px; margin: 0 3px 0 0; width: 12px; height: 12px; }
 
-/* Controls that only mean something on one layout. The 7th only changes the
- * neck's chord shape, so there it waits until that shape is picked. */
+/* Controls that only mean something on one layout, or on one kind of neck.
+ * The 7th only changes the neck's chord shape, so there it waits until that
+ * shape is picked; the chord pad has chords of its own and no use for it. */
 body[data-layout="neck"] .only-arc,
-body[data-layout="arc"] .only-neck { display: none !important; }
-body[data-layout="neck"]:not([data-shape="chord"]) #btn7th { display: none; }
+body[data-layout="arc"] .only-neck,
+body[data-pad="frets"] .only-chords,
+body[data-pad="chords"] .only-frets { display: none !important; }
+body[data-layout="neck"]:not([data-shape="chord"]) #btn7th,
+body[data-layout="neck"][data-pad="chords"] #btn7th { display: none; }
+
+/* The tone and the set wear their names, so what is playing is never a
+ * guess; the knob is in the tone's colour. */
+.tonebtn, .setbtn { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); }
+.tonebtn svg, .setbtn svg { width: 13px; height: 13px; margin: 0; flex: 0 0 auto; }
+.tonebtn svg { color: var(--accent); }
+.tonebtn.on svg { color: #0a0c15; }
+.setbtn { max-width: 150px; }
+.setbtn span, .tonebtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Hide UI: the toolbar goes, and one small button stays in the strip under
+ * the body, below the strings and on the far side from the neck — the one
+ * place on the surface nothing is played. */
+body[data-hideui="1"] .bar { display: none; }
+.uishow {
+  position: fixed;
+  z-index: 21;
+  right: calc(env(safe-area-inset-right) + 4px);
+  bottom: max(2px, calc(env(safe-area-inset-bottom) * 0.5));
+  width: 42px;
+  height: clamp(18px, 6vh, 24px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.04);
+  opacity: 0.85;
+}
+.uishow svg { width: 15px; height: 15px; }
+body[data-hideui="1"] .uishow { display: flex; }
+body[data-lefty="1"] .uishow { right: auto; left: calc(env(safe-area-inset-left) + 4px); }
+body[data-hideui="1"] .trainer,
+body[data-hideui="1"] .recbar { top: max(6px, env(safe-area-inset-top)); }
 
 .seg .segbtn + .segbtn { border-left: 1px solid var(--line); }
 #shapeSeg .segbtn { padding: 5px 8px; }
@@ -183,6 +223,32 @@ body[data-layout="neck"]:not([data-shape="chord"]) #btn7th { display: none; }
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14);
 }
 .chip.done { opacity: 0.32; }
+
+/* ---------------------------------------------------------------- recording */
+
+.recbar {
+  position: fixed;
+  top: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(94vw, 600px);
+  padding: 4px 5px 4px 11px;
+  border: 1px solid rgba(255, 90, 90, 0.55);
+  border-radius: 999px;
+  background: rgba(11, 14, 24, 0.9);
+  backdrop-filter: blur(8px);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.recbar[hidden] { display: none; }
+.recbar .muted { font-size: 11px; }
+.recmsg { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.recdot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--rec); animation: recblink 1.3s ease-in-out infinite; }
+@keyframes recblink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
 .muted { color: var(--muted); font-size: 10px; }
 
@@ -372,14 +438,29 @@ kbd {
   .wordmark { display: none; }
 }
 
-/* Where the neck's toolbar runs out of room, Pluck/Bow moves into Setup
- * rather than squeezing everything else below a thumb's width. The arcs
- * have fewer buttons and keep it. */
-.narrowonly { display: none; }
+/* Where the neck's toolbar runs out of room, Learn waits in Setup rather
+ * than squeezing everything else below a thumb's width, and the tone keeps
+ * its knob and colour but drops its name. */
 @media (max-width: 760px) {
   body[data-layout="neck"] .bar .wideonly { display: none; }
-  body[data-layout="neck"] .narrowonly { display: flex; }
   #shapeSeg .segbtn { padding: 5px 7px; }
+}
+@media (max-width: 640px) {
+  .tonebtn span { display: none; }
+  .tonebtn { min-width: 30px; justify-content: center; border-color: var(--accent); }
+  .setbtn { max-width: 104px; }
+  #shapeSeg .segbtn { padding: 4px 6px; }
+}
+/* The smallest landscape phones: every group gives a little, so the four
+ * shapes stay four buttons rather than three and a clipped one. */
+@media (max-width: 600px) {
+  .bar { gap: 5px; padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
+  .bar-c { gap: 4px; }
+  .bar-r { gap: 3px; }
+  .keypick .mini { min-width: 22px; padding: 4px 3px; }
+  .keyname { min-width: 30px; padding: 3px 4px; }
+  .sel { max-width: 70px; }
+  #shapeSeg .segbtn { padding: 4px 5px; font-size: 10.5px; }
 }
 
 /* ------------------------------------------------------------ setup extras */
@@ -388,6 +469,60 @@ kbd {
 .row label { display: inline-flex; align-items: center; gap: 2px; }
 .sel.wide { max-width: 190px; }
 .guide { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 10px; }
+.btns { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Setup in two columns: landscape is wide and short, and one long column
+ * would be a scroll before the second half of it is found. */
+.panel.setup { width: min(780px, 96vw); }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; }
+.cols > section > h3:first-child { margin-top: 2px; }
+@media (max-width: 620px) {
+  .cols { grid-template-columns: 1fr; }
+}
+
+/* One chip per string, on when it is on the neck. */
+.chips { display: flex; gap: 4px; }
+.chipbtn {
+  min-width: 30px;
+  height: 26px;
+  padding: 0 5px;
+  font: 700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+}
+.chipbtn.on { color: #0a0c15; background: var(--accent); border-color: var(--accent); }
+#bendSeg .segbtn { padding: 5px 8px; font-variant-numeric: tabular-nums; }
+
+/* Text the player types: the one place the page lets text be selected, or
+ * iOS will not let it be typed at all. */
+input.txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 5px 8px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+input.txt:focus { outline: none; border-color: var(--accent); }
+input.txt:disabled { opacity: 0.6; }
+
+.mini.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  flex: 0 0 auto;
+}
+.mini.go { color: #0a0c15; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+.mini.rec svg { color: var(--rec); }
+.mini.flip svg { transform: rotate(180deg); }
+.mini:disabled { opacity: 0.4; }
 
 /* The (i) beside a control: small, quiet, and always the same thing — the
  * explanation behind it, in the sheet. */
@@ -467,3 +602,161 @@ kbd {
 .updbar[hidden] { display: none; }
 .updbar > svg { width: 15px; height: 15px; color: var(--accent); }
 #update-go { color: #0a0c15; background: var(--accent); border-color: var(--accent); font-weight: 700; }
+
+/* ------------------------------------------------------------------ drawers */
+
+/* Tone and chords open beside the neck, not over the body: a tone is chosen
+ * by ear, so the body stays free to strum while the drawer is open. The
+ * width is whatever the body leaves, up to a comfortable column. */
+.drawer {
+  position: fixed;
+  z-index: 30;
+  top: 44px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: max(6px, env(safe-area-inset-left));
+  width: min(420px, calc(100vw - 196px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+.drawer[hidden] { display: none; }
+body[data-lefty="1"] .drawer { left: auto; right: max(6px, env(safe-area-inset-right)); }
+.drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 7px 2px 14px; }
+.drawer-head h2 { display: inline-flex; align-items: center; margin: 0; font-size: 14px; color: var(--accent); }
+.drawer-head .x { position: static; flex: 0 0 auto; }
+.drawer-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 2px 12px 12px 14px;
+  font-size: 12.5px;
+}
+.drawer-body .row { margin-bottom: 8px; }
+.drawer-body .err { margin: 8px 0 0; }
+
+/* Tones: one tap each, in the tone's own colour. */
+.tones { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 5px; margin: 3px 0 10px; }
+.tone {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+}
+.tone i { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--c); opacity: 0.5; }
+.tone.on { color: var(--ink); border-color: var(--c); background: rgba(255, 255, 255, 0.08); }
+.tone.on i { opacity: 1; box-shadow: 0 0 8px var(--c); }
+
+/* Pedals: a footswitch with its LED, and one knob; two to a row, so the
+ * whole board is in view on a landscape phone. */
+.pedhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 5px; font-size: 12.5px; }
+.pedals { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; transition: opacity 0.2s; }
+.pedals.bypassed { opacity: 0.45; }
+.pedal {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 1px 8px 1px 1px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.pedal .led {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  min-width: 78px;
+  min-height: 30px;
+  padding: 3px 6px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+}
+.pedal .led i {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.pedal.on { border-color: rgba(255, 255, 255, 0.22); }
+.pedal.on .led { color: var(--ink); }
+.pedal.on .led i { background: var(--accent); box-shadow: 0 0 9px var(--accent); }
+.pedal input[type="range"] { flex: 1 1 auto; min-width: 0; margin: 0; accent-color: var(--accent); opacity: 0.55; }
+.pedal.on input[type="range"] { opacity: 1; }
+
+/* Chords: the set, its chords, and the editor. */
+.setrow { display: flex; align-items: center; gap: 5px; margin: 4px 0 8px; }
+.setrow .sel.wide { flex: 1 1 auto; max-width: none; min-width: 0; font-size: 12.5px; padding: 5px; }
+.chordlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.crow { display: flex; align-items: center; gap: 5px; padding: 2px; border: 1px solid transparent; border-radius: 9px; }
+.crow.now { border-color: var(--accent); background: rgba(255, 255, 255, 0.04); }
+.cname { flex: 0 0 auto; min-width: 58px; padding: 6px 8px; font-size: 13px; font-weight: 700; text-align: left; }
+.cfrets {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.cfrets.big { font-size: 12.5px; color: var(--ink); }
+.ccount { flex: 0 0 auto; min-width: 30px; text-align: right; font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); }
+.ccount.chart { font: 600 10px ui-sans-serif, system-ui, sans-serif; color: var(--muted); }
+.acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.vhead { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 13px; }
+
+.cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 5px; }
+.cpick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 7px; text-align: left; }
+.cpick b { font-size: 13px; }
+.cpick span { font: 600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+
+/* The chart is drawn the way the neck is: strings across, frets along. */
+.fgrid { display: grid; gap: 3px; margin: 4px 0 10px; }
+.frow { display: grid; grid-template-columns: 22px 30px repeat(5, 1fr); gap: 3px; align-items: center; }
+.frow.hdr span { font: 600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); text-align: center; }
+.slbl { font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); text-align: center; }
+.fcell {
+  position: relative;
+  height: 26px;
+  padding: 0;
+  font: 700 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 6px;
+}
+.fcell.nut { color: var(--ink); background: rgba(233, 226, 207, 0.08); }
+.fcell.nut.muted { color: #ff8080; }
+.fcell.on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.fgrid.ro .fcell { cursor: default; }
+.fcell:disabled { opacity: 1; }
+
+@media (max-height: 430px) {
+  .recbar { top: 36px; }
+  .drawer { top: 38px; }
+}

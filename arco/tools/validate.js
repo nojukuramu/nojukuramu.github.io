@@ -14,7 +14,14 @@
  *   2. Behaviour checks on the neck, run in a sandbox with a fake engine that
  *      records what it is asked to play: the shapes come out as a guitarist
  *      would finger them, and hammer-ons, pull-offs, mutes, picks, palm mutes,
- *      strums and the position rail do what the info sheet says they do.
+ *      strums, bends and their limit, hidden strings, the position map, the
+ *      strum pad and the chord pad do what the info sheet says they do.
+ *
+ *   3. Behaviour checks on the sound: the real engine wired to the real
+ *      worklet in-process, rendering real samples. Every tone in tune, every
+ *      pedal finite and bounded, the tones level with each other, low latency
+ *      a true bypass, a strum's strings landing to the sample, and silence
+ *      costing nothing.
  *
  * No dependencies, no build step — the same shape as routecast/tools/validate.js,
  * whose emoji and SVG checks are lifted from there.
@@ -179,20 +186,29 @@ function sandbox() {
   var state = {
     layout: "neck", tuning: "standard", frets: 7, pos: 1, lefty: false, lowTop: false,
     tap: true, shape: "note", scaleDots: true, key: 0, mode: "major", sevenths: false,
-    instrument: "guitar", motion: false, tiltLR: 0, tiltFB: 0,
+    instrument: "guitar", tone: "acoustic", motion: false, tiltLR: 0, tiltFB: 0,
+    bendMax: 2, shown: 63, body: "pick", chordPad: false, hideUI: false, lite: false,
     ringVis: [0, 0, 0, 0, 0, 0]
   };
   var engine = {
-    pluck: function (s, amp, tone, pm, hz, snap) { calls.push({ op: "pluck", s: s, amp: amp, pm: pm, hz: hz, snap: snap }); },
+    pluck: function (s, amp, tone, pm, hz, snap, delay) {
+      calls.push({ op: "pluck", s: s, amp: amp, tone: tone, pm: pm, hz: hz, snap: snap, delay: delay || 0 });
+    },
     damp: function (s, amt) { calls.push({ op: "damp", s: s, amt: amt }); },
-    setFreq: function () {}, setBow: function () {}, setContact: function () {}, setBright: function () {},
+    setFreq: function (s, hz) { calls.push({ op: "freq", s: s, hz: hz }); },
+    setBow: function () {}, setContact: function () {}, setBright: function () {},
     energy: function () { return energy; },
-    preset: function () { return { bendRange: 2 }; }
+    preset: function () { return { bendRange: 2, bright: 0.62 }; }
   };
   var ctx = {
     window: {}, console: console, Math: Math, JSON: JSON,
     performance: { now: function () { return clock; } },
     setTimeout: function (fn) { fn(); },
+    localStorage: {
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+      setItem: function (k, v) { store[k] = String(v); },
+      removeItem: function (k) { delete store[k]; }
+    },
     document: {
       getElementById: function () { return null; },
       createElement: function () { return { style: {} }; },
@@ -204,11 +220,14 @@ function sandbox() {
   vm.createContext(ctx);
   ctx.ARCO = { input: { state: state }, engine: engine };
   vm.runInContext(read("js/theory.js"), ctx);
+  vm.runInContext(read("js/chords.js"), ctx);
   vm.runInContext(read("js/neck.js"), ctx);
+  ctx.ARCO.chords.load();
   ctx.ARCO.neck.init();
   return { A: ctx.ARCO, S: state };
 }
 var clock = 1000;
+var store = {};
 
 var box = sandbox();
 var N = box.A.neck, S = box.S;
@@ -247,7 +266,7 @@ check("every tuning has six rising strings, none below C2", ok_t);
 
 /* Touches, on a phone-sized screen. */
 var g = N.layout(844, 390);
-function at(s, f) { return { x: N.colMid(f), y: N.laneY(N.stringAtLane(s)) }; }
+function at(s, f) { return { x: N.colMid(f), y: N.laneY(N.laneOf(s)) }; }
 function ev(id) { return { pointerId: id }; }
 function last(op, s) {
   for (var i = calls.length - 1; i >= 0; i--) if (calls[i].op === op && (s === undefined || calls[i].s === s)) return calls[i];
@@ -318,13 +337,13 @@ S.tap = true;
 
 calls = [];
 var pickX = (g.xb + g.xm) / 2;
-N.down(ev(6), { x: pickX, y: N.laneY(N.stringAtLane(5)) });
+N.down(ev(6), { x: pickX, y: N.laneY(N.laneOf(5)) });
 var p5 = last("pluck", 5);
 check("tapping the body picks the string under the thumb", !!p5 && p5.pm === 0);
 N.up(ev(6), { x: pickX, y: N.laneY(0) });
 
 calls = [];
-N.down(ev(7), { x: (g.xm + g.xe) / 2, y: N.laneY(N.stringAtLane(0)) });
+N.down(ev(7), { x: (g.xm + g.xe) / 2, y: N.laneY(N.laneOf(0)) });
 var p6 = last("pluck", 0);
 check("picking in the strip by the bridge is a palm mute", !!p6 && p6.pm === 1);
 N.up(ev(7), { x: (g.xm + g.xe) / 2, y: N.laneY(0) });
@@ -345,26 +364,54 @@ check("a strum over a power chord sounds exactly its three strings",
   sounded[1] && sounded[2] && sounded[3] && !sounded[0] && !sounded[5], JSON.stringify(Object.keys(sounded)));
 N.up(ev(8), at(1, 5));
 
-/* Bends only go up, whichever way the finger pushes. */
+/* Bends only go up, whichever way the finger pushes, and only as far as the
+ * limit in Setup. A string's width past the dead zone is a whole step. */
+function bendBy(id, s, f, dy) {
+  var b = at(s, f);
+  N.down(ev(id), b);
+  clock += 16; N.move(ev(id), { x: b.x, y: b.y + dy }, clock);
+  return { fg: N.fingers()[id], b: b };
+}
 calls = [];
-var b0 = at(3, 7);
-N.down(ev(10), b0);
-clock += 16; N.move(ev(10), { x: b0.x, y: b0.y + g.laneH + 8 }, clock);
-var fg = N.fingers()[10];
+var bt = bendBy(10, 3, 7, g.bendUnit + N.bendDead());
+var fg = bt.fg;
 check("pushing a string a string's width bends it a whole step up", !!fg && Math.abs(fg.bend - 2) < 0.01,
   fg ? fg.bend.toFixed(2) : "no finger");
-clock += 16; N.move(ev(10), { x: b0.x, y: b0.y - 20 }, clock);
+var fq = last("freq", 3);
+check("and the bend is sent from the move itself, not the next frame", !!fq && near(fq.hz, hz(62 + 2)),
+  fq ? fq.hz.toFixed(2) : "no setFreq");
+clock += 16; N.move(ev(10), { x: bt.b.x, y: bt.b.y - 20 }, clock);
 check("and bringing it back past where it started relaxes, never bends down", fg.bend === 0);
-N.up(ev(10), b0);
+N.up(ev(10), bt.b);
 
-/* The rail. */
+S.bendMax = 1;
+bt = bendBy(14, 3, 7, g.bendUnit * 3);
+check("with the limit at a half step, no push bends further", Math.abs(bt.fg.bend - 1) < 0.01, bt.fg.bend.toFixed(2));
+N.up(ev(14), bt.b);
+S.bendMax = 0;
+calls = [];
+bt = bendBy(15, 3, 7, g.bendUnit * 2);
+check("with bends off, a finger wandering across its string stays in tune",
+  bt.fg.bend === 0 && !calls.some(function (c) { return c.op === "freq" && c.s === 3 && !near(c.hz, hz(62)); }));
+N.up(ev(15), bt.b);
+S.bendMax = 2;
+
+/* The rail is a map of the whole neck with a box over what is showing. */
+var railY = (g.railT + g.railB) / 2;
+function mapX(f) { return g.mapX0 + f * g.cw; }
 var p0 = S.pos;
-N.down(ev(11), { x: g.xn + g.fw * 3, y: (g.railT + g.railB) / 2 });
-N.move(ev(11), { x: g.xn + g.fw * 1, y: (g.railT + g.railB) / 2 }, clock);
-N.up(ev(11), { x: g.xn + g.fw * 1, y: (g.railT + g.railB) / 2 });
-check("dragging the rail toward the nut moves the window up the neck", S.pos === p0 + 2, "pos " + S.pos);
+N.down(ev(11), { x: mapX(p0 + 2), y: railY });
+N.move(ev(11), { x: mapX(p0 + 5), y: railY }, clock);
+N.up(ev(11), { x: mapX(p0 + 5), y: railY });
+check("dragging the box toward the body moves the window up the neck", S.pos === p0 + 3, "pos " + S.pos);
+N.down(ev(11), { x: mapX(12.5), y: railY });
+N.up(ev(11), { x: mapX(12.5), y: railY });
+check("touching the map elsewhere centres the window there", Math.abs(S.pos + g.n / 2 - 12.5) <= 0.5, "pos " + S.pos);
+N.down(ev(11), { x: mapX(22.5), y: railY });
+N.up(ev(11), { x: mapX(22.5), y: railY });
+check("and the window stops at the last fret", S.pos === N.MAX_FRET - g.n + 1, "pos " + S.pos);
 N.shift(-99);
-check("and the window never runs off the end of the neck", S.pos === 1);
+check("and never runs off the nut end either", S.pos === 1);
 
 /* Left-handed: the same fret is at the mirrored place. */
 S.lefty = true;
@@ -377,10 +424,393 @@ check("left-handed, the mirror of a fret is the same fret", !!p7 && near(p7.hz, 
 N.up(ev(12), { x: 844 - m.x, y: m.y });
 S.lefty = false;
 
+/* --------------------------------------------------------- hidden strings */
+
+section("Behaviour: fewer strings");
+
+S.shown = 63 & ~1 & ~32;                // the low E and the high e put away
+g = N.layout(844, 390);
+check("hiding two strings leaves four wider lanes", g.nl === 4 && Math.abs(g.laneH - (g.bottom - g.top) / 4) < 1e-9);
+check("the lanes left are the four middle strings, in order", g.lanes.join() === "4,3,2,1", g.lanes.join());
+calls = [];
+N.down(ev(20), { x: pickX, y: g.top + 2 });
+for (yy = g.top + 2; yy <= g.bottom - 2; yy += 5) { clock += 4; N.move(ev(20), { x: pickX, y: yy }, clock); }
+N.up(ev(20), { x: pickX, y: g.bottom - 2 });
+sounded = {};
+calls.forEach(function (c) { if (c.op === "pluck") sounded[c.s] = true; });
+check("a strum across them never sounds a hidden string",
+  !sounded[0] && !sounded[5] && sounded[1] && sounded[4], JSON.stringify(Object.keys(sounded)));
+check("a shape never reaches a hidden string",
+  N.shapeFor(3, 5, "power").stops.every(function (st) { return st.s !== 5; }));
+bt = bendBy(21, 3, 7, g.bendUnit + N.bendDead());
+check("and a whole-step bend takes the same push as on six strings", Math.abs(bt.fg.bend - 2) < 0.01, bt.fg.bend.toFixed(2));
+N.up(ev(21), bt.b);
+S.shown = 63;
+g = N.layout(844, 390);
+
+/* ---------------------------------------------------------- the strum pad */
+
+section("Behaviour: the strum pad");
+
+var wide = g.xe - g.xb;
+S.body = "strum";
+g = N.layout(844, 390);
+check("the strum body is narrower than the pick body, and the neck gets the room", g.strum && g.xe - g.xb < wide * 0.75 && g.fw > 0,
+  (g.xe - g.xb).toFixed(0) + " vs " + wide.toFixed(0));
+
+var padX = (g.xb + g.xm) / 2;
+function swipe(id, y0, y1, ms) {
+  calls = [];
+  clock += 200;
+  N.down(ev(id), { x: padX, y: y0 }, clock);
+  var steps = 6;
+  for (var k = 1; k <= steps; k++) { clock += ms / steps; N.move(ev(id), { x: padX, y: y0 + (y1 - y0) * k / steps }, clock); }
+  N.up(ev(id), { x: padX, y: y1 }, clock);
+  return calls.filter(function (c) { return c.op === "pluck"; });
+}
+var mid = (g.top + g.bottom) / 2;
+/* Tab view: the high e is at the top, so a downstroke moves up the screen. */
+var down = swipe(30, mid + 60, mid - 60, 30);
+check("a fast stroke toward the high strings is a full downstroke, low E first",
+  down.length === 6 && down.map(function (c) { return c.s; }).join("") === "012345", down.map(function (c) { return c.s; }).join(""));
+check("and it is loud and tight", down.length && down[0].amp > 0.35 && down[5].delay <= 0.03,
+  down.length ? down[0].amp.toFixed(2) + ", " + (down[5].delay * 1000).toFixed(0) + " ms" : "");
+var upSoft = swipe(31, mid - 60, mid + 60, 900);
+check("a slow stroke the other way is a soft upstroke that only catches the top strings",
+  upSoft.map(function (c) { return c.s; }).join("") === "5432" && upSoft[0].amp < 0.15,
+  upSoft.map(function (c) { return c.s + "@" + c.amp.toFixed(2); }).join(" "));
+var upHard = swipe(32, mid - 60, mid + 60, 30);
+check("a fast upstroke reaches every string, high e first",
+  upHard.map(function (c) { return c.s; }).join("") === "543210", upHard.map(function (c) { return c.s; }).join(""));
+check("a slow stroke spreads its strings further apart than a fast one",
+  upSoft.length > 1 && upHard.length > 1 && upSoft[1].delay > upHard[1].delay * 2);
+calls = [];
+clock += 200;
+N.down(ev(33), { x: padX, y: mid }, clock);
+clock += 60;
+N.up(ev(33), { x: padX, y: mid + 1 }, clock);
+var ch = calls.filter(function (c) { return c.op === "pluck"; });
+check("a tap that does not travel is a chuck: every string, all mute", ch.length === 6 && ch.every(function (c) { return c.pm > 1; }));
+S.lowTop = true;
+g = N.layout(844, 390);
+down = swipe(34, mid - 60, mid + 60, 30);
+check("with the low E on top, a downstroke moves down the screen, still low E first",
+  down.map(function (c) { return c.s; }).join("") === "012345", down.map(function (c) { return c.s; }).join(""));
+S.lowTop = false;
+S.body = "pick";
+g = N.layout(844, 390);
+
+/* ---------------------------------------------------------- the chord pad */
+
+section("Behaviour: the chord pad");
+
+var C = box.A.chords;
+var STD = N.TUNINGS.standard.midi;
+var misnamed = C.builtins().filter(function (id) { var c = C.chord(id); return C.nameFor(c.frets, STD) !== c.name; });
+check("every built-in chord is named what its frets spell", misnamed.length === 0, misnamed.join(", "));
+check("a barre chord's chart is one finger across the barre", C.templateOf(C.chord("b:F").frets).n === 4);
+check("three strings on one fret are three fingers, not a barre", C.templateOf(C.chord("b:A").frets).n === 3);
+
+S.chordPad = true;
+g = N.layout(844, 390);
+check("the chord pad strums on the narrow body whatever the body setting", g.strum && S.body === "pick");
+
+/* A hand on the pad, by where its fingers land: [fret, string] pairs. */
+var pid = 100;
+function press(pts, holdMs) {
+  var ids = [];
+  pts.forEach(function (p) {
+    var id = ++pid;
+    ids.push(id);
+    clock += 12;
+    N.down(ev(id), padAt(p[0], p[1]), clock);
+  });
+  clock += holdMs === undefined ? 120 : holdMs;
+  N.tick(0.016);
+  return ids;
+}
+function release(ids) { ids.forEach(function (id) { clock += 8; N.up(ev(id), null, clock); }); clock += 150; N.tick(0.016); }
+/* The screen point of fret u (column middle) on string v, through the lanes. */
+function padAt(u, v) {
+  var x = u <= 0 ? (g.x0 + g.xn) / 2 + u * (g.xn - g.x0) : g.xn + (u - S.pos + 0.5) * g.fw;
+  var y = g.top + (N.laneOf(Math.round(v)) + 0.5 + (Math.round(v) - v) * (S.lowTop ? -1 : 1)) * g.laneH;
+  return { x: x, y: y };
+}
+function strumNow() {
+  var from = calls.length;
+  clock += 200;
+  var x = (g.xb + g.xm) / 2;
+  N.down(ev(90), { x: x, y: mid + 60 }, clock);
+  for (var k = 1; k <= 6; k++) { clock += 5; N.move(ev(90), { x: x, y: mid + 60 - 20 * k }, clock); }
+  N.up(ev(90), { x: x, y: mid - 60 }, clock);
+  return calls.slice(from);
+}
+
+calls = [];
+var G = press([[3, 0], [2, 1], [3, 5]]);
+check("touching the pad plays nothing by itself, tap or no tap", !calls.some(function (c) { return c.op === "pluck"; }));
+check("a G shape on the pad is recognised as G", !!C.current() && C.current().name === "G", C.current() ? C.current().name : "none");
+var st = strumNow();
+var gp = {};
+st.forEach(function (c) { if (c.op === "pluck") gp[c.s] = c.hz; });
+var gOk = [3, 2, 0, 0, 0, 3].every(function (f, s) { return gp[s] && near(gp[s], hz(STD[s] + f)); });
+check("and the body strums it on all six strings, at the chord's frets", gOk, JSON.stringify(gp));
+release(G);
+check("lifting the hand keeps the chord", !!C.current() && C.current().name === "G");
+
+calls = [];
+var Cc = press([[3, 1], [2, 2], [1, 4]]);
+check("a C shape is recognised as C", !!C.current() && C.current().name === "C", C.current() ? C.current().name : "none");
+check("and the change stops the low E the G left ringing, which C marks x", calls.some(function (c) { return c.op === "damp" && c.s === 0; }));
+st = strumNow();
+var cPl = st.filter(function (c) { return c.op === "pluck"; }).map(function (c) { return c.s; });
+check("a string the chord marks x is never strummed", cPl.indexOf(0) < 0 && cPl.length === 5, cPl.join());
+release(Cc);
+
+var stray = press([[7.2, 3]]);
+check("a touch that is nobody's chord changes nothing", C.current().name === "C" && C.status().unknown);
+release(stray);
+
+/* Learning: this hand makes its Em half a fret short and a string low. The
+ * chart would call that something else; after a few recorded presses it is
+ * Em. */
+var myEm = [[1.55, 0.7], [1.6, 1.75]];
+var before = press(myEm);
+var guess = C.current() ? C.current().name : "none";
+release(before);
+C.startRecording("b:Em");
+for (var r = 0; r < 4; r++) {
+  var jit = (r % 2 ? 0.06 : -0.05);
+  release(press(myEm.map(function (p) { return [p[0] + jit, p[1] - jit]; }), 160));
+}
+C.stopRecording();
+check("every press is kept while recording", C.sampleCount("b:Em") === 4, String(C.sampleCount("b:Em")));
+var savedRaw = store["arco.chordSamples.v1"];
+check("and kept on the phone", !!savedRaw && JSON.parse(savedRaw)["b:Em"].length === 4);
+C.choose("b:C");
+var after = press(myEm);
+check("after recording, this hand's own Em is recognised as Em", C.current().name === "Em",
+  "before: " + guess + ", after: " + C.current().name);
+release(after);
+C.clearSamples("b:Em");
+
+C.choose("b:G");
+check("the keyboard can choose a chord of the set straight away", C.current().name === "G");
+S.chordPad = false;
+N.reset();
+g = N.layout(844, 390);
+
+/* ------------------------------------------------------------- the sound */
+
+/* The real engine wired to the real worklet in one process: engine.js talks to
+ * a stand-in AudioWorkletNode whose port hands every message, cloned as a
+ * browser would clone it, straight to the processor. What is checked here is
+ * the wire as well as the DSP. The worklet's noise is seeded, so every run
+ * renders the same samples. */
+var SR = 48000;
+var W = { sampleRate: SR, console: console };
+W.AudioWorkletProcessor = function () { this.port = { postMessage: function () {} }; };
+W.registerProcessor = function (name, cls) { W.Proc = cls; };
+vm.createContext(W);
+vm.runInContext("(function (g) { var s = 1; Math.random = function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };" +
+  " g.seed = function (n) { s = n >>> 0; }; })(this);", W);
+vm.runInContext(read("js/dsp-worklet.js"), W);
+function clone(m) { return m === undefined ? m : JSON.parse(JSON.stringify(m)); }
+
+function rig(toneId, board, lite) {
+  var w = { console: console };
+  var node = null;
+  w.window = w;
+  w.AudioContext = function () {
+    this.sampleRate = SR; this.state = "running"; this.destination = {};
+    this.baseLatency = 128 / SR; this.outputLatency = 0.01;
+    this.audioWorklet = { addModule: function () { return Promise.resolve(); } };
+    this.resume = function () { return Promise.resolve(); };
+  };
+  w.AudioWorkletNode = function (ctx, name, opts) {
+    var proc = new W.Proc(clone(opts));
+    node = proc;
+    this.port = { postMessage: function (m) { proc.port.onmessage({ data: clone(m) }); } };
+    this.connect = function () {};
+  };
+  vm.createContext(w);
+  w.ARCO = {};
+  vm.runInContext(read("js/engine.js"), w);
+  var E = w.ARCO.engine;
+  W.seed(7);
+  E.setTone(toneId);
+  E.setPedals(board || {});
+  E.setLite(!!lite);
+  return E.init().then(function () {
+    E.setContact(0.5);
+    E.setBright(E.preset().bright);
+    return { E: E, proc: node };
+  });
+}
+function tick() { return new Promise(function (res) { setImmediate(res); }); }
+function render(proc, seconds) {
+  var n = Math.ceil(seconds * SR / 128), L = new Float32Array(n * 128), R = new Float32Array(n * 128);
+  var l = new Float32Array(128), r = new Float32Array(128);
+  for (var b = 0; b < n; b++) {
+    l.fill(0); r.fill(0);
+    proc.process([], [[l, r]], {});
+    L.set(l, b * 128); R.set(r, b * 128);
+  }
+  return { L: L, R: R };
+}
+function stats(o, a, b) {
+  a = a || 0; b = b || o.L.length;
+  var s = 0, pk = 0, bad = 0;
+  for (var i = a; i < b; i++) {
+    var l = o.L[i], r = o.R[i];
+    if (!isFinite(l) || !isFinite(r)) { bad++; continue; }
+    s += (l * l + r * r) / 2;
+    pk = Math.max(pk, Math.abs(l), Math.abs(r));
+  }
+  return { rms: Math.sqrt(s / (b - a)), peak: pk, bad: bad };
+}
+function db(v) { return 20 * Math.log10(Math.max(v, 1e-12)); }
+/* Autocorrelation around the expected period, over the settled part. */
+function pitch(o, f0) {
+  var x = new Float32Array(o.L.length);
+  for (var i = 0; i < x.length; i++) x[i] = o.L[i] + o.R[i];
+  var a = Math.floor(x.length * 0.3), lo = Math.floor(SR / (f0 * 1.2)), hi = Math.ceil(SR / (f0 * 0.83));
+  var r = [], best = -Infinity, bl = lo;
+  for (var lag = lo - 1; lag <= hi + 1; lag++) {
+    var s = 0;
+    for (i = a; i < x.length - lag; i++) s += x[i] * x[i + lag];
+    r[lag] = s;
+    if (lag >= lo && lag <= hi && s > best) { best = s; bl = lag; }
+  }
+  var y0 = r[bl - 1], y1 = r[bl], y2 = r[bl + 1];
+  return SR / (bl + 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2));
+}
+function cents(f, f0) { return 1200 * Math.log2(f / f0); }
+function firstSound(o) { for (var i = 0; i < o.L.length; i++) if (o.L[i] !== 0 || o.R[i] !== 0) return i; return -1; }
+var OPEN = [40, 45, 50, 55, 59, 64];
+function strum(E, amp) { OPEN.forEach(function (m, s) { E.pluck(s, amp, 0.5, 0, hz(m), true, s * 0.018); }); }
+
+function soundChecks() {
+  section("Behaviour: the sound");
+  var E0 = null;
+  var TONES = null;
+  return rig("acoustic").then(function (x) { E0 = x.E; TONES = E0.TONE_ORDER; })
+  .then(function () {
+    /* In tune: an open A and the high e's 15th fret, on every tone that plucks. */
+    var worst = { c: 0, what: "" };
+    var chain = Promise.resolve();
+    TONES.forEach(function (t) {
+      [45, 79].forEach(function (m) {
+        chain = chain.then(function () { return rig(t); }).then(function (x) {
+          x.E.pluck(1, 0.3, 0.5, 0, hz(m), true, 0);
+          return tick().then(function () {
+            var c = cents(pitch(render(x.proc, 0.45), hz(m)), hz(m));
+            if (Math.abs(c) > Math.abs(worst.c)) worst = { c: c, what: t + " midi " + m };
+          });
+        });
+      });
+    });
+    return chain.then(function () {
+      check("every tone plays in tune, within 5 cents", Math.abs(worst.c) < 5, worst.what + ": " + worst.c.toFixed(2) + " c");
+    });
+  }).then(function () {
+    /* Level: a strum is about as loud on every tone, so switching never jumps. */
+    var lv = {}, chain = Promise.resolve();
+    TONES.forEach(function (t) {
+      chain = chain.then(function () { return rig(t); }).then(function (x) {
+        strum(x.E, 0.26);
+        return tick().then(function () { lv[t] = db(stats(render(x.proc, 0.6)).rms); });
+      });
+    });
+    return chain.then(function () {
+      var off = TONES.filter(function (t) { return Math.abs(lv[t] - lv.acoustic) > 2.5; });
+      check("every tone's strum is within 2.5 dB of the acoustic's", off.length === 0,
+        TONES.map(function (t) { return t + " " + (lv[t] - lv.acoustic).toFixed(1); }).join(", "));
+    });
+  }).then(function () {
+    /* Every pedal flat out, on a clean tone and the hottest one. */
+    var bad = [], chain = Promise.resolve();
+    ["acoustic", "metal"].forEach(function (t) {
+      E0.PEDAL_ORDER.forEach(function (p) {
+        chain = chain.then(function () { var b = {}; b[p] = { on: true, amt: 1 }; return rig(t, b); }).then(function (x) {
+          OPEN.forEach(function (m, s) { x.E.pluck(s, 0.45, 0.9, 0, hz(m), true, 0); });
+          return tick().then(function () {
+            var st = stats(render(x.proc, 1.0));
+            if (st.bad || st.peak > 1 || st.rms < 1e-4) bad.push(t + "+" + p + " (peak " + st.peak.toFixed(2) + ", bad " + st.bad + ")");
+          });
+        });
+      });
+    });
+    return chain.then(function () {
+      check("every pedal at full stays finite, audible and under full scale", bad.length === 0, bad.join(", "));
+    });
+  }).then(function () {
+    /* Low latency bypasses the pedals: the same notes come out sample for
+     * sample as the bare tone. */
+    var fx = { chorus: { on: true, amt: 0.7 }, delay: { on: true, amt: 0.6 }, reverb: { on: true, amt: 0.8 } };
+    var outs = [];
+    return rig("clean", fx, true).then(function (x) {
+      strum(x.E, 0.3);
+      return tick().then(function () { outs.push(render(x.proc, 0.5)); });
+    }).then(function () { return rig("clean", {}, false); }).then(function (x) {
+      strum(x.E, 0.3);
+      return tick().then(function () { outs.push(render(x.proc, 0.5)); });
+    }).then(function () {
+      var d = 0;
+      for (var i = 0; i < outs[0].L.length; i++) d = Math.max(d, Math.abs(outs[0].L[i] - outs[1].L[i]), Math.abs(outs[0].R[i] - outs[1].R[i]));
+      check("low latency is the bare tone, pedals bypassed", d < 1e-6, "max difference " + d.toExponential(2));
+    });
+  }).then(function () {
+    /* A strum's later strings land at exact samples, not when a timer fires.
+     * Each rig idles first, so the pick position has finished gliding to
+     * where it was put and both notes start from the same place. */
+    var at = [];
+    return rig("acoustic").then(function (x) {
+      render(x.proc, 0.2);
+      x.E.pluck(2, 0.3, 0.5, 0, hz(50), true, 0);
+      return tick().then(function () { at.push(firstSound(render(x.proc, 0.05))); });
+    }).then(function () { return rig("acoustic"); }).then(function (x) {
+      render(x.proc, 0.2);
+      x.E.pluck(2, 0.3, 0.5, 0, hz(50), true, 0.01);
+      return tick().then(function () { at.push(firstSound(render(x.proc, 0.05))); });
+    }).then(function () {
+      check("a pluck asked for 10 ms later sounds exactly 480 samples later", at[0] >= 0 && at[1] - at[0] === 480, at.join(" -> "));
+    });
+  }).then(function () {
+    return rig("acoustic").then(function (x) {
+      x.E.pluck(3, 0.3, 0.5, 0, hz(55), true, 0.015);
+      x.E.damp(3, 0.9);
+      return tick().then(function () {
+        check("a hand on the string cancels a strum note that has not landed yet", stats(render(x.proc, 0.1)).peak === 0);
+      });
+    });
+  }).then(function () {
+    /* Silence costs nothing: a muted note through delay and reverb dies away,
+     * and then the strings sleep and everything after them is skipped. */
+    return rig("slasher", { delay: { on: true, amt: 0.5 }, reverb: { on: true, amt: 0.5 } }).then(function (x) {
+      x.E.pluck(0, 0.3, 0.5, 1, hz(40), true, 0);
+      return tick().then(function () {
+        var o = render(x.proc, 5);
+        var tail = stats(o, Math.floor(SR * 4), o.L.length);
+        var asleep = x.proc.voices.every(function (v) { return v.asleep; });
+        check("silence is silent, and idle: strings asleep, the chain skipped", tail.peak === 0 && x.proc.chainIdle && asleep,
+          "tail peak " + tail.peak + ", chainIdle " + x.proc.chainIdle + ", asleep " + asleep);
+      });
+    });
+  });
+}
+
 /* ------------------------------------------------------------------ tally */
 
-process.stdout.write("\n" + (checks - failures.length) + " / " + checks + " checks passed\n");
-if (failures.length) {
-  process.stdout.write("\nFailures:\n  " + failures.join("\n  ") + "\n");
-  process.exit(1);
+function tally() {
+  process.stdout.write("\n" + (checks - failures.length) + " / " + checks + " checks passed\n");
+  if (failures.length) {
+    process.stdout.write("\nFailures:\n  " + failures.join("\n  ") + "\n");
+    process.exit(1);
+  }
 }
+
+soundChecks().then(tally, function (err) {
+  fail("the sound checks ran to the end", err && err.stack ? err.stack.split("\n").slice(0, 3).join(" | ") : String(err));
+  tally();
+});

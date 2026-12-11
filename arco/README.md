@@ -4,7 +4,8 @@ A guitar for a phone held sideways. Live at `/arco/`.
 
 No samples anywhere. The six strings are digital waveguides running in an
 AudioWorklet, so they really vibrate, and hammer-ons, slides, bends and palm
-mutes come out of the physics instead of being faked.
+mutes come out of the physics instead of being faked. Seven tones and seven
+pedals sit on top of them, and a chord pad learns how your hand makes chords.
 
 ## The neck
 
@@ -22,7 +23,8 @@ off-limits: every fret of every string plays, in the key or not.
  │ A│     │     │     │     │     │              │ ////│
  │ E│     │     │     │     │     │              │ ////│
  └──┴─────┴─────┴─────┴─────┴─────┴──────────────┴─────┘
-  0    1     2     3     4     5    (drag the numbers to move up the neck)
+  0    1     2     3     4     5
+ [■■■■■■■|·····|·····|·····|·····]   the whole neck in miniature: drag the box
 ```
 
 ### Fretting hand
@@ -34,12 +36,27 @@ off-limits: every fret of every string plays, in the key or not.
 - **Slide**: move along the string. The pitch steps through the frets like a
   real slide does.
 - **Bend**: push across the string. The note only goes up, whichever way you
-  push, and one string's width is a whole step. Rocking it is vibrato.
+  push, and one string's width is a whole step. Rocking it is vibrato. Setup
+  has a **bend limit**: half a tone up to three tones, or off, so a finger
+  drifting across its string never pulls a chord sharp.
 - **Lift** to stop the string. **Flick off**, still moving as you leave, and
   it becomes a pull-off to the open string instead.
 - The **open strings** sit in a column behind the nut. The column stays there
   wherever the window is on the neck, since open strings turn up in half of
   all riffs.
+
+### Moving along the neck, and fewer strings
+
+The strip under the neck is the **whole neck in miniature**, open strings to
+the 22nd fret, with a box over the frets on screen. Drag the box, or touch
+anywhere on the strip and it jumps there. The fret numbers sit under the last
+string.
+
+Setup can **hide strings**. The ones left share the height, so each lane is
+wider and has fewer neighbours to catch by mistake. Nothing plays a hidden
+string, and a whole-step bend takes the same push however many show.
+Lanes are separated by faint bands, and a bend only starts past a dead zone
+that grows with the lane, so a thumb pressing harder does not go sour.
 
 ### Tap
 
@@ -60,6 +77,91 @@ neck only stops the strings and the body makes the sound, as on a guitar.
 - A strum skips the strings below your lowest fretted note, the way a chord is
   voiced from its root. Picking one of those strings on purpose still plays
   it, which is how pedal-tone riffs work.
+
+### The strum pad
+
+Setup can swap the body for a narrow **strum pad**, which gives the neck the
+room. There is nothing on it to aim at: it reads the stroke. Toward the high
+strings is a downstroke and toward the low ones an upstroke, in either string
+view. Speed is strength: a quick stroke is loud and tight, a slow one soft and
+spread out, and a light upstroke only catches the top four strings, as a real
+one does. A tap that does not travel is a chuck. The bridge strip still
+palm-mutes. A strum's strings are spaced in the worklet, to the sample, not by
+timers on the page.
+
+## Tones and pedals
+
+A **tone** is the whole instrument and is fixed: how the string is struck, how
+long it rings, and what it goes through. Clean, Crunch, Slasher and Metal go
+through an amp and cabinet that break up harder the harder you play; Acoustic,
+Piano and Bow go through a body. Piano is a felt hammer on two slightly
+detuned strings. Bow bows the strings on the body, and the note lasts only
+while you keep moving.
+
+A tone could not have been a pedal preset: a piano is a hammer on two strings,
+not an effect on a guitar. Being fixed, it costs only what it uses, so a tone
+with no pedals is the plainest and quickest sound there is.
+
+**Pedals** go on top, in signal order: wah (follows how hard you play), drive,
+destroy (fuzz, then fewer samples, then fewer bits), chorus, trance (a
+sixteenth-note gate that starts on your first note), delay and reverb. Each
+tone keeps its own board and starts from one that suits it. **None** turns
+every pedal off; a pedal that is off is skipped outright and costs nothing.
+Switching fades over 20 ms, so nothing clicks. Tones are matched in loudness,
+and `tools/validate.js` holds them to it.
+
+## The chord pad
+
+**chords** turns the neck into a pseudo-fretboard. Touching it plays nothing:
+it only watches the shape the hand makes, decides which chord of the active
+**set** that is, and the body (always the strum pad here) strums it on every
+string the chord does not mark **x**. Single strings cannot be picked; that is
+the point, since a stray finger then never sounds.
+
+- **Chords** are a fret per string or an x. 39 standard shapes are built in,
+  and you can make your own on a small chord chart, named automatically from
+  their notes. **Sets** keep a song's chords together.
+- **Recording** teaches it your hand. Pick a chord, press it on the pad, lift,
+  and again, as many times as you like. Each press is kept with how the
+  fingers landed over time, so a chord can be recognised while it is still
+  being placed, the way you place it. There is no limit on presses. Old ones
+  stay stored, and the newest 360 moments of each chord are what a live hand
+  is compared with.
+- **Recognition** is nearest-neighbour in neck terms (frets and strings, so a
+  recording survives a change of screen, view or hand). Each chord is as far
+  from the hand as the mean of its three nearest recorded moments; a chord
+  nobody has recorded is compared with its chart. A shape far from every
+  chord, or a single finger that is not a one-finger chord, changes nothing,
+  and lifting the hand keeps the chord, so a slip is never a wrong chord.
+  In a simulation of hands landing a third of a fret or string off at
+  random, it gets the next chord right 96-99% of the time, on charts alone
+  or on recordings.
+
+Everything stays in `localStorage` on the phone: `arco.chords.v1` for the
+chords and sets, `arco.chordSamples.v1` for the presses.
+
+## Latency
+
+Everything that makes sound runs on the audio thread: the strings, the tone,
+the pedals and a limiter that never looks ahead (the native compressor that
+used to sit before the speaker held every note back 6 ms). Every command a
+gesture produces goes to the worklet as one message at the end of the task
+that made it, and a bend or a slide is sent from the pointer event itself,
+not the next frame. The context asks for the smallest buffer the platform
+offers, at the hardware's own rate.
+
+**Low latency** in Setup goes further: pedals bypassed, the screen drawn
+without glow or animation, and a desynchronized canvas that reaches the
+display without waiting for the page. Setup shows what the browser reports
+between ARCO and the speaker; Bluetooth headphones add a fifth of a second,
+more than everything else together.
+
+WebGPU is not used, deliberately. Sound has to be made on the audio thread,
+which the GPU cannot reach without a round trip that costs more than it
+saves, and Canvas 2D is already GPU-rasterised.
+
+**Hide the controls** (the crossed eye) gives the strings the toolbar's room.
+The eye in the bottom corner on the body side, or `Esc`, brings them back.
 
 ### Shapes: what one finger holds
 
@@ -89,8 +191,6 @@ root is.
 - **Setup** has the tuning (standard, drop D, half and whole step down, drop
   C, open G, open D, DADGAD), how many frets show at once, tab view (low E at
   the bottom, the default) or player view, and a **left-handed** mirror.
-- **Bow** turns the body into a bow: moving along a string bows it, and the
-  note lasts only while you keep moving.
 - **Tilt**, when switched on, moves the tone between warm and bright, and
   tipping the phone forward and back bends every string together like a
   whammy bar.
@@ -115,7 +215,9 @@ Finish, press **new key**, and find it again.
 `A W S E D F T G Y H U J` play the key's degrees (on the neck, at the nearest
 place in the window), `Z`/`X` change octave, `space` strums, `1`–`6` pick a
 string by guitar numbering (1 is the high e), and the arrows move up and down
-the neck. The mouse plays the neck too.
+the neck. On the chord pad, `A`–`L` choose the set's chords. `Esc` backs out of
+whatever is open, then brings hidden controls back. The mouse plays the neck
+too.
 
 ## Fullscreen, installing, updates
 
@@ -138,18 +240,21 @@ the neck. The mouse plays the neck too.
 | file | what it does |
 | --- | --- |
 | `js/theory.js` | degrees, modes, voicings, chord and roman-numeral naming, all relative to the tonic |
-| `js/dsp-worklet.js` | six waveguide strings; noise-burst pluck, palm mute and Smith/STK bow friction share one string model |
-| `js/engine.js` | audio graph, body resonators, reverb, instrument presets |
-| `js/input.js` | pointers, sensors and keyboard; the arc layout's geometry; switches layouts |
-| `js/neck.js` | the neck: tunings, frets, shapes, hammer-ons, pull-offs, bends, picking, the position rail |
-| `js/render.js` | canvas and sizing; draws the arcs |
-| `js/fretboard.js` | draws the neck: cached board and scale layers, live strings, fingers |
+| `js/dsp-worklet.js` | the whole signal chain on the audio thread: six waveguide strings (pluck, hammer, palm mute, bow), the tone's body or amp and cab, the pedals, a zero-lookahead limiter |
+| `js/engine.js` | the tones and pedals, and the one ordered message channel to the worklet |
+| `js/input.js` | pointers (raw updates where the browser has them), sensors and keyboard; the arc layout's geometry |
+| `js/neck.js` | the neck: tunings, frets, shapes, hammer-ons, pull-offs, bends and their limit, hidden strings, picking, the strum pad, the chord pad, the position map |
+| `js/chords.js` | chords, sets, recorded presses, and the recogniser; no DOM, so the harness runs it |
+| `js/sound.js` | the tone and pedal drawer, and each tone's remembered board |
+| `js/chordui.js` | the chords drawer: sets, the chord chart editor, the recording strip |
+| `js/render.js` | canvas and sizing, the low-latency canvas, skipping frames when nothing moves; draws the arcs |
+| `js/fretboard.js` | draws the neck: cached board and scale layers, live strings, fingers, the chord pad, the map |
 | `js/info.js` | the info sheet behind every (i), lifted from RouteCast |
 | `js/update.js` | notices and offers a new version, lifted from RouteCast |
 | `js/shell.js` | fullscreen, orientation lock, install prompt, service worker |
 | `js/app.js` | toolbar, Setup, remembered settings, trainer, frame loop |
 | `sw.js` | caches the whole shell so it plays offline |
-| `tools/validate.js` | `node tools/validate.js`: static checks, and the neck's behaviour against a fake engine |
+| `tools/validate.js` | `node tools/validate.js`: static checks; the neck, strum pad and chord pad against a fake engine; and the real engine and worklet rendering real samples (intonation, levels, pedals, bypass, timing, idle) |
 
 Needs AudioWorklet. Tilt needs HTTPS, and iOS asks permission the first time.
 Installing and the service worker need HTTPS too, so both are inert on

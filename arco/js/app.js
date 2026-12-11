@@ -144,22 +144,30 @@ window.ARCO = window.ARCO || {};
    * the next time. A convenience, not state anything depends on: storage can
    * be missing or refused, and every read falls back to the default. */
   var SAVED = ["layout", "tuning", "frets", "pos", "lefty", "lowTop", "tap", "shape", "scaleDots",
-    "instrument", "key", "mode", "sevenths", "lock", "invert", "reach", "octave"];
+    "tone", "key", "mode", "sevenths", "lock", "invert", "reach", "octave",
+    "bendMax", "shown", "body", "chordPad", "hideUI", "lite"];
   var STORE = "arco.settings.v1";
 
   function load() {
     var o = null;
     try { o = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { o = null; }
-    if (!o || typeof o !== "object") return;
-    SAVED.forEach(function (k) {
-      if (o[k] !== undefined && typeof o[k] === typeof S[k]) S[k] = o[k];
-    });
+    if (o && typeof o === "object") {
+      SAVED.forEach(function (k) {
+        if (o[k] !== undefined && typeof o[k] === typeof S[k]) S[k] = o[k];
+      });
+      /* Before tones there were two instruments; the bow one is a tone now. */
+      if (o.tone === undefined && o.instrument === "violin") S.tone = "bow";
+    }
     if (!A.neck.TUNINGS[S.tuning]) S.tuning = "standard";
     if (!T.MODES[S.mode]) S.mode = "major";
     if (A.neck.SHAPES.indexOf(S.shape) < 0) S.shape = "note";
     if ([5, 7, 9, 12].indexOf(S.frets) < 0) S.frets = 7;
-    if (S.instrument !== "violin") S.instrument = "guitar";
+    if (!A.engine.TONES[S.tone]) S.tone = "acoustic";
+    if (A.neck.BENDS.indexOf(S.bendMax) < 0) S.bendMax = 2;
+    if (!(S.shown >= 1 && S.shown <= 63) || S.shown !== Math.round(S.shown)) S.shown = 63;
+    if (S.body !== "strum") S.body = "pick";
     if (S.layout !== "arc") S.layout = "neck";
+    S.instrument = A.engine.TONES[S.tone].bow ? "violin" : "guitar";
   }
 
   function save() {
@@ -170,22 +178,45 @@ window.ARCO = window.ARCO || {};
 
   /* -------------------------------------------------------------------- hud */
 
+  var BEND_LABEL = { 0: "off", 1: "½", 2: "1", 3: "1½", 4: "2", 6: "3" };
+
   function syncHud() {
     var body = document.body;
+    var tone = A.engine.TONES[S.tone];
     body.dataset.layout = S.layout;
     body.dataset.shape = S.shape;
+    body.dataset.inst = S.instrument;
+    body.dataset.pad = S.chordPad ? "chords" : "frets";
+    body.dataset.hideui = S.hideUI ? "1" : "0";
+    body.dataset.lefty = S.lefty ? "1" : "0";
+    body.style.setProperty("--accent", tone.accent);
+
     $("layNeck").classList.toggle("on", S.layout === "neck");
     $("layArc").classList.toggle("on", S.layout === "arc");
     var segs = $("shapeSeg").querySelectorAll("[data-shape]");
     for (var i = 0; i < segs.length; i++) segs[i].classList.toggle("on", segs[i].dataset.shape === S.shape);
     $("btnTap").classList.toggle("on", S.tap);
+    $("btnChords").classList.toggle("on", S.chordPad);
+    $("toneName").textContent = tone.label;
+    var set = A.chords.activeSet();
+    $("setName").textContent = set ? set.name : "";
+
     $("tuneSel").value = S.tuning;
     $("fretSel").value = String(S.frets);
     $("setView").textContent = S.lowTop ? "Low E on top" : "Low E at the bottom";
     $("setHand").textContent = S.lefty ? "Left-handed" : "Right-handed";
     $("setDots").textContent = S.scaleDots ? "Shown" : "Hidden";
-    $("setGuitar").classList.toggle("on", S.instrument === "guitar");
-    $("setViolin").classList.toggle("on", S.instrument === "violin");
+    var bs = $("bendSeg").querySelectorAll("[data-bend]");
+    for (i = 0; i < bs.length; i++) bs[i].classList.toggle("on", parseInt(bs[i].dataset.bend, 10) === S.bendMax);
+    $("bodyPick").classList.toggle("on", S.body === "pick");
+    $("bodyStrum").classList.toggle("on", S.body === "strum");
+    renderStrings();
+    $("setLite").textContent = S.lite ? "On" : "Off";
+    $("setLite").classList.toggle("on", S.lite);
+    $("setHide").textContent = S.hideUI ? "Hidden" : "Shown";
+    $("setTilt").textContent = S.motion ? "On" : "Off";
+    $("setTilt").classList.toggle("on", S.motion);
+    $("btnCalibrate").disabled = !S.motion;
 
     $("keyName").textContent = T.keyName(S.key);
     $("modeSel").value = S.mode;
@@ -193,16 +224,45 @@ window.ARCO = window.ARCO || {};
     $("btnLatch").classList.toggle("on", S.latch);
     $("btnLock").classList.toggle("on", S.lock);
     $("btnLock").textContent = S.lock ? "diatonic" : "chromatic";
-    $("btnMotion").classList.toggle("on", S.motion);
-    var g = $("btnGuitar"), v = $("btnViolin");
-    g.classList.toggle("on", S.instrument === "guitar");
-    v.classList.toggle("on", S.instrument === "violin");
-    document.body.dataset.inst = S.instrument;
     $("octVal").textContent = S.octave;
     $("setInvert").textContent = S.invert ? "Bass nearest" : "Melody nearest";
     var rs = $("reachSel");
     if (rs) rs.value = String(S.reach);
+    if (A.sound) A.sound.render();
+    A.render.invalidate();
     save();
+  }
+
+  /* One chip per string, named by its open note in the current tuning. */
+  function renderStrings() {
+    var box = $("stringChips");
+    var tun = A.neck.tuning();
+    if (!box.children.length) {
+      for (var s = 5; s >= 0; s--) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "chipbtn";
+        b.dataset.string = String(s);
+        box.appendChild(b);
+      }
+    }
+    var kids = box.querySelectorAll("[data-string]");
+    for (var i = 0; i < kids.length; i++) {
+      var st = parseInt(kids[i].dataset.string, 10);
+      var on = ((S.shown >> st) & 1) === 1;
+      kids[i].textContent = T.noteName(tun[st] % 12, S.key);
+      kids[i].classList.toggle("on", on);
+      kids[i].setAttribute("aria-pressed", on ? "true" : "false");
+      kids[i].setAttribute("aria-label", "String " + (6 - st) + (on ? " shown" : " hidden"));
+    }
+  }
+
+  /* Anything under a finger is let go before the neck changes shape under
+   * it, or a string could be left ringing for a lane that is gone. */
+  function regrip() {
+    A.neck.reset();
+    A.neck.silenceBows();
+    A.engine.clear();
   }
 
   function setKey(k) {
@@ -211,12 +271,16 @@ window.ARCO = window.ARCO || {};
     if (trainer.on) renderTrainer();
   }
 
-  function setInstrument(name) {
-    S.instrument = name;
-    A.engine.setInstrument(name);
+  function setTone(id) {
+    if (!A.engine.TONES[id]) return;
+    S.tone = id;
+    S.instrument = A.engine.TONES[id].bow ? "violin" : "guitar";
     A.input.silenceBows();
     A.neck.silenceBows();
+    A.engine.setTone(id);
+    A.engine.setPedals(A.sound.board(id));
     syncHud();
+    A.render.resize();
   }
 
   function setLayout(name) {
@@ -225,6 +289,48 @@ window.ARCO = window.ARCO || {};
     syncHud();
     A.render.resize();
     if (trainer.on) renderTrainer();
+  }
+
+  function setChordPad(on) {
+    on = !!on;
+    if (on === S.chordPad) return;
+    if (!on && A.chordui.recording()) A.chordui.stopRecording();
+    if (on && trainer.on) { stopTrainer(); $("btnLearn").classList.remove("on"); }
+    S.chordPad = on;
+    regrip();
+    syncHud();
+    A.render.resize();
+  }
+
+  function setHideUI(on) {
+    S.hideUI = !!on;
+    if (S.hideUI) { A.sound.close(); A.chordui.close(); }
+    syncHud();
+    A.render.resize();
+  }
+
+  /* Low latency swaps the canvas for a quicker one, so input is re-attached
+   * to the new one; the pedals come off in the worklet. */
+  function setLite(on) {
+    S.lite = !!on;
+    regrip();
+    A.engine.setLite(S.lite);
+    var cv = A.render.setLowLatency(S.lite);
+    A.input.attachCanvas(cv);
+    syncHud();
+  }
+
+  /* -------------------------------------------------------------- latency */
+
+  /* What the platform reports between the worklet and the speaker. Wireless
+   * headphones add a fifth of a second on their own, which no code here can
+   * take back, so it is worth saying when it looks like that. */
+  function renderLatency() {
+    var el = $("latNote");
+    var l = A.engine.latency();
+    if (!l || !(l.total > 0)) { el.textContent = A.engine.isReady() ? "Not reported by this browser." : "Shown once it is playing."; return; }
+    var ms = Math.round(l.total * 1000);
+    el.textContent = "About " + ms + " ms to the speaker" + (l.output > 0.08 ? " — Bluetooth?" : "") + ".";
   }
 
   /* --------------------------------------------------------------- version */
@@ -313,15 +419,21 @@ window.ARCO = window.ARCO || {};
     var btn = $("startBtn");
     btn.disabled = true;
     btn.textContent = "tuning…";
+    /* The tone, the board and the mode go to the engine first: they travel
+     * with the audio node when it is made, so the first note is already in
+     * the right voice. */
+    A.engine.setTone(S.tone);
+    A.engine.setPedals(A.sound.board(S.tone));
+    A.engine.setLite(S.lite);
     A.engine.init().then(function () {
       return A.engine.resume();
     }).then(function () {
-      A.engine.setInstrument(S.instrument);
       A.engine.setSpread(S.layout === "neck" ? 6 : 4);
       $("start").hidden = true;
       keepAwake();
       checkOrientation();
       A.render.resize();
+      renderLatency();
       requestAnimationFrame(function (t) { last = t; frame(t); });
     }).catch(function (err) {
       btn.disabled = false;
@@ -333,16 +445,31 @@ window.ARCO = window.ARCO || {};
 
   /* ------------------------------------------------------------------ init */
 
+  function seg(id, attr, fn) {
+    $(id).addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[" + attr + "]") : null;
+      if (b) fn(b.getAttribute(attr));
+    });
+  }
+
   function init() {
     S = A.input.state;
+    A.chords.load();
     A.neck.init();
     load();
-    document.body.dataset.layout = S.layout;
-    document.body.dataset.inst = S.instrument;
     var cv = $("stage");
-    A.render.init(cv);
-    A.input.attach(cv);
+    A.render.init(cv, S.lite);
+    A.input.attach(A.render.canvas());
     A.info.init();
+    A.sound.init(setTone);
+    A.chordui.init({
+      chordPad: setChordPad,
+      layout: function () { A.render.resize(); },
+      changed: function (what) {
+        if (what === "data") syncHud();
+        A.render.invalidate();
+      }
+    });
 
     /* Populate selects */
     var ms = $("modeSel");
@@ -366,12 +493,22 @@ window.ARCO = window.ARCO || {};
       o.textContent = A.neck.TUNINGS[k].label;
       ts.appendChild(o);
     });
+    var bseg = $("bendSeg");
+    A.neck.BENDS.forEach(function (v) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "segbtn";
+      b.dataset.bend = String(v);
+      b.textContent = BEND_LABEL[v];
+      b.setAttribute("aria-label", v ? "Bends up to " + BEND_LABEL[v] + " tone" + (v > 2 ? "s" : "") : "No bends");
+      bseg.appendChild(b);
+    });
 
     A.shell.init();
     A.shell.on(function (st) {
       syncShell(st);
       /* Entering or leaving fullscreen changes the viewport; re-measure once the
-       * transition has settled so the arcs use the space they actually have. */
+       * transition has settled so the neck uses the space it actually has. */
       setTimeout(function () { A.render.resize(); checkOrientation(); }, 130);
     });
     $("btnFull").addEventListener("click", toggleFull);
@@ -411,25 +548,27 @@ window.ARCO = window.ARCO || {};
       ms.blur();
     });
 
-    $("btnGuitar").addEventListener("click", function () { setInstrument("guitar"); });
-    $("btnViolin").addEventListener("click", function () { setInstrument("violin"); });
-    $("setGuitar").addEventListener("click", function () { setInstrument("guitar"); });
-    $("setViolin").addEventListener("click", function () { setInstrument("violin"); });
+    /* ---- sound, chords, the screen ---- */
+    $("btnTone").addEventListener("click", function () {
+      if (A.sound.isOpen()) A.sound.close(); else A.sound.open();
+    });
+    $("btnChords").addEventListener("click", function () { setChordPad(!S.chordPad); });
+    $("btnSet").addEventListener("click", function () {
+      if (A.chordui.isOpen()) A.chordui.close(); else A.chordui.open();
+    });
+    $("btnHide").addEventListener("click", function () { setHideUI(true); });
+    $("uiShow").addEventListener("click", function () { setHideUI(false); });
+    $("setHide").addEventListener("click", function () { $("settings").hidden = true; setHideUI(!S.hideUI); });
+    $("setLite").addEventListener("click", function () { setLite(!S.lite); });
 
     /* ---- the neck ---- */
-    $("shapeSeg").addEventListener("click", function (e) {
-      var b = e.target.closest ? e.target.closest("[data-shape]") : null;
-      if (!b) return;
-      S.shape = b.dataset.shape;
-      syncHud();
-    });
+    seg("shapeSeg", "data-shape", function (v) { S.shape = v; syncHud(); });
     $("btnTap").addEventListener("click", function () { S.tap = !S.tap; syncHud(); });
     $("layNeck").addEventListener("click", function () { setLayout("neck"); });
     $("layArc").addEventListener("click", function () { setLayout("arc"); });
     ts.addEventListener("change", function () {
       S.tuning = ts.value;
-      A.neck.reset();
-      A.engine.clear();
+      regrip();
       syncHud();
     });
     $("fretSel").addEventListener("change", function () {
@@ -437,13 +576,31 @@ window.ARCO = window.ARCO || {};
       syncHud();
       A.render.resize();
     });
-    $("setView").addEventListener("click", function () { S.lowTop = !S.lowTop; syncHud(); });
+    $("setView").addEventListener("click", function () { S.lowTop = !S.lowTop; regrip(); syncHud(); A.render.resize(); });
     $("setHand").addEventListener("click", function () {
       S.lefty = !S.lefty;
       syncHud();
       A.render.resize();
     });
     $("setDots").addEventListener("click", function () { S.scaleDots = !S.scaleDots; syncHud(); });
+    seg("bendSeg", "data-bend", function (v) { S.bendMax = parseInt(v, 10) || 0; syncHud(); });
+    seg("bodySeg", "data-body", function (v) {
+      if (v === S.body) return;
+      S.body = v === "strum" ? "strum" : "pick";
+      regrip();
+      syncHud();
+      A.render.resize();
+    });
+    seg("stringChips", "data-string", function (v) {
+      var bit = 1 << parseInt(v, 10);
+      var next = S.shown ^ bit;
+      /* At least one string stays: a neck with none is no instrument. */
+      if (!next) return;
+      S.shown = next;
+      regrip();
+      syncHud();
+      A.render.resize();
+    });
 
     $("versionCheck").addEventListener("click", checkVersion);
     A.update.onState(renderVersion);
@@ -468,6 +625,7 @@ window.ARCO = window.ARCO || {};
           if (S.right) S.latched = { offset: S.left.offset, ring: S.left.ring };
         }
       }
+      if (ev === "neck" || ev === "layout") A.render.invalidate();
     });
 
     $("btnLock").addEventListener("click", function () {
@@ -476,19 +634,24 @@ window.ARCO = window.ARCO || {};
       syncHud();
     });
 
-    $("btnMotion").addEventListener("click", function () {
+    $("setTilt").addEventListener("click", function () {
       if (S.motion) {
         A.input.disableMotion();
+        syncHud();
       } else {
         A.input.enableMotion().then(function (ok) {
           if (!ok) $("motionNote").hidden = false;
           syncHud();
         });
       }
-      syncHud();
     });
 
-    $("btnSettings").addEventListener("click", function () { $("settings").hidden = false; });
+    $("btnSettings").addEventListener("click", function () {
+      A.sound.close();
+      A.chordui.close();
+      renderLatency();
+      $("settings").hidden = false;
+    });
     $("settingsClose").addEventListener("click", function () { $("settings").hidden = true; });
     $("settings").addEventListener("click", function (e) {
       if (e.target === $("settings")) $("settings").hidden = true;
@@ -519,17 +682,24 @@ window.ARCO = window.ARCO || {};
       setTimeout(function () { b.textContent = "Set neutral pose"; }, 1200);
     });
 
-    $("btnLearn").addEventListener("click", function () {
+    function toggleLearn() {
       if (trainer.on) { stopTrainer(); }
-      else { startSong(parseInt($("songSel").value, 10) || 0); }
+      else {
+        if (S.chordPad) setChordPad(false);
+        startSong(parseInt($("songSel").value, 10) || 0);
+      }
       $("btnLearn").classList.toggle("on", trainer.on);
-    });
+      $("setLearn").textContent = trainer.on ? "Stop" : "Start";
+    }
+    $("btnLearn").addEventListener("click", toggleLearn);
+    $("setLearn").addEventListener("click", function () { $("settings").hidden = true; toggleLearn(); });
     $("songSel").addEventListener("change", function () {
       if (trainer.on) startSong(parseInt(this.value, 10));
     });
     $("trainerClose").addEventListener("click", function () {
       stopTrainer();
       $("btnLearn").classList.remove("on");
+      $("setLearn").textContent = "Start";
     });
     $("trainerKey").addEventListener("click", function () {
       /* Prove the point: jump to a random new key mid-song. */
@@ -541,6 +711,19 @@ window.ARCO = window.ARCO || {};
       trainer.last = performance.now();
       renderTrainer();
     });
+
+    /* Escape backs out one layer at a time: the sheet, a drawer, Setup, then
+     * the hidden controls. Caught before info.js's own listener so a single
+     * press never closes two things. */
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      if (A.info.isOpen()) return;
+      var t = e.target;
+      if (t && /^(input|select|textarea)$/i.test(t.tagName)) return;
+      if (A.sound.close() || A.chordui.close()) { e.stopImmediatePropagation(); return; }
+      if (!$("settings").hidden) { $("settings").hidden = true; e.stopImmediatePropagation(); return; }
+      if (S.hideUI) { setHideUI(false); e.stopImmediatePropagation(); }
+    }, true);
 
     window.addEventListener("resize", checkOrientation);
     window.addEventListener("orientationchange", function () { setTimeout(checkOrientation, 250); });
@@ -556,10 +739,11 @@ window.ARCO = window.ARCO || {};
       if (b) b.blur();
     });
 
-    /* Stop the page itself from scrolling or zooming under the thumbs. */
+    /* Stop the page itself from scrolling or zooming under the thumbs. The
+     * canvas is matched by id: low-latency mode replaces the element. */
     document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
     document.addEventListener("touchmove", function (e) {
-      if (e.target === cv) e.preventDefault();
+      if (e.target && e.target.id === "stage") e.preventDefault();
     }, { passive: false });
 
     checkOrientation();

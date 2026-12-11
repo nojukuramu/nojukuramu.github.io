@@ -5,6 +5,15 @@
  * The strings are drawn with a real mode shape (pinned at both ends, bulging in
  * the middle) scaled by each string's actual measured energy, so you can see
  * what you are hearing.
+ *
+ * A frame is only drawn when something can have changed: a finger is down, a
+ * string is still ringing, something is animating, or a setting moved. An
+ * instrument left on the table draws nothing and costs nothing.
+ *
+ * In low-latency mode the canvas is a desynchronized one where the browser
+ * offers it: frames go to the screen without waiting for the compositor,
+ * which is a frame or so sooner. A canvas cannot change that after it is
+ * made, so switching the mode swaps the canvas for a new one.
  */
 window.ARCO = window.ARCO || {};
 (function (A) {
@@ -15,15 +24,24 @@ window.ARCO = window.ARCO || {};
   var W = 0, H = 0;
   var t0 = performance.now();
 
-  var THEME = {
-    guitar: { accent: "#ffb454", accent2: "#ff8a3d", glow: "rgba(255,180,84,", name: "Pluck" },
-    violin: { accent: "#6fd0ff", accent2: "#4aa8ff", glow: "rgba(111,208,255,", name: "Bow" }
-  };
   var TONIC = "#34e0c0";
 
-  function accent() {
-    return THEME[A.input.state.instrument] || THEME.guitar;
+  /* Each tone has its own colour, and everything that glows takes it. */
+  var themes = {};
+  function theme() {
+    var P = A.engine && A.engine.preset ? A.engine.preset() : null;
+    var hex = (P && P.accent) || "#ffb454";
+    var t = themes[hex];
+    if (!t) {
+      var n = parseInt(hex.slice(1), 16);
+      t = themes[hex] = { accent: hex, glow: "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," };
+    }
+    return t;
   }
+  function accent() { return theme(); }
+
+  var dirty = true;
+  function invalidate() { dirty = true; }
 
   function resize() {
     dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -34,6 +52,46 @@ window.ARCO = window.ARCO || {};
     cv.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     A.input.layout(W, H);
+    dirty = true;
+  }
+
+  function context2d(c, fast) {
+    var opts = { alpha: false };
+    if (fast) opts.desynchronized = true;
+    return c.getContext("2d", opts);
+  }
+
+  /* A fresh canvas in the old one's place, made the way the mode wants it.
+   * Returns the new element so input can be re-attached to it. */
+  function setLowLatency(on) {
+    var fast = !!on;
+    if (!cv || fast === lowLatency) return cv;
+    lowLatency = fast;
+    var fresh = document.createElement("canvas");
+    fresh.id = cv.id;
+    fresh.className = cv.className;
+    cv.parentNode.replaceChild(fresh, cv);
+    cv = fresh;
+    ctx = context2d(cv, fast);
+    resize();
+    return cv;
+  }
+  var lowLatency = false;
+
+  /* Is anything moving? */
+  function busy() {
+    var S = A.input.state;
+    for (var i = 0; i < S.ringVis.length; i++) if (S.ringVis[i] > 0.002) return true;
+    if (S.motion) return true;
+    if (A.app && A.app.trainerTarget && A.app.trainerTarget()) return true;
+    if (S.layout === "neck") {
+      if (A.neck.busy()) return true;
+      var st = A.neck.lastStroke();
+      if (st && performance.now() - st.t < 300) return true;
+      if (S.chordPad && A.chords.recording()) return true;
+      return false;
+    }
+    return !!(S.left || S.right);
   }
 
   function arcPath(side, r, a0, a1) {
@@ -117,7 +175,7 @@ window.ARCO = window.ARCO || {};
         if (on) {
           ctx.save();
           ctx.shadowColor = ac.accent;
-          ctx.shadowBlur = 26;
+          ctx.shadowBlur = A.input.state.lite ? 0 : 26;
           ctx.fill();
           ctx.restore();
         }
@@ -175,7 +233,7 @@ window.ARCO = window.ARCO || {};
         ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
         ctx.fillStyle = "#fff";
         ctx.shadowColor = "#fff";
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = A.input.state.lite ? 0 : 12;
         ctx.fill();
         ctx.shadowBlur = 0;
       }
@@ -231,7 +289,7 @@ window.ARCO = window.ARCO || {};
       ctx.strokeStyle = "rgba(232,240,255," + lit.toFixed(3) + ")";
       if (S.ringVis[s] > 0.03) {
         ctx.shadowColor = ac.accent;
-        ctx.shadowBlur = 4 + S.ringVis[s] * 20;
+        ctx.shadowBlur = S.lite ? 0 : 4 + S.ringVis[s] * 20;
       }
       ctx.stroke();
       ctx.shadowBlur = 0;
@@ -338,9 +396,17 @@ window.ARCO = window.ARCO || {};
     ctx.restore();
   }
 
+  /* Something was still moving last frame, so the frame after it is drawn
+   * too: that is the one that shows it at rest. */
+  var wasBusy = true;
+
   function draw() {
     var now = performance.now() - t0;
     if (!A.input.geom()) return;
+    var b = busy();
+    if (!b && !wasBusy && !dirty) return;
+    wasBusy = b;
+    dirty = false;
     if (A.input.state.layout === "neck") {
       A.fretboard.draw(ctx, W, H, dpr, now);
       return;
@@ -352,9 +418,10 @@ window.ARCO = window.ARCO || {};
     drawTilt();
   }
 
-  function init(canvasEl) {
+  function init(canvasEl, fast) {
     cv = canvasEl;
-    ctx = cv.getContext("2d", { alpha: false });
+    lowLatency = !!fast;
+    ctx = context2d(cv, lowLatency);
     resize();
     window.addEventListener("resize", resize);
     if (screen.orientation && screen.orientation.addEventListener) {
@@ -362,5 +429,14 @@ window.ARCO = window.ARCO || {};
     }
   }
 
-  A.render = { init: init, draw: draw, resize: resize, THEME: THEME, TONIC: TONIC };
+  A.render = {
+    init: init,
+    draw: draw,
+    resize: resize,
+    invalidate: invalidate,
+    setLowLatency: setLowLatency,
+    canvas: function () { return cv; },
+    theme: theme,
+    TONIC: TONIC
+  };
 })(window.ARCO);

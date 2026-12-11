@@ -25,11 +25,17 @@
  *   SHAPE  One finger can hold more than one note — a power chord, an octave,
  *          or the key's own chord on that root — which is what makes rock riffs
  *          playable with a single thumb.
+ *   STRUM  The narrow body option: no lanes to aim at, only strokes. Down or
+ *          up, hard or soft, is read off the swipe itself; a tap is a chuck.
+ *   CHORDS The chord pad: the neck stops sounding and only watches the hand,
+ *          and the body strums whichever chord js/chords.js says it is making.
  *
  * Strings are numbered by pitch: 0 is the low E, 5 the high e. Lanes are
- * numbered down the screen, and which string sits in which lane is a setting.
- * All geometry is worked out in "logical" x, with the neck on the left; the
- * left-handed option mirrors screen x through lx() and nothing else changes.
+ * numbered down the screen, and which string sits in which lane is a setting
+ * — as is whether a string is there at all: a hidden string has no lane, so
+ * the ones left are wider and harder to miss. All geometry is worked out in
+ * "logical" x, with the neck on the left; the left-handed option mirrors
+ * screen x through lx() and nothing else changes.
  */
 window.ARCO = window.ARCO || {};
 (function (A) {
@@ -58,15 +64,19 @@ window.ARCO = window.ARCO || {};
 
   var SHAPES = ["note", "power", "octave", "chord"];
 
+  /* How far a bend may go, in semitones; 0 turns bending off, so a finger can
+   * wander across its lane without the note going sour. */
+  var BENDS = [0, 1, 2, 3, 4, 6];
+
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
   function tuning() { return (TUNINGS[S.tuning] || TUNINGS.standard).midi; }
 
-  /* Lane <-> string. Tab view (the default) puts the low E at the bottom, the
-   * way every riff is written down, and it also puts the strings riffs live on
-   * under the thumbs, where reaching is easiest. The mapping is its own
-   * inverse, so one function converts both ways. */
-  function stringAtLane(l) { return S.lowTop ? l : STRINGS - 1 - l; }
+  function shown(s) { return ((S.shown >> s) & 1) === 1; }
+
+  /* The body only strokes: chosen in Setup, or because the neck is the chord
+   * pad, which has nothing for a pick to aim at. */
+  function strumBody() { return S.body === "strum" || !!S.chordPad; }
 
   /* ---------------------------------------------------------------- layout */
 
@@ -95,26 +105,41 @@ window.ARCO = window.ARCO || {};
 
   function layout(W, H) {
     var ins = insets();
-    var bar = document.getElementById("bar");
-    var barB = bar ? bar.getBoundingClientRect().bottom : 36;
-    /* The trainer strip hangs over the top of the neck while it is up, so
-     * the top string steps down out of its way rather than under it. */
-    var tr = document.getElementById("trainer");
-    if (tr && !tr.hidden) barB = Math.max(barB, tr.getBoundingClientRect().bottom);
+    /* With the controls hidden the neck runs up to the notch; otherwise it
+     * starts under the toolbar. The trainer and the recording strip hang
+     * over the top of the neck while they are up, so the top string steps
+     * down out of their way rather than under them. */
+    var barB = ins.t;
+    if (!S.hideUI) {
+      var bar = document.getElementById("bar");
+      barB = bar ? bar.getBoundingClientRect().bottom : 36;
+    }
+    ["trainer", "recbar"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && !el.hidden) barB = Math.max(barB, el.getBoundingClientRect().bottom);
+    });
     var inL = S.lefty ? ins.r : ins.l;
     var inR = S.lefty ? ins.l : ins.r;
 
     var top = barB + 6;
-    var railH = clamp(H * 0.075, 18, 28);
+    /* The rail is a map, not a target the hand rests on: it gives up the
+     * height it does not need to the strings. */
+    var railH = clamp(H * 0.06, 18, 24);
     var railB = H - Math.max(2, ins.b * 0.5);
     var railT = railB - railH;
-    var bottom = railT - 4;
+    /* The fret numbers ride along the bottom edge of the last lane, the way
+     * side dots sit on the edge of a real neck, rather than taking a strip of
+     * the height the strings need. */
+    var bottom = railT - 3;
 
     var x0 = inL + 4;
     var xe = W - inR - 4;
     /* The body is a fixed share of the width with a floor, because a thumb
-     * needs the same room to strum on a small phone as on a large one. */
-    var pickW = clamp((xe - x0) * 0.27, 130, 300);
+     * needs the same room to strum on a small phone as on a large one. A body
+     * that only takes strokes needs much less — there is nothing on it to aim
+     * at — and the neck gets the rest. */
+    var strum = strumBody();
+    var pickW = strum ? clamp((xe - x0) * 0.16, 96, 170) : clamp((xe - x0) * 0.27, 130, 300);
     var xb = xe - pickW;
 
     var n = S.frets;
@@ -125,13 +150,31 @@ window.ARCO = window.ARCO || {};
 
     S.pos = clamp(S.pos, 1, MAX_FRET - n + 1);
 
+    var lanes = [], laneOf = [-1, -1, -1, -1, -1, -1];
+    for (var l = 0; l < STRINGS; l++) {
+      var st = S.lowTop ? l : STRINGS - 1 - l;
+      if (shown(st)) lanes.push(st);
+    }
+    if (!lanes.length) for (l = 0; l < STRINGS; l++) lanes.push(S.lowTop ? l : STRINGS - 1 - l);
+    lanes.forEach(function (st, i) { laneOf[st] = i; });
+
+    var xEnd = xn + n * fw;
     g = {
       W: W, H: H,
-      top: top, bottom: bottom, laneH: (bottom - top) / STRINGS,
+      top: top, bottom: bottom,
+      lanes: lanes, laneOf: laneOf, nl: lanes.length,
+      laneH: (bottom - top) / lanes.length,
+      /* A bend is measured against a six-string lane whatever is hidden, so
+       * a whole step is the same push on four strings as on six. */
+      bendUnit: (bottom - top) / STRINGS,
       railT: railT, railB: railB,
-      x0: x0, xn: xn, fw: fw, n: n, xb: xb, xe: xe,
+      x0: x0, xn: xn, fw: fw, n: n, xb: xb, xe: xe, xEnd: xEnd,
       xm: xe - pickW * 0.24,
-      openW: openW
+      openW: openW,
+      strum: strum,
+      /* The rail maps the whole neck, open column to the 22nd fret, onto the
+       * width of the board. */
+      mapX0: x0, cw: (xEnd - x0) / (MAX_FRET + 1)
     };
     return g;
   }
@@ -140,7 +183,13 @@ window.ARCO = window.ARCO || {};
   function lx(x) { return S.lefty ? g.W - x : x; }
 
   function laneY(l) { return g.top + (l + 0.5) * g.laneH; }
-  function laneAt(y) { return clamp(Math.floor((y - g.top) / g.laneH), 0, STRINGS - 1); }
+  function laneAt(y) { return clamp(Math.floor((y - g.top) / g.laneH), 0, g.nl - 1); }
+
+  /* Lane <-> string. Tab view (the default) puts the low E at the bottom, the
+   * way every riff is written down, and it also puts the strings riffs live on
+   * under the thumbs, where reaching is easiest. */
+  function stringAtLane(l) { return g.lanes[clamp(l, 0, g.nl - 1)]; }
+  function laneOf(s) { return g.laneOf[s]; }
 
   function visible(f) { return f === 0 || (f >= S.pos && f < S.pos + g.n); }
 
@@ -214,7 +263,11 @@ window.ARCO = window.ARCO || {};
         else mutes.push(t);
       }
     }
-    return { stops: stops, mutes: mutes };
+    /* A hidden string is not there to fret or to mute. */
+    return {
+      stops: stops.filter(function (st, i) { return i === 0 || shown(st.s); }),
+      mutes: mutes.filter(shown)
+    };
   }
 
   function shapeName(fg) {
@@ -237,9 +290,18 @@ window.ARCO = window.ARCO || {};
   var pickTone = 0.45;  // where along the string the last pick landed, 0 neck .. 1 bridge
   var lastNote = { midi: -1, t: 0 };
 
+  /* On the chord pad nothing is fretted by hand: the chord is the hand. */
+  var CHORD_HAND = { id: "chord", bend: 0, stops: [], mutes: [] };
+  function padChord() { return S.chordPad && A.chords ? A.chords.current() : null; }
+
   /* Per string: the highest fret held, and the finger holding it. */
   function held() {
     var out = [null, null, null, null, null, null];
+    if (S.chordPad) {
+      var c = padChord();
+      if (c) for (var s = 0; s < STRINGS; s++) if (c.frets[s] > 0) out[s] = { f: c.frets[s], finger: CHORD_HAND };
+      return out;
+    }
     for (var id in fingers) {
       var fg = fingers[id];
       for (var i = 0; i < fg.stops.length; i++) {
@@ -275,10 +337,14 @@ window.ARCO = window.ARCO || {};
 
   /* A fresh attack: pick, tap, strum. The target pitch rides along with the
    * pluck so the string starts in tune, rather than on whatever the pitch was
-   * a frame ago. */
-  function attack(s, amp, tone, pm, h) {
+   * a frame ago. `delay` (seconds) lands it that much later, at an exact
+   * sample on the audio thread — a strum's strings are spaced there, where
+   * a busy page cannot smear them. */
+  function attack(s, amp, tone, pm, h, delay) {
     h = h || held();
-    A.engine.pluck(s, amp, tone, pm || 0, hzOf(s, h), true);
+    var hz = hzOf(s, h);
+    A.engine.pluck(s, amp, tone, pm || 0, hz, true, delay || 0);
+    lastHz[s] = hz;
     live[s] = true;
     S.ringVis[s] = Math.min(1, S.ringVis[s] + amp * 2.2);
     note(s, h);
@@ -289,7 +355,9 @@ window.ARCO = window.ARCO || {};
    * sound of it. */
   function legato(s, amp, h) {
     h = h || held();
-    A.engine.pluck(s, amp, 0.3, 0, hzOf(s, h), false);
+    var hz = hzOf(s, h);
+    A.engine.pluck(s, amp, 0.3, 0, hz, false);
+    lastHz[s] = hz;
     live[s] = true;
     note(s, h);
   }
@@ -342,11 +410,9 @@ window.ARCO = window.ARCO || {};
       } else if (tapping()) {
         /* Nothing sounding: with tap on, the fret is the attack. A shape's
          * notes roll in low to high a few milliseconds apart, like a quick
-         * strum, instead of landing as a single slab. */
-        (function (str, d) {
-          if (d === 0) attack(str, fg.stops.length > 1 ? 0.24 : 0.28, 0.5, 0, after);
-          else setTimeout(function () { if (fingers[fg.id] === fg) attack(str, 0.22, 0.5, 0); }, d);
-        })(s, stagger);
+         * strum, instead of landing as a single slab. Lifting before a late
+         * one lands mutes the string, which also cancels it. */
+        attack(s, stagger === 0 ? (fg.stops.length > 1 ? 0.24 : 0.28) : 0.22, 0.5, 0, after, stagger / 1000);
         stagger += 6;
       }
     }
@@ -396,15 +462,18 @@ window.ARCO = window.ARCO || {};
     /* A bend pushes the string across the neck, and the note only ever goes
      * up. The direction is whichever way the finger first leaves, so a
      * vibrato rocking back through the start point relaxes the bend instead
-     * of bending the other way. Open strings do not bend. */
+     * of bending the other way. Open strings do not bend, and nothing does
+     * past the limit set in Setup — or at all, with bending off. */
+    var dead = bendDead();
     var dy = y - fg.yDown;
-    if (!fg.bendDir && Math.abs(dy) > BEND_DEAD) fg.bendDir = dy > 0 ? 1 : -1;
+    if (!fg.bendDir && Math.abs(dy) > dead) fg.bendDir = dy > 0 ? 1 : -1;
     var along = fg.bendDir ? dy * fg.bendDir : 0;
-    fg.bend = fg.fret > 0 ? clamp((along - BEND_DEAD) / g.laneH * 2, 0, 3) : 0;
+    fg.bend = fg.fret > 0 && S.bendMax > 0 ? clamp((along - dead) / g.bendUnit * 2, 0, S.bendMax) : 0;
   }
   /* A thumb's contact point wanders a few pixels as it presses harder, and
-   * every one of those pixels past the dead zone is a sour note. */
-  var BEND_DEAD = 8;
+   * every one of those pixels past the dead zone is a sour note. Bigger
+   * lanes get a bigger allowance, so a firm press on a tablet stays in tune. */
+  function bendDead() { return clamp(g.bendUnit * 0.2, 8, 14); }
 
   /* Lifting stops the string, as it does on a neck. Flicking off — a finger
    * still moving across the string as it leaves — is a pull-off instead, and
@@ -452,6 +521,7 @@ window.ARCO = window.ARCO || {};
    * sounds it, not even a pick aimed straight at it: a strum has to start
    * somewhere, and it usually starts on the string the shape is muting. */
   function silenced(s, h) {
+    if (S.chordPad) { var c = padChord(); return !!c && c.frets[s] < 0; }
     if (h[s]) return false;
     for (var id in fingers) if (fingers[id].mutes.indexOf(s) >= 0) return true;
     return false;
@@ -463,8 +533,10 @@ window.ARCO = window.ARCO || {};
    * silences. A single pick only asks the second question: aiming at an open
    * string under a fretted note is how pedal-tone riffs are played. */
   function strummable(s) {
+    if (!shown(s)) return false;
     var h = held();
     if (silenced(s, h)) return false;
+    if (S.chordPad) return true;
     var any = false, lowest = STRINGS;
     for (var id in fingers) {
       any = true;
@@ -486,7 +558,7 @@ window.ARCO = window.ARCO || {};
 
   function pickDown(id, x, y) {
     var laneF = (y - g.top) / g.laneH;
-    var lane = clamp(Math.floor(laneF), 0, STRINGS - 1);
+    var lane = clamp(Math.floor(laneF), 0, g.nl - 1);
     var p = {
       id: id, lane: lane, laneF: laneF, x: x, y: y,
       lastX: x, lastY: y, lastT: performance.now(),
@@ -517,7 +589,7 @@ window.ARCO = window.ARCO || {};
     p.lastY = y;
 
     var laneF = (y - g.top) / g.laneH;
-    var lane = clamp(Math.floor(laneF), 0, STRINGS - 1);
+    var lane = clamp(Math.floor(laneF), 0, g.nl - 1);
     var dir = dy > 0 ? 1 : dy < 0 ? -1 : p.dir;
 
     if (S.instrument === "guitar") {
@@ -551,7 +623,170 @@ window.ARCO = window.ARCO || {};
     pickTone = toneAt(x);
   }
 
+  /* ------------------------------------------------------------ the strum pad */
+
+  /* The narrow body, when Setup asks for it (and always under the chord pad).
+   * It does not care which lane a thumb is in, only how it moves: every
+   * stroke across it strums whatever the neck is holding. Toward the high
+   * strings is a downstroke, toward the low ones an upstroke, so the stroke
+   * keeps its meaning in either string view. A fast stroke is loud and tight,
+   * a slow one soft and spread out, and a soft upstroke only catches the top
+   * strings, as a real one does. A tap that does not travel is a chuck. */
+  var lastStroke = null;
+
+  function strokeMin() { return clamp((g.bottom - g.top) * 0.06, 8, 16); }
+
+  /* Is this vertical direction toward the high strings? */
+  function towardHigh(dir) { return (dir > 0) === !!S.lowTop; }
+
+  function padDown(id, x, y, now) {
+    picks[id] = {
+      id: id, pad: true, x: x, y: y, x0: x, y0: y, t0: now,
+      lastX: x, lastY: y, lastT: now,
+      lane: laneAt(y), laneF: (y - g.top) / g.laneH,
+      dir: 0, run: 0, runT: now, runY: y, armed: false, fired: false,
+      pm: x >= g.xm, speed: 0, bow: 0, travel: 0
+    };
+    pickTone = toneAt(x);
+  }
+
+  function padMove(p, x, y, now) {
+    var dy = y - p.lastY;
+    var d = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+    if (d && d !== p.dir) {
+      /* A turn starts a new stroke, timed from the last point of the old one,
+       * so a quick down-up-down is three strums. */
+      p.dir = d;
+      p.run = 0;
+      p.runT = p.lastT;
+      p.runY = p.lastY;
+      p.armed = true;
+    }
+    p.run += Math.abs(dy);
+    p.lastX = x; p.lastY = y; p.lastT = now;
+    p.x = x; p.y = y;
+    p.lane = laneAt(y); p.laneF = (y - g.top) / g.laneH;
+    if (p.armed && p.run >= strokeMin()) {
+      p.armed = false;
+      p.fired = true;
+      /* Speed over the stroke so far: by the time a thumb has travelled a
+       * few millimetres it has already shown how hard it means it. Waiting
+       * for the whole swipe would know better and sound later. */
+      var speed = Math.abs(y - p.runY) / Math.max(4, now - p.runT);
+      p.speed = speed;
+      stroke(towardHigh(p.dir), speed, p.pm, x);
+    }
+  }
+
+  function padUp(p, now) {
+    if (p.fired) return;
+    var T = strokeMin();
+    if (now - p.t0 < 350 && Math.abs(p.y - p.y0) < T && Math.abs(p.x - p.x0) < T * 2) chuck();
+  }
+
+  function strumList(down) {
+    var list = [];
+    for (var s = 0; s < STRINGS; s++) if (strummable(s)) list.push(s);
+    return down ? list : list.reverse();
+  }
+
+  /* Strings the chord marks x are part of the stroke too: the fretting hand
+   * keeps them quiet, so whatever they had left rings no more. */
+  function quietX() {
+    if (!S.chordPad) return;
+    var c = padChord();
+    if (!c) return;
+    for (var s = 0; s < STRINGS; s++) if (c.frets[s] < 0 && live[s]) mute(s);
+  }
+
+  function stroke(down, speed, pm, x) {
+    var h = held();
+    var strength = clamp((speed - 0.25) / 1.6, 0, 1);
+    var list = strumList(down);
+    /* A light upstroke catches the top strings and stops. */
+    if (!down && strength < 0.35 && list.length > 4) list = list.slice(0, 4);
+    var amp = (0.1 + 0.3 * strength) * (down ? 1 : 0.88);
+    var gap = clamp(24 - 11 * speed, 4, 22) / 1000;
+    var tone = pm ? 0.22 : clamp((down ? 0.45 : 0.58) + 0.25 * strength, 0, 1);
+    quietX();
+    for (var i = 0; i < list.length; i++) attack(list[i], pm ? amp * 1.15 : amp, tone, pm ? 1 : 0, h, i * gap);
+    pickTone = toneAt(x);
+    lastStroke = { t: performance.now(), down: down, strength: strength, pm: pm, chuck: false };
+  }
+
+  /* The heel of the hand slapped across the strings: all attack, no note. */
+  function chuck() {
+    var h = held();
+    var list = strumList(true);
+    quietX();
+    for (var i = 0; i < list.length; i++) attack(list[i], 0.2, 0.25, 1.25, h, i * 0.003);
+    lastStroke = { t: performance.now(), down: true, strength: 0.5, pm: true, chuck: true };
+  }
+
+  /* --------------------------------------------------------------- the chord pad */
+
+  /* Touches on the pseudo-fretboard, in screen terms for drawing. Their neck
+   * terms go to js/chords.js, which decides what chord they are. */
+  var padTouches = {};
+
+  /* Logical x to a fret position: the middle of fret f's column is f, the
+   * middle of the open column 0. */
+  function fretCoord(x) {
+    if (x < g.xn) return clamp((x - g.x0) / Math.max(1, g.xn - g.x0) - 0.5, -0.5, 0.5);
+    return S.pos + (x - g.xn) / g.fw - 0.5;
+  }
+
+  /* y to a string position, 0 the low E and 5 the high e, measured through
+   * the lanes that are showing — past the outer lanes it keeps going. */
+  function stringCoord(y) {
+    var lf = (y - g.top) / g.laneH - 0.5;
+    if (g.nl === 1) return g.lanes[0];
+    var l0 = clamp(Math.floor(lf), 0, g.nl - 2);
+    var s0 = g.lanes[l0], s1 = g.lanes[l0 + 1];
+    return s0 + (s1 - s0) * (lf - l0);
+  }
+
+  function padTouchDown(id, x, y, now) {
+    padTouches[id] = { x: x, y: y };
+    A.chords.touchDown(id, fretCoord(x), stringCoord(y), now);
+  }
+
+  function padTouchMove(id, x, y, now) {
+    var t = padTouches[id];
+    t.x = x; t.y = y;
+    A.chords.touchMove(id, fretCoord(x), stringCoord(y), now);
+  }
+
+  /* A new chord is a new hand on the neck: strings whose note changes stop
+   * ringing, as they do when real fingers lift and land somewhere else, and
+   * strings it shares ring on. */
+  function chordChanged(from, to) {
+    if (!S.chordPad) return;
+    var a = from ? A.chords.chord(from) : null, b = to ? A.chords.chord(to) : null;
+    for (var s = 0; s < STRINGS; s++) {
+      var fa = a ? a.frets[s] : 0, fb = b ? b.frets[s] : 0;
+      if (fa !== fb && live[s]) mute(s);
+    }
+    syncPitch();
+  }
+
   /* ------------------------------------------------------ the position rail */
+
+  /* The rail is the whole neck in miniature, with a box over the part that is
+   * showing. Drag the box to move along the neck; touch anywhere else on the
+   * rail and the box jumps there, centred under the finger, and follows it. */
+  function railDown(id, x) {
+    var c = (x - g.mapX0) / g.cw;
+    var inBox = c >= S.pos && c < S.pos + g.n;
+    rail = { id: id, grab: inBox ? c - S.pos : g.n / 2, moved: false };
+    if (!inBox) railMove(x);
+  }
+
+  function railMove(x) {
+    var c = (x - g.mapX0) / g.cw;
+    var p = clamp(Math.round(c - rail.grab), 1, MAX_FRET - g.n + 1);
+    if (p !== S.pos) { S.pos = p; rail.moved = true; }
+  }
 
   function shift(d) {
     var n = g ? g.n : S.frets;
@@ -561,33 +796,21 @@ window.ARCO = window.ARCO || {};
     return true;
   }
 
-  function railMove(x) {
-    /* Grab-and-pull, like scrolling a map: dragging toward the body brings
-     * the lower frets into view. */
-    var d = (x - rail.x) / g.fw;
-    var p = clamp(Math.round(rail.pos - d), 1, MAX_FRET - g.n + 1);
-    if (p !== S.pos) { S.pos = p; rail.moved = true; }
-    if (Math.abs(x - rail.x) > 6) rail.moved = true;
-  }
-
-  function railUp(x) {
-    if (rail.moved) return;
-    /* A tap without a drag: the ends step one fret. */
-    if (x < g.xn) shift(-1);
-    else if (x > g.xn + (g.n - 1) * g.fw) shift(1);
-  }
-
   /* ---------------------------------------------------------- pointer entry */
 
-  function down(e, p) {
+  function down(e, p, t) {
     if (!g) return;
     var x = lx(p.x), y = p.y;
-    if (x >= g.xb) { pickDown(e.pointerId, x, y); return; }
-    if (y >= g.railT - 2) {
-      rail = { id: e.pointerId, x: x, pos: S.pos, moved: false };
+    var now = t || performance.now();
+    if (x >= g.xb) {
+      if (g.strum && S.instrument !== "violin") padDown(e.pointerId, x, y, now);
+      else pickDown(e.pointerId, x, y);
       return;
     }
+    if (y >= g.railT - 2) { railDown(e.pointerId, x); return; }
+    if (S.chordPad) { padTouchDown(e.pointerId, x, y, now); return; }
     press(e.pointerId, stringAtLane(laneAt(y)), fretAt(x, null), x, y);
+    syncPitch();
   }
 
   function move(e, p, t) {
@@ -595,30 +818,51 @@ window.ARCO = window.ARCO || {};
     var x = lx(p.x), y = p.y;
     t = t || performance.now();
     var fg = fingers[e.pointerId];
-    if (fg) { drag(fg, x, y, t); return; }
+    if (fg) {
+      drag(fg, x, y, t);
+      /* A bend or a slide is heard now, not at the next frame: the pitch goes
+       * to the audio thread from the event that moved it. */
+      syncPitch();
+      return;
+    }
+    if (padTouches[e.pointerId]) { padTouchMove(e.pointerId, x, y, t); return; }
     var pk = picks[e.pointerId];
-    if (pk) { pickMove(pk, x, y, t); return; }
+    if (pk) { if (pk.pad) padMove(pk, x, y, t); else pickMove(pk, x, y, t); return; }
     if (rail && rail.id === e.pointerId) railMove(x);
   }
 
-  function up(e, p) {
+  function up(e, p, t) {
+    var now = t || performance.now();
     var fg = fingers[e.pointerId];
-    if (fg) { if (p) { fg.x = lx(p.x); fg.y = p.y; } lift(fg); return; }
-    if (picks[e.pointerId]) {
-      delete picks[e.pointerId];
-      if (S.instrument === "violin") silenceBows();
+    if (fg) { if (p) { fg.x = lx(p.x); fg.y = p.y; } lift(fg); syncPitch(); return; }
+    if (padTouches[e.pointerId]) {
+      delete padTouches[e.pointerId];
+      A.chords.touchUp(e.pointerId, now);
       return;
     }
-    if (rail && rail.id === e.pointerId) {
-      if (p) railUp(lx(p.x));
-      rail = null;
+    var pk = picks[e.pointerId];
+    if (pk) {
+      delete picks[e.pointerId];
+      if (pk.pad) padUp(pk, now);
+      else if (S.instrument === "violin") silenceBows();
+      return;
     }
+    if (rail && rail.id === e.pointerId) rail = null;
   }
 
   /* ------------------------------------------------------------ per frame */
 
   var lastHz = [0, 0, 0, 0, 0, 0];
   var lastBow = [-1, -1, -1, -1, -1, -1];
+
+  /* Every string's target pitch to the worklet, if it changed. */
+  function syncPitch(h) {
+    h = h || held();
+    for (var s = 0; s < STRINGS; s++) {
+      var hz = T.midiToFreq(pitchOf(s, h));
+      if (Math.abs(hz - lastHz[s]) > 0.01) { lastHz[s] = hz; A.engine.setFreq(s, hz); }
+    }
+  }
 
   function sendBow(s, v, fast) {
     if (Math.abs(v - lastBow[s]) < 0.004) return;
@@ -633,14 +877,10 @@ window.ARCO = window.ARCO || {};
   function tick(dt) {
     if (!g) return;
     var now = performance.now();
+    if (S.chordPad && A.chords) A.chords.tick(now);
     var h = held();
-
-    for (var s = 0; s < STRINGS; s++) {
-      var hz = T.midiToFreq(pitchOf(s, h));
-      /* Six strings every frame is a lot of automation for values that
-       * mostly sit still. */
-      if (Math.abs(hz - lastHz[s]) > 0.01) { lastHz[s] = hz; A.engine.setFreq(s, hz); }
-    }
+    /* Tilt bends every string at once, and nothing else announces it. */
+    syncPitch(h);
 
     /* The bow, same as on the arcs: pointermove stops the moment a thumb
      * holds still, so the stroke speed has to bleed away on its own or a
@@ -649,14 +889,16 @@ window.ARCO = window.ARCO || {};
       var amt = [0, 0, 0, 0, 0, 0];
       for (var id in picks) {
         var p = picks[id];
+        if (p.pad) continue;
         if (now - p.lastT > 40) p.bow *= Math.pow(2e-4, dt);
         var v = Math.min(1, Math.sqrt(p.bow / 900));
         var frac = p.laneF - Math.floor(p.laneF);
         var s0 = stringAtLane(p.lane);
+        if (silenced(s0, h)) continue;
         amt[s0] = Math.max(amt[s0], v);
         /* Riding the edge of a lane catches the neighbour too — a double stop. */
-        if (frac < 0.3 && p.lane > 0) { var sa = stringAtLane(p.lane - 1); amt[sa] = Math.max(amt[sa], v * (0.3 - frac) / 0.3); }
-        if (frac > 0.7 && p.lane < STRINGS - 1) { var sb = stringAtLane(p.lane + 1); amt[sb] = Math.max(amt[sb], v * (frac - 0.7) / 0.3); }
+        if (frac < 0.3 && p.lane > 0) { var sa = stringAtLane(p.lane - 1); if (!silenced(sa, h)) amt[sa] = Math.max(amt[sa], v * (0.3 - frac) / 0.3); }
+        if (frac > 0.7 && p.lane < g.nl - 1) { var sb = stringAtLane(p.lane + 1); if (!silenced(sb, h)) amt[sb] = Math.max(amt[sb], v * (frac - 0.7) / 0.3); }
       }
       for (var k = 0; k < STRINGS; k++) {
         sendBow(k, amt[k] * 0.34, amt[k] > 0);
@@ -665,11 +907,21 @@ window.ARCO = window.ARCO || {};
     }
 
     /* Where the pick lands is tone: by the bridge the string is thin and
-     * bright, over the neck it is round. Tilt, when on, leans on the same
-     * two controls, as it does on the arcs. */
+     * bright, over the neck it is round. Each tone has its own centre, and
+     * tilt, when on, leans on the same two controls, as it does on the arcs. */
+    var P = A.engine.preset();
     var lr = S.motion ? S.tiltLR : 0;
     A.engine.setContact(clamp(1 - pickTone - lr * 0.4, 0, 1));
-    A.engine.setBright(clamp(0.46 + 0.3 * pickTone + lr * 0.25 + (S.instrument === "guitar" ? 0.06 : 0), 0, 1));
+    A.engine.setBright(clamp(P.bright + 0.3 * (pickTone - 0.45) + lr * 0.25, 0, 1));
+  }
+
+  /* Anything under a finger right now — the frame loop keeps drawing while
+   * this is true even if nothing is ringing. */
+  function busy() {
+    for (var a in fingers) return true;
+    for (var b in picks) return true;
+    for (var c in padTouches) return true;
+    return !!rail;
   }
 
   /* ---------------------------------------------------------------- keyboard */
@@ -678,11 +930,13 @@ window.ARCO = window.ARCO || {};
    * so a desktop can still demonstrate it. */
   var kbFret = 3;
   function kbPress(offset, ring) {
+    if (S.chordPad) return;
     var target = 36 + S.key + offset + 12 * ring;
     var tun = tuning();
     while (target < tun[0]) target += 12;
     var best = null;
     for (var s = 0; s < STRINGS; s++) {
+      if (!shown(s)) continue;
       var f = target - tun[s];
       if (f < 0 || f > MAX_FRET) continue;
       var cost = Math.abs(f - kbFret) + (visible(f) ? 0 : 20);
@@ -691,26 +945,36 @@ window.ARCO = window.ARCO || {};
     if (!best) return;
     if (fingers[-1]) lift(fingers[-1]);
     kbFret = best.f || kbFret;
-    press(-1, best.s, best.f, colMid(best.f), laneY(stringAtLane(best.s)));
+    press(-1, best.s, best.f, colMid(best.f), laneY(laneOf(best.s)));
+    syncPitch();
   }
 
-  function kbRelease() { if (fingers[-1]) lift(fingers[-1]); }
+  function kbRelease() { if (fingers[-1]) { lift(fingers[-1]); syncPitch(); } }
 
+  /* The space bar: one downstroke, string by string, timed on the audio
+   * thread. */
   function strumAll() {
-    for (var l = 0; l < STRINGS; l++) (function (s, i) {
-      setTimeout(function () { if (strummable(s)) pickString(s, 0.26, g.xb + (g.xm - g.xb) * 0.5); }, i * 18);
-    })(l, l);
+    var h = held(), x = g.xb + (g.xm - g.xb) * 0.5, t = toneAt(x), k = 0;
+    quietX();
+    for (var s = 0; s < STRINGS; s++) if (strummable(s)) attack(s, 0.26, 0.3 + 0.45 * t, 0, h, (k++) * 0.018);
+    pickTone = t;
   }
 
-  function pickOne(s) { pickString(s, 0.3, g.xb + (g.xm - g.xb) * 0.5); }
+  function pickOne(s) {
+    if (!shown(s) || silenced(s, held())) return;
+    pickString(s, 0.3, g.xb + (g.xm - g.xb) * 0.5);
+  }
 
   /* ------------------------------------------------------------------ reset */
 
   function reset() {
     fingers = {};
     picks = {};
+    padTouches = {};
     rail = null;
     latest = null;
+    lastStroke = null;
+    if (A.chords) A.chords.reset();
     for (var s = 0; s < STRINGS; s++) { live[s] = false; lastHz[s] = 0; lastBow[s] = -1; }
   }
 
@@ -721,6 +985,7 @@ window.ARCO = window.ARCO || {};
     var tun = tuning();
     var out = [], pc = [];
     for (var s = 0; s < STRINGS; s++) {
+      if (!shown(s)) continue;
       for (var f = 0; f <= MAX_FRET; f++) {
         if (!visible(f)) continue;
         var m = tun[s] + f;
@@ -731,12 +996,16 @@ window.ARCO = window.ARCO || {};
     return out.length ? out : pc;
   }
 
-  function init() { S = A.input.state; }
+  function init() {
+    S = A.input.state;
+    if (A.chords) A.chords.on(function (what, d) { if (what === "chord") chordChanged(d.from, d.to); });
+  }
 
   A.neck = {
     TUNINGS: TUNINGS,
     TUNING_ORDER: TUNING_ORDER,
     SHAPES: SHAPES,
+    BENDS: BENDS,
     STRINGS: STRINGS,
     MAX_FRET: MAX_FRET,
     init: init,
@@ -744,21 +1013,30 @@ window.ARCO = window.ARCO || {};
     geom: function () { return g; },
     lx: lx,
     laneY: laneY,
+    laneOf: laneOf,
     colRange: colRange,
     colMid: colMid,
     visible: visible,
+    shown: shown,
     stringAtLane: stringAtLane,
+    fretCoord: fretCoord,
+    stringCoord: stringCoord,
     tuning: tuning,
     midiAt: midiAt,
     held: held,
     pitchOf: pitchOf,
     fingers: function () { return fingers; },
     picks: function () { return picks; },
+    padTouches: function () { return padTouches; },
     railActive: function () { return !!rail; },
     latest: function () { return latest; },
+    lastStroke: function () { return lastStroke; },
+    bendDead: bendDead,
+    busy: busy,
     shapeName: shapeName,
     shapeFor: shapeFor,
     strummable: strummable,
+    silenced: function (s) { return silenced(s, held()); },
     lastNote: function () { return lastNote; },
     positionsOf: positionsOf,
     down: down,

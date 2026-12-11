@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>ARCO · a guitar for your phone</title>
-  <meta name="description" content="A guitar you play on a phone held sideways: six physically modelled strings, a real neck with hammer-ons, pull-offs, slides and bends, and a body to pick, strum and palm-mute. Tap mode lets the frets sound by themselves, so a riff needs one hand." />
+  <meta name="description" content="A guitar you play on a phone held sideways: six physically modelled strings, a real neck with hammer-ons, pull-offs, slides and bends, and a body to pick, strum and palm-mute. Seven tones from clean to metal, piano and bow, pedals on top, and a chord pad that learns your hand." />
   <meta name="theme-color" content="#07080e" />
   <meta name="color-scheme" content="dark" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -22,10 +22,10 @@
   <!-- One version number. sw.js carries the same one in its cache name, and
        tools/validate.js refuses to let the two drift apart. Bumping it is what
        publishes an update. -->
-  <script>window.ARCO_VERSION = "3";</script>
+  <script>window.ARCO_VERSION = "4";</script>
 </head>
 
-<body data-inst="guitar" data-layout="neck" data-shape="note">
+<body data-inst="guitar" data-layout="neck" data-shape="note" data-pad="frets" data-hideui="0" data-lefty="0">
 
   <canvas id="stage"></canvas>
 
@@ -57,25 +57,32 @@
         </button>
       </div>
       <select id="modeSel" class="sel" aria-label="Mode"></select>
-      <div class="seg only-neck" id="shapeSeg" role="group" aria-label="What one finger holds">
+      <div class="seg only-neck only-frets" id="shapeSeg" role="group" aria-label="What one finger holds">
         <button class="segbtn on" data-shape="note" title="One note">note</button>
         <button class="segbtn" data-shape="power" title="Power chord: root, fifth, octave">power</button>
         <button class="segbtn" data-shape="octave" title="Root and its octave">oct</button>
         <button class="segbtn" data-shape="chord" title="The key's chord on that root">chord</button>
       </div>
-      <div class="seg wideonly" role="group" aria-label="Instrument">
-        <button id="btnGuitar" class="segbtn on">Pluck</button>
-        <button id="btnViolin" class="segbtn">Bow</button>
-      </div>
+      <button id="btnSet" class="tog only-neck only-chords setbtn" title="Chord sets: choose, edit, record">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 4v16M14 4v16M4 9h16"/><circle cx="11.5" cy="12" r="1.4" fill="currentColor"/></svg>
+        <span id="setName">Open chords</span>
+      </button>
     </div>
 
     <div class="bar-r">
-      <button id="btnTap"    class="tog on only-neck" title="Frets sound by themselves">tap</button>
+      <button id="btnTone" class="tog tonebtn" title="Tone and pedals" aria-label="Tone and pedals">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="7"/><path d="M12 13l3.2-3.6"/><path d="M5 5.5l1.4 1.4M19 5.5l-1.4 1.4M12 2.8v1.8"/></svg>
+        <span id="toneName">Acoustic</span>
+      </button>
+      <button id="btnTap"    class="tog on only-neck only-frets" title="Frets sound by themselves">tap</button>
       <button id="btn7th"    class="tog" title="Add sevenths to the chords">7th</button>
+      <button id="btnChords" class="tog only-neck" title="Chord pad: the neck recognises chords, the body strums them">chords</button>
       <button id="btnLatch"  class="tog only-arc" title="Hold the chord, keep the melody string live">latch</button>
       <button id="btnLock"   class="tog on only-arc" title="Show or hide the chromatic wedges">diatonic</button>
-      <button id="btnLearn"  class="tog" title="Practise a melody">learn</button>
-      <button id="btnMotion" class="tog" title="Use tilt for tone and bend">tilt</button>
+      <button id="btnLearn"  class="tog wideonly" title="Practise a melody">learn</button>
+      <button id="btnHide" class="tog icon" title="Hide the controls" aria-label="Hide the controls">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.4-6 9-6c1.6 0 3 .5 4.2 1.2M21 12s-3.4 6-9 6c-1.6 0-3-.5-4.2-1.2"/><path d="M9.9 14.1a3 3 0 0 1 4.2-4.2"/><path d="M4 20 20 4"/></svg>
+      </button>
       <button id="btnFull" class="tog icon" title="Fullscreen" aria-label="Toggle fullscreen">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
       </button>
@@ -102,6 +109,51 @@
       </button>
     </div>
   </div>
+
+  <!-- With the controls hidden, the one way back: under the body end of the
+       rail, where the hand that plays the body can reach it. -->
+  <button type="button" id="uiShow" class="uishow" aria-label="Show the controls" title="Show the controls">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12s3.4-6 9-6 9 6 9 6-3.4 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/></svg>
+  </button>
+
+  <!-- Recording a chord's presses: one line over the pad while it lasts. -->
+  <div class="recbar" id="recbar" role="status" hidden>
+    <span class="recdot" aria-hidden="true"></span>
+    <strong id="recName"></strong>
+    <span id="recCount" class="muted"></span>
+    <span id="recMsg" class="muted recmsg"></span>
+    <button type="button" id="recUndo" class="mini">Undo</button>
+    <button type="button" id="recDone" class="mini go">Done</button>
+  </div>
+
+  <!-- Sound: tone and pedals. Built by js/sound.js. -->
+  <aside class="drawer" id="sound" aria-label="Sound" hidden>
+    <div class="drawer-head">
+      <h2>Tone<button type="button" class="ib" data-info="tones" aria-label="About the tones" title="About the tones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></h2>
+      <button type="button" class="x" id="soundClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="drawer-body">
+      <div class="tones" id="toneList" role="group" aria-label="Tone"></div>
+      <div class="pedhead">
+        <span class="lbl">Pedals<button type="button" class="ib" data-info="pedals" aria-label="About the pedals" title="About the pedals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+        <span class="btns">
+          <button type="button" id="fxNone" class="mini">None</button>
+          <button type="button" id="fxReset" class="mini">Reset</button>
+        </span>
+      </div>
+      <div class="pedals" id="pedalList"></div>
+      <p class="fine" id="liteNote" hidden>Low latency is on: pedals are bypassed.<button type="button" class="ib" data-info="latency" aria-label="About low latency" title="About low latency"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></p>
+    </div>
+  </aside>
+
+  <!-- Chords: sets, the editor, recording. Built by js/chordui.js. -->
+  <aside class="drawer" id="chordsheet" aria-label="Chords" hidden>
+    <div class="drawer-head">
+      <h2>Chords<button type="button" class="ib" data-info="chordpad" aria-label="How the chord pad works" title="How the chord pad works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></h2>
+      <button type="button" class="x" id="chordClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="drawer-body" id="chordBody"></div>
+  </aside>
 
   <!-- Start -->
   <div class="overlay" id="start">
@@ -140,133 +192,173 @@
         <button id="startBtn" class="cta">tap to tune up</button>
         <button id="startInstall" class="cta ghost" hidden>install</button>
       </div>
-      <p class="fine startfine"><button type="button" class="linkbtn" data-info="neck">How the neck plays</button> · <button type="button" class="linkbtn" data-info="shapes">Power chords and shapes</button></p>
+      <p class="fine startfine"><button type="button" class="linkbtn" data-info="neck">How the neck plays</button> · <button type="button" class="linkbtn" data-info="tones">Tones and pedals</button> · <button type="button" class="linkbtn" data-info="chordpad">The chord pad</button></p>
       <p class="fine iosnote" id="startIosNote" hidden>For fullscreen on iPhone: <b>Share, then Add to Home Screen</b>.</p>
       <p class="err" id="startErr" hidden></p>
-      <p class="fine kb">On a desktop: <kbd>A W S E D F T G Y H U J</kbd> play the key's degrees, <kbd>space</kbd> strums, <kbd>1</kbd>–<kbd>6</kbd> pick a string, arrows move up the neck.</p>
+      <p class="fine kb">On a desktop: <kbd>A W S E D F T G Y H U J</kbd> play the key's degrees (on the chord pad, <kbd>A</kbd>–<kbd>L</kbd> choose the set's chords), <kbd>space</kbd> strums, <kbd>1</kbd>–<kbd>6</kbd> pick a string, arrows move up the neck, <kbd>Esc</kbd> brings hidden controls back.</p>
     </div>
   </div>
 
   <!-- Setup -->
   <div class="overlay soft" id="settings" hidden>
-    <div class="panel small">
+    <div class="panel small setup">
       <button class="x" id="settingsClose" aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
       <h2>Setup</h2>
 
-      <div class="row">
-        <span class="lbl">Layout<button type="button" class="ib" data-info="layout" aria-label="Neck or arcs" title="Neck or arcs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
-        <div class="seg" role="group" aria-label="Layout">
-          <button id="layNeck" class="segbtn on">Neck</button>
-          <button id="layArc" class="segbtn">Arcs</button>
+      <div class="cols">
+      <section>
+        <h3 class="only-neck">Neck</h3>
+
+        <div class="row only-neck">
+          <label for="tuneSel">Tuning</label>
+          <select id="tuneSel" class="sel wide"></select>
         </div>
-      </div>
 
-      <div class="row narrowonly">
-        <span class="lbl">Instrument</span>
-        <div class="seg" role="group" aria-label="Instrument">
-          <button id="setGuitar" class="segbtn on">Pluck</button>
-          <button id="setViolin" class="segbtn">Bow</button>
+        <div class="row only-neck">
+          <span class="lbl">Strings<button type="button" class="ib" data-info="strings" aria-label="Hiding strings" title="Hiding strings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <div class="chips" id="stringChips" role="group" aria-label="Strings shown"></div>
         </div>
-      </div>
 
-      <div class="row only-neck">
-        <label for="tuneSel">Tuning</label>
-        <select id="tuneSel" class="sel wide"></select>
-      </div>
-
-      <div class="row only-neck">
-        <span class="lbl">Frets shown<button type="button" class="ib" data-info="neck" aria-label="How the neck plays" title="How the neck plays"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
-        <select id="fretSel" class="sel" aria-label="Frets shown">
-          <option value="5">5</option>
-          <option value="7" selected>7</option>
-          <option value="9">9</option>
-          <option value="12">12</option>
-        </select>
-      </div>
-
-      <div class="row only-neck">
-        <span class="lbl">Strings</span>
-        <button id="setView" class="mini wide">Low E at the bottom</button>
-      </div>
-
-      <div class="row only-neck">
-        <span class="lbl">Hand</span>
-        <button id="setHand" class="mini wide">Right-handed</button>
-      </div>
-
-      <div class="row only-neck">
-        <span class="lbl">Scale on the neck<button type="button" class="ib" data-info="scale" aria-label="Key and scale" title="Key and scale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
-        <button id="setDots" class="mini wide">Shown</button>
-      </div>
-
-      <div class="row only-neck">
-        <span class="lbl">How it plays</span>
-        <span class="guide">
-          <button type="button" class="linkbtn" data-info="neck">neck</button>
-          <button type="button" class="linkbtn" data-info="pick">body</button>
-          <button type="button" class="linkbtn" data-info="tap">tap</button>
-          <button type="button" class="linkbtn" data-info="shapes">shapes</button>
-        </span>
-      </div>
-
-      <div class="row only-arc">
-        <label for="reachSel">Thumb reach</label>
-        <select id="reachSel" class="sel">
-          <option value="0.86">Short</option>
-          <option value="1" selected>Medium</option>
-          <option value="1.14">Long</option>
-        </select>
-      </div>
-
-      <div class="row only-arc">
-        <span class="lbl">Register</span>
-        <div class="stepper">
-          <button id="octDown" class="mini" aria-label="Lower">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>
-          </button>
-          <span id="octVal">3</span>
-          <button id="octUp" class="mini" aria-label="Higher">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg>
-          </button>
+        <div class="row only-neck">
+          <span class="lbl">Frets shown<button type="button" class="ib" data-info="rail" aria-label="Moving along the neck" title="Moving along the neck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <select id="fretSel" class="sel" aria-label="Frets shown">
+            <option value="5">5</option>
+            <option value="7" selected>7</option>
+            <option value="9">9</option>
+            <option value="12">12</option>
+          </select>
         </div>
-      </div>
 
-      <div class="row only-arc">
-        <span class="lbl">String order<button type="button" class="ib" data-info="arcchords" aria-label="Chords on the arcs" title="Chords on the arcs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
-        <button id="setInvert" class="mini wide">Melody nearest</button>
-      </div>
+        <div class="row">
+          <span class="lbl">Bend, tones<button type="button" class="ib" data-info="bend" aria-label="The bend limit" title="The bend limit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <div class="seg" id="bendSeg" role="group" aria-label="Bend limit"></div>
+        </div>
 
-      <div class="row">
-        <span class="lbl">Tilt<button type="button" class="ib" data-info="tilt" aria-label="What tilt does" title="What tilt does"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
-        <button id="btnCalibrate" class="mini wide">Set neutral pose</button>
-      </div>
-      <p class="fine" id="motionNote" hidden>Motion access was refused, so tilt is off.</p>
+        <div class="row only-neck">
+          <span class="lbl">Body<button type="button" class="ib" data-info="strum" aria-label="Pick or strum" title="Pick or strum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <div class="seg" id="bodySeg" role="group" aria-label="Body">
+            <button type="button" id="bodyPick" class="segbtn on" data-body="pick">Pick</button>
+            <button type="button" id="bodyStrum" class="segbtn" data-body="strum">Strum</button>
+          </div>
+        </div>
 
-      <div class="row">
-        <label for="songSel">Practice<button type="button" class="ib" data-info="learn" aria-label="How learn works" title="How learn works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></label>
-        <select id="songSel" class="sel"></select>
-      </div>
+        <div class="row only-neck">
+          <span class="lbl">String view</span>
+          <button id="setView" class="mini wide">Low E at the bottom</button>
+        </div>
 
-      <div class="row" id="rowFull">
-        <span class="lbl">Screen</span>
-        <button id="setFull" class="mini wide">Go fullscreen</button>
-      </div>
+        <div class="row only-neck">
+          <span class="lbl">Hand</span>
+          <button id="setHand" class="mini wide">Right-handed</button>
+        </div>
 
-      <div class="row" id="rowInstall" hidden>
-        <span class="lbl">Install<button type="button" class="ib" data-info="install" aria-label="What installing does" title="What installing does"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
-        <button id="setInstall" class="mini wide">Add to home screen</button>
-      </div>
+        <div class="row only-neck">
+          <span class="lbl">Scale on the neck<button type="button" class="ib" data-info="scale" aria-label="Key and scale" title="Key and scale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <button id="setDots" class="mini wide">Shown</button>
+        </div>
 
-      <div class="row">
-        <span class="lbl"><span id="versionNote">Version</span><button type="button" class="ib" data-info="update" aria-label="How updating works" title="How updating works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
-        <button id="versionCheck" class="mini wide">Check for updates</button>
-      </div>
+        <div class="row only-neck">
+          <span class="lbl">How it plays</span>
+          <span class="guide">
+            <button type="button" class="linkbtn" data-info="neck">neck</button>
+            <button type="button" class="linkbtn" data-info="pick">body</button>
+            <button type="button" class="linkbtn" data-info="tap">tap</button>
+            <button type="button" class="linkbtn" data-info="shapes">shapes</button>
+            <button type="button" class="linkbtn" data-info="chordpad">chords</button>
+          </span>
+        </div>
 
-      <div class="row">
-        <span class="lbl">Support</span>
-        <a class="mini wide" href="https://buymeacoffee.com/noju" target="_blank" rel="noopener">Buy me a coffee</a>
+        <h3>Layout</h3>
+        <div class="row">
+          <span class="lbl">Layout<button type="button" class="ib" data-info="layout" aria-label="Neck or arcs" title="Neck or arcs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <div class="seg" role="group" aria-label="Layout">
+            <button id="layNeck" class="segbtn on">Neck</button>
+            <button id="layArc" class="segbtn">Arcs</button>
+          </div>
+        </div>
+
+        <div class="row only-arc">
+          <label for="reachSel">Thumb reach</label>
+          <select id="reachSel" class="sel">
+            <option value="0.86">Short</option>
+            <option value="1" selected>Medium</option>
+            <option value="1.14">Long</option>
+          </select>
+        </div>
+
+        <div class="row only-arc">
+          <span class="lbl">Register</span>
+          <div class="stepper">
+            <button id="octDown" class="mini" aria-label="Lower">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>
+            </button>
+            <span id="octVal">3</span>
+            <button id="octUp" class="mini" aria-label="Higher">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="row only-arc">
+          <span class="lbl">String order<button type="button" class="ib" data-info="arcchords" aria-label="Chords on the arcs" title="Chords on the arcs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <button id="setInvert" class="mini wide">Melody nearest</button>
+        </div>
+      </section>
+
+      <section>
+        <h3>Sound</h3>
+        <div class="row">
+          <span class="lbl">Low latency<button type="button" class="ib" data-info="latency" aria-label="Low latency" title="Low latency"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <button id="setLite" class="mini wide">Off</button>
+        </div>
+        <p class="fine" id="latNote">Shown once it is playing.</p>
+
+        <h3>Screen</h3>
+        <div class="row">
+          <span class="lbl">Controls<button type="button" class="ib" data-info="hide" aria-label="Hiding the controls" title="Hiding the controls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <button id="setHide" class="mini wide">Shown</button>
+        </div>
+
+        <div class="row" id="rowFull">
+          <span class="lbl">Fullscreen</span>
+          <button id="setFull" class="mini wide">Go fullscreen</button>
+        </div>
+
+        <div class="row" id="rowInstall" hidden>
+          <span class="lbl">Install<button type="button" class="ib" data-info="install" aria-label="What installing does" title="What installing does"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <button id="setInstall" class="mini wide">Add to home screen</button>
+        </div>
+
+        <h3>Practice</h3>
+        <div class="row">
+          <select id="songSel" class="sel wide" aria-label="Melody to practise"></select>
+          <span class="btns"><button type="button" class="ib" data-info="learn" aria-label="How learn works" title="How learn works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button><button id="setLearn" class="mini">Start</button></span>
+        </div>
+
+        <h3>Tilt</h3>
+        <div class="row">
+          <span class="lbl">Tilt<button type="button" class="ib" data-info="tilt" aria-label="What tilt does" title="What tilt does"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <button id="setTilt" class="mini wide">Off</button>
+        </div>
+        <div class="row">
+          <span class="lbl">Level</span>
+          <button id="btnCalibrate" class="mini wide">Set neutral pose</button>
+        </div>
+        <p class="fine" id="motionNote" hidden>Motion access was refused, so tilt is off.</p>
+
+        <h3>About</h3>
+        <div class="row">
+          <span class="lbl"><span id="versionNote">Version</span><button type="button" class="ib" data-info="update" aria-label="How updating works" title="How updating works"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.4M12 7.8h.01"/></svg></button></span>
+          <button id="versionCheck" class="mini wide">Check for updates</button>
+        </div>
+
+        <div class="row">
+          <span class="lbl">Support</span>
+          <a class="mini wide" href="https://buymeacoffee.com/noju" target="_blank" rel="noopener">Buy me a coffee</a>
+        </div>
+      </section>
       </div>
     </div>
   </div>
@@ -305,10 +397,13 @@
   <script src="js/shell.js"></script>
   <script src="js/theory.js"></script>
   <script src="js/engine.js"></script>
+  <script src="js/chords.js"></script>
   <script src="js/input.js"></script>
   <script src="js/neck.js"></script>
   <script src="js/render.js"></script>
   <script src="js/fretboard.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/chordui.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
