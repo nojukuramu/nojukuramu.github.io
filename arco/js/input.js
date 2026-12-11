@@ -40,8 +40,10 @@ window.ARCO = window.ARCO || {};
     bendMax: 2,          // the furthest a bend goes, in semitones; 0 = no bends
     body: "pick",        // "pick" (lanes to aim at) or "strum" (a narrow pad of strokes)
     chordPad: false,     // the neck only recognises chords; the body strums them
+    liftMute: true,      // on the chord pad, lifting the hand stops the strings
 
     hideUI: false,       // the toolbar out of the way, the strings get its room
+    rotLock: false,      // hold the screen on the landscape side it is on (shell.js)
     lite: false,         // low latency: no pedals, plain drawing
 
     key: 0,
@@ -233,9 +235,13 @@ window.ARCO = window.ARCO || {};
   var canvas = null;
   var pointers = {};
 
+  /* With the page turned half a turn to hold the rotation (shell.js), the
+   * screen's coordinates run the other way round from the canvas's. */
   function local(e) {
     var rect = canvas.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    var x = e.clientX - rect.left, y = e.clientY - rect.top;
+    if (A.shell && A.shell.flipped()) { x = rect.width - x; y = rect.height - y; }
+    return { x: x, y: y };
   }
 
   function onDown(e) {
@@ -528,7 +534,9 @@ window.ARCO = window.ARCO || {};
     if (e.beta === null && e.gamma === null) return;
     haveTilt = true;
     var beta = e.beta || 0, gamma = e.gamma || 0;
-    var ang = ((screenAngle() % 360) + 360) % 360;
+    /* Half a turn more when the page is holding the rotation by turning
+     * itself back: the phone is the other way up from what the screen says. */
+    var ang = (((screenAngle() + (A.shell && A.shell.flipped() ? 180 : 0)) % 360) + 360) % 360;
     var lr, fb;
     /* beta/gamma are reported in the device's own frame, so they have to be
      * rotated into whatever way the phone is currently being held. */

@@ -72,7 +72,6 @@ window.ARCO = window.ARCO || {};
     trainer.last = performance.now();
     S.mode = s.mode;
     A.input.rebuildZones();
-    $("modeSel").value = s.mode;
     var wasHidden = $("trainer").hidden;
     $("trainer").hidden = false;
     renderTrainer();
@@ -85,6 +84,8 @@ window.ARCO = window.ARCO || {};
   function stopTrainer() {
     trainer.on = false;
     $("trainer").hidden = true;
+    $("btnLearn").classList.remove("on");
+    $("setLearn").textContent = "Start";
     A.render.resize();
   }
 
@@ -95,7 +96,7 @@ window.ARCO = window.ARCO || {};
     for (var k = from; k < Math.min(trainer.seq.length, from + 12); k++) {
       var n = trainer.seq[k];
       var el = document.createElement("span");
-      el.className = "chip" + (k === trainer.i ? " now" : k < trainer.i ? " done" : "");
+      el.className = "chip-note" + (k === trainer.i ? " now" : k < trainer.i ? " done" : "");
       el.textContent = T.solfege(n.offset) + (n.ring > 1 ? "▲" : n.ring < 1 ? "▼" : "");
       row.appendChild(el);
     }
@@ -145,7 +146,7 @@ window.ARCO = window.ARCO || {};
    * be missing or refused, and every read falls back to the default. */
   var SAVED = ["layout", "tuning", "frets", "pos", "lefty", "lowTop", "tap", "shape", "scaleDots",
     "tone", "key", "mode", "sevenths", "lock", "invert", "reach", "octave",
-    "bendMax", "shown", "body", "chordPad", "hideUI", "lite"];
+    "bendMax", "shown", "body", "chordPad", "hideUI", "lite", "liftMute", "rotLock"];
   var STORE = "arco.settings.v1";
 
   function load() {
@@ -167,6 +168,7 @@ window.ARCO = window.ARCO || {};
     if (!(S.shown >= 1 && S.shown <= 63) || S.shown !== Math.round(S.shown)) S.shown = 63;
     if (S.body !== "strum") S.body = "pick";
     if (S.layout !== "arc") S.layout = "neck";
+    if ([0.86, 1, 1.14].indexOf(S.reach) < 0) S.reach = 1;
     S.instrument = A.engine.TONES[S.tone].bow ? "violin" : "guitar";
   }
 
@@ -178,7 +180,24 @@ window.ARCO = window.ARCO || {};
 
   /* -------------------------------------------------------------------- hud */
 
-  var BEND_LABEL = { 0: "off", 1: "½", 2: "1", 3: "1½", 4: "2", 6: "3" };
+  var BEND_LABEL = { 0: "Off", 1: "½", 2: "1", 3: "1½", 4: "2", 6: "3" };
+  /* The toolbar has room for a short name; the picker shows the full one. */
+  var MODE_SHORT = { major: "Major", minor: "Minor", dorian: "Dorian", mixolydian: "Mixo", harmonic: "Harm. min", penta: "Penta", blues: "Blues" };
+
+  function onOf(container, attr, value) {
+    var b = $(container).querySelectorAll("[" + attr + "]");
+    for (var i = 0; i < b.length; i++) {
+      var on = b[i].getAttribute(attr) === String(value);
+      b[i].classList.toggle("on", on);
+      b[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+  function toggled(id, on) {
+    var b = $(id);
+    b.classList.toggle("on", !!on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  function switched(id, on) { $(id).setAttribute("aria-checked", on ? "true" : "false"); }
 
   function syncHud() {
     var body = document.body;
@@ -191,43 +210,45 @@ window.ARCO = window.ARCO || {};
     body.dataset.lefty = S.lefty ? "1" : "0";
     body.style.setProperty("--accent", tone.accent);
 
-    $("layNeck").classList.toggle("on", S.layout === "neck");
-    $("layArc").classList.toggle("on", S.layout === "arc");
-    var segs = $("shapeSeg").querySelectorAll("[data-shape]");
-    for (var i = 0; i < segs.length; i++) segs[i].classList.toggle("on", segs[i].dataset.shape === S.shape);
-    $("btnTap").classList.toggle("on", S.tap);
-    $("btnChords").classList.toggle("on", S.chordPad);
+    /* the toolbar */
+    $("keyName").textContent = T.keyName(S.key);
+    $("modeName").textContent = MODE_SHORT[S.mode] || T.MODES[S.mode].label;
+    $("keyBtn").setAttribute("aria-label", "Key: " + T.keyName(S.key) + " " + T.MODES[S.mode].label);
+    onOf("padSeg", "data-pad", S.chordPad ? "chords" : "frets");
+    onOf("shapeSeg", "data-shape", S.shape);
+    toggled("btnTap", S.tap);
+    toggled("btn7th", S.sevenths);
+    toggled("btnLatch", S.latch);
+    toggled("btnLock", S.lock);
     $("toneName").textContent = tone.label;
+    $("btnTone").setAttribute("aria-label", "Tone: " + tone.label);
+    $("btnTone").style.setProperty("--c", tone.accent);
     var set = A.chords.activeSet();
     $("setName").textContent = set ? set.name : "";
+    if (keyOpen()) renderKeyPop();
 
+    /* Setup */
+    $("layNeck").classList.toggle("on", S.layout === "neck");
+    $("layArc").classList.toggle("on", S.layout === "arc");
     $("tuneSel").value = S.tuning;
-    $("fretSel").value = String(S.frets);
-    $("setView").textContent = S.lowTop ? "Low E on top" : "Low E at the bottom";
-    $("setHand").textContent = S.lefty ? "Left-handed" : "Right-handed";
-    $("setDots").textContent = S.scaleDots ? "Shown" : "Hidden";
-    var bs = $("bendSeg").querySelectorAll("[data-bend]");
-    for (i = 0; i < bs.length; i++) bs[i].classList.toggle("on", parseInt(bs[i].dataset.bend, 10) === S.bendMax);
-    $("bodyPick").classList.toggle("on", S.body === "pick");
-    $("bodyStrum").classList.toggle("on", S.body === "strum");
     renderStrings();
-    $("setLite").textContent = S.lite ? "On" : "Off";
-    $("setLite").classList.toggle("on", S.lite);
-    $("setHide").textContent = S.hideUI ? "Hidden" : "Shown";
-    $("setTilt").textContent = S.motion ? "On" : "Off";
-    $("setTilt").classList.toggle("on", S.motion);
-    $("btnCalibrate").disabled = !S.motion;
-
-    $("keyName").textContent = T.keyName(S.key);
-    $("modeSel").value = S.mode;
-    $("btn7th").classList.toggle("on", S.sevenths);
-    $("btnLatch").classList.toggle("on", S.latch);
-    $("btnLock").classList.toggle("on", S.lock);
-    $("btnLock").textContent = S.lock ? "diatonic" : "chromatic";
+    onOf("fretSeg", "data-frets", S.frets);
+    onOf("bendSeg", "data-bend", S.bendMax);
+    onOf("bodySeg", "data-body", S.body);
+    onOf("viewSeg", "data-view", S.lowTop ? "top" : "bottom");
+    onOf("handSeg", "data-hand", S.lefty ? "left" : "right");
+    switched("setDots", S.scaleDots);
+    onOf("reachSeg", "data-reach", S.reach);
     $("octVal").textContent = S.octave;
-    $("setInvert").textContent = S.invert ? "Bass nearest" : "Melody nearest";
-    var rs = $("reachSel");
-    if (rs) rs.value = String(S.reach);
+    onOf("invertSeg", "data-invert", S.invert ? "bass" : "melody");
+    onOf("liftSeg", "data-lift", S.liftMute ? "mute" : "keep");
+    switched("setLite", S.lite);
+    switched("setTilt", S.motion);
+    $("btnCalibrate").disabled = !S.motion;
+    switched("setHide", S.hideUI);
+    switched("setRot", S.rotLock);
+    renderChordIo();
+
     if (A.sound) A.sound.render();
     A.render.invalidate();
     save();
@@ -257,6 +278,64 @@ window.ARCO = window.ARCO || {};
     }
   }
 
+  /* ----------------------------------------------------------- key picker */
+
+  function keyOpen() { return !$("keyPop").hidden; }
+
+  function renderKeyPop() {
+    var kg = $("keyGrid"), ml = $("modeList");
+    if (!kg.children.length) {
+      for (var k = 0; k < 12; k++) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.dataset.key = String(k);
+        kg.appendChild(b);
+      }
+      T.MODE_ORDER.forEach(function (m) {
+        var o = document.createElement("button");
+        o.type = "button";
+        o.dataset.mode = m;
+        o.textContent = T.MODES[m].label;
+        ml.appendChild(o);
+      });
+    }
+    var keys = kg.querySelectorAll("[data-key]");
+    for (var i = 0; i < keys.length; i++) {
+      var kk = parseInt(keys[i].dataset.key, 10);
+      keys[i].textContent = T.keyName(kk);
+      keys[i].classList.toggle("on", kk === S.key);
+      keys[i].setAttribute("aria-pressed", kk === S.key ? "true" : "false");
+    }
+    onOf("modeList", "data-mode", S.mode);
+  }
+
+  function openKeyPop() {
+    renderKeyPop();
+    var r = A.shell.pageRect($("keyBtn"));
+    var pop = $("keyPop");
+    pop.hidden = false;
+    pop.style.left = Math.max(8, r.left) + "px";
+    pop.style.top = (r.bottom + 6) + "px";
+    $("keyBtn").setAttribute("aria-expanded", "true");
+  }
+
+  function closeKeyPop() {
+    if (!keyOpen()) return false;
+    $("keyPop").hidden = true;
+    $("keyBtn").setAttribute("aria-expanded", "false");
+    return true;
+  }
+
+  function closeDrawers() {
+    var any = false;
+    if (A.sound.close()) any = true;
+    if (A.chordui.close()) any = true;
+    if (closeKeyPop()) any = true;
+    return any;
+  }
+
+  /* -------------------------------------------------------- mode changes */
+
   /* Anything under a finger is let go before the neck changes shape under
    * it, or a string could be left ringing for a lane that is gone. */
   function regrip() {
@@ -269,6 +348,13 @@ window.ARCO = window.ARCO || {};
     S.key = ((k % 12) + 12) % 12;
     syncHud();
     if (trainer.on) renderTrainer();
+  }
+
+  function setMode(m) {
+    if (!T.MODES[m]) return;
+    S.mode = m;
+    A.input.rebuildZones();
+    syncHud();
   }
 
   function setTone(id) {
@@ -295,7 +381,7 @@ window.ARCO = window.ARCO || {};
     on = !!on;
     if (on === S.chordPad) return;
     if (!on && A.chordui.recording()) A.chordui.stopRecording();
-    if (on && trainer.on) { stopTrainer(); $("btnLearn").classList.remove("on"); }
+    if (on && trainer.on) stopTrainer();
     S.chordPad = on;
     regrip();
     syncHud();
@@ -304,7 +390,7 @@ window.ARCO = window.ARCO || {};
 
   function setHideUI(on) {
     S.hideUI = !!on;
-    if (S.hideUI) { A.sound.close(); A.chordui.close(); }
+    if (S.hideUI) closeDrawers();
     syncHud();
     A.render.resize();
   }
@@ -320,6 +406,26 @@ window.ARCO = window.ARCO || {};
     syncHud();
   }
 
+  function setRotLock(on) {
+    S.rotLock = !!on;
+    syncHud();
+    A.shell.lockRotation(S.rotLock).then(function () { renderRot(); });
+  }
+
+  function renderRot() {
+    var st = A.shell.status();
+    $("rotNote").textContent = !S.rotLock ? "The screen follows the phone between the two sides of landscape."
+      : st.rotLock === "browser" ? "Locked: the browser holds this side."
+      : "Locked: if the screen turns over, ARCO turns back.";
+  }
+
+  /* -------------------------------------------------------- chord files */
+
+  function renderChordIo(msg) {
+    var n = A.chords.totalPresses();
+    $("chordIoNote").textContent = msg || (n ? n + " recorded press" + (n === 1 ? "" : "es") + " on this phone." : "No presses recorded yet.");
+  }
+
   /* -------------------------------------------------------------- latency */
 
   /* What the platform reports between the worklet and the speaker. Wireless
@@ -330,14 +436,14 @@ window.ARCO = window.ARCO || {};
     var l = A.engine.latency();
     if (!l || !(l.total > 0)) { el.textContent = A.engine.isReady() ? "Not reported by this browser." : "Shown once it is playing."; return; }
     var ms = Math.round(l.total * 1000);
-    el.textContent = "About " + ms + " ms to the speaker" + (l.output > 0.08 ? " — Bluetooth?" : "") + ".";
+    el.textContent = "About " + ms + " ms to the speaker" + (l.output > 0.08 ? ": Bluetooth?" : ".");
   }
 
   /* --------------------------------------------------------------- version */
 
   function renderVersion() {
     var st = A.update.state();
-    $("versionNote").textContent = "Version " + st.version + (st.ready ? " — newer ready" : "");
+    $("versionNote").textContent = "Version " + st.version + (st.ready ? ", newer ready" : "");
     $("versionCheck").textContent = st.ready ? "Reload to update" : "Check for updates";
   }
 
@@ -350,7 +456,7 @@ window.ARCO = window.ARCO || {};
       b.disabled = false;
       if (r === "ready") { renderVersion(); return; }
       b.textContent = r === "downloading" ? "Downloading…"
-        : r === "offline" ? "Offline — try later"
+        : r === "offline" ? "Offline, try later"
         : r === "unsupported" ? "Reload the page instead"
         : "Up to date";
       setTimeout(renderVersion, 2600);
@@ -379,7 +485,7 @@ window.ARCO = window.ARCO || {};
     fs.classList.toggle("on", st.fullscreen);
     fs.title = st.fullscreen ? "Leave fullscreen" : "Fullscreen";
     $("rowFull").hidden = !st.canFullscreen;
-    $("setFull").textContent = st.fullscreen ? "Leave fullscreen" : "Go fullscreen";
+    switched("setFull", st.fullscreen);
 
     /* Only offer installing when the browser has actually said it is possible.
      * iPhone never fires that event and has no Fullscreen API either, so it
@@ -389,6 +495,7 @@ window.ARCO = window.ARCO || {};
     $("startInstall").hidden = !canInstall;
     $("rowInstall").hidden = !canInstall;
     $("startIosNote").hidden = !iosHint;
+    renderRot();
   }
 
   function doInstall() {
@@ -418,13 +525,15 @@ window.ARCO = window.ARCO || {};
   function begin() {
     var btn = $("startBtn");
     btn.disabled = true;
-    btn.textContent = "tuning…";
+    btn.textContent = "Tuning…";
     /* The tone, the board and the mode go to the engine first: they travel
      * with the audio node when it is made, so the first note is already in
      * the right voice. */
     A.engine.setTone(S.tone);
     A.engine.setPedals(A.sound.board(S.tone));
     A.engine.setLite(S.lite);
+    /* The tap that starts is also the gesture a rotation lock needs. */
+    if (S.rotLock) A.shell.lockRotation(true).then(renderRot);
     A.engine.init().then(function () {
       return A.engine.resume();
     }).then(function () {
@@ -437,20 +546,46 @@ window.ARCO = window.ARCO || {};
       requestAnimationFrame(function (t) { last = t; frame(t); });
     }).catch(function (err) {
       btn.disabled = false;
-      btn.textContent = "try again";
+      btn.textContent = "Try again";
       $("startErr").textContent = err && err.message ? err.message : String(err);
       $("startErr").hidden = false;
     });
   }
 
+  /* ---------------------------------------------------------------- setup */
+
+  function showTab(name) {
+    var tabs = $("setupTabs").querySelectorAll("[data-tab]");
+    for (var i = 0; i < tabs.length; i++) {
+      var on = tabs[i].dataset.tab === name;
+      tabs[i].classList.toggle("on", on);
+      tabs[i].setAttribute("aria-selected", on ? "true" : "false");
+    }
+    var panes = document.querySelectorAll("#settings [data-pane]");
+    for (i = 0; i < panes.length; i++) panes[i].classList.toggle("on", panes[i].dataset.pane === name);
+  }
+
+  function openSetup(tab) {
+    closeDrawers();
+    renderLatency();
+    renderRot();
+    renderChordIo();
+    /* The chord pad's section means nothing on the arcs. */
+    if (tab) showTab(tab);
+    else if (S.layout === "arc" && $("setupTabs").querySelector(".on").dataset.tab === "chords") showTab("play");
+    $("settings").hidden = false;
+  }
+
   /* ------------------------------------------------------------------ init */
 
+  /* Delegated clicks on a group of buttons sharing an attribute. */
   function seg(id, attr, fn) {
     $(id).addEventListener("click", function (e) {
       var b = e.target.closest ? e.target.closest("[" + attr + "]") : null;
-      if (b) fn(b.getAttribute(attr));
+      if (b && this.contains(b)) fn(b.getAttribute(attr), b);
     });
   }
+  function onClick(id, fn) { $(id).addEventListener("click", fn); }
 
   function init() {
     S = A.input.state;
@@ -468,17 +603,10 @@ window.ARCO = window.ARCO || {};
       changed: function (what) {
         if (what === "data") syncHud();
         A.render.invalidate();
-      }
+      },
+      note: renderChordIo
     });
 
-    /* Populate selects */
-    var ms = $("modeSel");
-    T.MODE_ORDER.forEach(function (m) {
-      var o = document.createElement("option");
-      o.value = m;
-      o.textContent = T.MODES[m].label;
-      ms.appendChild(o);
-    });
     var ss = $("songSel");
     SONGS.forEach(function (s, i) {
       var o = document.createElement("option");
@@ -507,14 +635,14 @@ window.ARCO = window.ARCO || {};
     A.shell.init();
     A.shell.on(function (st) {
       syncShell(st);
-      /* Entering or leaving fullscreen changes the viewport; re-measure once the
-       * transition has settled so the neck uses the space it actually has. */
+      /* Entering or leaving fullscreen, or the page turning itself back to
+       * hold the rotation, changes the frame; re-measure once it settles. */
       setTimeout(function () { A.render.resize(); checkOrientation(); }, 130);
     });
-    $("btnFull").addEventListener("click", toggleFull);
-    $("setFull").addEventListener("click", toggleFull);
-    $("startInstall").addEventListener("click", doInstall);
-    $("setInstall").addEventListener("click", doInstall);
+    onClick("btnFull", toggleFull);
+    onClick("setFull", toggleFull);
+    onClick("startInstall", doInstall);
+    onClick("setInstall", doInstall);
 
     /* The portrait screen is itself the button: double-tap goes fullscreen and
      * rotates in one gesture. Bound here and not on the canvas, because a fast
@@ -533,87 +661,44 @@ window.ARCO = window.ARCO || {};
       });
     });
 
-    $("startBtn").addEventListener("click", begin);
+    onClick("startBtn", begin);
 
-    $("keyDown").addEventListener("click", function () { setKey(S.key - 1); });
-    $("keyUp").addEventListener("click", function () { setKey(S.key + 1); });
-    $("keyName").addEventListener("click", function () { setKey(S.key + 7); });   // circle of fifths
-
-    ms.addEventListener("change", function () {
-      S.mode = ms.value;
-      A.input.rebuildZones();
-      syncHud();
-      /* A select keeps focus after a choice, and a focused select eats the
-       * space bar that should be strumming. */
-      ms.blur();
-    });
-
-    /* ---- sound, chords, the screen ---- */
-    $("btnTone").addEventListener("click", function () {
-      if (A.sound.isOpen()) A.sound.close(); else A.sound.open();
-    });
-    $("btnChords").addEventListener("click", function () { setChordPad(!S.chordPad); });
-    $("btnSet").addEventListener("click", function () {
-      if (A.chordui.isOpen()) A.chordui.close(); else A.chordui.open();
-    });
-    $("btnHide").addEventListener("click", function () { setHideUI(true); });
-    $("uiShow").addEventListener("click", function () { setHideUI(false); });
-    $("setHide").addEventListener("click", function () { $("settings").hidden = true; setHideUI(!S.hideUI); });
-    $("setLite").addEventListener("click", function () { setLite(!S.lite); });
-
-    /* ---- the neck ---- */
+    /* ---- the toolbar ---- */
+    onClick("keyBtn", function () { if (keyOpen()) closeKeyPop(); else { closeDrawers(); openKeyPop(); } });
+    seg("keyGrid", "data-key", function (v) { setKey(parseInt(v, 10)); });
+    seg("modeList", "data-mode", function (v) { setMode(v); closeKeyPop(); });
+    seg("padSeg", "data-pad", function (v) { setChordPad(v === "chords"); });
     seg("shapeSeg", "data-shape", function (v) { S.shape = v; syncHud(); });
-    $("btnTap").addEventListener("click", function () { S.tap = !S.tap; syncHud(); });
-    $("layNeck").addEventListener("click", function () { setLayout("neck"); });
-    $("layArc").addEventListener("click", function () { setLayout("arc"); });
-    ts.addEventListener("change", function () {
-      S.tuning = ts.value;
-      regrip();
-      syncHud();
+    onClick("btnTap", function () { S.tap = !S.tap; syncHud(); });
+    onClick("btn7th", function () { S.sevenths = !S.sevenths; syncHud(); });
+    onClick("btnTone", function () {
+      if (A.sound.isOpen()) A.sound.close();
+      else { closeKeyPop(); A.sound.open(); }
     });
-    $("fretSel").addEventListener("change", function () {
-      S.frets = parseInt(this.value, 10) || 7;
-      syncHud();
-      A.render.resize();
+    onClick("btnSet", function () {
+      if (A.chordui.isOpen()) A.chordui.close();
+      else { closeKeyPop(); A.chordui.open(); }
     });
-    $("setView").addEventListener("click", function () { S.lowTop = !S.lowTop; regrip(); syncHud(); A.render.resize(); });
-    $("setHand").addEventListener("click", function () {
-      S.lefty = !S.lefty;
-      syncHud();
-      A.render.resize();
-    });
-    $("setDots").addEventListener("click", function () { S.scaleDots = !S.scaleDots; syncHud(); });
-    seg("bendSeg", "data-bend", function (v) { S.bendMax = parseInt(v, 10) || 0; syncHud(); });
-    seg("bodySeg", "data-body", function (v) {
-      if (v === S.body) return;
-      S.body = v === "strum" ? "strum" : "pick";
-      regrip();
-      syncHud();
-      A.render.resize();
-    });
-    seg("stringChips", "data-string", function (v) {
-      var bit = 1 << parseInt(v, 10);
-      var next = S.shown ^ bit;
-      /* At least one string stays: a neck with none is no instrument. */
-      if (!next) return;
-      S.shown = next;
-      regrip();
-      syncHud();
-      A.render.resize();
+    onClick("btnHide", function () { setHideUI(true); });
+    onClick("uiShow", function () { setHideUI(false); });
+    onClick("btnSettings", function () { openSetup(); });
+    onClick("settingsClose", function () { $("settings").hidden = true; });
+    $("settings").addEventListener("click", function (e) {
+      if (e.target === $("settings")) $("settings").hidden = true;
     });
 
-    $("versionCheck").addEventListener("click", checkVersion);
-    A.update.onState(renderVersion);
-
-    $("btn7th").addEventListener("click", function () { S.sevenths = !S.sevenths; syncHud(); });
-
-    $("btnLatch").addEventListener("click", function () {
+    onClick("btnLatch", function () {
       S.latch = !S.latch;
       if (S.latch) {
         S.latched = S.left ? { offset: S.left.offset, ring: S.left.ring } : { offset: 0, ring: 0 };
       } else {
         S.latched = null;
       }
+      syncHud();
+    });
+    onClick("btnLock", function () {
+      S.lock = !S.lock;
+      A.input.rebuildZones();
       syncHud();
     });
 
@@ -628,13 +713,75 @@ window.ARCO = window.ARCO || {};
       if (ev === "neck" || ev === "layout") A.render.invalidate();
     });
 
-    $("btnLock").addEventListener("click", function () {
-      S.lock = !S.lock;
-      A.input.rebuildZones();
+    /* ---- Setup ---- */
+    seg("setupTabs", "data-tab", function (v) { showTab(v); });
+    onClick("layNeck", function () { setLayout("neck"); });
+    onClick("layArc", function () { setLayout("arc"); });
+    ts.addEventListener("change", function () {
+      S.tuning = ts.value;
+      regrip();
+      syncHud();
+      ts.blur();
+    });
+    seg("stringChips", "data-string", function (v) {
+      var next = S.shown ^ (1 << parseInt(v, 10));
+      /* At least one string stays: a neck with none is no instrument. */
+      if (!next) return;
+      S.shown = next;
+      regrip();
+      syncHud();
+      A.render.resize();
+    });
+    seg("fretSeg", "data-frets", function (v) {
+      S.frets = parseInt(v, 10) || 7;
+      syncHud();
+      A.render.resize();
+    });
+    seg("bendSeg", "data-bend", function (v) { S.bendMax = parseInt(v, 10) || 0; syncHud(); });
+    seg("bodySeg", "data-body", function (v) {
+      if (v === S.body) return;
+      S.body = v === "strum" ? "strum" : "pick";
+      regrip();
+      syncHud();
+      A.render.resize();
+    });
+    seg("viewSeg", "data-view", function (v) {
+      var top = v === "top";
+      if (top === S.lowTop) return;
+      S.lowTop = top;
+      regrip();
+      syncHud();
+      A.render.resize();
+    });
+    seg("handSeg", "data-hand", function (v) {
+      S.lefty = v === "left";
+      syncHud();
+      A.render.resize();
+    });
+    onClick("setDots", function () { S.scaleDots = !S.scaleDots; syncHud(); });
+    seg("reachSeg", "data-reach", function (v) {
+      S.reach = parseFloat(v);
+      syncHud();
+      A.render.resize();
+    });
+    onClick("octDown", function () { S.octave = Math.max(1, S.octave - 1); syncHud(); });
+    onClick("octUp", function () { S.octave = Math.min(5, S.octave + 1); syncHud(); });
+    seg("invertSeg", "data-invert", function (v) {
+      S.invert = v === "bass";
+      /* A bow already riding a lane would otherwise keep driving the string it
+       * used to be on. */
+      A.input.silenceBows();
       syncHud();
     });
 
-    $("setTilt").addEventListener("click", function () {
+    seg("liftSeg", "data-lift", function (v) { S.liftMute = v === "mute"; syncHud(); });
+    onClick("openChords", function () { $("settings").hidden = true; A.chordui.open(); });
+    onClick("chordExport", function () { A.chordui.exportChords(); });
+    onClick("chordImport", function () { A.chordui.importChords(); });
+
+    onClick("openTone", function () { $("settings").hidden = true; A.sound.open(); });
+    onClick("setLite", function () { setLite(!S.lite); });
+    onClick("setTilt", function () {
       if (S.motion) {
         A.input.disableMotion();
         syncHud();
@@ -645,42 +792,18 @@ window.ARCO = window.ARCO || {};
         });
       }
     });
-
-    $("btnSettings").addEventListener("click", function () {
-      A.sound.close();
-      A.chordui.close();
-      renderLatency();
-      $("settings").hidden = false;
-    });
-    $("settingsClose").addEventListener("click", function () { $("settings").hidden = true; });
-    $("settings").addEventListener("click", function (e) {
-      if (e.target === $("settings")) $("settings").hidden = true;
-    });
-
-    $("reachSel").addEventListener("change", function () {
-      S.reach = parseFloat(this.value);
-      syncHud();
-      A.render.resize();
-    });
-    $("octDown").addEventListener("click", function () {
-      S.octave = Math.max(1, S.octave - 1); syncHud();
-    });
-    $("octUp").addEventListener("click", function () {
-      S.octave = Math.min(5, S.octave + 1); syncHud();
-    });
-    $("setInvert").addEventListener("click", function () {
-      S.invert = !S.invert;
-      /* A bow already riding a lane would otherwise keep driving the string it
-       * used to be on. */
-      A.input.silenceBows();
-      syncHud();
-    });
-    $("btnCalibrate").addEventListener("click", function () {
+    onClick("btnCalibrate", function () {
       A.input.calibrate();
       var b = this;
       b.textContent = "Zeroed";
       setTimeout(function () { b.textContent = "Set neutral pose"; }, 1200);
     });
+
+    onClick("setHide", function () { $("settings").hidden = true; setHideUI(!S.hideUI); });
+    onClick("setRot", function () { setRotLock(!S.rotLock); });
+
+    onClick("versionCheck", checkVersion);
+    A.update.onState(renderVersion);
 
     function toggleLearn() {
       if (trainer.on) { stopTrainer(); }
@@ -688,20 +811,20 @@ window.ARCO = window.ARCO || {};
         if (S.chordPad) setChordPad(false);
         startSong(parseInt($("songSel").value, 10) || 0);
       }
-      $("btnLearn").classList.toggle("on", trainer.on);
+      toggled("btnLearn", trainer.on);
       $("setLearn").textContent = trainer.on ? "Stop" : "Start";
     }
-    $("btnLearn").addEventListener("click", toggleLearn);
-    $("setLearn").addEventListener("click", function () { $("settings").hidden = true; toggleLearn(); });
+    onClick("btnLearn", toggleLearn);
+    onClick("setLearn", function () { $("settings").hidden = true; toggleLearn(); });
     $("songSel").addEventListener("change", function () {
       if (trainer.on) startSong(parseInt(this.value, 10));
     });
-    $("trainerClose").addEventListener("click", function () {
+    onClick("trainerClose", function () {
       stopTrainer();
-      $("btnLearn").classList.remove("on");
+      toggled("btnLearn", false);
       $("setLearn").textContent = "Start";
     });
-    $("trainerKey").addEventListener("click", function () {
+    onClick("trainerKey", function () {
       /* Prove the point: jump to a random new key mid-song. */
       var k;
       do { k = Math.floor(Math.random() * 12); } while (k === S.key);
@@ -712,20 +835,28 @@ window.ARCO = window.ARCO || {};
       renderTrainer();
     });
 
-    /* Escape backs out one layer at a time: the sheet, a drawer, Setup, then
-     * the hidden controls. Caught before info.js's own listener so a single
-     * press never closes two things. */
+    /* A tap anywhere outside the key picker closes it, the way a menu does. */
+    document.addEventListener("pointerdown", function (e) {
+      if (!keyOpen()) return;
+      var t = e.target;
+      if ($("keyPop").contains(t) || $("keyBtn").contains(t)) return;
+      closeKeyPop();
+    }, true);
+
+    /* Escape backs out one layer at a time: the sheet, a drawer or the key
+     * picker, Setup, then the hidden controls. Caught before info.js's own
+     * listener so a single press never closes two things. */
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Escape") return;
       if (A.info.isOpen()) return;
       var t = e.target;
       if (t && /^(input|select|textarea)$/i.test(t.tagName)) return;
-      if (A.sound.close() || A.chordui.close()) { e.stopImmediatePropagation(); return; }
+      if (closeDrawers()) { e.stopImmediatePropagation(); return; }
       if (!$("settings").hidden) { $("settings").hidden = true; e.stopImmediatePropagation(); return; }
       if (S.hideUI) { setHideUI(false); e.stopImmediatePropagation(); }
     }, true);
 
-    window.addEventListener("resize", checkOrientation);
+    window.addEventListener("resize", function () { checkOrientation(); if (keyOpen()) openKeyPop(); });
     window.addEventListener("orientationchange", function () { setTimeout(checkOrientation, 250); });
     document.addEventListener("visibilitychange", function () {
       if (document.visibilityState === "visible" && $("start").hidden) keepAwake();

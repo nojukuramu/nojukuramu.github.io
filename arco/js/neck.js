@@ -29,6 +29,9 @@
  *          up, hard or soft, is read off the swipe itself; a tap is a chuck.
  *   CHORDS The chord pad: the neck stops sounding and only watches the hand,
  *          and the body strums whichever chord js/chords.js says it is making.
+ *          Changing chord under ringing strings moves them to the new notes at
+ *          once, like a fretting hand on a sounding guitar; lifting the hand
+ *          lets them go, and stops them if it does not come straight back.
  *
  * Strings are numbered by pitch: 0 is the low E, 5 the high e. Lanes are
  * numbered down the screen, and which string sits in which lane is a setting
@@ -84,13 +87,15 @@ window.ARCO = window.ARCO || {};
   var probe = null;
 
   /* The notch and the home indicator. A canvas that fills the screen gets no
-   * help from CSS here, so the insets are read off an element that has them. */
+   * help from CSS here, so the insets are read off an element that has them —
+   * through arco.css's --sa* properties, which swap sides when the page is
+   * turned half a turn to hold the rotation. */
   function insets() {
     try {
       if (!probe) {
         probe = document.createElement("div");
         probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;" +
-          "padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+          "padding:var(--sat,0px) var(--sar,0px) var(--sab,0px) var(--sal,0px)";
         document.body.appendChild(probe);
       }
       var cs = getComputedStyle(probe);
@@ -103,6 +108,8 @@ window.ARCO = window.ARCO || {};
     }
   }
 
+  function boxOf(el) { return A.shell && A.shell.pageRect ? A.shell.pageRect(el) : el.getBoundingClientRect(); }
+
   function layout(W, H) {
     var ins = insets();
     /* With the controls hidden the neck runs up to the notch; otherwise it
@@ -112,11 +119,11 @@ window.ARCO = window.ARCO || {};
     var barB = ins.t;
     if (!S.hideUI) {
       var bar = document.getElementById("bar");
-      barB = bar ? bar.getBoundingClientRect().bottom : 36;
+      barB = bar ? boxOf(bar).bottom : 36;
     }
     ["trainer", "recbar"].forEach(function (id) {
       var el = document.getElementById(id);
-      if (el && !el.hidden) barB = Math.max(barB, el.getBoundingClientRect().bottom);
+      if (el && !el.hidden) barB = Math.max(barB, boxOf(el).bottom);
     });
     var inL = S.lefty ? ins.r : ins.l;
     var inR = S.lefty ? ins.l : ins.r;
@@ -292,7 +299,29 @@ window.ARCO = window.ARCO || {};
 
   /* On the chord pad nothing is fretted by hand: the chord is the hand. */
   var CHORD_HAND = { id: "chord", bend: 0, stops: [], mutes: [] };
-  function padChord() { return S.chordPad && A.chords ? A.chords.current() : null; }
+  /* The chord the strings are tuned to, which is not always the chord on the
+   * screen. Fingers land one at a time, and for the moment between them two
+   * fingers of a C are an Em: retuning ringing strings to every chord the
+   * hand passes through on its way would be a warble of hammer-ons, not a
+   * change. So the strings follow once the hand has stopped changing for
+   * SETTLE_MS (js/chords.js shows the chord at once); a stroke does not
+   * wait, and plays what the hand is making as it lands. */
+  var SETTLE_MS = 60;
+  var sounding = null;     // chord id
+  var soundPend = null;    // { from } — a change the strings have not heard yet
+  var padAt = 0;           // when a finger last landed on or left the pad
+
+  function padChord() {
+    if (!S.chordPad || !A.chords) return null;
+    if (!soundPend) {
+      /* Nothing pending: a chord chosen without a hand (the keyboard, the
+       * list) or a reset has nothing to wait for. */
+      var c = A.chords.current();
+      sounding = c ? c.id : null;
+      return c;
+    }
+    return sounding ? A.chords.chord(sounding) : null;
+  }
 
   /* Per string: the highest fret held, and the finger holding it. */
   function held() {
@@ -458,6 +487,7 @@ window.ARCO = window.ARCO || {};
 
     var f = fretAt(x, fg.fret);
     if (f !== fg.fret) slide(fg, f);
+    squeakOf(fg, now);
 
     /* A bend pushes the string across the neck, and the note only ever goes
      * up. The direction is whichever way the finger first leaves, so a
@@ -474,6 +504,21 @@ window.ARCO = window.ARCO || {};
    * every one of those pixels past the dead zone is a sour note. Bigger
    * lanes get a bigger allowance, so a firm press on a tablet stays in tune. */
   function bendDead() { return clamp(g.bendUnit * 0.2, 8, 14); }
+
+  /* A finger sliding along a wound string squeaks, faster for a faster
+   * slide. Measured over the last 50 ms or so, and only once the finger has
+   * really travelled: a resting finger's jitter, frame to frame, looks fast
+   * and goes nowhere. The worklet decides which strings are wound, and stops
+   * by itself when the reports stop. */
+  function squeakOf(fg, now) {
+    if (S.instrument !== "guitar") return;
+    var ref = null;
+    for (var i = fg.hist.length - 1; i >= 0; i--) { if (now - fg.hist[i].t >= 45) { ref = fg.hist[i]; break; } }
+    if (!ref) return;
+    var dx = Math.abs(fg.x - ref.x) / g.fw;
+    var rate = dx > 0.18 ? dx / ((now - ref.t) / 1000) : 0;
+    for (var k = 0; k < fg.stops.length; k++) A.engine.squeak(fg.stops[k].s, rate);
+  }
 
   /* Lifting stops the string, as it does on a neck. Flicking off — a finger
    * still moving across the string as it leaves — is a pull-off instead, and
@@ -495,6 +540,7 @@ window.ARCO = window.ARCO || {};
     delete fingers[fg.id];
     var after = held();
     if (latest === fg) latest = pickLatest();
+    for (var q = 0; q < fg.stops.length; q++) A.engine.squeak(fg.stops[q].s, 0);
 
     for (var k = 0; k < fg.stops.length; k++) {
       var s = fg.stops[k].s;
@@ -699,9 +745,23 @@ window.ARCO = window.ARCO || {};
     for (var s = 0; s < STRINGS; s++) if (c.frets[s] < 0 && live[s]) mute(s);
   }
 
+  /* On the chord pad a stroke first asks the hand what it is making right
+   * now — a chord changed a moment before the stroke is the chord the
+   * stroke plays — and with no chord held, the fretting hand is lying across
+   * the strings: the stroke is a dead, muted scratch. */
+  function padHolding() {
+    if (!S.chordPad) return true;
+    A.chords.commit(performance.now());
+    settleSound(true);
+    /* Setup can keep the chord after the hand lifts, the way the pad used to:
+     * then there is always a chord to strum once one has been made. */
+    return A.chords.holding() || (!S.liftMute && !!padChord());
+  }
+
   function stroke(down, speed, pm, x) {
-    var h = held();
     var strength = clamp((speed - 0.25) / 1.6, 0, 1);
+    if (!padHolding()) { scratch(down, strength); pickTone = toneAt(x); return; }
+    var h = held();
     var list = strumList(down);
     /* A light upstroke catches the top strings and stops. */
     if (!down && strength < 0.35 && list.length > 4) list = list.slice(0, 4);
@@ -709,13 +769,32 @@ window.ARCO = window.ARCO || {};
     var gap = clamp(24 - 11 * speed, 4, 22) / 1000;
     var tone = pm ? 0.22 : clamp((down ? 0.45 : 0.58) + 0.25 * strength, 0, 1);
     quietX();
-    for (var i = 0; i < list.length; i++) attack(list[i], pm ? amp * 1.15 : amp, tone, pm ? 1 : 0, h, i * gap);
+    /* No two strings of a real strum are struck alike: the pick meets the
+     * first ones of a stroke a little harder, and each lands a fraction of a
+     * millisecond early or late. Without it a strum is a machine's. */
+    var last = Math.max(1, list.length - 1);
+    for (var i = 0; i < list.length; i++) {
+      var lean = 1.06 - 0.12 * (i / last);
+      var a = amp * lean * (0.93 + Math.random() * 0.14);
+      var d = Math.max(0, i * gap + (i ? (Math.random() - 0.5) * 0.0016 : 0));
+      attack(list[i], pm ? a * 1.15 : a, clamp(tone + (Math.random() - 0.5) * 0.06, 0, 1), pm ? 1 : 0, h, d);
+    }
     pickTone = toneAt(x);
     lastStroke = { t: performance.now(), down: down, strength: strength, pm: pm, chuck: false };
   }
 
+  /* Strings that the hand is resting on, struck: all attack, no note. */
+  function scratch(down, strength) {
+    var h = held(), list = [];
+    for (var s = 0; s < STRINGS; s++) if (shown(s)) list.push(s);
+    if (!down) list.reverse();
+    for (var i = 0; i < list.length; i++) attack(list[i], 0.12 + 0.1 * strength, 0.3, 1.3, h, i * 0.004);
+    lastStroke = { t: performance.now(), down: down, strength: strength, pm: true, chuck: true };
+  }
+
   /* The heel of the hand slapped across the strings: all attack, no note. */
   function chuck() {
+    if (!padHolding()) { scratch(true, 0.6); return; }
     var h = held();
     var list = strumList(true);
     quietX();
@@ -748,6 +827,7 @@ window.ARCO = window.ARCO || {};
 
   function padTouchDown(id, x, y, now) {
     padTouches[id] = { x: x, y: y };
+    padAt = now;
     A.chords.touchDown(id, fretCoord(x), stringCoord(y), now);
   }
 
@@ -757,17 +837,76 @@ window.ARCO = window.ARCO || {};
     A.chords.touchMove(id, fretCoord(x), stringCoord(y), now);
   }
 
-  /* A new chord is a new hand on the neck: strings whose note changes stop
-   * ringing, as they do when real fingers lift and land somewhere else, and
-   * strings it shares ring on. */
+  /* A new chord under ringing strings is a fretting hand moving on a
+   * sounding guitar. A string whose note changes goes to the new one and
+   * rings on — a hammer or a slide, not a new pick — so a strum of one chord
+   * carries into the next as soon as the hand has made it, without waiting
+   * for another stroke. A string the new chord marks x is stopped; one that
+   * keeps its fret never notices. */
   function chordChanged(from, to) {
     if (!S.chordPad) return;
-    var a = from ? A.chords.chord(from) : null, b = to ? A.chords.chord(to) : null;
-    for (var s = 0; s < STRINGS; s++) {
-      var fa = a ? a.frets[s] : 0, fb = b ? b.frets[s] : 0;
-      if (fa !== fb && live[s]) mute(s);
+    if (!soundPend) soundPend = { from: sounding };
+    padAt = performance.now();
+    /* With no hand on the pad nothing more is coming: the keyboard, or a
+     * chord picked from the list. */
+    if (!A.chords.pressing()) settleSound(false);
+  }
+
+  /* The strings take the hand's chord. `quiet` is for a stroke about to land
+   * on them: it strikes every string it plays afresh, so a hammer-on first
+   * would only be a click under the strum. */
+  function settleSound(quiet) {
+    var p = soundPend;
+    if (!p) return;
+    soundPend = null;
+    var c = A.chords.current();
+    sounding = c ? c.id : null;
+    if (p.from === sounding) return;
+    var a = p.from ? A.chords.chord(p.from) : null;
+    var h = held();
+    if (c) {
+      for (var s = 0; s < STRINGS; s++) {
+        var fa = a ? a.frets[s] : 0, fb = c.frets[s];
+        if (fb < 0) { if (live[s]) mute(s); continue; }
+        if (!quiet && fa !== fb && ringing(s)) legato(s, 0.04 + Math.min(0.08, energy(s) * 0.5), h);
+      }
     }
-    syncPitch();
+    syncPitch(h);
+  }
+
+  function soundTick(now) {
+    if (soundPend && now - padAt >= SETTLE_MS) settleSound(false);
+  }
+
+  /* The hand leaving the pad is the fretting hand leaving the strings: what
+   * it held starts to die at once and is stopped LIFT_GRACE later — unless it
+   * comes back first. A quick change of chord takes about that long, and the
+   * strings then carry on into the new chord instead of dying under it. */
+  var LIFT_GRACE = 130;
+  var LIFT_SOFT = 0.4;
+  var liftAt = 0;
+
+  function handHold(on) {
+    if (!S.chordPad) return;
+    var s;
+    if (!on) {
+      /* The hand made its chord and left: that is the chord it let go of. */
+      settleSound(false);
+      if (!S.liftMute) return;
+      liftAt = performance.now();
+      for (s = 0; s < STRINGS; s++) if (live[s]) A.engine.damp(s, LIFT_SOFT);
+      return;
+    }
+    if (!liftAt) return;
+    liftAt = 0;
+    var c = padChord();
+    for (s = 0; s < STRINGS; s++) if (live[s] && c && c.frets[s] >= 0) A.engine.damp(s, 0);
+  }
+
+  function liftTick(now) {
+    if (!liftAt || now - liftAt < LIFT_GRACE) return;
+    liftAt = 0;
+    for (var s = 0; s < STRINGS; s++) if (live[s]) mute(s);
   }
 
   /* ------------------------------------------------------ the position rail */
@@ -837,6 +976,7 @@ window.ARCO = window.ARCO || {};
     if (fg) { if (p) { fg.x = lx(p.x); fg.y = p.y; } lift(fg); syncPitch(); return; }
     if (padTouches[e.pointerId]) {
       delete padTouches[e.pointerId];
+      padAt = now;
       A.chords.touchUp(e.pointerId, now);
       return;
     }
@@ -877,7 +1017,7 @@ window.ARCO = window.ARCO || {};
   function tick(dt) {
     if (!g) return;
     var now = performance.now();
-    if (S.chordPad && A.chords) A.chords.tick(now);
+    if (S.chordPad && A.chords) { A.chords.tick(now); soundTick(now); liftTick(now); }
     var h = held();
     /* Tilt bends every string at once, and nothing else announces it. */
     syncPitch(h);
@@ -954,6 +1094,7 @@ window.ARCO = window.ARCO || {};
   /* The space bar: one downstroke, string by string, timed on the audio
    * thread. */
   function strumAll() {
+    if (!padHolding()) { scratch(true, 0.5); return; }
     var h = held(), x = g.xb + (g.xm - g.xb) * 0.5, t = toneAt(x), k = 0;
     quietX();
     for (var s = 0; s < STRINGS; s++) if (strummable(s)) attack(s, 0.26, 0.3 + 0.45 * t, 0, h, (k++) * 0.018);
@@ -974,6 +1115,10 @@ window.ARCO = window.ARCO || {};
     rail = null;
     latest = null;
     lastStroke = null;
+    liftAt = 0;
+    soundPend = null;
+    sounding = null;
+    padAt = 0;
     if (A.chords) A.chords.reset();
     for (var s = 0; s < STRINGS; s++) { live[s] = false; lastHz[s] = 0; lastBow[s] = -1; }
   }
@@ -998,7 +1143,10 @@ window.ARCO = window.ARCO || {};
 
   function init() {
     S = A.input.state;
-    if (A.chords) A.chords.on(function (what, d) { if (what === "chord") chordChanged(d.from, d.to); });
+    if (A.chords) A.chords.on(function (what, d) {
+      if (what === "chord") chordChanged(d.from, d.to);
+      else if (what === "hold") handHold(d.on);
+    });
   }
 
   A.neck = {
@@ -1033,6 +1181,7 @@ window.ARCO = window.ARCO || {};
     lastStroke: function () { return lastStroke; },
     bendDead: bendDead,
     busy: busy,
+    lifting: function () { return !!liftAt; },
     shapeName: shapeName,
     shapeFor: shapeFor,
     strummable: strummable,

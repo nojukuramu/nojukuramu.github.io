@@ -18,7 +18,7 @@
  */
 "use strict";
 
-var VERSION = "arco-v4";
+var VERSION = "arco-v5";
 var SHELL = VERSION + "-shell";
 
 var SHELL_FILES = [

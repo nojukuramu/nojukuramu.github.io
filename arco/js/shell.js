@@ -13,6 +13,18 @@
  * iPhone Safari has no Fullscreen API and no orientation lock, so on that one
  * platform installing is the only real route to fullscreen. The UI says so
  * rather than offering a button that silently does nothing.
+ *
+ * Rotation lock. Landscape has two sides, and a phone tipped past upright
+ * while playing flips the whole instrument over mid-riff. Where the browser
+ * will lock to one side — fullscreen or installed, on Android — it is asked
+ * to. Where it will not (iPhone, a plain browser tab, most desktops), the
+ * page does it itself: when the screen turns to the other side, the page
+ * turns back by half a turn, so the strings stay where the hands are. The
+ * input and the safe-area insets are mirrored to match (see input.js and the
+ * --sa* properties in arco.css). The two layers are the shape of
+ * hacks/js/orient.js (whose real lock came from here): its toApp() is
+ * input.js's local(), its appRect() is pageRect() below, with a half turn
+ * where it has a quarter.
  */
 window.ARCO = window.ARCO || {};
 (function (A) {
@@ -50,7 +62,9 @@ window.ARCO = window.ARCO || {};
       canFullscreen: canFullscreen(),
       installed: isInstalled(),
       installable: !!deferredPrompt,
-      ios: isIOS
+      ios: isIOS,
+      rotLock: rot.on ? (rot.hard ? "browser" : "page") : "off",
+      flipped: rot.flipped
     };
   }
 
@@ -77,15 +91,91 @@ window.ARCO = window.ARCO || {};
     }
   }
 
-  function lockLandscape() {
+  function lockTo(type) {
     var o = screen.orientation;
     if (!o || !o.lock) return Promise.reject(new Error("no-lock"));
     try {
-      var r = o.lock("landscape");
+      var r = o.lock(type);
       return r && r.then ? r : Promise.resolve();
     } catch (e) {
       return Promise.reject(e);
     }
+  }
+
+  function lockLandscape() { return lockTo(rot.on && rot.side ? rot.side : "landscape"); }
+
+  /* ------------------------------------------------------- rotation lock */
+
+  /* Which landscape side the screen is on now. The angle is the reliable part
+   * across browsers (iOS has only window.orientation); the type names are
+   * made up from it. */
+  function screenAngle() {
+    if (screen.orientation && typeof screen.orientation.angle === "number") return screen.orientation.angle;
+    if (typeof window.orientation === "number") return window.orientation;
+    return 0;
+  }
+  function sideNow() {
+    var a = ((screenAngle() % 360) + 360) % 360;
+    if (a === 90) return "landscape-primary";
+    if (a === 270) return "landscape-secondary";
+    return window.innerWidth >= window.innerHeight ? "landscape-primary" : "portrait";
+  }
+
+  var rot = { on: false, side: null, hard: false, flipped: false };
+
+  /* An element's box in the page's own terms. getBoundingClientRect()
+   * answers in the screen's, which run the other way round while the page
+   * is turned half a turn — about its middle, the body filling the screen. */
+  function pageRect(el) {
+    var r = el.getBoundingClientRect();
+    if (!rot.flipped) return r;
+    var W = window.innerWidth, H = window.innerHeight;
+    return { left: W - r.right, right: W - r.left, top: H - r.bottom, bottom: H - r.top, width: r.width, height: r.height };
+  }
+
+  function setFlip(f) {
+    if (f === rot.flipped) return;
+    rot.flipped = f;
+    document.documentElement.classList.toggle("flip180", f);
+    emit();
+  }
+
+  /* With the page doing the locking, every turn of the screen is checked: the
+   * other landscape side is turned back; portrait is left alone (the page
+   * asks to be turned sideways there anyway). */
+  function checkSide() {
+    if (!rot.on || rot.hard) { setFlip(false); return; }
+    var now = sideNow();
+    if (now === "portrait") { setFlip(false); return; }
+    setFlip(now !== rot.side);
+  }
+
+  /* on: lock to the side the screen is on now. Resolves with how: "browser"
+   * when the browser holds it, "page" when the page does, "off". */
+  function lockRotation(on) {
+    rot.on = !!on;
+    if (!rot.on) {
+      rot.side = null;
+      var was = rot.hard;
+      rot.hard = false;
+      setFlip(false);
+      emit();
+      /* Back to either landscape side, where the browser allows a lock at all. */
+      return (was ? lockTo("landscape").catch(function () {}) : Promise.resolve()).then(function () { return "off"; });
+    }
+    var side = sideNow();
+    rot.side = side === "portrait" ? "landscape-primary" : side;
+    return lockTo(rot.side).then(function () {
+      rot.hard = true;
+      setFlip(false);
+      emit();
+      return "browser";
+    }, function () {
+      rot.hard = false;
+      checkSide();
+      emit();
+      return "page";
+    });
   }
 
   /* Fullscreen first, then the rotation lock — Chrome only honours a lock while
@@ -171,8 +261,24 @@ window.ARCO = window.ARCO || {};
       emit();
     });
 
-    document.addEventListener("fullscreenchange", emit);
-    document.addEventListener("webkitfullscreenchange", emit);
+    /* Leaving fullscreen takes the browser's lock away with it, and coming
+     * back is a chance to have it again; either way the page covers the gap. */
+    function fsChanged() {
+      if (rot.on) {
+        if (fsElement()) {
+          lockTo(rot.side).then(function () { rot.hard = true; setFlip(false); emit(); }, function () { rot.hard = false; checkSide(); });
+        } else if (!isInstalled()) {
+          rot.hard = false;
+          checkSide();
+        }
+      }
+      emit();
+    }
+    document.addEventListener("fullscreenchange", fsChanged);
+    document.addEventListener("webkitfullscreenchange", fsChanged);
+    window.addEventListener("orientationchange", checkSide);
+    window.addEventListener("resize", checkSide);
+    if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener("change", checkSide);
   }
 
   A.shell = {
@@ -184,6 +290,9 @@ window.ARCO = window.ARCO || {};
     install: install,
     onDoubleTap: onDoubleTap,
     isInstalled: isInstalled,
+    lockRotation: lockRotation,
+    flipped: function () { return rot.flipped; },
+    pageRect: pageRect,
     on: function (fn) { listeners.push(fn); }
   };
 })(window.ARCO);

@@ -187,7 +187,7 @@ function sandbox() {
     layout: "neck", tuning: "standard", frets: 7, pos: 1, lefty: false, lowTop: false,
     tap: true, shape: "note", scaleDots: true, key: 0, mode: "major", sevenths: false,
     instrument: "guitar", tone: "acoustic", motion: false, tiltLR: 0, tiltFB: 0,
-    bendMax: 2, shown: 63, body: "pick", chordPad: false, hideUI: false, lite: false,
+    bendMax: 2, shown: 63, body: "pick", chordPad: false, hideUI: false, lite: false, liftMute: true,
     ringVis: [0, 0, 0, 0, 0, 0]
   };
   var engine = {
@@ -196,6 +196,7 @@ function sandbox() {
     },
     damp: function (s, amt) { calls.push({ op: "damp", s: s, amt: amt }); },
     setFreq: function (s, hz) { calls.push({ op: "freq", s: s, hz: hz }); },
+    squeak: function (s, v) { calls.push({ op: "squeak", s: s, v: v }); },
     setBow: function () {}, setContact: function () {}, setBright: function () {},
     energy: function () { return energy; },
     preset: function () { return { bendRange: 2, bright: 0.62 }; }
@@ -326,6 +327,31 @@ clock += 16; N.move(ev(13), { x: sl.x + g.fw * 0.8, y: sl.y }, clock);
 clock += 16; N.move(ev(13), { x: sl.x + g.fw * 1.6, y: sl.y }, clock);
 N.up(ev(13), { x: sl.x + g.fw * 1.6, y: sl.y });
 check("a slide that ends in a lift stops the string rather than ringing it open", !!last("damp", 2));
+
+/* A finger travelling along a string squeaks, more for a faster slide; one
+ * resting on it, however much it trembles, does not. Which strings are wound
+ * is the worklet's business: the neck reports every slide. */
+function slideSqueak(id, s, step) {
+  var a = at(s, 2), top = 0;
+  calls = [];
+  N.down(ev(id), a);
+  for (var k = 1; k <= 10; k++) { clock += 16; N.move(ev(id), { x: a.x + g.fw * step * k, y: a.y }, clock); }
+  calls.forEach(function (c) { if (c.op === "squeak" && c.s === s) top = Math.max(top, c.v); });
+  return { top: top, end: { x: a.x + g.fw * step * 10, y: a.y } };
+}
+var slow = slideSqueak(14, 1, 0.1);
+N.up(ev(14), slow.end);
+var fast = slideSqueak(15, 1, 0.4);
+check("a slide along a string squeaks, more for a faster one", slow.top > 0 && fast.top > slow.top * 2,
+  slow.top.toFixed(1) + " vs " + fast.top.toFixed(1) + " frets/s");
+clock += 100;
+calls = [];
+for (var jk = 1; jk <= 12; jk++) { clock += 16; N.move(ev(15), { x: fast.end.x + (jk % 2 ? 3 : -3), y: fast.end.y + (jk % 3) }, clock); }
+check("a finger resting on the string, trembling, makes no squeak",
+  !calls.some(function (c) { return c.op === "squeak" && c.v > 0; }));
+N.up(ev(15), fast.end);
+var sq0 = last("squeak", 1);
+check("and lifting it stops the squeak", !!sq0 && sq0.v === 0);
 
 calls = [];
 energy = [0, 0, 0, 0, 0, 0];
@@ -529,16 +555,20 @@ function press(pts, holdMs) {
   N.tick(0.016);
   return ids;
 }
-function release(ids) { ids.forEach(function (id) { clock += 8; N.up(ev(id), null, clock); }); clock += 150; N.tick(0.016); }
+function release(ids, after) {
+  ids.forEach(function (id) { clock += 8; N.up(ev(id), null, clock); });
+  clock += after === undefined ? 150 : after;
+  N.tick(0.016);
+}
 /* The screen point of fret u (column middle) on string v, through the lanes. */
 function padAt(u, v) {
   var x = u <= 0 ? (g.x0 + g.xn) / 2 + u * (g.xn - g.x0) : g.xn + (u - S.pos + 0.5) * g.fw;
   var y = g.top + (N.laneOf(Math.round(v)) + 0.5 + (Math.round(v) - v) * (S.lowTop ? -1 : 1)) * g.laneH;
   return { x: x, y: y };
 }
-function strumNow() {
+function strumNow(lead) {
   var from = calls.length;
-  clock += 200;
+  clock += lead === undefined ? 200 : lead;
   var x = (g.xb + g.xm) / 2;
   N.down(ev(90), { x: x, y: mid + 60 }, clock);
   for (var k = 1; k <= 6; k++) { clock += 5; N.move(ev(90), { x: x, y: mid + 60 - 20 * k }, clock); }
@@ -546,29 +576,100 @@ function strumNow() {
   return calls.slice(from);
 }
 
+/* The stand-in engine says whether the strings are still sounding, as the
+ * real one does from the worklet. */
+function ring(on) { energy = [0, 0, 0, 0, 0, 0].map(function () { return on ? 0.05 : 0; }); }
+function plucksOf(list) {
+  var out = {};
+  list.forEach(function (c) { if (c.op === "pluck") out[c.s] = c; });
+  return out;
+}
+function plays(list, name) {
+  var f = C.chord("b:" + name).frets, p = plucksOf(list);
+  return f.every(function (fr, s) { return fr < 0 ? !p[s] : !!p[s] && near(p[s].hz, hz(STD[s] + fr)); });
+}
+var G_HAND = [[3, 0], [2, 1], [3, 5]], C_HAND = [[3, 1], [2, 2], [1, 4]];
+
 calls = [];
-var G = press([[3, 0], [2, 1], [3, 5]]);
+var G = press(G_HAND);
 check("touching the pad plays nothing by itself, tap or no tap", !calls.some(function (c) { return c.op === "pluck"; }));
 check("a G shape on the pad is recognised as G", !!C.current() && C.current().name === "G", C.current() ? C.current().name : "none");
 var st = strumNow();
-var gp = {};
-st.forEach(function (c) { if (c.op === "pluck") gp[c.s] = c.hz; });
-var gOk = [3, 2, 0, 0, 0, 3].every(function (f, s) { return gp[s] && near(gp[s], hz(STD[s] + f)); });
-check("and the body strums it on all six strings, at the chord's frets", gOk, JSON.stringify(gp));
-release(G);
-check("lifting the hand keeps the chord", !!C.current() && C.current().name === "G");
+check("and the body strums it on all six strings, at the chord's frets", plays(st, "G"), JSON.stringify(plucksOf(st)));
+ring(true);
 
-calls = [];
-var Cc = press([[3, 1], [2, 2], [1, 4]]);
+/* The hand leaving the pad is the fretting hand leaving the strings. */
+var mark = calls.length;
+release(G, 0);
+var soft = calls.slice(mark).filter(function (c) { return c.op === "damp"; });
+check("lifting the hand lets the chord go, and its strings start to fade at once",
+  !C.holding() && N.lifting() && soft.length === 6 && soft.every(function (c) { return c.amt > 0 && c.amt < 0.9; }),
+  JSON.stringify(soft));
+clock += 140; N.tick(0.016);
+var hard = calls.slice(mark).filter(function (c) { return c.op === "damp" && c.amt >= 0.9; });
+check("and stop when it does not come straight back", hard.length === 6 && !N.lifting(), hard.length + " stopped");
+check("the chord it let go of stays on the pad, to be seen", !!C.current() && C.current().name === "G");
+ring(false);
+st = strumNow();
+var scr = st.filter(function (c) { return c.op === "pluck"; });
+check("a stroke with no chord held is a dead scratch across the strings",
+  scr.length === 6 && scr.every(function (c) { return c.pm > 1; }), scr.map(function (c) { return c.pm; }).join());
+
+/* A change of chord through a lift: G rings, the hand leaves and lands a C
+ * inside the grace. Two fingers of a C are an Em for a moment on the way. */
+G = press(G_HAND);
+strumNow();
+ring(true);
+release(G, 0);
+clock += 30;
+mark = calls.length;
+var Cc = press(C_HAND, 20);
 check("a C shape is recognised as C", !!C.current() && C.current().name === "C", C.current() ? C.current().name : "none");
-check("and the change stops the low E the G left ringing, which C marks x", calls.some(function (c) { return c.op === "damp" && c.s === 0; }));
+var landing = calls.slice(mark);
+check("while the fingers are still landing, the strings hear none of the chords they pass through",
+  !landing.some(function (c) { return c.op === "pluck" || c.op === "freq"; }),
+  JSON.stringify(landing.filter(function (c) { return c.op !== "damp"; })));
+check("and they stop fading the moment the hand is back on a chord",
+  landing.some(function (c) { return c.op === "damp" && c.amt === 0; }) && !N.lifting());
+clock += 70; N.tick(0.016);
+var change = calls.slice(mark);
+var leg = {};
+change.forEach(function (c) { if (c.op === "pluck" && !c.snap) leg[c.s] = c.hz; });
+var cF = C.chord("b:C").frets;
+check("then the strings that change move to C's notes, hammered on rather than picked",
+  [1, 2, 4, 5].every(function (s) { return leg[s] && near(leg[s], hz(STD[s] + cF[s])); }) && !(3 in leg) && !(0 in leg),
+  JSON.stringify(leg));
+check("the low E, which C marks x, is stopped, and nothing else is",
+  change.some(function (c) { return c.op === "damp" && c.s === 0 && c.amt >= 0.9; }) &&
+  !change.some(function (c) { return c.op === "damp" && c.s > 0 && c.amt >= 0.9; }));
 st = strumNow();
 var cPl = st.filter(function (c) { return c.op === "pluck"; }).map(function (c) { return c.s; });
 check("a string the chord marks x is never strummed", cPl.indexOf(0) < 0 && cPl.length === 5, cPl.join());
-release(Cc);
 
+/* A stroke that lands as the hand changes plays the chord it changed to —
+ * with nothing hammered on first, under the strum. */
+ring(true);
+release(Cc, 0);
+clock += 20;
+G = press(G_HAND, 0);
+st = strumNow(8);
+check("a stroke the moment the hand changes plays the new chord", plays(st, "G"), JSON.stringify(plucksOf(st)));
+check("and nothing is hammered on underneath it", !st.some(function (c) { return c.op === "pluck" && !c.snap; }));
+
+/* Setup's other way: the chord stays after the hand lifts. */
+S.liftMute = false;
+mark = calls.length;
+release(G);
+check("with Keep the chord, lifting the hand leaves the strings ringing",
+  !calls.slice(mark).some(function (c) { return c.op === "damp"; }));
+st = strumNow();
+check("and a stroke with no hand on the pad plays the chord", plays(st, "G"), JSON.stringify(plucksOf(st)));
+S.liftMute = true;
+ring(false);
+
+var was = C.current().name;
 var stray = press([[7.2, 3]]);
-check("a touch that is nobody's chord changes nothing", C.current().name === "C" && C.status().unknown);
+check("a touch that is nobody's chord changes nothing", C.current().name === was && C.status().unknown);
 release(stray);
 
 /* Learning: this hand makes its Em half a fret short and a string low. The
@@ -596,9 +697,91 @@ C.clearSamples("b:Em");
 
 C.choose("b:G");
 check("the keyboard can choose a chord of the set straight away", C.current().name === "G");
+
+section("Behaviour: chords that look alike");
+
+/* A set with the pairs a hand can barely tell apart. */
+var setBefore = C.activeSet().id;
+C.createSet("look-alikes");
+var laSet = C.activeSet().id;
+["b:D", "b:Dsus4", "b:Dsus2", "b:C", "b:Cadd9", "b:G", "b:Em"].forEach(function (id) { C.addToSet(laSet, id); });
+check("the list knows which chords look alike: D and Dsus4, C and Cadd9",
+  C.lookalikes("b:D").indexOf("b:Dsus4") >= 0 && C.lookalikes("b:Cadd9").indexOf("b:C") >= 0,
+  C.lookalikes("b:D").join() + " / " + C.lookalikes("b:Cadd9").join());
+var laWrong = [];
+["b:D", "b:Dsus4", "b:Dsus2", "b:C", "b:Cadd9", "b:G"].forEach(function (id) {
+  var tp = C.templateOf(C.chord(id).frets).pts;
+  [[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15], [0.12, -0.12]].forEach(function (off) {
+    var r = C.classify(tp.map(function (x, i) { return x + (i % 2 ? off[1] : off[0]); }), true);
+    if (r.id !== id) laWrong.push(C.chord(id).name + " " + off.join("/") + " -> " + (r.id ? C.chord(r.id).name : "none"));
+  });
+});
+check("each of them is recognised as itself, from a clean hand and from hands a little off", laWrong.length === 0, laWrong.join(", "));
+/* D and Dsus4 differ by one finger, on the high e, a fret apart. The fingers
+ * they share are sloppy here; the one they differ by decides. */
+function dHand(eFret) {
+  return [2.2, 3.2, 3.2, 3.8, eFret, 5];
+}
+var dLow = C.classify(dHand(2.3), true), dHigh = C.classify(dHand(2.75), true);
+check("the finger they differ by decides between them, whatever the others do",
+  dLow.id === "b:D" && dHigh.id === "b:Dsus4", (dLow.id || "none") + " / " + (dHigh.id || "none"));
+C.setActive(setBefore);
+C.deleteSet(laSet);
 S.chordPad = false;
 N.reset();
 g = N.layout(844, 390);
+
+section("Behaviour: sharing chords");
+
+/* What one phone exports, another imports: the chords, the sets and the
+ * presses, and nothing twice. A second phone is a second sandbox with its
+ * own storage. */
+var myChord = C.createChord("Mine", [-1, 0, 2, 2, 1, 0]);
+C.createSet("Gig");
+var gig = C.activeSet().id;
+C.addToSet(gig, myChord);
+C.addToSet(gig, "b:Em");
+/* Straight to the recogniser: the pad is off by now. */
+function record(pts, ms) {
+  pts.forEach(function (q, i) { clock += 12; C.touchDown(500 + i, q[0], q[1], clock); });
+  clock += ms; C.tick(clock);
+  pts.forEach(function (q, i) { clock += 8; C.touchUp(500 + i, clock); });
+}
+C.startRecording(myChord);
+record([[2, 2], [2, 3], [1, 4]], 160);
+record([[2.1, 2], [2, 3.1], [1.1, 4]], 160);
+C.stopRecording();
+var file = JSON.parse(JSON.stringify(C.exportData()));
+check("an export carries the chords, the sets and the presses",
+  file.format === C.FORMAT && file.chords.length >= 1 && file.sets.some(function (x) { return x.name === "Gig"; }) &&
+  (file.samples[myChord] || []).length === 2);
+var myStore = store;
+store = {};
+var phone2 = sandbox().A.chords;
+var got = phone2.importData(JSON.parse(JSON.stringify(file)));
+var theirs = phone2.all().filter(function (c) { return c.name === "Mine"; })[0];
+var theirSet = phone2.sets().filter(function (x) { return x.name === "Gig"; })[0];
+check("another phone takes all of it in", got.ok && !!theirs && !!theirSet && theirSet.chords.indexOf(theirs.id) >= 0 &&
+  phone2.sampleCount(theirs.id) === 2, JSON.stringify(got));
+var again = phone2.importData(JSON.parse(JSON.stringify(file)));
+check("and importing the same file twice adds nothing", again.ok && again.chords === 0 && again.sets === 0 && again.presses === 0 &&
+  phone2.sampleCount(theirs.id) === 2, JSON.stringify(again));
+var bad = [
+  null, "chords", { format: "something-else", version: 1 },
+  { format: C.FORMAT, version: 99 }
+].map(function (x) { return phone2.importData(x).ok; });
+var hostile = JSON.parse(JSON.stringify(file));
+hostile.samples[myChord] = [{ at: 1, f: [[0, 50, 1e9, 3]] }, { at: 2, f: "x" }, { at: 3, f: [[0, 50, 2, "<b>"]] }];
+hostile.chords.push({ id: "c-x", name: "Bad", frets: [9, 9, 9, 99, 9, 9] });
+var h = phone2.importData(hostile);
+check("a file that is not one is refused, and anything malformed in one is dropped",
+  bad.every(function (ok) { return !ok; }) && h.ok && h.presses === 0 && !phone2.all().some(function (c) { return c.name === "Bad"; }),
+  bad.join() + " / " + JSON.stringify(h));
+store = myStore;
+C.clearSamples(myChord);
+C.setActive(setBefore);
+C.deleteSet(gig);
+C.deleteChord(myChord);
 
 /* ------------------------------------------------------------- the sound */
 
@@ -783,6 +966,59 @@ function soundChecks() {
       return tick().then(function () {
         check("a hand on the string cancels a strum note that has not landed yet", stats(render(x.proc, 0.1)).peak === 0);
       });
+    });
+  }).then(function () {
+    /* A pick landing on a ringing string stops what was there before it
+     * starts the new note: the eighth of eight quick picks is no louder than
+     * one on its own. Each is sent as a hand would, after the last has
+     * sounded — a string keeps one note waiting, not eight. */
+    var one = 0, eighth = 0;
+    return rig("acoustic").then(function (x) {
+      x.E.pluck(2, 0.3, 0.5, 0, hz(50), true, 0);
+      return tick().then(function () { one = stats(render(x.proc, 0.1)).rms; });
+    }).then(function () { return rig("acoustic"); }).then(function (x) {
+      var chain = Promise.resolve();
+      for (var k = 0; k < 8; k++) {
+        chain = chain.then(function () { x.E.pluck(2, 0.3, 0.5, 0, hz(50), true, 0); return tick(); })
+          .then(function () { eighth = stats(render(x.proc, 0.1)).rms; render(x.proc, 0.05); });
+      }
+      return chain;
+    }).then(function () {
+      check("picking a ringing string again is no louder than picking it once", eighth < one * 1.25,
+        "one " + db(one).toFixed(1) + " dB, the eighth " + db(eighth).toFixed(1) + " dB");
+    });
+  }).then(function () {
+    /* A finger sliding along a wound string: a small sound under the notes,
+     * gone as soon as the slide stops. A plain string does not squeak. */
+    var during = null, after = null, plain = null, note = 0;
+    function slide(x, s, n) {
+      var chain = Promise.resolve(), out = [];
+      for (var k = 0; k < n; k++) {
+        chain = chain.then(function () { x.E.squeak(s, 18); return tick(); }).then(function () { out.push(render(x.proc, 0.01)); });
+      }
+      return chain.then(function () { return out; });
+    }
+    function peakOf(list) { return list.reduce(function (m, o) { return Math.max(m, stats(o).peak); }, 0); }
+    return rig("acoustic").then(function (x) {
+      x.E.pluck(0, 0.3, 0.5, 0, hz(40), true, 0);
+      return tick().then(function () { note = stats(render(x.proc, 0.3)).peak; });
+    }).then(function () { return rig("acoustic"); }).then(function (x) {
+      return slide(x, 0, 30).then(function (list) {
+        during = peakOf(list);
+        x.E.squeak(0, 0);
+        return tick();
+      }).then(function () {
+        /* The body's lowest resonances ring on briefly, as a guitar's do. */
+        render(x.proc, 0.25);
+        after = stats(render(x.proc, 0.1)).peak;
+      });
+    }).then(function () { return rig("acoustic"); }).then(function (x) {
+      return slide(x, 5, 20).then(function (list) { plain = peakOf(list); });
+    }).then(function () {
+      check("a slide's squeak is heard, well under the note", during > 1e-4 && db(during) < db(note) - 12,
+        "squeak " + db(during).toFixed(1) + " dB, note " + db(note).toFixed(1) + " dB");
+      check("it stops when the slide does, and a plain string never squeaks", db(after) < db(during) - 40 && plain === 0,
+        "250 ms on " + (db(after) - db(during)).toFixed(1) + " dB, plain " + plain);
     });
   }).then(function () {
     /* Silence costs nothing: a muted note through delay and reverb dies away,
