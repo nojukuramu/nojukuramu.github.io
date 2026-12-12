@@ -7,7 +7,7 @@
 
    The worker never takes over on its own. A new build installs, parks itself
    in `waiting`, and stays there until the page sends "skip-waiting". */
-var CACHE = "dustlight-v1";
+var CACHE = "dustlight-v2";
 var SHELL = [
   "./",
   "./index.html",
