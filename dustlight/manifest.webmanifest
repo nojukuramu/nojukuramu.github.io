@@ -1,0 +1,19 @@
+{
+  "name": "Dustlight",
+  "short_name": "Dustlight",
+  "description": "A mobile-friendly astrophotography editor that brings out faint Milky Way dust in night-sky photos.",
+  "id": "/dustlight/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07080c",
+  "theme_color": "#07080c",
+  "categories": [
+    "photo",
+    "utilities"
+  ],
+  "lang": "en",
+  "dir": "ltr",
+  "icons": []
+}
