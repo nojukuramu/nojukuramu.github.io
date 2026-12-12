@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dustlight</title>
+<meta name="description" content="A mobile-friendly astrophotography editor that brings out faint Milky Way dust in night-sky photos.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#07080c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07080c;--pan:#0e1017;--pan2:#151823;--line:#222636;--ink:#eceef4;--mute:#8b91a5;--acc:#ff7aa8;--acc2:#8fb4ff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 Manrope,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,input:focus-visible,.chip:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding-top:env(safe-area-inset-top,0px)}
+header{display:flex;align-items:center;gap:4px;padding:6px max(10px,env(safe-area-inset-right,0px)) 6px max(14px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--bg)}
+header h1{font-size:18px;font-weight:700;margin:0 auto 0 0;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+header h1 i{width:10px;height:10px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,var(--acc) 45%,#5b2a8f);box-shadow:0 0 12px var(--acc)}
+.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;color:var(--ink)}
+.ib:hover{background:var(--pan2)}.ib:disabled{opacity:.3;cursor:default}
+.ib.pri{background:var(--acc);color:#1a0610;width:auto;padding:0 14px;gap:6px;display:flex;font-weight:700;margin-left:4px}
+@media(max-width:420px){.ib.pri span{display:none}.ib.pri{padding:0 12px}}
+</style>
+<div id="app">
+<header>
+ <h1><i></i>Dustlight</h1>
+ <button class="ib" id="undo" title="Undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+ <button class="ib" id="redo" title="Redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+ <button class="ib" id="open" title="Open photo" aria-label="Open photo"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></button>
+ <button class="ib pri" id="export" aria-label="Export"><svg viewBox="0 0 24 24"><path d="M12 4v12m0 0-5-5m5 5 5-5"/><path d="M4 20h16"/></svg><span>Export</span></button>
+ <input type="file" id="file" accept="image/*,.raf,.RAF,.dng,.DNG,.cr2,.CR2,.cr3,.CR3,.nef,.NEF,.arw,.ARW,.orf,.ORF,.rw2,.RW2" hidden>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;min-height:0}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:minmax(0,1fr)}}
+#stage{position:relative;min-height:0;overflow:hidden;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#10131d,#05060a 70%);touch-action:manipulation}
+#stage.zoom{overflow:auto;place-items:start;touch-action:auto}
+#frame{position:relative;box-shadow:0 10px 40px #000a;border-radius:4px;overflow:hidden}
+#cv,#ov{position:absolute;inset:0;width:100%;height:100%;display:block}
+#ov{pointer-events:none}
+#stage.zoom #frame{margin:12px}
+.float{position:absolute;bottom:12px;display:flex;gap:8px}
+.float.l{left:12px}.float.r{right:12px}
+.pill{height:40px;padding:0 14px;border-radius:20px;background:#0b0d14cc;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid #ffffff1a;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;user-select:none;-webkit-user-select:none;touch-action:none}
+.pill.on{background:var(--ink);color:#0b0d14}
+#badge{position:absolute;top:12px;left:50%;transform:translateX(-50%);font-size:13px;font-weight:600;padding:5px 10px;border-radius:14px;background:#0b0d14cc;border:1px solid #ffffff1a;opacity:0;transition:opacity .15s}
+#badge.show{opacity:1}
+#busy{position:absolute;top:12px;right:12px;width:18px;height:18px;border-radius:50%;border:2px solid #ffffff30;border-top-color:var(--acc);opacity:0;animation:spin .7s linear infinite}
+#busy.show{opacity:1}
+@keyframes spin{to{transform:rotate(1turn)}}
+#chip{position:absolute;top:12px;left:12px;height:36px;max-width:calc(100% - 64px)}
+#chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chip i{width:8px;height:8px;border-radius:50%;background:var(--mute);flex:none}
+#chip.ok i{background:#7dffb0;box-shadow:0 0 8px #7dffb0}#chip.run i{background:var(--acc2);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+</style>
+<main>
+<section id="stage" aria-label="Photo preview">
+ <div id="frame"><canvas id="cv" width="10" height="10"></canvas><canvas id="ov"></canvas></div>
+ <button class="pill" id="chip" aria-label="Sky map overlay"><i></i><span id="chipt">Sky map</span></button>
+ <div id="badge">Before</div>
+ <div id="busy"></div>
+ <div class="float l"><button class="pill" id="cmp" aria-label="Hold to compare with the original"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><rect x="3" y="5" width="18" height="14" rx="2"/></svg>Before</button></div>
+ <div class="float r"><button class="pill" id="zoom" aria-label="Toggle 100% zoom"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M11 8v6M8 11h6"/></svg><span id="zl">Fit</span></button></div>
+</section>
+
+<style>
+#panel{background:var(--pan);border-top:1px solid var(--line);display:grid;grid-template-rows:auto auto minmax(0,1fr);max-height:46vh;min-height:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(min-width:900px){#panel{max-height:none;border-top:0;border-left:1px solid var(--line)}}
+#hist{height:34px;width:100%;display:block;opacity:.9}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:0 8px;border-bottom:1px solid var(--line)}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;height:44px;padding:0 13px;color:var(--mute);font-weight:600;font-size:14px;position:relative}
+.tab[aria-selected=true]{color:var(--ink)}
+.tab[aria-selected=true]::after{content:"";position:absolute;left:12px;right:12px;bottom:0;height:2px;border-radius:2px;background:var(--acc)}
+#body{overflow-y:auto;padding:6px 16px 16px;overscroll-behavior:contain}
+.row{padding:8px 0 4px;touch-action:pan-y}
+.rh{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--mute);user-select:none;-webkit-user-select:none}
+.rh b{font-weight:600;color:var(--ink)}
+.rh output{font-variant-numeric:tabular-nums;font-size:13px}
+.row.mod .rh output{color:var(--acc)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:transparent;margin:0;--p:50%;--a:0%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--line) var(--a),var(--acc) var(--a),var(--acc) var(--p),var(--line) var(--p))}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--line) var(--a),var(--acc) var(--a),var(--acc) var(--p),var(--line) var(--p))}
+input[type=range].neg::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--line) var(--p),var(--acc) var(--p),var(--acc) var(--a),var(--line) var(--a))}
+input[type=range].neg::-moz-range-track{background:linear-gradient(90deg,var(--line) var(--p),var(--acc) var(--p),var(--acc) var(--a),var(--line) var(--a))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;margin-top:-9px;box-shadow:0 2px 8px #0009}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px #0009}
+.hint{font-size:13px;color:var(--mute);margin:10px 0 2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-top:8px}
+.chip{display:grid;gap:5px;text-align:left;font-size:13px;font-weight:600;color:var(--mute);border-radius:12px;padding:0}
+.chip canvas{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;border:2px solid transparent;background:#000;display:block}
+.chip.on{color:var(--ink)}.chip.on canvas{border-color:var(--acc)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.btn{height:44px;padding:0 16px;border-radius:12px;background:var(--pan2);border:1px solid var(--line);font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+.btn.auto{background:linear-gradient(135deg,#ff7aa8,#b98cff);color:#1a0610;border:0}
+.btn.sel{border-color:var(--acc);color:var(--acc)}
+.sky{background:var(--pan2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px}
+.sky b{font-size:15px}.sky p{margin:2px 0 0;font-size:13px;color:var(--mute)}
+.row.off{opacity:.45}
+.tag{font-size:11px;font-weight:700;color:var(--acc2);margin-left:6px;vertical-align:1px}
+.cred{font-size:13px;color:var(--mute);margin-top:14px}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;font-size:14px}.chk input{width:20px;height:20px;accent-color:var(--acc)}
+</style>
+<section id="panel" aria-label="Edit controls">
+ <canvas id="hist" height="34"></canvas>
+ <div class="tabs" role="tablist" id="tabs"></div>
+ <div id="body"></div>
+</section>
+</main>
+</div>
+
+<style>
+#sheet{position:fixed;inset:0;background:#000b;display:none;place-items:center;padding:20px;z-index:9}
+#sheet.show{display:grid}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:18px;padding:20px;width:min(440px,100%);max-height:90vh;overflow:auto}
+.card h2{margin:0 0 4px;font-size:22px;line-height:1.1}
+.card p{color:var(--mute);margin:6px 0 12px;font-size:14px}
+.card img{width:100%;border-radius:10px;display:block;margin-top:10px}
+.sz{display:grid;gap:8px}
+.sz .btn{justify-content:space-between}
+.sz small{color:var(--mute);font-weight:500}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);background:var(--ink);color:#0b0d14;padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;opacity:0;transition:.2s;z-index:10;pointer-events:none;max-width:90vw}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+<div id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t"><div class="card" id="card"></div></div>
+<div id="toast" role="status"></div>
+<div id="update-bar" hidden style="position:fixed;top:0;left:0;right:0;z-index:20;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 16px;background:var(--pan2);border-bottom:1px solid var(--line);font-size:14px;font-weight:600">
+ A new version is available
+ <button class="btn" id="update-go" style="height:34px;padding:0 12px;font-size:13px">Reload</button>
+ <button class="btn" id="update-x" style="height:34px;padding:0 12px;font-size:13px">Later</button>
+</div>
+
+<script>
+window.DL_VERSION = "1";
+{
+// ---------- parameters ----------
+const P=[
+ {id:'ev',tab:'Light',l:'Exposure',min:-2,max:2,s:.05,d:0,f:v=>(v>0?'+':'')+v.toFixed(2)+' EV',c:1},
+ {id:'temp',tab:'Light',l:'Temperature',min:-100,max:100,s:1,d:0,c:1},
+ {id:'tint',tab:'Light',l:'Tint',min:-100,max:100,s:1,d:0,c:1},
+ {id:'fit',tab:'Sky',l:'Gradient model',min:1,max:3,s:1,d:2,f:v=>['','Simple','Smooth','Detailed'][v]},
+ {id:'grad',tab:'Sky',l:'Gradient removal',min:0,max:100,s:1,d:100,f:v=>v+'%'},
+ {id:'mwp',tab:'Sky',l:'Milky Way protection',min:0,max:100,s:1,d:80,f:v=>v+'%',ctx:1},
+ {id:'fgp',tab:'Sky',l:'Protect foreground',min:0,max:100,s:1,d:0,f:v=>v+'%',ctx:1},
+ {id:'trim',tab:'Sky',l:'Trim bottom',min:0,max:40,s:1,d:0,f:v=>v+'%'},
+ {id:'sky',tab:'Sky',l:'Sky level',min:0,max:30,s:.5,d:10},
+ {id:'tone',tab:'Sky',l:'Sky tone',min:-100,max:100,s:1,d:40,c:1,f:v=>v>0?'Cool '+v:v<0?'Warm '+(-v):'Neutral'},
+ {id:'dust',tab:'Dust',l:'Dust boost',min:0,max:8,s:.05,d:3.2,f:v=>v.toFixed(2)+'×'},
+ {id:'mwf',tab:'Dust',l:'Milky Way focus',min:0,max:100,s:1,d:40,f:v=>v+'%',ctx:1},
+ {id:'nebb',tab:'Dust',l:'Nebula boost',min:0,max:100,s:1,d:40,f:v=>v+'%',ctx:1},
+ {id:'cld',tab:'Dust',l:'Cloud suppression',min:0,max:100,s:1,d:40,f:v=>v+'%',ctx:1},
+ {id:'scale',tab:'Dust',l:'Dust scale',min:4,max:40,s:.5,d:14,f:v=>v+' px'},
+ {id:'warm',tab:'Dust',l:'Dust warmth',min:-100,max:100,s:1,d:0,c:1},
+ {id:'detail',tab:'Dust',l:'Fine detail',min:0,max:3,s:.05,d:1.3,f:v=>v.toFixed(2)+'×'},
+ {id:'nr',tab:'Dust',l:'Noise reduction',min:.5,max:6,s:.1,d:3,f:v=>v.toFixed(1)},
+ {id:'stars',tab:'Stars',l:'Star brightness',min:0,max:3,s:.05,d:1.5,f:v=>v.toFixed(2)+'×'},
+ {id:'ssize',tab:'Stars',l:'Star size',min:2,max:16,s:.5,d:5.5,f:v=>v+' px'},
+ {id:'floor',tab:'Stars',l:'Star floor',min:0,max:4,s:.05,d:.6,f:v=>v.toFixed(2)+'σ'},
+ {id:'scol',tab:'Stars',l:'Star color',min:0,max:2.5,s:.05,d:1,f:v=>v.toFixed(2)+'×'},
+ {id:'sat',tab:'Color',l:'Saturation',min:0,max:2.5,s:.01,d:1.35,f:v=>v.toFixed(2)+'×'},
+ {id:'vib',tab:'Color',l:'Vibrance',min:-100,max:100,s:1,d:0,c:1},
+ {id:'scnr',tab:'Color',l:'Green removal',min:0,max:100,s:1,d:100,f:v=>v+'%'},
+ {id:'bright',tab:'Tone',l:'Brightness',min:-100,max:100,s:1,d:0,c:1},
+ {id:'con',tab:'Tone',l:'Contrast',min:-100,max:100,s:1,d:0,c:1},
+ {id:'black',tab:'Tone',l:'Blacks',min:-100,max:100,s:1,d:0,c:1},
+ {id:'hi',tab:'Tone',l:'Highlights',min:-100,max:100,s:1,d:0,c:1},
+];
+const DEF=Object.fromEntries(P.map(p=>[p.id,p.d]));
+const LOOKS=[
+ {n:'Dust pop',p:{}},
+ {n:'Natural',p:{dust:2.2,detail:1.1,stars:1.25,sky:11,tone:20,sat:1.15,scale:16,mwf:25,nebb:25}},
+ {n:'Deep black',p:{dust:3.8,detail:1.4,stars:1.7,sky:4,tone:30,con:25,black:10,sat:1.4,mwf:60}},
+ {n:'Warm core',p:{dust:3.6,warm:60,tone:-10,sky:9,sat:1.5,vib:20,nebb:60}},
+ {n:'Blue hour',p:{dust:2.8,warm:-30,tone:100,sky:13,sat:1.2,scol:1.4}},
+ {n:'Soft glow',p:{dust:2,detail:.8,nr:4.5,stars:1.15,scale:22,sky:12,hi:-30,sat:1.2}},
+ {n:'Star field',p:{dust:1.8,stars:2.3,ssize:4,floor:1.2,scol:1.6,sky:6,sat:1.25,mwf:10}},
+ {n:'Nebula hunt',p:{dust:3.4,nebb:100,mwf:50,sat:1.55,vib:25,sky:6,con:12}},
+ {n:'Mono',p:{sat:0,vib:0,dust:3.4,con:20,sky:8,tone:0}},
+];
+const KEEP=['ev','temp','tint','trim','fgp'];
+
+// ---------- image math (planar Float32) ----------
+function boxes(s){const n=3,wI=Math.sqrt(12*s*s/n+1);let wl=Math.floor(wI);if(wl%2==0)wl--;const wu=wl+2,m=Math.round((12*s*s-n*wl*wl-4*n*wl-3*n)/(-4*wl-4));return [0,1,2].map(i=>((i<m?wl:wu)-1)/2)}
+function boxLine(a,b,n,r){if(r<1){b.set(a.subarray(0,n));return}const k=1/(2*r+1),L=n-1;let acc=a[0]*(r+1);for(let i=1;i<=r;i++)acc+=a[Math.min(i,L)];for(let i=0;i<n;i++){b[i]=acc*k;acc+=a[Math.min(i+r+1,L)]-a[Math.max(i-r,0)]}}
+function blur(src,dst,w,h,s){
+ const bx=boxes(Math.max(s,.3)).map(Math.round),m=Math.max(w,h),A=new Float32Array(m),B=new Float32Array(m);
+ for(let y=0;y<h;y++){const o=y*w;let a=A,b=B;a.set(src.subarray(o,o+w));for(const r of bx){boxLine(a,b,w,r);[a,b]=[b,a]}dst.set(a.subarray(0,w),o)}
+ for(let x=0;x<w;x++){let a=A,b=B;for(let y=0,i=x;y<h;y++,i+=w)a[y]=dst[i];for(const r of bx){boxLine(a,b,h,r);[a,b]=[b,a]}for(let y=0,i=x;y<h;y++,i+=w)dst[i]=a[y]}
+}
+function mmLine(a,b,n,r,mx,g,hh){ // van Herk / Gil-Werman min or max filter, O(n)
+ const k=2*r+1,s=mx?1:-1;
+ for(let i=0;i<n;i++){const v=a[i]*s;g[i]=(i%k&&g[i-1]>v)?g[i-1]:v}
+ for(let i=n-1;i>=0;i--){const v=a[i]*s;hh[i]=(i<n-1&&(i+1)%k&&hh[i+1]>v)?hh[i+1]:v}
+ for(let i=r;i<n-r;i++){const p=hh[i-r],q=g[i+r];b[i]=(p>q?p:q)*s}
+ for(let i=0;i<n;i++){if(i>=r&&i<n-r){i=n-r-1;continue}let v=-Infinity;for(let j=Math.max(i-r,0);j<=Math.min(i+r,n-1);j++){const t=a[j]*s;if(t>v)v=t}b[i]=v*s}
+}
+function morph(src,dst,w,h,r,mx){
+ const m=Math.max(w,h),A=new Float32Array(m),B=new Float32Array(m),G=new Float32Array(m),H=new Float32Array(m);
+ for(let y=0;y<h;y++){const o=y*w;A.set(src.subarray(o,o+w));mmLine(A,B,w,r,mx,G,H);dst.set(B.subarray(0,w),o)}
+ for(let x=0;x<w;x++){for(let y=0,i=x;y<h;y++,i+=w)A[y]=dst[i];mmLine(A,B,h,r,mx,G,H);for(let y=0,i=x;y<h;y++,i+=w)dst[i]=B[y]}
+}
+function basis(deg){const e=[];for(let t=0;t<=deg;t++)for(let a=t;a>=0;a--)e.push([a,t-a]);return e.map(([a,b])=>Object.assign((x,y)=>x**a*y**b,{a,b}))}
+function lsq(rows,vals,m){ // least squares via normal equations
+ const A=Array.from({length:m},()=>new Float64Array(m+1));
+ for(let r=0;r<rows.length;r++){const q=rows[r],v=vals[r];for(let i=0;i<m;i++){for(let j=0;j<m;j++)A[i][j]+=q[i]*q[j];A[i][m]+=q[i]*v}}
+ for(let i=0;i<m;i++)A[i][i]+=1e-12+A[i][i]*1e-9;
+ for(let c=0;c<m;c++){let p=c;for(let r=c+1;r<m;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;[A[c],A[p]]=[A[p],A[c]];for(let r=0;r<m;r++){if(r==c)continue;const f=A[r][c]/(A[c][c]||1e-30);for(let j=c;j<=m;j++)A[r][j]-=f*A[c][j]}}
+ return A.map((r,i)=>r[m]/(r[i]||1e-30));
+}
+const med=a=>{const s=Float32Array.from(a).sort();return s[s.length>>1]??0};
+const cl=(v,a,b)=>v<a?a:v>b?b:v;
+// bilinear sample of a sky grid (fractions of the frame)
+function gs(G,a,fx,fy){const x=cl(fx*G.w-.5,0,G.w-1.001),y=cl(fy*G.h-.5,0,G.h-1.001),x0=x|0,y0=y|0,tx=x-x0,ty=y-y0,i=y0*G.w+x0;return (a[i]*(1-tx)+a[i+1]*tx)*(1-ty)+(a[i+G.w]*(1-tx)+a[i+G.w+1]*tx)*ty}
+
+class Eng{
+ constructor(bmp,long){
+  const sc=Math.min(1,long/Math.max(bmp.width,bmp.height));
+  const w=this.w=Math.max(8,Math.round(bmp.width*sc)),h=this.h=Math.max(8,Math.round(bmp.height*sc));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(bmp,0,0,w,h);
+  this.src=x.getImageData(0,0,w,h);
+  const n=this.n=w*h,F=()=>[0,1,2].map(()=>new Float32Array(n));
+  this.f=Math.max(w,h)/2352;this.im=F();this.st=F();this.dust=F();this.fine=F();this.tmp=new Float32Array(n);
+  this.keys=[];this.sig=[0,0,0];this.sky=null;
+ }
+ run(p){
+  const sk=this.sky&&this.sky.ok?this.sky.id:0;
+  const k=[[p.ev,p.temp,p.tint],[p.ssize],[p.fit,p.trim,sk?p.mwp:0,sk],[p.grad,p.scale,p.nr]].map(String);
+  let from=k.findIndex((v,i)=>v!==this.keys[i]);if(from<0)from=4;
+  if(from<=0)this.A(p);if(from<=1)this.B(p);if(from<=2)this.C(p);if(from<=3)this.D(p);
+  this.keys=k;return this.E(p);
+ }
+ A(p){const g=2**p.ev,t=p.temp/100,m=p.tint/100,k=[g*2**(.4*t)/255,g*2**(-.3*m)/255,g*2**(-.4*t)/255],s=this.src.data;
+  for(let c=0;c<3;c++){const o=this.im[c],q=k[c];for(let i=0,j=c;i<this.n;i++,j+=4)o[i]=s[j]*q}}
+ B(p){const{w,h,n,f,tmp}=this,r=Math.max(1,Math.round(p.ssize*f));
+  for(let c=0;c<3;c++){const im=this.im[c],st=this.st[c];
+   blur(im,tmp,w,h,Math.max(1,f));
+   const d=new Float32Array(Math.min(20000,n));for(let i=0;i<d.length;i++){const j=Math.floor(i*n/d.length);d[i]=Math.abs(im[j]-tmp[j])}
+   this.sig[c]=med(d)*1.4826*1.3;
+   morph(tmp,st,w,h,r,false);morph(st,tmp,w,h,r,true);blur(tmp,st,w,h,Math.max(1,r*.6))}}
+ C(p){ // robust, sky-aware polynomial model of glow and gradients
+  const{w,h}=this,gw=64,gh=Math.max(8,Math.round(64*h/w)),cw=w/gw,ch=h/gh,lim=h*(1-p.trim/100),fn=basis(p.fit),sk=this.sky&&this.sky.ok?this.sky:null,pw=p.mwp/100;
+  const cells=[];
+  for(let gy=0;gy<gh;gy++)for(let gx=0;gx<gw;gx++){const y0=Math.floor(gy*ch),y1=Math.floor((gy+1)*ch),x0=Math.floor(gx*cw),x1=Math.floor((gx+1)*cw);if(y1>lim)continue;
+   const v=[0,0,0];let cnt=0;for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){const i=y*w+x;v[0]+=this.st[0][i];v[1]+=this.st[1][i];v[2]+=this.st[2][i];cnt++}
+   if(!cnt)continue;const fx=(x0+x1)/2/w,fy=(y0+y1)/2/h,X=fx-.5,Y=fy-.5;
+   let wt=1;if(sk){const G=sk.g;wt=Math.max(.03,1-pw*Math.min(1,gs(G,G.mw,fx,fy)*1.6+gs(G,G.neb,fx,fy))*(1-gs(G,G.fg,fx,fy)))}
+   cells.push({q:fn.map(b=>b(X,Y)),v:v.map(a=>a/cnt),ok:1,wt:Math.sqrt(wt)})}
+  if(cells.length<fn.length*2){this.cf=[0,1,2].map(c=>[med(cells.map(e=>e.v[c]))||0]);this.fn=basis(0);this.mean=this.cf.map(a=>a[0]);return}
+  let cf;
+  for(let it=0;it<4;it++){const u=cells.filter(e=>e.ok);cf=[0,1,2].map(c=>lsq(u.map(e=>e.q.map(q=>q*e.wt)),u.map(e=>e.v[c]*e.wt),fn.length));
+   const res=cells.map(e=>{let s=0;for(let c=0;c<3;c++)s+=e.v[c]-e.q.reduce((a,b,i)=>a+b*cf[c][i],0);return s/3});
+   const sd=med(res.map(Math.abs))*1.4826+1e-6;cells.forEach((e,i)=>e.ok=res[i]<2*sd&&res[i]>-3*sd)}
+  this.cf=cf;this.fn=fn;this.mean=[0,1,2].map(c=>cells.reduce((a,e)=>a+e.q.reduce((s,b,i)=>s+b*cf[c][i],0),0)/cells.length)}
+ D(p){const{w,h,f,tmp,fn}=this,g=p.grad/100,X=new Float32Array(w);for(let x=0;x<w;x++)X[x]=x/w-.5;
+  for(let c=0;c<3;c++){const st=this.st[c],cf=this.cf[c],mn=this.mean[c],rc=new Float64Array(4);
+   for(let y=0;y<h;y++){const Y=y/h-.5,o=y*w;rc.fill(0);for(let k=0;k<cf.length;k++)rc[fn[k].a]+=cf[k]*Y**fn[k].b;
+    const c0=g*rc[0]+(1-g)*mn,c1=g*rc[1],c2=g*rc[2],c3=g*rc[3];
+    for(let x=0;x<w;x++){const v=X[x];tmp[o+x]=st[o+x]-(c0+v*(c1+v*(c2+v*c3)))}}
+   blur(tmp,this.dust[c],w,h,p.scale*f);blur(tmp,this.fine[c],w,h,p.nr*f)}}
+ E(p,out){
+  const{w,h,im,st,dust,fine,sig}=this,ho=Math.max(4,Math.round(h*(1-p.trim/100))),src=this.src.data;
+  out=out||new ImageData(w,ho);const d=out.data,L=p.sky/100,t=p.tone/100,wm=p.warm/100;
+  const base=[L*(1-.2*t),L*(1-.05*t),L*(1+.25*t)],dw=[p.dust*(1+.2*wm),p.dust,p.dust*(1-.25*wm)],fl=sig.map(s=>s*p.floor);
+  const gam=2**(-p.bright/100),con=p.con/200,bp=p.black/100*.08,hi=p.hi/100,sc=p.scnr/100,sat=p.sat,vib=p.vib/100,scol=p.scol,sb=p.stars,det=p.detail;
+  const lut=new Float32Array(4096);
+  for(let i=0;i<4096;i++){let x=i/4095;x=(x-bp)/(1-bp);x=cl(x,0,1);x=x**gam;if(hi)x=x+hi*.6*x*x*(1-x)*2;x=x+con*2*x*(1-x)*(2*x-1);lut[i]=cl(x,0,1)}
+  const sk=this.sky&&this.sky.ok?this.sky:null,G=sk&&sk.g,mwf=p.mwf/100,nb=p.nebb/100,cs=p.cld/100,fp=p.fgp/100;
+  const v=[0,0,0],s=[0,0,0],T=(r)=>lut[cl(r*4095|0,0,4095)];
+  for(let y=0;y<ho;y++){const fy=(y+.5)/h;
+  for(let x=0,i=y*w,j=i*4;x<w;x++,i++,j+=4){
+   let M=1,NB=0,NC=0,FG=0;
+   if(G){const fx=(x+.5)/w,mw=Math.min(1,gs(G,G.mw,fx,fy)*1.6);M=((1-mwf)+mwf*(.25+.95*mw))*(1-cs*gs(G,G.cloud,fx,fy));NB=nb*gs(G,G.neb,fx,fy);if(NB>.002)NC=gs(G,G.col,fx,fy);FG=fp*gs(G,G.fg,fx,fy)}
+   const bo=M*(1+NB*1.6),de=det*(1+NB);
+   for(let c=0;c<3;c++){s[c]=Math.max(im[c][i]-st[c][i]-fl[c],0)*sb;v[c]=base[c]+dust[c][i]*dw[c]*bo+(fine[c][i]-dust[c][i])*de}
+   if(NB>.002){if(NC>0)v[0]+=NB*NC*Math.max(dust[0][i],0)*dw[0]*1.2;else v[2]-=NB*NC*Math.max(dust[2][i],0)*dw[2]*1.2}
+   if(scol!==1){const l=(s[0]+s[1]+s[2])/3;for(let c=0;c<3;c++)s[c]=l+(s[c]-l)*scol}
+   let r=v[0]+s[0],g=v[1]+s[1],b=v[2]+s[2];
+   if(sc){const m=(r+b)/2+.004;if(g>m)g+=(m-g)*sc}
+   r=T(r);g=T(g);b=T(b);
+   const l=.3*r+.59*g+.11*b,cs2=Math.max(r,g,b)-Math.min(r,g,b),k=sat*(1+vib*(1-Math.min(1,cs2*3))),dz=(((i*7919)%97)/97-.5)/255;
+   r=l+(r-l)*k+dz;g=l+(g-l)*k+dz;b=l+(b-l)*k+dz;
+   if(FG>.002){r+=(src[j]/255-r)*FG;g+=(src[j+1]/255-g)*FG;b+=(src[j+2]/255-b)*FG}
+   d[j]=r*255+.5;d[j+1]=g*255+.5;d[j+2]=b*255+.5;d[j+3]=255}}
+  return out}
+ starLayer(){const{n,im,st}=this,S=new Float32Array(n);for(let i=0;i<n;i++)S[i]=(Math.max(im[0][i]-st[0][i],0)+Math.max(im[1][i]-st[1][i],0)+Math.max(im[2][i]-st[2][i],0))/3;return S}
+ detect(trim){ // local maxima of the star layer, with centroid and flux
+  const{w,h,sig}=this,S=this.starLayer(),T=5*(sig[0]+sig[1]+sig[2])/3,lim=h*(1-trim/100)-3,out=[];
+  for(let y=3;y<lim;y++)for(let x=3;x<w-3;x++){const i=y*w+x,v=S[i];if(v<T)continue;let mx=true;
+   for(let dy=-2;dy<=2&&mx;dy++)for(let dx=-2;dx<=2;dx++){const u=S[i+dy*w+dx];if(u>v||(u===v&&(dy*w+dx)<0)){mx=false;break}}
+   if(!mx)continue;let sm=0,sx=0,sy=0;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const u=S[i+dy*w+dx];sm+=u;sx+=u*(x+dx);sy+=u*(y+dy)}
+   out.push({x:sx/sm,y:sy/sm,f:sm})}
+  out.sort((a,b)=>b.f-a.f);return out.slice(0,900)}
+ stats(){ // for Auto
+  const{n,im,st,dust,sig}=this,step=Math.max(1,Math.floor(n/60000)),m=[0,0,0];let cnt=0;const L=[],D=[];
+  for(let i=0;i<n;i+=step){const s=[0,1,2].map(c=>im[c][i]-st[c][i]),l=(s[0]+s[1]+s[2])/3;
+   if(l>8*(sig[0]+sig[1]+sig[2])/3){for(let c=0;c<3;c++)m[c]+=s[c];cnt++}L.push(Math.max(l,0));D.push((dust[0][i]+dust[1][i]+dust[2][i])/3)}
+  const mu=D.reduce((a,b)=>a+b,0)/D.length,sd=Math.sqrt(D.reduce((a,b)=>a+(b-mu)**2,0)/D.length);
+  L.sort((a,b)=>a-b);return {m:cnt>20?m:null,dsd:sd,p:L[Math.floor(L.length*.999)]||.1}}
+}
+
+// ---------- sky geometry and plate solving ----------
+const RAD=Math.PI/180;
+const vec=(ra,de)=>{ra*=RAD;de*=RAD;const c=Math.cos(de);return [c*Math.cos(ra),c*Math.sin(ra),Math.sin(de)]};
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nrm=a=>{const l=Math.hypot(a[0],a[1],a[2]);return [a[0]/l,a[1]/l,a[2]/l]};
+const angd=(a,b)=>Math.acos(cl(dot(a,b),-1,1))/RAD;
+const mv=(R,v)=>[R[0][0]*v[0]+R[0][1]*v[1]+R[0][2]*v[2],R[1][0]*v[0]+R[1][1]*v[1]+R[1][2]*v[2],R[2][0]*v[0]+R[2][1]*v[1]+R[2][2]*v[2]];
+const mtv=(R,v)=>[R[0][0]*v[0]+R[1][0]*v[1]+R[2][0]*v[2],R[0][1]*v[0]+R[1][1]*v[1]+R[2][1]*v[2],R[0][2]*v[0]+R[1][2]*v[1]+R[2][2]*v[2]];
+const mm=(A,B)=>A.map(r=>[0,1,2].map(j=>r[0]*B[0][j]+r[1]*B[1][j]+r[2]*B[2][j]));
+const radec=v=>[((Math.atan2(v[1],v[0])/RAD)+360)%360,Math.asin(cl(v[2],-1,1))/RAD];
+function triad(a,b){const t=nrm(cross(a,b));return [a,t,cross(a,t)]}
+function rotFrom(s1,s2,c1,c2){const S=triad(s1,s2),C=triad(c1,c2),R=[[0,0,0],[0,0,0],[0,0,0]];for(let k=0;k<3;k++)for(let i=0;i<3;i++)for(let j=0;j<3;j++)R[i][j]+=C[k][i]*S[k][j];return R}
+function rod(w){const t=Math.hypot(w[0],w[1],w[2]);if(t<1e-12)return [[1,0,0],[0,1,0],[0,0,1]];const[x,y,z]=w.map(a=>a/t),c=Math.cos(t),s=Math.sin(t),C=1-c;
+ return [[c+x*x*C,x*y*C-z*s,x*z*C+y*s],[y*x*C+z*s,c+y*y*C,y*z*C-x*s],[z*x*C-y*s,z*y*C+x*s,c+z*z*C]]}
+// camera: normalized coords u=(x-w/2)/L, v=(y-h/2)/L, L=max(w,h); gnomonic lens with radial term k
+function proj(cam,s){const c=mv(cam.R,s);if(c[2]<.08)return null;const u=c[0]/c[2]*cam.F,v=c[1]/c[2]*cam.F,r2=u*u+v*v;if(cam.k<0&&r2>-.3/cam.k)return null;const d=1+cam.k*r2;return [u*d,v*d]}
+function unproj(cam,u,v){let a=u,b=v;for(let i=0;i<4;i++){const d=1+cam.k*(a*a+b*b);a=u/d;b=v/d}return mtv(cam.R,nrm([a/cam.F,b/cam.F,1]))}
+
+let CAT=null,MWM=null;
+async function loadCatalog(){
+ const [j,img]=await Promise.all([fetch('assets/sky.json').then(r=>r.json()),fetch('assets/mw.png').then(r=>r.blob()).then(b=>createImageBitmap(b))]);
+ const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d');g.drawImage(img,0,0);
+ const d=g.getImageData(0,0,c.width,c.height).data;MWM={w:c.width,h:c.height,a:new Float32Array(c.width*c.height)};for(let i=0;i<MWM.a.length;i++)MWM.a[i]=d[i*4]/255;
+ CAT=j;CAT.V=j.stars.map(s=>vec(s[0],s[1]));CAT.NV=j.neb.map(n=>vec(n[1],n[2]));
+ CAT.hash=new Map();j.stars.forEach((s,i)=>{if(s[2]>4.6)return;const k=hk(s[0],s[1]);(CAT.hash.get(k)||CAT.hash.set(k,[]).get(k)).push(i)});
+}
+const hk=(ra,de)=>Math.floor((de+90)/3)*1000+Math.floor(ra/3);
+function nearCat(v,tolDeg){const[ra,de]=radec(v),ct=Math.cos(tolDeg*RAD),r=Math.floor((de+90)/3),span=Math.min(60,1+Math.ceil(1/Math.max(.05,Math.cos(de*RAD))));
+ let best=-1,bd=ct;for(let dr=-1;dr<=1;dr++){const rr=r+dr;if(rr<0||rr>59)continue;const c0=Math.floor(ra/3);for(let dc=-span;dc<=span;dc++){const arr=CAT.hash.get(rr*1000+((c0+dc)%120+120)%120);if(!arr)continue;for(const i of arr){const q=dot(CAT.V[i],v);if(q>bd){bd=q;best=i}}}}return best}
+function mwAt(v){const[ra,de]=radec(v),x=cl(ra*MWM.w/360-.5,0,MWM.w-1),y=cl((90-de)*MWM.h/180-.5,0,MWM.h-1.001),x0=Math.floor(x),y0=y|0,x1=(x0+1)%MWM.w,tx=x-x0,ty=y-y0,a=MWM.a,W=MWM.w;
+ return (a[y0*W+x0]*(1-tx)+a[y0*W+x1]*tx)*(1-ty)+(a[(y0+1)*W+x0]*(1-tx)+a[(y0+1)*W+x1]*tx)*ty}
+let TRI=null;const BIN=.8,NB=260,MAXS=62;
+function buildTri(){TRI=new Map();const V=CAT.V,n=Math.min(NB,V.length),A=new Float32Array(n*n);
+ for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)A[i*n+j]=A[j*n+i]=angd(V[i],V[j]);
+ for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const c=A[i*n+j];if(c>MAXS||c<1.5)continue;for(let k=j+1;k<n;k++){const a=A[j*n+k],b=A[i*n+k];if(a>MAXS||b>MAXS||a<1.5||b<1.5)continue;
+  const t=[[a,i],[b,j],[c,k]].sort((p,q)=>p[0]-q[0]),key=Math.floor(t[0][0]/BIN)*1e6+Math.floor(t[1][0]/BIN)*1e3+Math.floor(t[2][0]/BIN);
+  (TRI.get(key)||TRI.set(key,[]).get(key)).push([t[0][1],t[1][1],t[2][1],t[0][0],t[1][0],t[2][0]])}}}
+
+function matchAll(cam,P,ar,magLim,tol){ // catalog stars predicted in frame vs detections
+ const hw=ar[0]/2,hh=ar[1]/2,vm=ar[2]??hh,cs=.02,H=new Map();P.forEach((p,i)=>{const k=Math.floor(p[0]/cs)*7919+Math.floor(p[1]/cs);(H.get(k)||H.set(k,[]).get(k)).push(i)});
+ const out=[];let pred=0;
+ for(let i=0;i<CAT.stars.length;i++){const s=CAT.stars[i];if(s[2]>magLim)break;const q=proj(cam,CAT.V[i]);if(!q||Math.abs(q[0])>hw||q[1]<-hh||q[1]>vm)continue;pred++;
+  const gx=Math.floor(q[0]/cs),gy=Math.floor(q[1]/cs);let best=-1,bd=tol*tol;
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const arr=H.get((gx+a)*7919+gy+b);if(arr)for(const j of arr){const dx=P[j][0]-q[0],dy=P[j][1]-q[1],dd=dx*dx+dy*dy;if(dd<bd){bd=dd;best=j}}}
+  if(best>=0)out.push({ci:i,di:best,q})}
+ return {m:out,pred}}
+
+async function solve(dets,w,h,trimFrac,alive){
+ if(!TRI)buildTri();
+ const L=Math.max(w,h),P=dets.map(d=>[(d.x-w/2)/L,(d.y-h/2)/L]),ar=[w/L,h/L*(1-trimFrac)],top=P.slice(0,Math.min(14,P.length));
+ if(top.length<6)return null;
+ // trim shifts the usable frame: keep the v range symmetric for prediction by testing against the real box
+ const box=[w/L,h/L,(h*(1-trimFrac)-h/2)/L];
+ let best=null;const Pv=P.slice(0,140),Pr=P.slice(0,500),tv=.008,pc=Pv.length*Math.PI*tv*tv/(box[0]*(box[2]+box[1]/2));
+ const FS=[];for(let F=.25;F<4;F*=1.035)FS.push(F);FS.sort((a,b)=>Math.abs(Math.log(a/.7))-Math.abs(Math.log(b/.7)));
+ for(const F of FS){
+  if(!alive())return null;
+  const V=top.map(p=>nrm([p[0]/F,p[1]/F,1])),n=V.length,tolQ=Math.max(.25,.012/F/RAD);
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const c=angd(V[i],V[j]);if(c>MAXS||c<2)continue;for(let k=j+1;k<n;k++){const a=angd(V[j],V[k]),b=angd(V[i],V[k]);if(a>MAXS||b>MAXS||a<2||b<2)continue;
+   const t=[[a,i],[b,j],[c,k]].sort((p,q)=>p[0]-q[0]),tl=Math.max(.3,.03*t[2][0]),b0=Math.floor(t[0][0]/BIN),b1=Math.floor(t[1][0]/BIN),b2=Math.floor(t[2][0]/BIN);
+   for(let d0=-1;d0<=1;d0++)for(let d1=-1;d1<=1;d1++)for(let d2=-1;d2<=1;d2++){const arr=TRI.get((b0+d0)*1e6+(b1+d1)*1e3+b2+d2);if(!arr)continue;
+    for(const T of arr){if(Math.abs(T[3]-t[0][0])>tl||Math.abs(T[4]-t[1][0])>tl||Math.abs(T[5]-t[2][0])>tl)continue;
+     const R=rotFrom(CAT.V[T[0]],CAT.V[T[1]],V[t[0][1]],V[t[1][1]]);
+     let qn=0;for(let m=0;m<n;m++)if(nearCat(mtv(R,V[m]),tolQ)>=0)qn++;
+     if(qn<Math.max(6,n*.45))continue;
+     const cam={R,F,k:0},r=matchAll(cam,Pv,box,4.6,tv),ex=r.pred*pc,sg=(r.m.length-ex)/Math.sqrt(ex+1);
+     if(!best||sg>best.sg)best={cam,n:r.m.length,sg}}}}}
+  if(best&&best.sg>=14)break;
+  await new Promise(r=>setTimeout(r,0));
+ }
+ if(!best||best.sg<7)return null;
+ // refine rotation, focal length and distortion with Gauss-Newton
+ let cam=best.cam,res=null;
+ for(let it=0;it<8;it++){
+  const tol=it<3?.009:.005,r=matchAll(cam,Pr,box,5.8,tol);res=r;if(r.m.length<8)break;
+  const par=[0,0,0,cam.F,cam.k],f=pp=>{const c={R:mm(rod([pp[0],pp[1],pp[2]]),cam.R),F:pp[3],k:pp[4]},o=[];for(const m of r.m){const q=proj(c,CAT.V[m.ci])||[9,9];o.push(q[0]-Pr[m.di][0],q[1]-Pr[m.di][1])}return o};
+  const r0=f(par),eps=[1e-5,1e-5,1e-5,1e-4,1e-3],J=r0.map(()=>[]);
+  for(let k=0;k<5;k++){const pp=par.slice();pp[k]+=eps[k];const r1=f(pp);r1.forEach((v,i)=>J[i][k]=(v-r0[i])/eps[k])}
+  const dlt=lsq(J,r0.map(v=>-v),5);
+  cam={R:mm(rod([dlt[0],dlt[1],dlt[2]]),cam.R),F:cam.F+dlt[3],k:cl(cam.k+dlt[4],-.6,.6)};
+ }
+ res=matchAll(cam,Pr,box,6.5,.005);
+ if(res.m.length<12)return null;
+ return {cam,P:Pr,Pall:P,res,L,box,sg:best.sg}
+}
+
+function buildSky(sol,w,h,trimFrac){
+ const{cam,P,box}=sol,gw=96,gh=Math.max(8,Math.round(96*h/w)),n=gw*gh,G={w:gw,h:gh,mw:new Float32Array(n),neb:new Float32Array(n),col:new Float32Array(n),cloud:new Float32Array(n),fg:new Float32Array(n)};
+ const L=Math.max(w,h),cell=(gx,gy)=>[((gx+.5)/gw*w-w/2)/L,((gy+.5)/gh*h-h/2)/L];
+ for(let gy=0;gy<gh;gy++)for(let gx=0;gx<gw;gx++){const[u,v]=cell(gx,gy),s=unproj(cam,u,v),i=gy*gw+gx;G.mw[i]=mwAt(s);
+  let nb=0,cc=0;CAT.neb.forEach((nn,k)=>{const dd=angd(s,CAT.NV[k]),m=Math.exp(-.5*(dd/(.55*nn[3]))**2);if(m>.01){nb=Math.max(nb,m);cc+=m*(nn[4]==='e'?1:nn[4]==='r'?-1:0)}});
+  G.neb[i]=nb;G.col[i]=cl(cc,-1,1)}
+ // where are stars missing? predicted vs detected, by magnitude limit that is reached in clear sky
+ const PA=sol.Pall;let lim=4;for(let m=6.5;m>=3.5;m-=.25){const r=matchAll(cam,PA,box,m,.006);if(r.pred>15&&r.m.length/r.pred>=.6){lim=m;break}}
+ const r=matchAll(cam,PA,box,lim,.006),hit=new Set(r.m.map(m=>m.ci)),E=new Float32Array(n),Dt=new Float32Array(n),R=3,sg=2;
+ for(let i=0;i<CAT.stars.length;i++){if(CAT.stars[i][2]>lim)break;const q=proj(cam,CAT.V[i]);if(!q||Math.abs(q[0])>box[0]/2||q[1]<-box[1]/2||q[1]>box[2])continue;
+  const fx=(q[0]*L+w/2)/w*gw-.5,fy=(q[1]*L+h/2)/h*gh-.5,ok=hit.has(i);
+  for(let a=-R*sg;a<=R*sg;a++)for(let b=-R*sg;b<=R*sg;b++){const X=Math.round(fx)+a,Y=Math.round(fy)+b;if(X<0||Y<0||X>=gw||Y>=gh)continue;const wt=Math.exp(-((X-fx)**2+(Y-fy)**2)/(2*(sg*R/1.5)**2));E[Y*gw+X]+=wt;if(ok)Dt[Y*gw+X]+=wt}}
+ const tl=1-trimFrac;
+ for(let i=0;i<n;i++){const gy=Math.floor(i/gw);if((gy+.5)/gh>tl){G.cloud[i]=0;continue}const ratio=Dt[i]/(E[i]+1e-6);G.cloud[i]=cl((.55-ratio)/.4,0,1)*cl((E[i]-1)/1.5,0,1);G.fg[i]=ratio<.12&&E[i]>1.5?1:0}
+ // foreground: strongly obstructed cells connected to the bottom of the usable frame
+ const seen=new Uint8Array(n),st=[],ybot=Math.min(gh-1,Math.floor(tl*gh)-1);
+ const cand=G.fg.slice();G.fg.fill(0);for(let x=0;x<gw;x++){const i=ybot*gw+x;if(cand[i]){st.push(i);seen[i]=1}}
+ while(st.length){const i=st.pop(),x=i%gw,y=(i-x)/gw;G.fg[i]=1;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=gw||Y>ybot)continue;const k=Y*gw+X;if(!seen[k]&&cand[k]){seen[k]=1;st.push(k)}}}
+ for(let i=0;i<n;i++)if(G.fg[i])G.cloud[i]=0;
+ const tmp=new Float32Array(n);blur(G.fg,tmp,gw,gh,1.2);G.fg.set(tmp);blur(G.cloud,tmp,gw,gh,1);G.cloud.set(tmp);
+ // which constellations are in view
+ const cons=CAT.labels.map(l=>{const q=proj(cam,vec(l[1],l[2]));return q&&Math.abs(q[0])<box[0]/2&&Math.abs(q[1])<box[1]/2?[l[0],Math.hypot(q[0],q[1])]:null}).filter(Boolean).sort((a,b)=>a[1]-b[1]).map(a=>a[0]);
+ const fov=[2*Math.atan(box[0]/2/cam.F)/RAD,2*Math.atan(box[1]/2/cam.F)/RAD];
+ const cloudy=G.cloud.reduce((a,b)=>a+b,0)/n,hasFg=G.fg.reduce((a,b)=>a+b,0)/n>.03;
+ return {ok:true,id:Math.random(),cam,g:G,cons,fov,n:sol.res.m.length,matches:sol.res.m.map(m=>({ci:m.ci,u:sol.P[m.di][0],v:sol.P[m.di][1]})),cloudy,hasFg,lim}
+}
+
+// B-V colour index to an RGB triple, relative to a Sun-like star
+function bvRGB(bv){const T=4600*(1/(.92*bv+1.7)+1/(.92*bv+.62)),t=T/100;
+ const r=t<=66?255:329.7*(t-60)**-.1332,g=t<=66?99.47*Math.log(t)-161.12:288.12*(t-60)**-.0755,b=t>=66?255:t<=19?0:138.52*Math.log(t-10)-305.04;return [cl(r,1,255),cl(g,1,255),cl(b,1,255)]}
+const SUN=bvRGB(.65);
+
+// ---------- app state ----------
+const $=id=>document.getElementById(id);
+const cv=$('cv'),cx=cv.getContext('2d'),ovc=$('ov'),stageEl=$('stage'),frame=$('frame');
+let prm={...DEF},hist=[],hi=-1,eng=null,thumb=null,bmp=null,name='DSCF6675',tab='Looks',look='Dust pop',pending=false,before=false,last=null,sky=null,solving=false,solveTok=0;
+let ov={show:true,lines:true,names:true,neb:true,masks:false};
+prm.trim=5;
+try{const s=JSON.parse(localStorage.getItem('dustlight')||'null');if(s&&s.prm){prm={...DEF,...s.prm};look=s.look||'';tab=s.tab||tab;if(s.ov)ov={...ov,...s.ov}}}catch(e){}
+const save=()=>{try{localStorage.setItem('dustlight',JSON.stringify({prm,look,tab,ov}))}catch(e){}};
+
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),2400)}
+function commit(){hist=hist.slice(0,hi+1);hist.push(JSON.stringify({prm,look}));if(hist.length>80)hist.shift();hi=hist.length-1;btns();save()}
+function btns(){$('undo').disabled=hi<=0;$('redo').disabled=hi>=hist.length-1}
+function restore(s){const o=JSON.parse(s);const tr=prm.trim;prm={...DEF,...o.prm};look=o.look;sync();render();save();if(prm.trim!==tr)resolve()}
+$('undo').onclick=()=>{if(hi>0){hi--;restore(hist[hi]);btns()}};
+$('redo').onclick=()=>{if(hi<hist.length-1){hi++;restore(hist[hi]);btns()}};
+
+function render(){if(pending||!eng)return;pending=true;$('busy').classList.add('show');
+ requestAnimationFrame(()=>setTimeout(()=>{pending=false;
+  last=eng.run(prm);
+  if(cv.width!==last.width||cv.height!==last.height){cv.width=last.width;cv.height=last.height;layout()}
+  if(before)cx.putImageData(eng.src,0,0,0,0,last.width,last.height);else cx.putImageData(last,0,0);
+  drawHist(last);drawOverlayScreen();$('busy').classList.toggle('show',solving);
+ },0))}
+function drawHist(im){const c=$('hist'),W=Math.max(50,Math.round(c.getBoundingClientRect().width));c.width=W;const g=c.getContext('2d'),b=new Float32Array(3*128),d=im.data,st=Math.max(4,Math.floor(d.length/4/50000)*4);
+ for(let i=0;i<d.length;i+=st)for(let k=0;k<3;k++)b[k*128+(d[i+k]>>1)]++;
+ let m=0;for(let i=0;i<3*128;i++)if(i%128>1)m=Math.max(m,b[i]);g.clearRect(0,0,W,34);g.globalCompositeOperation='lighter';
+ ['#ff4d6d','#4dff88','#4d8bff'].forEach((col,k)=>{g.fillStyle=col+'99';g.beginPath();g.moveTo(0,34);for(let i=0;i<128;i++)g.lineTo(i/127*W,34-Math.min(1,b[k*128+i]/m)*30);g.lineTo(W,34);g.fill()})}
+
+// frame layout: canvas and overlay share one box fitted into the stage
+function layout(){const W=cv.width,H=cv.height,r=stageEl.getBoundingClientRect();
+ let fw,fh;if(stageEl.classList.contains('zoom')){fw=W;fh=H}else{const s=Math.min((r.width-24)/W,(r.height-24)/H);fw=Math.max(10,W*s);fh=Math.max(10,H*s)}
+ frame.style.width=fw+'px';frame.style.height=fh+'px';drawOverlayScreen()}
+const ro=new ResizeObserver(()=>{layout();last&&drawHist(last)});ro.observe(stageEl);
+
+function drawOverlayScreen(){const dpr=Math.min(2,devicePixelRatio||1),W=Math.round(frame.clientWidth*dpr),H=Math.round(frame.clientHeight*dpr);
+ if(ovc.width!==W||ovc.height!==H){ovc.width=W;ovc.height=H}const g=ovc.getContext('2d');g.clearRect(0,0,W,H);
+ if(sky&&sky.ok&&ov.show&&!before&&eng)drawOverlay(g,W,H,eng.w,eng.h,dpr,ov)}
+function drawOverlay(g,W,H,ew,eh,ui,o){
+ const L=Math.max(ew,eh),k=W/ew,cam=sky.cam,X=q=>(q[0]*L+ew/2)*k,Y=q=>(q[1]*L+eh/2)*k,inF=q=>q&&X(q)>-40*ui&&X(q)<W+40*ui&&Y(q)>-40*ui&&Y(q)<H+40*ui;
+ g.save();g.lineCap='round';g.lineJoin='round';
+ if(o.masks){const G=sky.g,c=document.createElement('canvas');c.width=G.w;c.height=G.h;const cg=c.getContext('2d'),id=cg.createImageData(G.w,G.h);
+  for(let i=0;i<G.w*G.h;i++){const mw=Math.min(1,G.mw[i]*1.6),nb=G.neb[i],cd=G.cloud[i],fg=G.fg[i];let r=0,gg=0,b=0,a=0;
+   const add=(R,Gc,B,A)=>{r+=R*A;gg+=Gc*A;b+=B*A;a+=A};add(255,122,168,mw*.4);add(255,176,70,nb*.55);add(110,170,255,cd*.55);add(20,22,30,fg*.8);
+   const A=Math.min(.85,a);id.data[i*4]=r/(a||1);id.data[i*4+1]=gg/(a||1);id.data[i*4+2]=b/(a||1);id.data[i*4+3]=A*255}
+  cg.putImageData(id,0,0);g.imageSmoothingEnabled=true;g.drawImage(c,0,0,ew*k,eh*k)}
+ if(o.lines){g.strokeStyle='rgba(190,210,255,.42)';g.lineWidth=1.3*ui;g.beginPath();
+  for(const ln of CAT.lines){let p=null;for(const pt of ln){const q=proj(cam,vec(pt[0],pt[1]));if(q&&p&&inF(q)||q&&p&&inF(p)){g.moveTo(X(p),Y(p));g.lineTo(X(q),Y(q))}p=q}}g.stroke()}
+ g.textBaseline='middle';
+ if(o.neb){g.setLineDash([4*ui,4*ui]);g.lineWidth=1.2*ui;g.font=`600 ${12*ui}px Manrope,system-ui,sans-serif`;
+  CAT.neb.forEach((n,i)=>{const q=proj(cam,CAT.NV[i]);if(!inF(q))return;const q2=proj(cam,vec(n[1],Math.min(89.9,n[2]+n[3]*.55)));const rr=q2?Math.max(8*ui,Math.hypot(X(q2)-X(q),Y(q2)-Y(q))):10*ui;
+   const col=n[4]==='e'?'255,150,120':n[4]==='r'?'140,180,255':n[4]==='g'?'230,200,255':'200,200,200';g.strokeStyle=`rgba(${col},.75)`;g.beginPath();g.arc(X(q),Y(q),rr,0,7);g.stroke();
+   g.fillStyle=`rgba(${col},.95)`;g.textAlign='center';g.fillText(n[0],X(q),Y(q)+rr+10*ui)});g.setLineDash([])}
+ if(o.names){g.font=`600 ${12*ui}px Manrope,system-ui,sans-serif`;g.textAlign='left';g.lineWidth=1.2*ui;g.strokeStyle='rgba(255,255,255,.7)';g.fillStyle='rgba(255,255,255,.92)';
+  for(const i in CAT.names){const s=CAT.stars[i];if(s[2]>2.6)continue;const q=proj(cam,CAT.V[i]);if(!inF(q))continue;g.beginPath();g.arc(X(q),Y(q),7*ui,0,7);g.stroke();g.fillText(CAT.names[i],X(q)+11*ui,Y(q)-1*ui)}
+  g.font=`italic 600 ${13*ui}px Manrope,system-ui,sans-serif`;g.textAlign='center';g.fillStyle='rgba(255,140,185,.9)';
+  for(const l of CAT.labels){const q=proj(cam,vec(l[1],l[2]));if(q&&X(q)>0&&X(q)<W&&Y(q)>0&&Y(q)<H)g.fillText(l[0],X(q),Y(q))}}
+ g.restore()}
+
+function showBefore(on){before=on;$('badge').classList.toggle('show',on);$('cmp').classList.toggle('on',on);
+ if(!eng||!last)return;if(on)cx.putImageData(eng.src,0,0,0,0,last.width,last.height);else cx.putImageData(last,0,0);drawOverlayScreen()}
+const cmp=$('cmp');
+cmp.addEventListener('pointerdown',e=>{e.preventDefault();cmp.setPointerCapture(e.pointerId);showBefore(true)});
+['pointerup','pointercancel'].forEach(ev=>cmp.addEventListener(ev,()=>showBefore(false)));
+cmp.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();showBefore(true)}});
+cmp.addEventListener('keyup',()=>showBefore(false));
+let holdT;frame.addEventListener('pointerdown',()=>{if(stageEl.classList.contains('zoom'))return;holdT=setTimeout(()=>showBefore(true),280)});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>frame.addEventListener(ev,()=>{clearTimeout(holdT);if(before)showBefore(false)}));
+frame.addEventListener('contextmenu',e=>e.preventDefault());
+$('zoom').onclick=()=>{const z=stageEl.classList.toggle('zoom');$('zl').textContent=z?'100%':'Fit';layout()};
+$('chip').onclick=()=>{if(sky&&sky.ok){ov.show=!ov.show;save();drawOverlayScreen();chip();if(tab==='Looks')drawTab()}else if(!solving)resolve()};
+function chip(){const c=$('chip'),t=$('chipt');c.classList.toggle('ok',!!(sky&&sky.ok));c.classList.toggle('run',solving);c.classList.toggle('on',!!(sky&&sky.ok&&ov.show));
+ t.textContent=solving?'Finding stars…':sky&&sky.ok?(sky.cons.slice(0,2).join(' · ')||'Sky map'):sky?'Sky map: not found':'Sky map'}
+
+// ---------- controls ----------
+const TABS=['Looks','Light','Sky','Dust','Stars','Color','Tone'];
+$('tabs').innerHTML=TABS.map(t=>`<button class="tab" role="tab" id="tab-${t}" aria-selected="${t===tab}">${t}</button>`).join('');
+$('tabs').onclick=e=>{const b=e.target.closest('.tab');if(!b)return;tab=b.id.slice(4);save();drawTab()};
+function fmt(p,v){return p.f?p.f(v):(p.c&&v>0?'+':'')+(+v.toFixed(2))}
+function paint(inp,p){const v=+inp.value,pc=(v-p.min)/(p.max-p.min)*100,z=p.c?(0-p.min)/(p.max-p.min)*100:0;
+ if(p.c&&pc<z){inp.classList.add('neg');inp.style.setProperty('--p',pc+'%');inp.style.setProperty('--a',z+'%')}else{inp.classList.remove('neg');inp.style.setProperty('--a',z+'%');inp.style.setProperty('--p',pc+'%')}}
+const solved=()=>!!(sky&&sky.ok);
+function sync(){for(const p of P){const i=$('s-'+p.id);if(!i)continue;i.value=prm[p.id];paint(i,p);const row=i.closest('.row');row.classList.toggle('mod',prm[p.id]!==p.d);row.classList.toggle('off',!!p.ctx&&!solved());
+  $('o-'+p.id).textContent=p.ctx&&!solved()?'needs sky map':fmt(p,prm[p.id])}
+ document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.n===look))}
+const ICON='<svg viewBox="0 0 24 24"><path d="m12 3 1.8 4.7L18.5 9l-4.7 1.8L12 15.5l-1.8-4.7L5.5 9l4.7-1.3z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg>';
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function skyCard(){if(solving)return '<b>Sky map</b><p>Matching your stars to the catalog…</p>';
+ if(!sky)return '<b>Sky map</b><p>Loading the star catalog…</p>';
+ if(!sky.ok)return `<b>Sky map not found</b><p>Too few clear stars matched the catalog. The editor works as usual; context tools stay off.</p><div class="bar"><button class="btn" id="sk-re">Try again</button></div>`;
+ const o=['lines','names','neb','masks'],lb={lines:'Lines',names:'Names',neb:'Nebulae',masks:'Masks'};
+ return `<b>${esc(sky.cons.slice(0,3).join(', ')||'Sky map')}</b><p>${sky.n} stars matched · field ${sky.fov[0].toFixed(0)}°×${sky.fov[1].toFixed(0)}°${sky.hasFg?' · foreground found':''}${sky.cloudy>.08?' · cloud or haze found':''}</p>
+ <div class="bar"><button class="btn ${ov.show?'sel':''}" id="sk-show">${ov.show?'Overlay on':'Overlay off'}</button>${o.map(k=>`<button class="btn ${ov[k]?'sel':''}" data-o="${k}">${lb[k]}</button>`).join('')}</div>
+ <p>Masks: pink Milky Way, orange nebulae, blue cloud, dark foreground.</p>`}
+function drawTab(){document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.id==='tab-'+tab));
+ const b=$('body');
+ if(tab==='Looks'){
+  b.innerHTML=`<div class="bar"><button class="btn auto" id="auto">${ICON}Auto</button><button class="btn" id="reset">Reset all</button></div>
+  <div class="sky" id="skycard">${skyCard()}</div>
+  <p class="hint">Looks · tap to apply, then fine-tune in the other tabs</p>
+  <div class="grid">${LOOKS.map(l=>`<button class="chip" data-n="${l.n}"><canvas width="90" height="120"></canvas>${l.n}</button>`).join('')}</div>
+  <p class="hint">Sample photos · your shot DSCF6675</p>
+  <div class="bar"><button class="btn" id="smp-raf">RAF sample</button><button class="btn" id="smp-jpg">JPEG sample</button><button class="btn" id="smp-open">Open photo…</button></div>
+  <p class="hint">Opens JPEG, PNG, WebP, and the preview inside RAF, DNG, CR2, NEF and ARW files. Double-tap any slider to reset it. Hold the image to compare.</p>
+  <p class="cred">Star, constellation and Milky Way data: d3-celestial © Olaf Frohn, BSD license.</p>`;
+  $('auto').onclick=auto;$('reset').onclick=()=>{const tr=prm.trim;prm={...DEF,trim:tr};look='Dust pop';sync();render();commit();toast('Reset to defaults')};
+  $('smp-raf').onclick=()=>loadSample('assets/sample-raf.jpg','DSCF6675');$('smp-jpg').onclick=()=>loadSample('assets/sample-jpeg.jpg','DSCF6675-jpeg');$('smp-open').onclick=()=>$('file').click();
+  b.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{const L=LOOKS.find(l=>l.n===c.dataset.n),keep=Object.fromEntries(KEEP.map(k=>[k,prm[k]]));prm={...DEF,...L.p,...keep};look=L.n;sync();render();commit()});
+  bindSky();drawThumbs();
+ }else{
+  b.innerHTML=P.filter(p=>p.tab===tab).map(p=>`<div class="row"><label class="rh" for="s-${p.id}"><b>${p.l}${p.ctx?'<span class="tag">SKY</span>':''}</b><output id="o-${p.id}"></output></label><input type="range" id="s-${p.id}" min="${p.min}" max="${p.max}" step="${p.s}"></div>`).join('')+
+  `<p class="hint">${({Light:'Applied first. Auto sets temperature and tint from the catalog colors of matched stars.',Sky:'Fits a smooth model of light pollution and replaces it with a clean sky color. With a sky map, the Milky Way and nebulae are left out of the fit, and the foreground can be kept as shot.',Dust:'Lifts the large faint structures. With a sky map, the boost follows the real Milky Way, adds color to known nebulae, and backs off where clouds hide stars.',Stars:'Stars are split from the sky and recombined. Star size sets which points count as stars.',Color:'Green removal neutralises the green cast common in night skies.',Tone:'Final curve over the whole image.'})[tab]}${P.some(p=>p.tab===tab&&p.ctx)?' Sliders marked SKY use the sky map.':''}</p>`;
+  for(const p of P.filter(p=>p.tab===tab))bindSlider(p);
+ }
+ sync()}
+function bindSky(){const c=$('skycard');if(!c)return;c.innerHTML=skyCard();
+ const re=$('sk-re');if(re)re.onclick=resolve;const sh=$('sk-show');if(sh)sh.onclick=()=>{ov.show=!ov.show;save();bindSky();chip();drawOverlayScreen()};
+ c.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{const k=b.dataset.o;ov[k]=!ov[k];if(ov[k])ov.show=true;save();bindSky();chip();drawOverlayScreen()})}
+function bindSlider(p){const i=$('s-'+p.id),row=i.closest('.row');let lt=0,lx=0;
+ i.oninput=()=>{prm[p.id]=+i.value;paint(i,p);$('o-'+p.id).textContent=p.ctx&&!solved()?'needs sky map':fmt(p,prm[p.id]);row.classList.toggle('mod',prm[p.id]!==p.d);render()};
+ i.onchange=()=>{commit();if(p.id==='trim')resolve()};
+ const reset=()=>{prm[p.id]=p.d;sync();render();commit();toast(p.l+' reset');if(p.id==='trim')resolve()};
+ row.addEventListener('pointerdown',e=>{const t=performance.now();if(t-lt<330&&Math.abs(e.clientX-lx)<40){lt=0;setTimeout(reset,0)}else{lt=t;lx=e.clientX}});
+ row.addEventListener('dblclick',e=>e.preventDefault());
+}
+
+let thumbJob=0;
+function drawThumbs(){if(!thumb)return;const job=++thumbJob,chips=[...document.querySelectorAll('.chip')];let k=0;
+ const step=()=>{if(job!==thumbJob||k>=chips.length)return;const c=chips[k],L=LOOKS.find(l=>l.n===c.dataset.n),pp={...DEF,...L.p,...Object.fromEntries(KEEP.map(q=>[q,prm[q]]))};
+  const im=thumb.run(pp),cc=c.querySelector('canvas');cc.width=im.width;cc.height=im.height;cc.getContext('2d').putImageData(im,0,0);k++;setTimeout(step,0)};step()}
+
+// photometric color calibration: compare measured star colors with catalog B-V colors
+function pcc(){if(!solved())return null;const{w,h,im,st}=eng,L=Math.max(w,h),A=[],B=[];
+ for(const m of sky.matches){const s=CAT.stars[m.ci];if(s[2]<1.8||s[2]>5.2)continue;const x=Math.round(m.u*L+w/2),y=Math.round(m.v*L+h/2);if(x<3||y<3||x>=w-3||y>=h-3)continue;
+  const c=[0,0,0];for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const i=(y+dy)*w+x+dx;for(let k=0;k<3;k++)c[k]+=Math.max(im[k][i]-st[k][i],0)}
+  if(c[1]<.05)continue;const e=bvRGB(s[3]).map((v,k)=>v/SUN[k]);A.push(Math.log2((e[0]/e[1])/(c[0]/c[1])));B.push(Math.log2((e[2]/e[1])/(c[2]/c[1])))}
+ if(A.length<8)return null;return {A:med(A),B:med(B),n:A.length}}
+function auto(){if(!eng)return;
+ const p={...prm,ev:0,temp:0,tint:0,grad:100};eng.run(p);let s=eng.stats(),how='color balanced from stars';
+ const c=pcc();
+ if(c){p.temp=Math.round(cl(60*(c.A-c.B)/.8,-60,60));p.tint=Math.round(cl(60*(c.A+c.B)/.6,-40,40));how=`color calibrated on ${c.n} catalog stars`}
+ else if(s.m){const[r,g,b]=s.m;p.temp=Math.round(cl(Math.log2(b/r)/.8*100,-100,100));p.tint=Math.round(cl(Math.log2(g/((r+b)/2))/.3*100,-100,100))}
+ if(solved()){p.mwp=100;p.mwf=55;p.nebb=50;p.cld=sky.cloudy>.08?70:35;p.fgp=sky.hasFg?100:0}
+ eng.run(p);s=eng.stats();
+ p.dust=+cl(.042/Math.max(s.dsd,1e-4),1,7).toFixed(2);
+ p.stars=+cl(.47/Math.max(s.p,.01),.8,2.5).toFixed(2);
+ if(p.fit<2)p.fit=2;prm=p;look='';sync();render();commit();toast('Auto: '+how)}
+
+async function resolve(){if(!eng||!CAT)return;const tok=++solveTok,e=eng;solving=true;sky=null;e.sky=null;if(thumb)thumb.sky=null;chip();bindSky();$('busy').classList.add('show');
+ await new Promise(r=>setTimeout(r,30));
+ let res=null;try{e.run(prm);const dets=e.detect(prm.trim),sol=await solve(dets,e.w,e.h,prm.trim/100,()=>tok===solveTok);
+  if(tok!==solveTok)return;res=sol?buildSky(sol,e.w,e.h,prm.trim/100):{ok:false}}catch(err){console.error(err);res={ok:false}}
+ if(tok!==solveTok)return;solving=false;sky=res;e.sky=sky;if(thumb)thumb.sky=sky;e.keys=[];if(thumb)thumb.keys=[];
+ chip();sync();bindSky();render();if(tab==='Looks')drawThumbs();
+ toast(sky.ok?'Sky map: '+(sky.cons.slice(0,3).join(', ')||'solved'):'Sky map not found; context tools are off')}
+
+// ---------- loading ----------
+async function decode(file){
+ const buf=new Uint8Array(await file.arrayBuffer());
+ const tag=String.fromCharCode(...buf.subarray(0,8));
+ if(tag==='FUJIFILM'){const dv=new DataView(buf.buffer),o=dv.getUint32(84),l=dv.getUint32(88);try{return await createImageBitmap(new Blob([buf.subarray(o,o+l)],{type:'image/jpeg'}))}catch(e){}}
+ try{return await createImageBitmap(file)}catch(e){}
+ const soi=[];for(let i=0;i<buf.length-3&&soi.length<40;i++)if(buf[i]===255&&buf[i+1]===216&&buf[i+2]===255)soi.push(i);
+ let best=null;for(const o of soi){try{const b=await createImageBitmap(new Blob([buf.subarray(o)],{type:'image/jpeg'}));if(!best||b.width*b.height>best.width*best.height)best=b}catch(e){}}
+ if(best&&best.width>=600)return best;throw new Error('unsupported')}
+async function useBitmap(b,n){bmp=b;name=n;solveTok++;solving=false;sky=null;
+ try{eng=new Eng(b,matchMedia('(min-width:900px)').matches?1600:1300);thumb=new Eng(b,160)}catch(e){toast('Could not open this photo');return}
+ chip();render();if(tab==='Looks')drawTab();await catReady;setTimeout(resolve,50)}
+async function loadSample(url,n){$('busy').classList.add('show');try{const r=await fetch(url),b=await createImageBitmap(await r.blob());await useBitmap(b,n);toast('Loaded '+n)}catch(e){toast('Sample could not load')}}
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('busy').classList.add('show');
+ try{const b=await decode(f);await useBitmap(b,f.name.replace(/\.[^.]+$/,''));toast(/\.(raf|dng|cr2|cr3|nef|arw|orf|rw2)$/i.test(f.name)?'Opened the camera preview inside the RAW file':'Opened '+f.name)}catch(err){$('busy').classList.remove('show');toast('This file type is not supported here')}e.target.value=''};
+stageEl.addEventListener('dragover',e=>e.preventDefault());
+stageEl.addEventListener('drop',async e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f){try{await useBitmap(await decode(f),f.name.replace(/\.[^.]+$/,''))}catch(err){toast('This file type is not supported here')}}});
+
+// ---------- export ----------
+const sheet=$('sheet'),card=$('card');
+sheet.onclick=e=>{if(e.target===sheet)sheet.classList.remove('show')};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')sheet.classList.remove('show')});
+$('export').onclick=()=>{if(!bmp)return;const L=Math.max(bmp.width,bmp.height),big=(navigator.deviceMemory||4)>=8&&!matchMedia('(pointer:coarse)').matches;
+ const opts=[[1600,'Share size'],[2400,'Large'],[big?Math.min(L,6000):Math.min(L,3200),big?'Full size':'Max for this device']].filter((o,i)=>o[0]<=L||i===0).map(o=>[Math.min(o[0],L),o[1]]);
+ card.innerHTML=`<h2 id="sh-t">Export JPEG</h2><p>Processed again at the chosen size, so detail is sharper than the preview.</p>${solved()?'<label class="chk"><input type="checkbox" id="sh-lab">Include sky map labels</label>':''}<div class="sz">${opts.map(o=>`<button class="btn" data-s="${o[0]}">${o[1]}<small>${o[0]} px long side</small></button>`).join('')}</div><div class="bar"><button class="btn" id="sh-x">Cancel</button></div>`;
+ sheet.classList.add('show');$('sh-x').onclick=()=>sheet.classList.remove('show');
+ card.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>doExport(+b.dataset.s,!!($('sh-lab')&&$('sh-lab').checked)))};
+async function doExport(size,labels){card.innerHTML=`<h2 id="sh-t">Rendering…</h2><p>Working at ${size} px. Large sizes take a few seconds.</p>`;await new Promise(r=>setTimeout(r,60));
+ let blob;try{const e=new Eng(bmp,size);e.sky=sky;const im=e.run(prm),c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.putImageData(im,0,0);
+  if(labels&&solved())drawOverlay(g,c.width,c.height,e.w,e.h,Math.max(1,c.width/900),{lines:ov.lines,names:ov.names,neb:ov.neb,masks:false});
+  blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.95))}
+ catch(err){card.innerHTML=`<h2 id="sh-t">Too large for this device</h2><p>Try a smaller export size.</p><div class="bar"><button class="btn" id="sh-x">Close</button></div>`;$('sh-x').onclick=()=>sheet.classList.remove('show');return}
+ const fn=name+' dustlight.jpg',url=URL.createObjectURL(blob);
+ card.innerHTML=`<h2 id="sh-t">Ready</h2><p>${(blob.size/1048576).toFixed(1)} MB JPEG. Tap Save or long-press the image.</p><div class="bar"><a class="btn auto" id="sh-s" href="${url}" download="${fn.replace(/"/g,'&quot;')}">Save file</a><button class="btn" id="sh-x">Close</button></div><img src="${url}" alt="Edited photo">`;
+ $('sh-x').onclick=()=>sheet.classList.remove('show')}
+
+// ---------- start ----------
+const catReady=loadCatalog().catch(e=>{console.error(e);toast('Star catalog could not load')});
+drawTab();chip();
+commit();
+loadSample('assets/sample-raf.jpg','DSCF6675');
+
+}
+</script>
+<script>
+(function () {
+  "use strict";
+  if (!("serviceWorker" in navigator)) return;
+  var CHECK_MS = 30 * 60 * 1000;
+  var reg = null, ready = false, dismissed = false, hadController = !!navigator.serviceWorker.controller;
+
+  function show() {
+    var bar = document.getElementById("update-bar");
+    if (bar) bar.hidden = !(ready && !dismissed);
+  }
+
+  function announce() { ready = true; dismissed = false; show(); }
+
+  function watch(worker) {
+    if (!worker) return;
+    if (worker.state === "installed") { announce(); return; }
+    worker.addEventListener("statechange", function () {
+      if (worker.state === "installed") announce();
+    });
+  }
+
+  navigator.serviceWorker.register("sw.js").then(function (r) {
+    reg = r;
+    if (r.waiting) announce();
+    r.addEventListener("updatefound", function () { watch(r.installing); });
+  }).catch(function () {});
+
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (hadController) location.reload();
+  });
+
+  function check() { if (reg) reg.update().catch(function () {}); }
+  setInterval(function () { if (!document.hidden) check(); }, CHECK_MS);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+  window.addEventListener("online", check);
+
+  document.getElementById("update-go").onclick = function () {
+    if (reg && reg.waiting) reg.waiting.postMessage("skip-waiting");
+  };
+  document.getElementById("update-x").onclick = function () { dismissed = true; show(); };
+})();
+</script>
+</body>
+</html>
