@@ -1,19 +1,23 @@
 {
-  "name": "Dustlight",
+  "name": "Dustlight — astrophotography editor",
   "short_name": "Dustlight",
-  "description": "A mobile-friendly astrophotography editor that brings out faint Milky Way dust in night-sky photos.",
+  "description": "Brings out faint Milky Way dust in night-sky photos. Matches the stars to a catalogue, keeps sky edits off the ground, and works on the device.",
   "id": "/dustlight/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "browser"],
   "orientation": "any",
-  "background_color": "#07080c",
-  "theme_color": "#07080c",
-  "categories": [
-    "photo",
-    "utilities"
-  ],
+  "background_color": "#161616",
+  "theme_color": "#161616",
+  "categories": ["photo", "utilities"],
   "lang": "en",
   "dir": "ltr",
-  "icons": []
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/apple-touch.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
 }

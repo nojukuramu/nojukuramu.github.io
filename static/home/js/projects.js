@@ -223,6 +223,27 @@
 
     /* a head and shoulders held sharp while the lights behind it melt into
        discs, and the focus breathing between them now and then */
+    /* Dustlight: a Milky Way band of grains over a dark ridge; the band
+       sweeps through the sky and stays off the ground (the editor's mask). */
+    dust: function (c, w, h, p, a) {
+      var ridge = function (x) { return h * (0.74 + 0.06 * Math.sin(x / w * 5.2 + 0.6) + 0.03 * Math.sin(x / w * 13)); };
+      for (var i = 0; i < 90; i++) {
+        var t = (i * 0.618 + p * 0.006) % 1, x = t * w;
+        var y = h * (0.85 - t * 0.7) + Math.sin(i * 2.3) * h * 0.09 * (0.4 + (i % 5) * 0.15);
+        if (y > ridge(x) - 2) continue;
+        c.globalAlpha = 0.18 + 0.5 * Math.abs(Math.sin(i * 1.7 + p * 0.9)) * (i % 4 === 0 ? 1 : 0.45);
+        c.fillStyle = i % 4 === 0 ? "#FFF3F7" : a;
+        c.beginPath(); c.arc(x, y, i % 4 === 0 ? 1.6 : 0.9, 0, 6.283); c.fill();
+      }
+      c.globalAlpha = 1; c.fillStyle = "#0b0b0c"; c.strokeStyle = a; c.lineWidth = 1.4;
+      c.beginPath(); c.moveTo(0, h);
+      for (var xx = 0; xx <= w; xx += 6) c.lineTo(xx, ridge(xx));
+      c.lineTo(w, h); c.closePath(); c.fill();
+      c.globalAlpha = 0.7; c.beginPath();
+      for (var x2 = 0; x2 <= w; x2 += 6) x2 ? c.lineTo(x2, ridge(x2)) : c.moveTo(0, ridge(0));
+      c.stroke(); c.globalAlpha = 1;
+    },
+
     bokeh: function (c, w, h, p, a) {
       var pull = clamp(Math.sin(p * 0.7) * 1.4, 0, 1);
       for (var i = 0; i < 11; i++) {
@@ -699,6 +720,10 @@
       desc: "A portrait camera with a depth map, worked out on the phone, behind every blur.",
       hi: ["A neural network maps the scene's depth live, on the device", "Finds the person, or the thing you tap, and keeps it sharp", "Aperture, focus and zoom from 1x to 10x, the blur following the depth"],
       tags: ["WebGPU", "ONNX", "camera"] },
+    { name: "Dustlight", href: "dustlight/", badge: "Astrophotography", accent: "#FF7AA8", kind: "tools", motif: "dust",
+      desc: "A night-sky photo editor that knows which stars it is looking at.",
+      hi: ["Lifts the Milky Way and pulls light pollution and green airglow out", "Finds the ground and keeps the sky edits off it", "Solves the star field and names the constellations, all on the device"],
+      tags: ["canvas", "plate solving", "offline"] },
     { name: "ARCO", href: "arco/", badge: "Instrument", accent: "#E0A24C", kind: "sound", motif: "strings",
       desc: "A guitar for a phone held sideways.",
       hi: ["A six-string neck that hammers, pulls, slides and bends", "Seven tones from clean to metal, piano and bow, with pedals on top", "A chord pad that learns how your hand makes each chord"],
