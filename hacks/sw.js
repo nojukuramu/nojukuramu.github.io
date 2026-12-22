@@ -33,6 +33,7 @@ var SHELL = [
   "./js/grit.js",
   "./js/ground.js",
   "./js/water.js",
+  "./js/torrent.js",
   "./js/rig.js",
   "./js/figures.js",
   "./js/viewmodel.js",

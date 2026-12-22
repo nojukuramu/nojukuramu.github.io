@@ -41,6 +41,7 @@ import { vScene, vCam, updateViewmodel, vmVisible, vmScoped, muzzleWorld, hookHa
 import { initWorldFx, updateWorldFx } from "./worldfx.js";
 import { groundSurface, GROUND_GLSL, hazardFrames } from "./ground.js";
 import { initWater, updateWater, renderMirror, waterMirror, wetTexture, waterTime, WET_FLOOR, inWater, splash } from "./water.js";
+import { initTorrent, torrentTier } from "./torrent.js";
 import * as screenfx from "./fx.js";
 export { vmFire, vmSwing, vmThrow, vmHitStop, vmJump } from "./viewmodel.js";
 
@@ -170,6 +171,7 @@ function applyTier() {
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   }
   waterMirror(tier === "high");
+  torrentTier(tier === "low", want);
   renderer.shadowMap.type = tier === "high" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   if (mapGroup) for (const m of mapGroup.children) if (m.userData.mats) m.material = tier === "low" ? m.userData.mats.cheap : m.userData.mats.full;
   resize();
@@ -447,7 +449,10 @@ export function buildArena() {
     const cheapMat = new THREE.MeshLambertMaterial({ map: s.map, vertexColors: true, emissive: mat.emissive, emissiveIntensity: mat.emissiveIntensity, emissiveMap: mat.emissiveMap || null });
     const mesh = new THREE.Mesh(geo, tier === "low" ? cheapMat : mat);
     grounded(mat, plan, s.detail, wet); grounded(cheapMat, plan, s.detail, wet);
-    if (s.detail) initWater(scene, { wet, plan, waves: s.detail, sky: SKY, sunDir: SUN_DIR, fog: scene.fog, burst, puff });
+    if (s.detail) {
+      initWater(scene, { wet, plan, waves: s.detail, sky: SKY, sunDir: SUN_DIR, fog: scene.fog, burst, puff });
+      initTorrent(scene, { sky: SKY, sunDir: SUN_DIR, fog: scene.fog, waves: s.detail });
+    }
     mesh.userData.mats = { full: mat, cheap: cheapMat };
     mesh.receiveShadow = true; mesh.castShadow = true;
     mapGroup.add(mesh);

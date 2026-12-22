@@ -111,8 +111,10 @@ and the Core in the middle. Above that is a second map, for fighting in the air:
 - **the Halo**: a square ring of slabs sixteen metres over the Core, thrown up to by four pads;
 - **kites**: small platforms hanging in the air, reachable only by grapple (or a very good lunge).
 
-Shallow water lies under each canopy, at the low end of each surf ridge and in a few puddles. It does
-not slow you down, but every step in it splashes, and others can hear you.
+In one corner a storm main has burst: it pours onto the perch, runs down the ramp and crosses the
+whole arena to a drain in the far wall. Shallow water lies on its way under the canopies, at the low
+end of each surf ridge and in a few puddles. It does not slow you down, but every step in it
+splashes, and others can hear you.
 
 Bots reach the Skyway and the Halo by the ramps and pads (`js/nav.js` finds them); spots no link leads
 to are marked so a bot never wanders under them.
@@ -240,7 +242,8 @@ hand's tremor (`js/gyro.js`). It reads the rotation rate, so it never drifts; iP
 | [`js/bots.js`](js/bots.js) | bot brains, producing the same commands a player does |
 | [`js/render.js`](js/render.js) | the arena, the sky and the light, the sector letters and lit edges, tracers and bullet holes, the camera; the canvas measured, never assumed |
 | [`js/ground.js`](js/ground.js) | the floor: poured concrete painted at load, and the hazard frames round the jump pads |
-| [`js/water.js`](js/water.js) | the shallow pools: ripples, the mirror on the high tier, splashes from feet, falls, bullets and blasts |
+| [`js/torrent.js`](js/torrent.js) | where the stream comes from and goes: the burst main, the fall onto the perch, the run down its ramp, the drain |
+| [`js/water.js`](js/water.js) | the stream and the pools: current, ripples, the mirror on the high tier, splashes from feet, falls, bullets and blasts |
 | [`js/models.js`](js/models.js), [`js/rig.js`](js/rig.js), [`js/gear.js`](js/gear.js), [`js/grit.js`](js/grit.js) | the CC0 models, loaded in the background; the body posed on the game's bones; the armour it wears, and the wear on it |
 | [`js/figures.js`](js/figures.js), [`js/viewmodel.js`](js/viewmodel.js) | everybody else's body and gun; your own arms and gun, sights on the screen's centre |
 | [`js/input.js`](js/input.js), [`js/touch.js`](js/touch.js), [`js/controls.js`](js/controls.js) | keys and mouse, the touch controls and their editor, the table of actions and layouts |
