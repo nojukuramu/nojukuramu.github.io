@@ -248,6 +248,7 @@ hand's tremor (`js/gyro.js`). It reads the rotation rate, so it never drifts; iP
 | [`js/structures.js`](js/structures.js), [`js/materials.js`](js/materials.js) | what each brush is drawn as — containers, crates, bunkers, catwalks — and the photographed surfaces they are made of ([credits](assets/textures/CREDITS.md)) |
 | [`js/light.js`](js/light.js), [`js/post.js`](js/post.js) | the sun, the air and the shadows; on High, light shafts, mist, bloom and contact shade |
 | [`js/acoustics.js`](js/acoustics.js), [`js/surfaces.js`](js/surfaces.js) | where a sound is, what is in its way and the hall it rings in; what each thing sounds like underfoot and to a bullet |
+| [`js/ruin.js`](js/ruin.js) | what is out of reach: the broken storeys behind the walls and the skeleton of the glass roof |
 | [`js/plants.js`](js/plants.js) | what has grown back: reeds, grass, ferns, moss, ivy and leaves, placed by where it is damp ([credits](assets/plants/CREDITS.md)) |
 | [`js/torrent.js`](js/torrent.js) | where the stream comes from and goes: the burst main, the fall onto the perch, the run down its ramp, the drain |
 | [`js/water.js`](js/water.js) | the stream and the pools: current, ripples, the mirror on the high tier, splashes from feet, falls, bullets and blasts |

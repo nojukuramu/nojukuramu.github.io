@@ -26,3 +26,5 @@ blue, at half the size.
 | `slabedge.webp`, `slabedge_n.webp`, `slabedge_arm.webp` | [concrete_debris](https://polyhaven.com/a/concrete_debris) | Amal Kumar | CC0 1.0 | colour calmed |
 | `floor.webp`, `floor_n.webp` | [large_floor_tiles_02](https://polyhaven.com/a/large_floor_tiles_02) | Rob Tuytel | CC0 1.0 | nine one-metre tiles, laid one by one by `js/ground.js`; 816 px, no `_arm` |
 | `grating.webp`, `grating_n.webp` | bar grating drawn for this game, its metal from [rusty_metal_02](https://polyhaven.com/a/rusty_metal_02) | Rob Tuytel | CC0 1.0 | |
+| `mesh.webp`, `mesh_n.webp` | lift-cage mesh drawn for this game, its metal from [rusty_metal_02](https://polyhaven.com/a/rusty_metal_02) | Rob Tuytel | CC0 1.0 | |
+| `glass.webp`, `glass_n.webp` | wired glass drawn for this game | this project | CC0 1.0 | |

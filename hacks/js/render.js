@@ -46,7 +46,8 @@ import { initWater, updateWater, renderMirror, waterMirror, wetTexture, waterTim
 import { initTorrent, torrentTier } from "./torrent.js";
 import { SUN_DIR, makeSun } from "./light.js";
 import { canPost, makePost } from "./post.js";
-import { arenaMaterial, loadMaterials } from "./materials.js";
+import { arenaMaterial, loadMaterials, openShadow } from "./materials.js";
+import { initRuin, ruinTier } from "./ruin.js";
 import { buildStructures } from "./structures.js";
 import { initPlants, plantsTier, updatePlants } from "./plants.js";
 import * as screenfx from "./fx.js";
@@ -195,6 +196,7 @@ function applyTier() {
   if (tier === "high" && canPost(renderer)) { if (!post) post = makePost(renderer); } else if (post) { post.dispose(); post = null; }
   waterMirror(tier === "high");
   torrentTier(tier === "low", want);
+  if (mapGroup) ruinTier(tier === "low", want);
   plantsTier(tier, want);
   renderer.shadowMap.type = tier === "high" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   if (mapGroup) for (const m of mapGroup.children) if (m.userData.mats) m.material = tier === "low" ? m.userData.mats.cheap() : m.userData.mats.full();
@@ -407,6 +409,7 @@ export function buildArena() {
     mesh.userData.mats = { full, cheap };       // made when a tier first wants them, so a phone never loads both
     mesh.receiveShadow = true; mesh.castShadow = casts;
     mapGroup.add(mesh);
+    return mesh;
   };
   const floor = { pos: [], nor: [], uv: [], col: [] }, pad = { pos: [], nor: [], uv: [] };
   const tint = new THREE.Color(KINDS.floor.color);
@@ -433,7 +436,13 @@ export function buildArena() {
   initTorrent(scene, { sky: SKY, sunDir: SUN_DIR, fog: scene.fog, waves: s.detail });
   const { buckets } = buildStructures(W);
   // what you can see through lets the light through too; its frames are in the steel, and those do cast
-  for (const k in buckets) add(geometry(buckets[k]), () => outfit(k, false), () => outfit(k, true), !CLEAR.has(k));
+  for (const k in buckets) {
+    const mesh = add(geometry(buckets[k]), () => outfit(k, false), () => outfit(k, true), !CLEAR.has(k));
+    if (k === "grating" || k === "mesh") openShadow(mesh);           // bars of light, too coarse to crawl
+    if (CLEAR.has(k) && k !== "room") mesh.renderOrder = 3;           // after the water, which can be seen through them
+  }
+  initRuin(scene, { material: (n) => outfit(n, tier === "low"), sunDir: SUN_DIR });
+  ruinTier(tier === "low", tier !== "low");
   initPlants(scene, W, { sunDir: SUN_DIR });
   loadMaterials(renderer);
   const lit = padTexture();
@@ -817,9 +826,9 @@ export function idle(t, dt) {
   if (!booted) boot();
   if (!mapGroup) buildArena();
   clockT += dt;
-  const r = 70;
-  camera.position.set(Math.sin(t * 0.05) * r, 34, Math.cos(t * 0.05) * r);
-  camera.rotation.set(-0.42, t * 0.05, 0);
+  const r = 54;            // inside the gutted storeys, under what is left of the roof
+  camera.position.set(Math.sin(t * 0.05) * r, 22, Math.cos(t * 0.05) * r);
+  camera.rotation.set(-0.2, t * 0.05, 0);
   camera.fov = vfov(90); camera.updateProjectionMatrix();
   hideFigures();
   for (const R of ropes) { R.line.visible = false; R.head.visible = false; }
