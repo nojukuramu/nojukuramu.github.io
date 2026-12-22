@@ -6,7 +6,7 @@
    answers "skip-waiting" when the page asks, and CACHE carries the same
    number as window.HK_VERSION in index.html — tools/validate.js refuses to
    let the two drift. Bumping it is what publishes an update. */
-var CACHE = "hacks-v14";
+var CACHE = "hacks-v15";
 var SHELL = [
   "./",
   "./index.html",
@@ -38,6 +38,7 @@ var SHELL = [
   "./js/structures.js",
   "./js/plants.js",
   "./js/ruin.js",
+  "./js/garden.js",
   "./assets/plants/plants.webp",
   "./js/rig.js",
   "./js/figures.js",

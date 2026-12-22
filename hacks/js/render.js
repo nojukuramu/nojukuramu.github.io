@@ -443,7 +443,7 @@ export function buildArena() {
   }
   initRuin(scene, { material: (n) => outfit(n, tier === "low"), sunDir: SUN_DIR });
   ruinTier(tier === "low", tier !== "low");
-  initPlants(scene, W, { sunDir: SUN_DIR });
+  initPlants(scene, W, { sunDir: SUN_DIR, buckets });
   loadMaterials(renderer);
   const lit = padTexture();
   mapGroup.add(new THREE.Mesh(geometry(pad), new THREE.MeshStandardMaterial({ color: 0x2b3233, emissive: 0x3dff8e, emissiveMap: lit, emissiveIntensity: 1.1, roughness: 0.55, metalness: 0.5 })));
