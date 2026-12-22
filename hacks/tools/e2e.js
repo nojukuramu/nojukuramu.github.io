@@ -327,7 +327,10 @@ const fastForward = (page, seconds) => page.evaluate((s) => { const { game } = w
       on("move", (a, e) => { if (a === window.HK_DEBUG.S.me && /^hook/.test(e)) { window.__hookEv.push(e); if (e === "hookhit" || e === "hookgrab") window.HK_DEBUG.S.paused = true; } });
       const tick = () => { if (!document.getElementById("hookInd").hidden) window.__hookSeen = true; if (window.__hookEv.length < 50) requestAnimationFrame(tick); };
       tick();
-      window.HK_DEBUG.S.view.pitch = -0.12;   // the floor a dozen metres out: a pull long enough for the HUD to be seen
+      // from a spot with open floor ahead, not wherever the respawn was: a wall a step away ends the pull inside one slow frame
+      const { S } = window.HK_DEBUG;
+      Object.assign(S.me.body, { x: 36, y: 0.02, z: 3, vx: 0, vy: 0, vz: 0 }); S.view.yaw = Math.atan2(36, 3);
+      S.view.pitch = -0.12;   // the floor a dozen metres out: a pull long enough for the HUD to be seen
     });
     // the grapple is a gun: its slot's number draws it, and Fire (held, here as the touch layer holds it) sends the hook
     await p.keyboard.press("Digit2");

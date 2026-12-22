@@ -732,6 +732,9 @@ export function updateViewmodel(dt, aspect, zoom) {
       const rh = hB.set(0.24, 0.05 + reach - Math.sin(ph) * 0.12 * cl, -0.46).add(EYE);
       T.lHand.lerp(lh, away); T.rHand.lerp(rh, away);
     }
+    // a tall screen sees far more below the gun: there the elbows tuck in and drop, or a forearm would lie across it
+    const tall = Math.max(0, Math.min(1, (1.25 - aspect) / 0.7));
+    T.lElbow.set(-0.55 + 0.75 * tall, 1.0 - 0.7 * tall, 0.25 + 0.1 * tall); T.rElbow.set(0.55 - 0.3 * tall, 1.0 - 0.5 * tall, 0.25);
     poseRig(R.rig, T);
     const still = 1 - away;
     const lp = hands && hands.left ? HOLD_AT[headed(hands.left, hk01)] : it.support ? "support" : lance ? "shaft" : grapple || key === "katana" ? "cup" : null;

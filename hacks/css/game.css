@@ -286,6 +286,8 @@ body.touchOn #slots { display: none; }
 body.touchOn .ammo b { font-size: 18px; }
 body.touchOn #gunName { font-size: 12px; }
 body.touchOn #killfeed { top: calc(64px + var(--safe-t)); }
+/* upright, the row of round buttons and the ammo reach further down: under them, not behind them */
+@media (orientation: portrait) { body.touchOn:not(.turned) #killfeed { top: calc(120px + var(--safe-t)); } }
 body.touchOn #hudTop .pill { font-size: 12px; padding: 4px 10px; }
 
 /* ---------- touch ---------- */
