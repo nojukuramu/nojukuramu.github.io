@@ -33,7 +33,7 @@ import { gunOf, zoomOf, boltOf } from "./weapons.js";
 import { ray, newTrace } from "./brush.js";
 import { LUNGE, PM, HOOK, mantleOf } from "./movement.js";
 import { save } from "./save.js";
-import { clamp, damp } from "./util.js";
+import { clamp, damp, mulberry32 } from "./util.js";
 import { loadModels } from "./models.js";
 import { initFigures, syncFigures, hideFigures, figureQuality, muzzleOf } from "./figures.js";
 import { vScene, vCam, updateViewmodel, vmVisible, vmScoped, muzzleWorld, hookHandWorld } from "./viewmodel.js";
@@ -263,7 +263,21 @@ function grounded(mat, plan, detail, wet) {
 /* Every quarter of the map is the same quarter turned, so the outer walls say which one you are looking at:
    a letter and a stripe in its own colour. Paint, not geometry — nothing to collide with, and the hack API's
    map is unchanged. */
-const SECTORS = [["A", 0xff8a3d], ["B", 0x39c6e8], ["C", 0xf2c94c], ["D", 0xff5f7e]];
+const SECTORS = [["A", 0xa8623a], ["B", 0x4f8a8c], ["C", 0xb39a4e], ["D", 0x9a4a42]];
+/* Decades of rain on paint: runs down it, flakes off it. */
+function weather(g, seed) {
+  const rnd = mulberry32(seed * 7919);
+  for (let i = 0; i < 900; i++) { g.globalAlpha = 0.25 + rnd() * 0.75; const r = rnd() * rnd() * 7; g.beginPath(); g.ellipse(rnd() * 256, rnd() * 256, r + 0.6, r * (0.5 + rnd()) + 0.6, rnd() * 3, 0, 7); g.fill(); }
+  for (let i = 0; i < 26; i++) { g.globalAlpha = 0.1 + rnd() * 0.35; g.fillRect(rnd() * 256, rnd() * 120, 1 + rnd() * 5, 60 + rnd() * 190); }
+  g.globalAlpha = 1;
+}
+function stripeTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 256, 256);
+  g.globalCompositeOperation = "destination-out"; weather(g, 5);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(9, 1); t.anisotropy = 4;
+  return t;
+}
 function letterTexture(ch) {
   const c = document.createElement("canvas"); c.width = c.height = 256;
   const g = c.getContext("2d");
@@ -271,14 +285,16 @@ function letterTexture(ch) {
   g.fillText(ch, 128, 218);
   // a stencil's bridges
   g.globalCompositeOperation = "destination-out"; g.fillRect(122, 0, 12, 256);
+  weather(g, ch.charCodeAt(0));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 function paintSectors() {
   const paint = (o) => new THREE.MeshLambertMaterial(Object.assign({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, o));
+  const worn = stripeTexture();
   SECTORS.forEach(([ch, color], q) => {
     const g = new THREE.Group();
-    const letter = paint({ color, map: letterTexture(ch), opacity: 0.9 }), stripe = paint({ color, opacity: 0.85 });
+    const letter = paint({ color, map: letterTexture(ch), opacity: 0.8 }), stripe = paint({ color, map: worn, opacity: 0.7 });
     const put = (w, h, m, x, y, z, ry) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.set(x, y, z); p.rotation.y = ry; p.receiveShadow = true; g.add(p); };
     // the quarter's two walls, seen from inside
     put(60.4, 0.7, stripe, 30.2, 15.6, 61.98, Math.PI); put(60.4, 0.7, stripe, 61.98, 15.6, 30.2, -Math.PI / 2);
@@ -288,11 +304,11 @@ function paintSectors() {
     scene.add(g);
   });
 }
-/* A line of light round the lip of everything that hangs in the air: from below you see where a platform
-   ends against the sky, from above, where your footing does. */
+/* Safety paint round the lip of everything that hangs in the air, so from above you see where your footing
+   ends. Yellow once; by now there are gaps in it. */
 const inside = (b, p) => [0, 1, 2].every((k) => p[k] >= b.min[k] && p[k] <= b.max[k]) &&
   b.faces.every((f) => { const v = b.verts[f.idx[0]]; return f.n[0] * (p[0] - v[0]) + f.n[1] * (p[1] - v[1]) + f.n[2] * (p[2] - v[2]) <= 0; });
-const LIT = { bridge: 0x7fb4ff, halo: 0xffd873, kite: 0xffa869, canopy: 0x7fe4ff };
+const LIT = { bridge: 0xa98a35, halo: 0xb0903a, kite: 0xa98a35, canopy: 0x9c8440 };
 function paintEdges(W) {
   const pos = [], col = [], c = new THREE.Color();
   for (const b of W.brushes) {
@@ -311,6 +327,7 @@ function paintEdges(W) {
         // half a metre at a time, leaving out what butts against another slab: that is a seam, not a lip
         const N = Math.max(1, Math.round(L * 2)), on = (k) => [0, 1, 2].map((j) => a[j] + d[j] * k / N);
         for (let i0 = 0; i0 < N; i0++) {
+          if (Math.abs(Math.sin(a[0] * 12.9 + a[2] * 78.2 + a[1] + i * 37.7 + i0 * 4.1) * 43758.5) % 1 < 0.22) continue;      // worn away here
           const m = on(i0 + 0.5), out = [0, 1, 2].map((j) => m[j] - n[j] * 0.05 - f.n[j] * 0.05);
           if (W.brushes.some((o2) => o2 !== b && inside(o2, out))) continue;
           const q = [at(on(i0), 0.05), at(on(i0 + 1), 0.05), at(on(i0 + 1), 0.13), at(on(i0), 0.13)];
@@ -322,7 +339,10 @@ function paintEdges(W) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  geo.computeVertexNormals();
+  const lip = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  lip.receiveShadow = true;
+  scene.add(lip);
 }
 
 let mapGroup = null;
