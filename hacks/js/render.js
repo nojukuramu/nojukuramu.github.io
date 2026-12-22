@@ -1,11 +1,10 @@
 /* render.js — everything you see: the arena, the sky, the light, the
  * effects, and the camera they are seen from.
  *
- * The arena is drawn straight from its brushes: every face becomes triangles
- * in a few merged meshes, coloured by its kind and textured in world space —
- * concrete, metal or the surf's lit grid — with the one-metre grid kept in
- * every surface on purpose, because a grid is how you judge a jump before you
- * make it. A low evening sun casts real shadows across it, and the sky it
+ * The arena is an old industrial yard: every brush is dressed as a real thing
+ * (structures.js) in a photographed material (materials.js), merged into one
+ * mesh for each material. Joints, plates and planks fall on metres on purpose,
+ * because a grid is how you judge a jump before you make it. A low evening sun casts real shadows across it, and the sky it
  * comes from is also what the metal reflects. Contact shade is baked from the
  * map at build (planShade), and each quarter wears its own letter and stripe
  * (paintSectors), because four identical quarters are easy to get lost in.
@@ -42,6 +41,8 @@ import { initWorldFx, updateWorldFx } from "./worldfx.js";
 import { groundSurface, GROUND_GLSL, hazardFrames } from "./ground.js";
 import { initWater, updateWater, renderMirror, waterMirror, wetTexture, waterTime, WET_FLOOR, inWater, splash } from "./water.js";
 import { initTorrent, torrentTier } from "./torrent.js";
+import { arenaMaterial, loadMaterials } from "./materials.js";
+import { buildStructures } from "./structures.js";
 import * as screenfx from "./fx.js";
 export { vmFire, vmSwing, vmThrow, vmHitStop, vmJump } from "./viewmodel.js";
 
@@ -173,7 +174,7 @@ function applyTier() {
   waterMirror(tier === "high");
   torrentTier(tier === "low", want);
   renderer.shadowMap.type = tier === "high" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-  if (mapGroup) for (const m of mapGroup.children) if (m.userData.mats) m.material = tier === "low" ? m.userData.mats.cheap : m.userData.mats.full;
+  if (mapGroup) for (const m of mapGroup.children) if (m.userData.mats) m.material = tier === "low" ? m.userData.mats.cheap() : m.userData.mats.full();
   resize();
 }
 function watchFrameRate(dt) {
@@ -195,79 +196,6 @@ if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { if (canvas
 /* ---------------------------------------------------------------
    The arena
    --------------------------------------------------------------- */
-/* Surfaces are painted on canvases, 4 m to a tile: a base, the 1 m grid, and a 4 m seam,
-   with a height map turned into a normal map so the seams catch the low sun. */
-function surface(kind) {
-  const N = 512, c = document.createElement("canvas");
-  c.width = c.height = N;
-  const g = c.getContext("2d");
-  const h = new Float32Array(N * N);
-  // base: concrete is mottled, metal brushed, the surf a dark glass
-  const rnd = (() => { let s = kind.length * 977 + 13; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
-  const base = kind === "metal" ? [204, 209, 216] : kind === "surf" ? [164, 164, 190] : [222, 222, 218];
-  g.fillStyle = "rgb(" + base.join(",") + ")"; g.fillRect(0, 0, N, N);
-  // concrete: broad soft staining, then a fine grain. Many faint soft-edged spots; hard ones read as polka dots
-  const wrapSpot = (x, y, rad, k) => {
-    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
-      const X = x + ox, Y = y + oy;
-      if (X < -rad || Y < -rad || X > N + rad || Y > N + rad) continue;
-      const rg = g.createRadialGradient(X, Y, 0, X, Y, rad), c0 = k > 0 ? "255,255,255," : "20,24,34,";
-      rg.addColorStop(0, "rgba(" + c0 + Math.abs(k) + ")"); rg.addColorStop(1, "rgba(" + c0 + "0)");
-      g.fillStyle = rg; g.fillRect(X - rad, Y - rad, rad * 2, rad * 2);
-    }
-  };
-  if (kind === "concrete") {
-    for (let i = 0; i < 70; i++) wrapSpot(rnd() * N, rnd() * N, 40 + rnd() * 90, (rnd() - 0.5) * 0.14);
-    for (let i = 0; i < 5000; i++) { g.fillStyle = rnd() > 0.5 ? "rgba(255,255,255,0.10)" : "rgba(20,24,34,0.09)"; g.fillRect(rnd() * N, rnd() * N, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
-  }
-  const blots = kind === "metal" ? 260 : 0;
-  for (let i = 0; i < blots; i++) {
-    const x = rnd() * N, y = rnd() * N, r = 4 + rnd() * (kind === "concrete" ? 26 : 10), k = (rnd() - 0.5) * (kind === "concrete" ? 26 : 12);
-    g.fillStyle = "rgba(" + (k > 0 ? "255,255,255," : "0,0,0,") + Math.abs(k) / 255 + ")";
-    if (kind === "metal") g.fillRect(x, y, r * 6, 1 + rnd() * 2); else { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-  }
-  // the grid: a fine line every metre, a groove every four
-  const lineA = kind === "surf" ? "rgba(190,170,255,0.55)" : "rgba(30,36,46,0.16)";
-  g.strokeStyle = lineA; g.lineWidth = 2;
-  for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(i * N / 4, 0); g.lineTo(i * N / 4, N); g.moveTo(0, i * N / 4); g.lineTo(N, i * N / 4); g.stroke(); }
-  g.strokeStyle = kind === "surf" ? "rgba(220,205,255,0.9)" : "rgba(22,26,34,0.42)"; g.lineWidth = 5;
-  g.strokeRect(0, 0, N, N);
-  if (kind !== "surf") {
-    g.fillStyle = "rgba(30,34,42,0.5)";
-    for (const [x, y] of [[14, 14], [N - 14, 14], [14, N - 14], [N - 14, N - 14]]) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
-  }
-  // height: grooves along the seams and the metre lines
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const ex = Math.min(x, N - 1 - x), ey = Math.min(y, N - 1 - y);
-    const mx = Math.abs((x % (N / 4)) - N / 8) - N / 8 + 1, my = Math.abs((y % (N / 4)) - N / 8) - N / 8 + 1;
-    let v = 1;
-    if (ex < 4 || ey < 4) v = 0.2 + Math.min(ex, ey) * 0.18;
-    else if (mx > -1.5 || my > -1.5) v = 0.75;
-    h[y * N + x] = v;
-  }
-  const nc = document.createElement("canvas");
-  nc.width = nc.height = N;
-  const ng = nc.getContext("2d"), img = ng.createImageData(N, N);
-  const s = kind === "surf" ? 1.2 : 2.4;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const xl = h[y * N + ((x - 1 + N) % N)], xr = h[y * N + ((x + 1) % N)], yu = h[((y - 1 + N) % N) * N + x], yd = h[((y + 1) % N) * N + x];
-    let nx = (xl - xr) * s, ny = (yu - yd) * s, nz = 1;
-    const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
-    const o = (y * N + x) * 4;
-    img.data[o] = (nx * 0.5 + 0.5) * 255; img.data[o + 1] = (ny * 0.5 + 0.5) * 255; img.data[o + 2] = (nz * 0.5 + 0.5) * 255; img.data[o + 3] = 255;
-  }
-  ng.putImageData(img, 0, 0);
-  const tex = (cv, srgb) => {
-    const t = new THREE.CanvasTexture(cv);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  return { map: tex(c, true), normalMap: tex(nc, false) };
-}
-const CLASS = { floor: "ground", wall: "concrete", block: "concrete", slope: "concrete", crate: "concrete", trim: "metal", shaft: "metal", core: "metal", canopy: "metal", surf: "surf", bridge: "metal", halo: "metal", kite: "metal", ride: "metal", bank: "concrete" };
-
 /* Where things meet the floor, it darkens. The floor's part is a plan of the arena — every brush's
    footprint, blurred, the low ones tight and dark and the high ones wide and faint — and a wall's part is
    its height off the ground. Baked once at build; screen-space occlusion would cost a phone a pass a frame. */
@@ -399,71 +327,68 @@ function paintEdges(W) {
 
 let mapGroup = null;
 const pads = [];
+const geometry = (B) => {
+  const g = new THREE.BufferGeometry();
+  for (const [name, k, n] of [["position", "pos", 3], ["normal", "nor", 3], ["uv", "uv", 2], ["color", "col", 3]]) if (B[k]) g.setAttribute(name, new THREE.BufferAttribute(B[k] instanceof Float32Array ? B[k] : new Float32Array(B[k]), n));
+  return g;
+};
+/* The face of a jump pad: a dark steel plate with the way up painted on it in light. */
+function padTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = "#fff"; g.lineWidth = 9; g.lineJoin = "round";
+  g.strokeRect(16, 16, 224, 224);
+  g.lineWidth = 7; g.beginPath(); g.arc(128, 128, 84, 0, 7); g.stroke();
+  g.lineWidth = 15;
+  for (const y of [98, 132, 166]) { g.beginPath(); g.moveTo(92, y + 18); g.lineTo(128, y - 14); g.lineTo(164, y + 18); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+/* The floor and the pads are drawn from their brushes; everything else is a real thing (structures.js) made of
+   something (materials.js), standing exactly where its brush does. */
+let plan = null;
+const outfit = (name, low) => arenaMaterial(name, low, (mat) => grounded(mat, plan));
 export function buildArena() {
   if (mapGroup) return;
   const W = world();
   mapGroup = new THREE.Group();
-  const buckets = {};
-  const bucket = (k) => (buckets[k] = buckets[k] || { pos: [], nor: [], uv: [], col: [] });
-  const padPos = [], padNor = [], edges = [];
-  const color = new THREE.Color();
-  for (const b of W.brushes) {
-    const K = KINDS[b.kind] || KINDS.wall;
-    if (K.invisible) continue;
-    color.setHex(K.color);      // setHex already lands in linear; converting again crushed every wall to near-black
-    if (b.kind === "pad") pads.push(new THREE.Vector3((b.min[0] + b.max[0]) / 2, b.max[1], (b.min[2] + b.max[2]) / 2));
-    const B = b.kind === "pad" ? null : bucket(CLASS[b.kind] || "concrete");
-    for (const f of b.faces) {
-      const n = f.n;
-      if (n[1] < -0.9 && b.min[1] <= 0.01) continue;            // undersides nobody sees
-      const vs = f.idx.map((i) => b.verts[i]);
-      if (vs.every((v) => v[1] <= 0) && b.kind !== "floor") continue;  // below the floor
-      const ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
-      const proj = ay >= ax && ay >= az ? (v) => [v[0] / 4, v[2] / 4] : ax >= az ? (v) => [v[2] / 4, v[1] / 4] : (v) => [v[0] / 4, v[1] / 4];
-      for (let i = 1; i < vs.length - 1; i++) {
-        for (const v of [vs[0], vs[i], vs[i + 1]]) {
-          if (!B) { padPos.push(v[0], v[1], v[2]); padNor.push(n[0], n[1], n[2]); continue; }
-          B.pos.push(v[0], v[1], v[2]); B.nor.push(n[0], n[1], n[2]);
-          const q = proj(v); B.uv.push(q[0], q[1]); B.col.push(color.r, color.g, color.b);
-        }
-      }
-      for (let i = 0; i < vs.length; i++) { const a = vs[i], c = vs[(i + 1) % vs.length]; edges.push(a[0], a[1], a[2], c[0], c[1], c[2]); }
-    }
-  }
-  const plan = planShade(W), wet = wetTexture();
-  for (const k in buckets) {
-    const B = buckets[k];
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute(B.pos, 3));
-    geo.setAttribute("normal", new THREE.Float32BufferAttribute(B.nor, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(B.uv, 2));
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(B.col, 3));
-    const s = k === "ground" ? groundSurface(Math.min(8, renderer.capabilities.getMaxAnisotropy())) : surface(k);
-    const mat = new THREE.MeshStandardMaterial({
-      map: s.map, normalMap: s.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), vertexColors: true,
-      roughnessMap: s.roughnessMap || null, roughness: k === "ground" ? 1 : k === "metal" ? 0.5 : k === "surf" ? 0.3 : 0.9, metalness: k === "metal" ? 0.25 : k === "surf" ? 0.1 : 0.0,
-      emissive: k === "surf" ? 0x3a2a8c : 0x000000, emissiveIntensity: k === "surf" ? 0.35 : 0, envMapIntensity: k === "concrete" || k === "ground" ? 0.25 : 0.6
-    });
-    if (k === "surf") mat.emissiveMap = s.map;
-    // the low tier is for weak phones: the same textures, lit the cheap way, and no shadows
-    const cheapMat = new THREE.MeshLambertMaterial({ map: s.map, vertexColors: true, emissive: mat.emissive, emissiveIntensity: mat.emissiveIntensity, emissiveMap: mat.emissiveMap || null });
-    const mesh = new THREE.Mesh(geo, tier === "low" ? cheapMat : mat);
-    grounded(mat, plan, s.detail, wet); grounded(cheapMat, plan, s.detail, wet);
-    if (s.detail) {
-      initWater(scene, { wet, plan, waves: s.detail, sky: SKY, sunDir: SUN_DIR, fog: scene.fog, burst, puff });
-      initTorrent(scene, { sky: SKY, sunDir: SUN_DIR, fog: scene.fog, waves: s.detail });
-    }
-    mesh.userData.mats = { full: mat, cheap: cheapMat };
-    mesh.receiveShadow = true; mesh.castShadow = true;
+  plan = planShade(W);
+  const add = (geo, full, cheap, casts) => {
+    const mesh = new THREE.Mesh(geo, tier === "low" ? cheap() : full());
+    mesh.userData.mats = { full, cheap };       // made when a tier first wants them, so a phone never loads both
+    mesh.receiveShadow = true; mesh.castShadow = casts;
     mapGroup.add(mesh);
+  };
+  const floor = { pos: [], nor: [], uv: [], col: [] }, pad = { pos: [], nor: [], uv: [] };
+  const tint = new THREE.Color(KINDS.floor.color);
+  for (const b of W.brushes) {
+    if (b.kind !== "floor" && b.kind !== "pad") continue;
+    if (b.kind === "pad") pads.push(new THREE.Vector3((b.min[0] + b.max[0]) / 2, b.max[1], (b.min[2] + b.max[2]) / 2));
+    for (const f of b.faces) {
+      if (f.n[1] < -0.9 || (b.kind === "floor" && f.n[1] < 0.9)) continue;            // sides and undersides nobody sees
+      const vs = f.idx.map((i) => b.verts[i]);
+      for (let i = 1; i < vs.length - 1; i++) for (const v of [vs[0], vs[i], vs[i + 1]]) {
+        const B = b.kind === "pad" ? pad : floor;
+        B.pos.push(v[0], v[1], v[2]); B.nor.push(f.n[0], f.n[1], f.n[2]);
+        if (B === floor) { B.uv.push(v[0] / 4, v[2] / 4); B.col.push(tint.r, tint.g, tint.b); }
+        else B.uv.push(...(f.n[1] > 0.9 ? [(v[0] - b.min[0]) / (b.max[0] - b.min[0]), (v[2] - b.min[2]) / (b.max[2] - b.min[2])] : [0.02, 0.02]));
+      }
+    }
   }
-  const pg = new THREE.BufferGeometry();
-  pg.setAttribute("position", new THREE.Float32BufferAttribute(padPos, 3));
-  pg.setAttribute("normal", new THREE.Float32BufferAttribute(padNor, 3));
-  mapGroup.add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: 0x3cff8a, emissive: 0x18c45c, emissiveIntensity: 0.55, roughness: 0.4 })));
-  const eg = new THREE.BufferGeometry();
-  eg.setAttribute("position", new THREE.Float32BufferAttribute(edges, 3));
-  mapGroup.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x0a0f18, transparent: true, opacity: 0.22 })));
+  const wet = wetTexture(), s = groundSurface(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  let full = null, cheap = null;
+  add(geometry(floor),
+    () => full || (full = grounded(new THREE.MeshStandardMaterial({ map: s.map, normalMap: s.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: s.roughnessMap, vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.25 }), plan, s.detail, wet)),
+    () => cheap || (cheap = grounded(new THREE.MeshLambertMaterial({ map: s.map, vertexColors: true }), plan, s.detail, wet)), false);
+  initWater(scene, { wet, plan, waves: s.detail, sky: SKY, sunDir: SUN_DIR, fog: scene.fog, burst, puff });
+  initTorrent(scene, { sky: SKY, sunDir: SUN_DIR, fog: scene.fog, waves: s.detail });
+  const { buckets } = buildStructures(W);
+  // the grating is mostly holes: as a shadow it only shimmers
+  for (const k in buckets) add(geometry(buckets[k]), () => outfit(k, false), () => outfit(k, true), k !== "grating");
+  loadMaterials(renderer);
+  const lit = padTexture();
+  mapGroup.add(new THREE.Mesh(geometry(pad), new THREE.MeshStandardMaterial({ color: 0x2b3233, emissive: 0x3dff8e, emissiveMap: lit, emissiveIntensity: 1.1, roughness: 0.55, metalness: 0.5 })));
   scene.add(mapGroup);
   paintSectors();
   paintEdges(W);

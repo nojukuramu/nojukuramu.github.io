@@ -147,6 +147,9 @@ const allJs = jsFiles.map(read).join("\n");
     const msrc = read("js/models.js");
     const asked = JSON.parse((msrc.match(/GUN_FILES = (\[[^\]]+\])/) || [0, "[]"])[1]).concat([...msrc.matchAll(/"assets\/models\/(\w+)\.glb"/g)].map((m) => m[1]));
     check("models.js asks for exactly the models there are", asked.length === glbs.length && asked.every((n) => glbs.includes(n + ".glb")), asked.join(","));
+    // and the textures
+    const texs = fs.readdirSync(path.join(ROOT, "assets/textures")).filter((f) => f.endsWith(".webp")), tcred = read("assets/textures/CREDITS.md");
+    check("every texture is in SHELL and credited", texs.length > 0 && texs.every((f) => shell.includes("assets/textures/" + f)) && texs.every((f) => tcred.includes(f.replace(/(_n|_arm)?\.webp$/, ""))), texs.filter((f) => !shell.includes("assets/textures/" + f) || !tcred.includes(f.replace(/(_n|_arm)?\.webp$/, ""))).join(", "));
     // the sounds load by URL too
     const sounds = fs.readdirSync(path.join(ROOT, "assets/sounds")).filter((f) => f.endsWith(".mp3"));
     const scred = read("assets/sounds/CREDITS.md");

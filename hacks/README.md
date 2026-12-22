@@ -136,6 +136,9 @@ the middle) and hands the announcer at most two lines. Kills that come quickly r
 each time. The two lines no recording has, "Nut shot" and "Collateral", are spoken by the device's own
 voice, and only by one that runs on the device. The announcer has its own slider.
 
+The look of the place — what everything is, its colours and its light — is decided in
+[`ART.md`](ART.md). Read it before adding anything you can see.
+
 ## Models
 
 The guns, the blades and the players are public-domain (CC0) models by Quaternius, from
@@ -242,6 +245,7 @@ hand's tremor (`js/gyro.js`). It reads the rotation rate, so it never drifts; iP
 | [`js/bots.js`](js/bots.js) | bot brains, producing the same commands a player does |
 | [`js/render.js`](js/render.js) | the arena, the sky and the light, the sector letters and lit edges, tracers and bullet holes, the camera; the canvas measured, never assumed |
 | [`js/ground.js`](js/ground.js) | the floor: poured concrete painted at load, and the hazard frames round the jump pads |
+| [`js/structures.js`](js/structures.js), [`js/materials.js`](js/materials.js) | what each brush is drawn as — containers, crates, bunkers, catwalks — and the photographed surfaces they are made of ([credits](assets/textures/CREDITS.md)) |
 | [`js/torrent.js`](js/torrent.js) | where the stream comes from and goes: the burst main, the fall onto the perch, the run down its ramp, the drain |
 | [`js/water.js`](js/water.js) | the stream and the pools: current, ripples, the mirror on the high tier, splashes from feet, falls, bullets and blasts |
 | [`js/models.js`](js/models.js), [`js/rig.js`](js/rig.js), [`js/gear.js`](js/gear.js), [`js/grit.js`](js/grit.js) | the CC0 models, loaded in the background; the body posed on the game's bones; the armour it wears, and the wear on it |
