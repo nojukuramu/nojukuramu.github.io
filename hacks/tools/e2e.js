@@ -208,13 +208,19 @@ const fastForward = (page, seconds) => page.evaluate((s) => { const { game } = w
     await until(p, () => window.HK_DEBUG.S.me.body.onGround, null, 5000);
     const y0 = await p.evaluate(() => window.HK_DEBUG.S.me.body.y);
     await p.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " })));
-    const jumped = await soft(until(p, (y) => window.HK_DEBUG.S.me.body.y > y + 0.3, y0, 4000));
+    // the top of the jump, kept by the page itself: a poll can miss it when a frame takes half a second
+    const jumped = await p.evaluate((y) => new Promise((res) => {
+      const t0 = performance.now();
+      const look = () => { if (window.HK_DEBUG.S.me.body.y > y + 0.3) res(true); else if (performance.now() - t0 > 6000) res(false); else setTimeout(look, 4); };
+      look();
+    }), y0);
     await p.evaluate(() => dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " " })));
     check("Space jumps", jumped);
     // hold, toggle and mixed, on the crouch key
     const crouchOn = () => p.evaluate(async () => { const I = await import("./js/input.js"); const { B } = await import("./js/movement.js"); return !!(I.buildCmd().buttons & B.CROUCH); });
     const key = (type) => p.evaluate((type) => dispatchEvent(new KeyboardEvent(type, { code: "KeyC", key: "c" })), type);
-    const tap = async () => { await key("keydown"); await key("keyup"); };
+    // down and up in one go: two trips to a slow page can take longer than a "long press"
+    const tap = () => p.evaluate(() => { for (const type of ["keydown", "keyup"]) dispatchEvent(new KeyboardEvent(type, { code: "KeyC", key: "c" })); });
     await p.evaluate(() => { window.HK_DEBUG.save.settings.keyModes.crouch = "toggle"; });
     await tap(); const t1 = await crouchOn(); await tap(); const t2 = await crouchOn();
     check("a toggled key: one press on, the next off", t1 && !t2, JSON.stringify([t1, t2]));
