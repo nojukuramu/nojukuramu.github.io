@@ -27,7 +27,7 @@
 
 import * as THREE from "three";
 import { RoomEnvironment } from "../vendor/jsm/environments/RoomEnvironment.js";
-import { S, on } from "./state.js";
+import { S, on, emit } from "./state.js";
 import { KINDS, HALF } from "./map.js";
 import { world, renderPos } from "./game.js";
 import { gunOf, zoomOf, boltOf } from "./weapons.js";
@@ -40,6 +40,7 @@ import { initFigures, syncFigures, hideFigures, figureQuality, muzzleOf } from "
 import { vScene, vCam, updateViewmodel, vmVisible, vmScoped, muzzleWorld, hookHandWorld } from "./viewmodel.js";
 import { initWorldFx, updateWorldFx } from "./worldfx.js";
 import { groundSurface, GROUND_GLSL, hazardFrames } from "./ground.js";
+import { initWater, updateWater, renderMirror, waterMirror, wetTexture, waterTime, WET_FLOOR, inWater, splash } from "./water.js";
 import * as screenfx from "./fx.js";
 export { vmFire, vmSwing, vmThrow, vmHitStop, vmJump } from "./viewmodel.js";
 
@@ -168,6 +169,7 @@ function applyTier() {
     sun.shadow.mapSize.set(sz, sz);
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   }
+  waterMirror(tier === "high");
   renderer.shadowMap.type = tier === "high" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   if (mapGroup) for (const m of mapGroup.children) if (m.userData.mats) m.material = tier === "low" ? m.userData.mats.cheap : m.userData.mats.full;
   resize();
@@ -305,16 +307,17 @@ function planShade(W) {
 }
 /* Added to both tiers' materials: the grounding above, and slow stains tens of metres wide, so a tile that
    repeats every four metres does not look like one. The arena never moves, so its position is the world's. */
-function grounded(mat, plan, detail) {
+function grounded(mat, plan, detail, wet) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.plan = { value: plan };
-    if (detail) sh.uniforms.detail = { value: detail };
+    if (detail) { sh.uniforms.detail = { value: detail }; sh.uniforms.wetMap = { value: wet }; sh.uniforms.waterTime = waterTime; }
     sh.vertexShader = "varying vec3 vAt; varying float vUp;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vAt = position; vUp = normal.y;");
-    sh.fragmentShader = (detail ? "uniform sampler2D detail;\n" : "") + "uniform sampler2D plan; varying vec3 vAt; varying float vUp;\n" + sh.fragmentShader
+    sh.fragmentShader = (detail ? "uniform sampler2D detail, wetMap; uniform float waterTime;\n" : "") + "uniform sampler2D plan; varying vec3 vAt; varying float vUp;\n" + sh.fragmentShader
       .replace("#include <color_fragment>", [
         "#include <color_fragment>",
         "float stain = sin(vAt.x * 0.21 + sin(vAt.z * 0.17) * 2.0) * sin(vAt.z * 0.19 + sin(vAt.y * 0.23 + vAt.x * 0.11) * 2.0);",
-        "diffuseColor.rgb *= 1.0 + stain * 0.06;", detail ? GROUND_GLSL : ""].join("\n"))
+        "diffuseColor.rgb *= 1.0 + stain * 0.06;", detail ? GROUND_GLSL + "\n" + WET_FLOOR : ""].join("\n"))
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>" + (detail ? "\nroughnessFactor = mix(roughnessFactor, 0.22, damp * 0.85);" : ""))
       .replace("#include <aomap_fragment>", [
         "#include <aomap_fragment>",
         "float flatK = smoothstep(0.5, 0.9, vUp) * (1.0 - smoothstep(0.1, 0.6, vAt.y));",
@@ -425,7 +428,7 @@ export function buildArena() {
       for (let i = 0; i < vs.length; i++) { const a = vs[i], c = vs[(i + 1) % vs.length]; edges.push(a[0], a[1], a[2], c[0], c[1], c[2]); }
     }
   }
-  const plan = planShade(W);
+  const plan = planShade(W), wet = wetTexture();
   for (const k in buckets) {
     const B = buckets[k];
     const geo = new THREE.BufferGeometry();
@@ -443,7 +446,8 @@ export function buildArena() {
     // the low tier is for weak phones: the same textures, lit the cheap way, and no shadows
     const cheapMat = new THREE.MeshLambertMaterial({ map: s.map, vertexColors: true, emissive: mat.emissive, emissiveIntensity: mat.emissiveIntensity, emissiveMap: mat.emissiveMap || null });
     const mesh = new THREE.Mesh(geo, tier === "low" ? cheapMat : mat);
-    grounded(mat, plan, s.detail); grounded(cheapMat, plan, s.detail);
+    grounded(mat, plan, s.detail, wet); grounded(cheapMat, plan, s.detail, wet);
+    if (s.detail) initWater(scene, { wet, plan, waves: s.detail, sky: SKY, sunDir: SUN_DIR, fog: scene.fog, burst, puff });
     mesh.userData.mats = { full: mat, cheap: cheapMat };
     mesh.receiveShadow = true; mesh.castShadow = true;
     mapGroup.add(mesh);
@@ -779,12 +783,14 @@ function boot() {
   initFigures(scene);
   environments();
   loadModels();
-  on("tracer", (a, o, h) => { if (h.world && h.nx !== undefined) { hole(h.x, h.y, h.z, h.nx, h.ny, h.nz); puff(h.x + h.nx * 0.05, h.y + h.ny * 0.05, h.z + h.nz * 0.05, 0xb9b2a6, 0.35, 0.45); } else if (h.actor) puff(h.x, h.y, h.z, 0xb3202a, 0.3, 0.35); });
+  // a round that meets water throws it up, and leaves no hole to see
+  const wet = (h) => { if (!h.world || !inWater(h.x, h.y, h.z)) return false; splash(h.x, h.z, 0.45, h.y); emit("splash", { body: h }, 0.4); return true; };
+  on("tracer", (a, o, h) => { if (wet(h)) return; if (h.world && h.nx !== undefined) { hole(h.x, h.y, h.z, h.nx, h.ny, h.nz); puff(h.x + h.nx * 0.05, h.y + h.ny * 0.05, h.z + h.nz * 0.05, 0xb9b2a6, 0.35, 0.45); } else if (h.actor) puff(h.x, h.y, h.z, 0xb3202a, 0.3, 0.35); });
   on("move", (a, ev) => { if (a === S.me && ev === "slide") cam.slideKick = 1; });
-  on("impact", (p, h) => { if (h.world && h.nx !== undefined) hole(h.x, h.y, h.z, h.nx, h.ny, h.nz); puff(h.x, h.y, h.z, h.actor ? 0xb3202a : 0xb9b2a6, 0.6, 0.6); });
+  on("impact", (p, h) => { if (wet(h)) return; if (h.world && h.nx !== undefined) hole(h.x, h.y, h.z, h.nx, h.ny, h.nz); puff(h.x, h.y, h.z, h.actor ? 0xb3202a : 0xb9b2a6, 0.6, 0.6); });
   initWorldFx(scene, { burst, puff });
   // a blast shakes you the more the nearer it is; your own cannon kicks
-  on("explosion", (e) => { const d = Math.hypot(e.x - camera.position.x, e.y - camera.position.y, e.z - camera.position.z); shake(clamp(1.15 - d / (e.r * 3.2), 0, 1) * 0.95); });
+  on("explosion", (e) => { if (e.y < 2 && inWater(e.x, 0, e.z)) splash(e.x, e.z, 1.5); const d = Math.hypot(e.x - camera.position.x, e.y - camera.position.y, e.z - camera.position.z); shake(clamp(1.15 - d / (e.r * 3.2), 0, 1) * 0.95); });
   on("fired", (a, e) => { if (a === S.me && e.gun === "cannon") shake(0.28); });
 }
 export function frame(alpha, dt) {
@@ -800,8 +806,10 @@ export function frame(alpha, dt) {
   updateRopes();
   updateWorldFx(dt, alpha);
   updatePads(clockT);
+  updateWater(dt);
   sky.position.copy(camera.position);
   sky.material.uniforms.time.value = clockT;
+  renderMirror(renderer, scene, camera);
   renderer.clear();
   renderer.render(scene, camera);
   if (vmVisible) {
@@ -826,8 +834,10 @@ export function idle(t, dt) {
   updateEffects(dt);
   updateWorldFx(dt, 1);
   updatePads(clockT);
+  updateWater(dt);
   sky.position.copy(camera.position);
   sky.material.uniforms.time.value = clockT;
+  renderMirror(renderer, scene, camera);
   renderer.clear();
   renderer.render(scene, camera);
 }

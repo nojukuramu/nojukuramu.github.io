@@ -33,6 +33,7 @@ import { S, on } from "./state.js";
 import { save } from "./save.js";
 import { GUNS } from "./weapons.js";
 import { HOOK } from "./movement.js";
+import { waterAt, STREAM, TORRENT } from "./map.js";
 
 let ctx = null, master, sfxBus, voiceBus, verb, verbSend, noiseW, noiseB, deaf;
 let started = false;
@@ -105,7 +106,7 @@ export const SOUND_FILES = [
   "wasp", "wasp_far", "brick", "brick_far", "hornet", "hornet_far", "kestrel", "kestrel_far", "mauler", "mauler_far",
   "talon", "talon_far", "condor", "condor_far",
   "reload_mag", "reload_rifle", "pump", "rack", "shell", "clip", "bolt",
-  "slice", "slice2", "draw", "chop", "step1", "step2", "step3", "step4", "clank", "dink", "yelp", "grunt",
+  "slice", "slice2", "draw", "chop", "step1", "step2", "step3", "step4", "wade1", "wade2", "splash", "drip1", "drip2", "drip3", "clank", "dink", "yelp", "grunt",
   "vo_fight", "vo_team_deathmatch", "vo_first_blood", "vo_double_kill", "vo_triple_kill", "vo_multi_kill",
   "vo_rampage", "vo_dominating", "vo_unstoppable", "vo_annihilation", "vo_headshot", "vo_killshot", "vo_precision_kill",
   "vo_revenge_kill", "vo_combo_breaker", "vo_final_round", "vo_round_winner", "vo_flawless_victory", "vo_game_over",
@@ -274,6 +275,17 @@ const SFX = {
   death() { [0, -4, -9].forEach((s, i) => tone(330 * Math.pow(2, s / 12), 0, 0.5, "triangle", 0.07, i * 0.16, { verb: true })); },
   grunt() { sample("grunt", 0.6, vary(0.12)); },
   step() { if (gate("step" + (out ? "o" : ""), 70)) sample("step" + (1 + Math.floor(Math.random() * 4)), out ? 0.7 : 0.34, vary(0.08)) || noise(0.05, 0.06, "lowpass", 900, 300); },
+  /* water underfoot: a recording, with a few drops of its own after it so no two steps match. k is how big */
+  wade(k) {
+    sample(Math.random() < 0.5 ? "wade1" : "wade2", (out ? 0.9 : 0.5) * (0.35 + k), vary(0.14)) || noise(0.2, 0.12 + k * 0.2, "bandpass", 1500, 500, 0, { q: 0.6, attack: 0.01 });
+    noise(0.12, 0.04 + k * 0.08, "lowpass", 420, 140);
+    for (let i = 0; i < 2; i++) { const f = 700 + Math.random() * 900; tone(f, f * 1.7, 0.035, "sine", 0.012 + k * 0.02, 0.07 + Math.random() * 0.16); }
+  },
+  splash(k) {
+    sample("splash", (out ? 1 : 0.6) * Math.min(1.2, 0.4 + k), vary(0.08) * (1.1 - k * 0.2)) || noise(0.5, 0.2 + k * 0.2, "bandpass", 1200, 350, 0, { q: 0.5, attack: 0.01 });
+    noise(0.22, 0.1 + k * 0.14, "lowpass", 380, 80, 0, { brown: true });
+  },
+  drip() { sample("drip" + (1 + Math.floor(Math.random() * 3)), 0.8, vary(0.2)); },
   jump() { noise(0.1, 0.05, "lowpass", 600, 200); },
   land(v) { noise(0.14, Math.min(0.3, 0.05 + (v || 0) * 0.018), "lowpass", 500, 90, 0, { brown: true }); if (v > 9) sample("step1", Math.min(0.5, v * 0.03), 0.8); },
   walljump() { noise(0.2, 0.14, "bandpass", 700, 2600, 0, { q: 0.7 }); tone(220, 440, 0.1, "triangle", 0.04); },
@@ -426,15 +438,58 @@ function scrapeLoop() {
   src.connect(f); f.connect(g); g.connect(sfxBus); src.start();
   scrape = { f, g };
 }
+/* Running water: the main's roar where it lands on the perch, and the stream's chatter from its nearest reach.
+   Two loops that never stop, only fade: far away they are silent, and close to the fall you feel it in the low end.
+   The chatter wanders in pitch and level, because water that holds one note is a hiss. */
+let water = null;
+function waterLoops() {
+  const loop = (buffer, type, freq, q) => {
+    const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); g.gain.value = 0;
+    const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    src.connect(f); f.connect(g);
+    if (p) { g.connect(p); p.connect(sfxBus); } else g.connect(sfxBus);
+    src.start();
+    return { f, g, p };
+  };
+  water = { rumble: loop(noiseB, "lowpass", 420, 0.4), hiss: loop(noiseW, "bandpass", 1500, 0.35), brook: loop(noiseW, "bandpass", 900, 1.6), t: 0 };
+}
+function panTo(p, x, z, d) {
+  if (!p) return;
+  const ang = Math.atan2(x - S.cam.x, z - S.cam.z) - Math.atan2(-Math.sin(S.cam.yaw), -Math.cos(S.cam.yaw));
+  // standing in it, it is all round you
+  p.pan.setTargetAtTime(-Math.sin(ang) * Math.min(0.85, d / 8), ctx.currentTime, 0.08);
+}
+function tickWater(dt) {
+  if (!water) waterLoops();
+  const W = water, t = ctx.currentTime, on = S.mode === "play" && !S.paused, F = TORRENT.fall;
+  W.t += dt;
+  const d = Math.hypot(F[0] - S.cam.x, F[1] - S.cam.y, F[2] - S.cam.z), near = on ? 1 / (1 + (d / 9) * (d / 9)) : 0;
+  W.rumble.g.gain.setTargetAtTime(near * 0.5, t, 0.12); W.hiss.g.gain.setTargetAtTime(near * near * 0.17, t, 0.12);
+  // the far roar loses its top first
+  W.rumble.f.frequency.setTargetAtTime(160 + 420 * near, t, 0.2);
+  panTo(W.rumble.p, F[0], F[2], d); panTo(W.hiss.p, F[0], F[2], d);
+  let bd = 1e9, bp = null;
+  for (const p of STREAM) { const e = (p[0] - S.cam.x) ** 2 + (p[1] - S.cam.z) ** 2; if (e < bd) { bd = e; bp = p; } }
+  bd = Math.hypot(Math.max(0, Math.sqrt(bd) - 1.5), S.cam.y - 1.6);
+  const by = on ? 1 / (1 + (bd / 4) * (bd / 4)) : 0;
+  W.brook.g.gain.setTargetAtTime(by * (0.075 + 0.03 * Math.sin(W.t * 3.1) * Math.sin(W.t * 1.3 + 1)), t, 0.09);
+  W.brook.f.frequency.setTargetAtTime(880 + 260 * Math.sin(W.t * 2.3) * Math.sin(W.t * 0.9) + 160 * Math.sin(W.t * 7.7), t, 0.05);
+  panTo(W.brook.p, bp[0], bp[1], bd);
+}
+on("quit", () => { if (water) for (const k of ["rumble", "hiss", "brook"]) water[k].g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); });
 export function tickSteps(dt) {
   if (!ctx) return;
+  tickWater(dt);
   if (scrape && S.me) {
     const b = S.me.body, on = S.me.alive && b.wallSlide, v = Math.hypot(b.vx, b.vz), t = ctx.currentTime;
     scrape.g.gain.setTargetAtTime(on ? Math.min(0.3, 0.08 + v * 0.015) : 0, t, on ? 0.04 : 0.1);
     scrape.f.frequency.setTargetAtTime(900 + v * 110, t, 0.08);
   }
   for (const a of S.actors) {
-    if (!a.alive || !a.body.onGround || a.body.sliding || a.body.crouched) continue;
+    // in water the feet are heard splashing instead (water.js says when)
+    if (!a.alive || !a.body.onGround || a.body.sliding || a.body.crouched || waterAt(a.body.x, a.body.y, a.body.z) > 0.05) continue;
     const hs = Math.hypot(a.body.vx, a.body.vz);
     if (hs < 2.5) continue;
     const acc = (stepAcc.get(a.id) || 0) + hs * dt;
@@ -448,6 +503,8 @@ export function tickSteps(dt) {
   }
 }
 const whoOf = (a) => (a === S.me ? null : a);
+on("drip", (d) => play("drip", 0, d));
+on("splash", (a, k) => { if (a.id === undefined ? gate("rain", 40) : true) play(k > 0.65 && !a.body.sliding ? "splash" : "wade", k, whoOf(a)); });
 on("fired", (a, e) => play(e.gun, 0, whoOf(a)));
 on("arms", (a, e) => {
   if (e.type === "fire") return;

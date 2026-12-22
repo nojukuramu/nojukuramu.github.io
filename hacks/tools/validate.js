@@ -444,6 +444,19 @@ const allJs = jsFiles.map(read).join("\n");
     const NAV = await imp("js/nav.js");
     const W = MAP.buildMap();
     check("the arena is closed: a lid and four walls", W.brushes.some((b) => b.kind === "clip") && W.min[0] <= -64 && W.max[0] >= 64);
+    {
+      // the shore wanders, so it is sampled: dry under every pad and spawn, wet where the pools are, and the same in all four quarters
+      const pads = W.brushes.filter((b) => b.kind === "pad" && b.min[1] <= 0.01);
+      const dry = pads.every((b) => [b.min[0], b.max[0]].every((x) => [b.min[2], b.max[2]].every((z) => MAP.wetAt(x, z) <= 0))) && W.spawns.every((s) => MAP.wetAt(s.x, s.z) <= 0);
+      check("water keeps clear of the pads and the spawns", dry);
+      check("every pool is wet in its middle, in all four quarters", MAP.POOLS.every((p) => { let x = p.x, z = p.z; for (let q = 0; q < 4; q++) { if (!(MAP.wetAt(x, z) > 0.4)) return false; const t = x; x = -z; z = t; } return true; }));
+    }
+    {
+      // the stream was routed round everything solid; moving a brush into its bed should not go unnoticed
+      const inside = (x, z) => W.brushes.some((b) => b.kind !== "floor" && !b.nonsolid && b.kind !== "clip" && x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2] && Array.from({ length: b.np }).every((_, i) => b.planes[i * 4] * x + b.planes[i * 4 + 1] * 0.1 + b.planes[i * 4 + 2] * z - b.planes[i * 4 + 3] < 0));
+      const bad = MAP.STREAM.filter(([x, z]) => inside(x, z));
+      check("the stream runs from the ramp to the drain without passing through anything", bad.length === 0 && MAP.STREAM.every(([x, z]) => MAP.wetAt(x, z) > 0.4) && Math.hypot(MAP.STREAM.at(-1)[0] - MAP.TORRENT.drain[0], MAP.STREAM.at(-1)[1] - MAP.TORRENT.drain[1]) < 1.5, JSON.stringify(bad));
+    }
     check("every spawn point is somewhere a body fits", W.spawns.every((s) => MV.fits(W, s.x, s.y, s.z, false)), W.spawns.length);
     check("every kind of place is there: surf, shaft, slope, canopy, pad, slipway, bank, and the Skyway, the Halo and kites above them", ["surf", "shaft", "slope", "canopy", "pad", "ride", "bank", "bridge", "halo", "kite"].every((k) => W.brushes.some((b) => b.kind === k)));
     {

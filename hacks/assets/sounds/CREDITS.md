@@ -41,6 +41,8 @@ anyone close) and a mid-distance take (`_far`, anyone more than ~28 m away).
 |------|--------|--------|
 | `slice.mp3`, `slice2.mp3`, `chop.mp3` (pitched down 10%), `draw.mp3` | `knifeSlice`, `knifeSlice2`, `chop`, `drawKnife1` from **50 RPG sound effects**, https://opengameart.org/content/50-rpg-sound-effects | Kenney (kenney.nl) |
 | `step1.mp3` … `step4.mp3` | `footstep00` … `footstep03`, same pack | Kenney |
+| `splash.mp3`; `wade1.mp3` and `wade2.mp3`, its first 0.36 s and the drops from 0.45 s | `splash-small-1-s1529.flac`, https://bigsoundbank.com/splash-small-1-s1529.html, by way of `longlight` | Joseph SARDIN — BigSoundBank |
+| `drip1.mp3`, `drip2.mp3`, `drip3.mp3` | `drops-of-water-1-s1384.wav`, https://bigsoundbank.com/drops-of-water-1-s1384.html, by way of `lastflame` | Joseph SARDIN — BigSoundBank |
 | `clank.mp3`, `dink.mp3` (pitched up 25%) | `impactMetal_000`, `impactMetal_002` from **Sci-fi Sounds**, https://opengameart.org/content/sci-fi-sounds | Kenney |
 | `yelp.mp3` (pitched up 45%), `grunt.mp3` | `2yell1.wav`, `3grunt1.wav` from **Male Grunt/Yelling sounds**, https://opengameart.org/content/male-gruntyelling-sounds | HaelDB |
 
