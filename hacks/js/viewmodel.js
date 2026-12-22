@@ -146,7 +146,7 @@ function itemFor(key) {
   if (want === "model") {
     const c = gunCopy(key);
     c.obj.traverse((o) => { if (o.isMesh) o.castShadow = false; });
-    it = { obj: c.obj, muzzle: c.t.muzzle, sight: c.t.sight, support: c.t.support, box: false };
+    it = { obj: c.obj, muzzle: c.t.muzzle, sight: c.t.sight, support: c.t.support, box: false, parts: partsOf(c.obj, c.t.parts) };
   } else it = boxItem(key);
   it.obj.visible = false;
   holder.add(it.obj);
@@ -329,6 +329,91 @@ const HANDS = {
   pin: { left: [[0, "down"], [0.32, "pin"], [0.5, "pin"], [0.6, "yank", "o"], [0.72, "yank"], [1, "down"]] },
   quick: { left: [[0, "support"], [0.22, "cocked", "o"], [0.3, "cocked"], [0.5, "thrown", "o"], [0.62, "thrown"], [0.8, "down"], [1, "support"]], prop: [0.12, 0.42] }
 };
+/*
+ * What the gun does meanwhile. Its moving parts are its own (gunsmith.js names them and says how far each
+ * goes); these say when, 0 at rest to 1 all the way, on the same clock as the hands, so a part moves while
+ * a hand is on it. A part a gun has not got is simply not there to move. `mag` past 1 is out of the gun.
+ */
+const WORKS = {
+  rifle: { mag: [[0.13, 0], [0.22, 1.01], [0.655, 1.01], [0.66, 0]], charge: [[0.73, 0], [0.765, 1], [0.8, 1], [0.825, 0]] },
+  smg: { mag: [[0.12, 0], [0.2, 1.01], [0.675, 1.01], [0.68, 0]], charge: [[0.8, 0], [0.87, 1], [0.9, 1], [0.925, 0]] },
+  pistol: { mag: [[0.06, 0], [0.13, 1.01], [0.675, 1.01], [0.68, 0]], slide: [[0.8, 0], [0.86, 1], [0.89, 1], [0.905, 0]] },
+  revolver: { crane: [[0.08, 0], [0.16, 1], [0.76, 1], [0.84, 0]], cylinder: [[0.6, 0], [0.8, 1]] },
+  pump: { pump: [[0.84, 0], [0.89, 1], [0.92, 1], [0.96, 0]] },
+  bolt: { turn: [[0.09, 0], [0.14, 1], [0.88, 1], [0.94, 0]], back: [[0.14, 0], [0.26, 1], [0.8, 1], [0.88, 0]], mag: [[0.36, 0], [0.39, 1.01], [0.575, 1.01], [0.58, 0]] },
+  cannon: { breech: [[0.1, 0], [0.22, 1], [0.8, 1], [0.91, 0]] },
+  pumpCycle: { pump: [[0.4, 0], [0.53, 1], [0.58, 1], [0.7, 0]] },
+  boltCycle: { turn: [[0.25, 0], [0.32, 1], [0.6, 1], [0.69, 0]], back: [[0.32, 0], [0.42, 1], [0.47, 1], [0.6, 0]] }
+};
+const PART_NAMES = ["mag", "slide", "charge", "bolt", "pump", "cylinder", "crane", "trigger", "hammer", "breech"];
+function partsOf(obj, travel) {
+  if (!travel) return null;
+  const P = { travel };
+  for (const n of PART_NAMES) { const o = obj.getObjectByName(n); if (o) P[n] = { o, p: o.position.clone(), q: o.quaternion.clone() }; }
+  return P;
+}
+/** A track of [t, v] keys at k: held before the first and after the last. */
+function worked(track, k) {
+  if (!track || k <= track[0][0]) return track ? track[0][1] : 0;
+  for (let i = 1; i < track.length; i++) if (k < track[i][0]) { const a = track[i - 1], b = track[i]; return a[1] + (b[1] - a[1]) * EASE.s((k - a[0]) / (b[0] - a[0])); }
+  return track[track.length - 1][1];
+}
+const pq = new THREE.Quaternion(), PZ = new THREE.Vector3(0, 0, 1), PX = new THREE.Vector3(1, 0, 0);
+const slid = (P, n, k, d) => { const s = P[n]; if (s) { s.o.position.copy(s.p); s.o.position.z += k * d; } };
+const spun = (P, n, axis, a) => { const s = P[n]; if (s) s.o.quaternion.copy(s.q).multiply(pq.setFromAxisAngle(axis, a)); };
+/**
+ * Every part where it should be this frame. W: the works in progress and k its clock (or null); shot: seconds
+ * since your last one; empty: nothing left in it.
+ */
+function workParts(P, W, k, shot, empty) {
+  if (!P) return;
+  const T = P.travel, w = (n) => (W ? worked(W[n], k) : 0);
+  // a self-loader's own stroke: back in a blink, home a little slower
+  const stroke = shot < 0.025 ? shot / 0.025 : shot < 0.085 ? 1 - (shot - 0.025) / 0.06 : 0;
+  // the slide stays back on an empty magazine, until the new one is in and it is let go
+  const locked = empty && (!W || k < 0.86) ? 0.86 : 0;
+  if (T.slide) slid(P, "slide", Math.max(w("slide"), stroke, W && k > 0.9 ? 0 : locked), T.slide.back);
+  if (T.charge) slid(P, "charge", Math.max(w("charge"), T.charge.fires ? stroke : 0), T.charge.back);
+  if (T.pump) slid(P, "pump", w("pump"), T.pump.back);
+  if (T.bolt && P.bolt) { slid(P, "bolt", w("back"), T.bolt.back); spun(P, "bolt", PZ, w("turn") * T.bolt.turn); }
+  if (T.crane) spun(P, "crane", PZ, w("crane") * T.crane.turn);
+  if (T.cylinder) spun(P, "cylinder", PZ, w("cylinder") * Math.PI * 2 + V.chamber * Math.PI / 3);
+  if (T.breech) spun(P, "breech", PX, w("breech") * T.breech.turn);
+  if (T.trigger) spun(P, "trigger", PX, shot < 0.09 ? T.trigger.turn : 0);
+  if (T.hammer) spun(P, "hammer", PX, (shot < 0.05 ? 0 : 1) * T.hammer.turn);
+  if (T.mag && P.mag) {
+    const m = w("mag"), d = T.mag.drop;
+    P.mag.o.visible = m <= 1;
+    P.mag.o.position.set(P.mag.p.x + d[0] * m, P.mag.p.y + d[1] * m, P.mag.p.z + d[2] * m);
+  }
+}
+/* Spent brass, thrown out to the right and over your shoulder: a small pool, each forgotten as it leaves the picture. */
+const brass = [];
+const brassMat = new THREE.MeshStandardMaterial({ color: 0xa8843c, roughness: 0.38, metalness: 0.85 }), hullMat = new THREE.MeshStandardMaterial({ color: 0x7a2a22, roughness: 0.6 });
+const brassGeo = new THREE.CylinderGeometry(1, 1, 1, 8).rotateX(Math.PI / 2);
+for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(brassGeo, brassMat); m.visible = false; vScene.add(m); brass.push({ m, v: new THREE.Vector3(), w: new THREE.Vector3(), t: 0 }); }
+let brassI = 0;
+/* length and radius of a case, and where the gun's port is, in its own frame */
+const CASES = { wasp: [0.019, 0.005, 0.02, 0.045, -0.04], hornet: [0.019, 0.005, 0.025, 0.05, -0.08], kestrel: [0.045, 0.0048, 0.028, 0.055, -0.07], mauler: [0.06, 0.0098, 0.028, 0.03, -0.09], talon: [0.07, 0.007, 0.03, 0.045, -0.08], condor: [0.099, 0.0102, 0.034, 0.05, -0.09] };
+function eject(id) {
+  const c = CASES[id];
+  if (!c) return;
+  const b = brass[brassI++ % brass.length], r = Math.random;
+  b.m.material = id === "mauler" ? hullMat : brassMat;
+  b.m.scale.set(c[1], c[1], c[0]);
+  onGun(b.m.position.set(c[2], c[3], c[4])); b.m.quaternion.copy(q);
+  b.v.set(1.5 + r() * 0.7, 1.0 + r() * 0.6, 0.35 + r() * 0.5).applyQuaternion(q);
+  b.w.set(r() * 18 - 9, r() * 24 - 6, r() * 14 - 7);
+  b.t = 0.7; b.m.visible = true;
+}
+function flyBrass(dt) {
+  for (const b of brass) {
+    if (b.t <= 0) continue;
+    if ((b.t -= dt) <= 0) { b.m.visible = false; continue; }
+    b.v.y -= 7.5 * dt; b.m.position.addScaledVector(b.v, dt);
+    b.m.rotateX(b.w.x * dt); b.m.rotateY(b.w.y * dt); b.m.rotateZ(b.w.z * dt);
+  }
+}
 const OUT = [0, 0, 0, 0, 0, 0];
 /** Where a track is at k (0..1): eased between the two keys either side. */
 function sample(keys, k, out) {
@@ -376,7 +461,7 @@ const HEFT = { wasp: 0.7, brick: 0.9, hornet: 0.85, mauler: 1.15, talon: 1.3, co
    Every frame
    --------------------------------------------------------------- */
 const V = { bob: 0, lastYaw: 0, lastPitch: 0, flashT: 0, swing: 0, swapT: 0, key: "", sprint: 0, air: 0, slide: 0, rush: 0, rushT: 0, hook: 0, stop: 0, wasGround: true, ride: 0, climb: 0, mantle: 0,
-  crouch: 0, wasCrouch: false, wasSlide: false, wasHook: 0, breath: 0, stiff: 1, away: 0, awayDur: 0, awayKey: "", combo: 0, comboT: 0, drawn: true, step: 0 };
+  crouch: 0, wasCrouch: false, wasSlide: false, wasHook: 0, breath: 0, stiff: 1, away: 0, awayDur: 0, awayKey: "", combo: 0, comboT: 0, drawn: true, step: 0, shot: 9, chamber: 0, brassOut: true };
 export function vmFire(e) {
   const k = KICK[e.gun] || [1, 8, 2, 1, 1, 0.1], ads = S.me ? S.me.arms.ads : 0;
   V.stiff = k[4];
@@ -385,6 +470,7 @@ export function vmFire(e) {
   SPR.v[1] += k[0] * 0.15;
   PUSH.v[2] += k[5] * 1.6; PUSH.v[3] += k[5] * 4;
   V.flashT = 0.055;
+  V.shot = 0; V.chamber++; V.brassOut = false;
 }
 /* A cut: the keyed swing for the blade in hand, or a jab with a gun's butt. A second soon after the first answers it from the other side. */
 export function vmSwing() {
@@ -418,6 +504,17 @@ prop("loader", new THREE.CylinderGeometry(0.018, 0.018, 0.035, 12).rotateX(Math.
 prop("ball", new THREE.SphereGeometry(0.036, 16, 12), 0x24272c, 0.5);
 const RELOAD_PROP = { rifle: "mag", smg: "mag", pistol: "smallMag", revolver: "loader", pump: "shell", bolt: "smallMag", cannon: "ball" };
 let shownProp = null;
+/* The magazine in the hand is the gun's own, when it has one that comes out. */
+function magOf(it, name) {
+  if (!it.parts || !it.parts.mag || !/mag/i.test(name)) return null;
+  if (!it.magProp) {
+    const m = it.parts.mag.o.clone(true), box = new THREE.Box3().setFromObject(m), g = new THREE.Group();
+    m.visible = true; m.quaternion.copy(it.parts.mag.q);
+    m.position.set(0, 0, 0); box.setFromObject(m); m.position.sub(box.getCenter(new THREE.Vector3()));
+    g.add(m); g.visible = false; props.add(g); it.magProp = g;
+  }
+  return it.magProp;
+}
 function propFor(name) {
   if (name.startsWith("u:") && !PROPS[name]) {
     const m = utilModel(name.slice(2)).g;
@@ -696,6 +793,14 @@ export function updateViewmodel(dt, aspect, zoom) {
   q.setFromEuler(e3);
   holder.quaternion.copy(q);
   holder.position.set(x, y, z).add(pivot).sub(tmp.copy(pivot).applyQuaternion(q));
+  // the gun's own parts, and what it throws out: at once from a self-loader, as the action is worked from the others
+  V.shot += adt;
+  if (g) {
+    const cyc = hands === HANDS.pumpCycle ? "pumpCycle" : hands === HANDS.boltCycle ? "boltCycle" : hands ? kind : "";
+    workParts(it.parts, cyc ? WORKS[cyc] : null, hk01, V.shot, A.ammo[A.cur] === 0);
+    if (!V.brassOut && (cyc === "pumpCycle" ? hk01 > 0.5 : cyc === "boltCycle" ? hk01 > 0.41 : !g.pump && !g.bolt)) { V.brassOut = true; eject(g.id); }
+  }
+  flyBrass(adt);
   // a grenade just thrown leaves an empty hand until the next comes up, its own pin still in it
   if (it.util) it.obj.visible = V.away > 0 || (A.utilN > 0 && !(keyed && keyed.name === "throw" && mk1 > 0.48));
   if (keyed && mk1 >= 1 && move === keyed) { const was = move.name; if (was !== "holster") move = null; if (was === "throw" && util) play("drawUtil"); }
@@ -747,7 +852,7 @@ export function updateViewmodel(dt, aspect, zoom) {
     // the box guns bring their own glove and sleeve
     R.root.visible = !it.box;
     // what the left hand is carrying, in its fingers
-    const P = hands && hands.prop && !it.box && hk01 >= hands.prop[0] && hk01 < hands.prop[1] ? propFor(carry) : null;
+    const P = hands && hands.prop && !it.box && hk01 >= hands.prop[0] && hk01 < hands.prop[1] ? magOf(it, carry) || propFor(carry) : null;
     if (shownProp && shownProp !== P) shownProp.visible = false;
     if ((shownProp = P)) {
       P.visible = true;
