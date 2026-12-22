@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Hacks">
 <link rel="stylesheet" href="css/game.css">
 <!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. Bumping it is what publishes an update. -->
-<script>window.HK_VERSION = "10";</script>
+<script>window.HK_VERSION = "11";</script>
 <script type="importmap">{"imports":{"three":"./vendor/build/three.module.min.js"}}</script>
 </head>
 <body class="atTitle">
@@ -97,11 +97,13 @@
     <p class="tag">A movement shooter you are allowed to cheat in. <button class="info" data-info="about" aria-label="What this is"><i data-icon="info"></i></button></p>
     <div class="menu-col">
       <button id="btnMulti" class="btn primary big"><i data-icon="users"></i>Multiplayer</button>
-      <button id="btnQuickTitle" class="btn ghost"><i data-icon="quick"></i>Quick join</button>
-      <button id="btnPlay" class="btn"><i data-icon="play"></i>Play vs bots</button>
-      <button id="btnPractice" class="btn"><i data-icon="target"></i>Practice (dummies, no danger)</button>
-      <button id="btnHacksTitle" class="btn"><i data-icon="code"></i>Write hacks</button>
-      <div class="trow">
+      <div class="menu-grid">
+        <button id="btnPlay" class="btn"><i data-icon="play"></i>Play vs bots</button>
+        <button id="btnQuickTitle" class="btn"><i data-icon="quick"></i>Quick join</button>
+        <button id="btnPractice" class="btn"><i data-icon="target"></i>Practice</button>
+        <button id="btnHacksTitle" class="btn"><i data-icon="code"></i>Write hacks</button>
+      </div>
+      <div class="trow menu-foot">
         <button id="btnLoadout" class="btn ghost"><i data-icon="gun"></i>Loadout</button>
         <button id="btnSettings" class="btn ghost"><i data-icon="gear"></i>Settings</button>
         <button class="btn ghost" data-info="howto"><i data-icon="help"></i>How to play</button>

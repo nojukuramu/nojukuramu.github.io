@@ -233,7 +233,7 @@ hand's tremor (`js/gyro.js`). It reads the rotation rate, so it never drifts; iP
 | [`js/weapons.js`](js/weapons.js) | the guns, the blades, and what a trigger pull does |
 | [`js/game.js`](js/game.js) | a match: actors, ticks, shots, damage, deaths, scoring |
 | [`js/bots.js`](js/bots.js) | bot brains, producing the same commands a player does |
-| [`js/render.js`](js/render.js) | the arena, the sky and the light, tracers and bullet holes, the camera; the canvas measured, never assumed |
+| [`js/render.js`](js/render.js) | the arena, the sky and the light, the sector letters and lit edges, tracers and bullet holes, the camera; the canvas measured, never assumed |
 | [`js/models.js`](js/models.js), [`js/rig.js`](js/rig.js) | the CC0 models, loaded in the background; the body posed on the game's bones |
 | [`js/figures.js`](js/figures.js), [`js/viewmodel.js`](js/viewmodel.js) | everybody else's body and gun; your own arms and gun, sights on the screen's centre |
 | [`js/input.js`](js/input.js), [`js/touch.js`](js/touch.js), [`js/controls.js`](js/controls.js) | keys and mouse, the touch controls and their editor, the table of actions and layouts |

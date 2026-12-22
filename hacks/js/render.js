@@ -6,7 +6,9 @@
  * concrete, metal or the surf's lit grid — with the one-metre grid kept in
  * every surface on purpose, because a grid is how you judge a jump before you
  * make it. A low evening sun casts real shadows across it, and the sky it
- * comes from is also what the metal reflects.
+ * comes from is also what the metal reflects. Contact shade is baked from the
+ * map at build (planShade), and each quarter wears its own letter and stripe
+ * (paintSectors), because four identical quarters are easy to get lost in.
  *
  * Bodies are figures.js's, your own gun and arms viewmodel.js's (a second
  * scene, drawn after this one with the depth cleared, so the gun never sinks
@@ -26,7 +28,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "../vendor/jsm/environments/RoomEnvironment.js";
 import { S, on } from "./state.js";
-import { KINDS } from "./map.js";
+import { KINDS, HALF } from "./map.js";
 import { world, renderPos } from "./game.js";
 import { gunOf, zoomOf, boltOf } from "./weapons.js";
 import { ray, newTrace } from "./brush.js";
@@ -47,7 +49,7 @@ export const renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.dev
 renderer.autoClear = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 export const scene = new THREE.Scene();
@@ -62,22 +64,43 @@ export const view = { w: window.innerWidth, h: window.innerHeight };
    --------------------------------------------------------------- */
 // a low sun from the south-west, warm; the sky above it a deepening blue
 const SUN_DIR = new THREE.Vector3(-0.45, 0.74, 0.5).normalize();
-const SKY = { top: new THREE.Color(0x0b1a33), mid: new THREE.Color(0x2c5a8c), horizon: new THREE.Color(0xe7a27a), ground: new THREE.Color(0x232a33), sun: new THREE.Color(0xffd9a8) };
-const FOG = 0x6f7f97;
+const SKY = { top: new THREE.Color(0x1d4f8f), mid: new THREE.Color(0x6fa9d6), horizon: new THREE.Color(0xffd2a6), ground: new THREE.Color(0x6a6f78), sun: new THREE.Color(0xffe0b0), ridge: new THREE.Color(0x5b7597) };
+const FOG = 0xc9c3c0;
+/* Behind the walls: three ranges of hills, each paler than the one before it, and thin cloud lit from the
+   sun's side. All of it is arithmetic on the view direction, so it is one draw and nothing to download. */
 function skyMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: SKY.top }, mid: { value: SKY.mid }, horizon: { value: SKY.horizon }, ground: { value: SKY.ground }, sunColor: { value: SKY.sun }, sunDir: { value: SUN_DIR } },
+    uniforms: { top: { value: SKY.top }, mid: { value: SKY.mid }, horizon: { value: SKY.horizon }, ground: { value: SKY.ground }, sunColor: { value: SKY.sun }, ridge: { value: SKY.ridge }, sunDir: { value: SUN_DIR }, time: { value: 0 } },
     vertexShader: "varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }",
     fragmentShader: [
-      "uniform vec3 top, mid, horizon, ground, sunColor, sunDir; varying vec3 vDir;",
+      "uniform vec3 top, mid, horizon, ground, sunColor, ridge, sunDir; uniform float time; varying vec3 vDir;",
+      "float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+      "float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
+      "  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }",
+      "float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return v; }",
+      // folded sines: sharp crests and round valleys, the way eroded ground stands; whole numbers, so it closes
+      "float hills(float az, float k) { float v = 0.0; vec4 f = vec4(2.0, 5.0, 11.0, 23.0), a = vec4(0.5, 0.42, 0.2, 0.09);",
+      "  for (int i = 0; i < 4; i++) v += a[i] * (1.0 - 2.0 * abs(sin(az * f[i] + k * (float(i) * 1.7 + 1.0)))); return v; }",
       "void main() {",
       "  vec3 d = normalize(vDir); float h = d.y;",
-      "  vec3 c = mix(horizon, mid, smoothstep(-0.02, 0.28, h));",
-      "  c = mix(c, top, smoothstep(0.28, 0.95, h));",
-      "  c = mix(c, ground, smoothstep(0.0, -0.18, h));",
       "  float s = max(dot(d, sunDir), 0.0);",
-      "  c += sunColor * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.35 + pow(s, 6.0) * 0.12);",
+      "  vec3 c = mix(horizon, mid, smoothstep(0.0, 0.42, h));",
+      "  c = mix(c, top, smoothstep(0.35, 1.0, h));",
+      "  if (h > 0.02) {",
+      "    vec2 q = d.xz / (h + 0.18) * vec2(1.1, 1.9) + time * 0.004;",
+      "    float n = fbm(q + fbm(q * 0.7) * 0.8);",
+      "    float cover = smoothstep(0.5, 0.78, n) * smoothstep(0.02, 0.25, h);",
+      "    c = mix(c, mix(vec3(0.92, 0.88, 0.9), sunColor * 1.15, 0.35 + 0.5 * s), cover * 0.8);",
+      "  }",
+      "  c += sunColor * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.3 + pow(s, 6.0) * 0.1);",
+      "  float az = atan(d.z, d.x);",
+      "  for (int i = 0; i < 3; i++) {",
+      "    float k = float(i);",
+      "    float line = 0.215 - k * 0.055 + hills(az, 1.0 + k * 2.0) * (0.13 - k * 0.025);",
+      "    c = mix(c, mix(mix(horizon, mid, 0.35), ridge, 0.45 + k * 0.26), 1.0 - smoothstep(line - 0.003, line + 0.003, h));",
+      "  }",
+      "  c = mix(c, ground, smoothstep(0.0, -0.18, h));",
       "  gl_FragColor = vec4(c, 1.0);",
       "  #include <tonemapping_fragment>",
       "  #include <colorspace_fragment>",
@@ -86,13 +109,13 @@ function skyMaterial() {
 }
 const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), skyMaterial());
 sky.frustumCulled = false;
-sky.renderOrder = -1;
+sky.renderOrder = 1;         // drawn after the arena, at the far plane: only the sky you can see is paid for
 scene.add(sky);
-scene.fog = new THREE.Fog(FOG, 120, 420);
+scene.fog = new THREE.Fog(FOG, 50, 420);
 // the sky's light, and the warm floor's bounce: what lights the shade under an 18-metre wall
-const hemi = new THREE.HemisphereLight(0xe2ebf7, 0x8a7d6c, 3.0);
+const hemi = new THREE.HemisphereLight(0xdde4ee, 0xb09a84, 2.5);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffe4c4, 3.3);
+const sun = new THREE.DirectionalLight(0xffdcb0, 3.3);
 sun.position.copy(SUN_DIR).multiplyScalar(160);
 sun.shadow.camera.left = -72; sun.shadow.camera.right = 72; sun.shadow.camera.top = 72; sun.shadow.camera.bottom = -72;
 sun.shadow.camera.near = 20; sun.shadow.camera.far = 340;
@@ -176,19 +199,33 @@ function surface(kind) {
   const h = new Float32Array(N * N);
   // base: concrete is mottled, metal brushed, the surf a dark glass
   const rnd = (() => { let s = kind.length * 977 + 13; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
-  const base = kind === "metal" ? [204, 209, 216] : kind === "surf" ? [70, 64, 110] : [222, 222, 218];
+  const base = kind === "metal" ? [204, 209, 216] : kind === "surf" ? [164, 164, 190] : [222, 222, 218];
   g.fillStyle = "rgb(" + base.join(",") + ")"; g.fillRect(0, 0, N, N);
-  const blots = kind === "concrete" ? 900 : 260;
+  // concrete: broad soft staining, then a fine grain. Many faint soft-edged spots; hard ones read as polka dots
+  const wrapSpot = (x, y, rad, k) => {
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+      const X = x + ox, Y = y + oy;
+      if (X < -rad || Y < -rad || X > N + rad || Y > N + rad) continue;
+      const rg = g.createRadialGradient(X, Y, 0, X, Y, rad), c0 = k > 0 ? "255,255,255," : "20,24,34,";
+      rg.addColorStop(0, "rgba(" + c0 + Math.abs(k) + ")"); rg.addColorStop(1, "rgba(" + c0 + "0)");
+      g.fillStyle = rg; g.fillRect(X - rad, Y - rad, rad * 2, rad * 2);
+    }
+  };
+  if (kind === "concrete") {
+    for (let i = 0; i < 70; i++) wrapSpot(rnd() * N, rnd() * N, 40 + rnd() * 90, (rnd() - 0.5) * 0.14);
+    for (let i = 0; i < 5000; i++) { g.fillStyle = rnd() > 0.5 ? "rgba(255,255,255,0.10)" : "rgba(20,24,34,0.09)"; g.fillRect(rnd() * N, rnd() * N, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
+  }
+  const blots = kind === "metal" ? 260 : 0;
   for (let i = 0; i < blots; i++) {
     const x = rnd() * N, y = rnd() * N, r = 4 + rnd() * (kind === "concrete" ? 26 : 10), k = (rnd() - 0.5) * (kind === "concrete" ? 26 : 12);
     g.fillStyle = "rgba(" + (k > 0 ? "255,255,255," : "0,0,0,") + Math.abs(k) / 255 + ")";
     if (kind === "metal") g.fillRect(x, y, r * 6, 1 + rnd() * 2); else { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
   }
   // the grid: a fine line every metre, a groove every four
-  const lineA = kind === "surf" ? "rgba(190,170,255,0.55)" : "rgba(30,36,46,0.22)";
+  const lineA = kind === "surf" ? "rgba(190,170,255,0.55)" : "rgba(30,36,46,0.16)";
   g.strokeStyle = lineA; g.lineWidth = 2;
   for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(i * N / 4, 0); g.lineTo(i * N / 4, N); g.moveTo(0, i * N / 4); g.lineTo(N, i * N / 4); g.stroke(); }
-  g.strokeStyle = kind === "surf" ? "rgba(220,205,255,0.9)" : "rgba(22,26,34,0.55)"; g.lineWidth = 5;
+  g.strokeStyle = kind === "surf" ? "rgba(220,205,255,0.9)" : "rgba(22,26,34,0.42)"; g.lineWidth = 5;
   g.strokeRect(0, 0, N, N);
   if (kind !== "surf") {
     g.fillStyle = "rgba(30,34,42,0.5)";
@@ -226,6 +263,131 @@ function surface(kind) {
 }
 const CLASS = { floor: "concrete", wall: "concrete", block: "concrete", slope: "concrete", crate: "concrete", trim: "metal", shaft: "metal", core: "metal", canopy: "metal", surf: "surf", bridge: "metal", halo: "metal", kite: "metal", ride: "metal", bank: "concrete" };
 
+/* Where things meet the floor, it darkens. The floor's part is a plan of the arena — every brush's
+   footprint, blurred, the low ones tight and dark and the high ones wide and faint — and a wall's part is
+   its height off the ground. Baked once at build; screen-space occlusion would cost a phone a pass a frame. */
+const PLAN = 512;
+function planShade(W) {
+  const low = new Float32Array(PLAN * PLAN), high = new Float32Array(PLAN * PLAN);
+  const c = document.createElement("canvas"); c.width = c.height = PLAN;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  const px = (v) => (v / (HALF * 2) + 0.5) * PLAN;
+  for (const [out, want] of [[low, (y) => y < 1], [high, (y) => y >= 1]]) {
+    g.fillStyle = "#000"; g.fillRect(0, 0, PLAN, PLAN); g.fillStyle = "#fff";
+    for (const b of W.brushes) {
+      if (b.kind === "floor" || b.kind === "pad" || (KINDS[b.kind] || KINDS.wall).invisible || !want(b.min[1])) continue;
+      for (const f of b.faces) {
+        if (f.n[1] > -0.5) continue;      // its underside is its footprint
+        g.beginPath();
+        f.idx.forEach((i, k) => { const v = b.verts[i]; if (k) g.lineTo(px(v[0]), px(v[2])); else g.moveTo(px(v[0]), px(v[2])); });
+        g.fill();
+      }
+    }
+    const d = g.getImageData(0, 0, PLAN, PLAN).data;
+    for (let i = 0; i < out.length; i++) out[i] = d[i * 4] / 255;
+  }
+  // three box blurs are a Gaussian near enough, at a cost that does not grow with the radius
+  const blur = (a, r) => {
+    const t = new Float32Array(a.length), at = (i) => (i < 0 ? 0 : i >= PLAN ? PLAN - 1 : i);
+    for (let p = 0; p < 3; p++) for (const [src, dst, s, l] of [[a, t, 1, PLAN], [t, a, PLAN, 1]]) for (let y = 0; y < PLAN; y++) {
+      let sum = 0;
+      for (let k = -r; k <= r; k++) sum += src[y * l + at(k) * s];
+      for (let x = 0; x < PLAN; x++) { dst[y * l + x * s] = sum / (2 * r + 1); sum += src[y * l + at(x + r + 1) * s] - src[y * l + at(x - r) * s]; }
+    }
+  };
+  blur(low, 2); blur(high, 6);
+  const out = new Uint8Array(PLAN * PLAN * 4);
+  for (let i = 0; i < low.length; i++) { out[i * 4] = Math.min(1, low[i] * 0.8 + high[i] * 0.3) * 255; out[i * 4 + 3] = 255; }
+  const tex = new THREE.DataTexture(out, PLAN, PLAN);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.needsUpdate = true;
+  return tex;
+}
+/* Added to both tiers' materials: the grounding above, and slow stains tens of metres wide, so a tile that
+   repeats every four metres does not look like one. The arena never moves, so its position is the world's. */
+function grounded(mat, plan) {
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.plan = { value: plan };
+    sh.vertexShader = "varying vec3 vAt; varying float vUp;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vAt = position; vUp = normal.y;");
+    sh.fragmentShader = "uniform sampler2D plan; varying vec3 vAt; varying float vUp;\n" + sh.fragmentShader
+      .replace("#include <color_fragment>", [
+        "#include <color_fragment>",
+        "float stain = sin(vAt.x * 0.21 + sin(vAt.z * 0.17) * 2.0) * sin(vAt.z * 0.19 + sin(vAt.y * 0.23 + vAt.x * 0.11) * 2.0);",
+        "diffuseColor.rgb *= 1.0 + stain * 0.06;"].join("\n"))
+      .replace("#include <aomap_fragment>", [
+        "#include <aomap_fragment>",
+        "float flatK = smoothstep(0.5, 0.9, vUp) * (1.0 - smoothstep(0.1, 0.6, vAt.y));",
+        "float wallK = (1.0 - smoothstep(0.3, 0.7, abs(vUp))) * exp(-max(vAt.y, 0.0) * 0.9) * 0.5;",
+        "float shade = 1.0 - max(texture2D(plan, vAt.xz / " + (HALF * 2).toFixed(1) + " + 0.5).r * flatK * 0.95, wallK);",
+        "reflectedLight.indirectDiffuse *= shade; reflectedLight.directDiffuse *= mix(1.0, shade, 0.45);"].join("\n"));
+  };
+  return mat;
+}
+
+/* Every quarter of the map is the same quarter turned, so the outer walls say which one you are looking at:
+   a letter and a stripe in its own colour. Paint, not geometry — nothing to collide with, and the hack API's
+   map is unchanged. */
+const SECTORS = [["A", 0xff8a3d], ["B", 0x39c6e8], ["C", 0xf2c94c], ["D", 0xff5f7e]];
+function letterTexture(ch) {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.font = "900 250px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic";
+  g.fillText(ch, 128, 218);
+  // a stencil's bridges
+  g.globalCompositeOperation = "destination-out"; g.fillRect(122, 0, 12, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+function paintSectors() {
+  const paint = (o) => new THREE.MeshLambertMaterial(Object.assign({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, o));
+  SECTORS.forEach(([ch, color], q) => {
+    const g = new THREE.Group();
+    const letter = paint({ color, map: letterTexture(ch), opacity: 0.9 }), stripe = paint({ color, opacity: 0.85 });
+    const put = (w, h, m, x, y, z, ry) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.set(x, y, z); p.rotation.y = ry; p.receiveShadow = true; g.add(p); };
+    // the quarter's two walls, seen from inside
+    put(60.4, 0.7, stripe, 30.2, 15.6, 61.98, Math.PI); put(60.4, 0.7, stripe, 61.98, 15.6, 30.2, -Math.PI / 2);
+    put(60.4, 0.18, stripe, 30.2, 14.9, 61.98, Math.PI); put(60.4, 0.18, stripe, 61.98, 14.9, 30.2, -Math.PI / 2);
+    put(9, 9, letter, 24, 7.6, 61.98, Math.PI); put(9, 9, letter, 61.98, 9.6, 14, -Math.PI / 2);
+    g.rotation.y = -q * Math.PI / 2;
+    scene.add(g);
+  });
+}
+/* A line of light round the lip of everything that hangs in the air: from below you see where a platform
+   ends against the sky, from above, where your footing does. */
+const inside = (b, p) => [0, 1, 2].every((k) => p[k] >= b.min[k] && p[k] <= b.max[k]) &&
+  b.faces.every((f) => { const v = b.verts[f.idx[0]]; return f.n[0] * (p[0] - v[0]) + f.n[1] * (p[1] - v[1]) + f.n[2] * (p[2] - v[2]) <= 0; });
+const LIT = { bridge: 0x7fb4ff, halo: 0xffd873, kite: 0xffa869, canopy: 0x7fe4ff };
+function paintEdges(W) {
+  const pos = [], col = [], c = new THREE.Color();
+  for (const b of W.brushes) {
+    if (!LIT[b.kind]) continue;
+    c.setHex(LIT[b.kind]);
+    for (const f of b.faces) {
+      if (f.n[1] < 0.6) continue;
+      const vs = f.idx.map((i) => b.verts[i]), mid = [0, 1, 2].map((k) => vs.reduce((t, v) => t + v[k], 0) / vs.length);
+      vs.forEach((a, i) => {
+        const e = vs[(i + 1) % vs.length], o = 0.012;
+        const d = [e[0] - a[0], e[1] - a[1], e[2] - a[2]], L = Math.hypot(...d);
+        // inwards along the face: the normal crossed with the edge, turned to the middle
+        let n = [f.n[1] * d[2] - f.n[2] * d[1], f.n[2] * d[0] - f.n[0] * d[2], f.n[0] * d[1] - f.n[1] * d[0]].map((v) => v / L);
+        if (n[0] * (mid[0] - a[0]) + n[1] * (mid[1] - a[1]) + n[2] * (mid[2] - a[2]) < 0) n = n.map((v) => -v);
+        const at = (p, k) => [0, 1, 2].map((j) => p[j] + n[j] * k + f.n[j] * o);
+        // half a metre at a time, leaving out what butts against another slab: that is a seam, not a lip
+        const N = Math.max(1, Math.round(L * 2)), on = (k) => [0, 1, 2].map((j) => a[j] + d[j] * k / N);
+        for (let i0 = 0; i0 < N; i0++) {
+          const m = on(i0 + 0.5), out = [0, 1, 2].map((j) => m[j] - n[j] * 0.05 - f.n[j] * 0.05);
+          if (W.brushes.some((o2) => o2 !== b && inside(o2, out))) continue;
+          const q = [at(on(i0), 0.05), at(on(i0 + 1), 0.05), at(on(i0 + 1), 0.13), at(on(i0), 0.13)];
+          for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); col.push(c.r, c.g, c.b); }
+        }
+      });
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+}
+
 let mapGroup = null;
 const pads = [];
 export function buildArena() {
@@ -239,7 +401,7 @@ export function buildArena() {
   for (const b of W.brushes) {
     const K = KINDS[b.kind] || KINDS.wall;
     if (K.invisible) continue;
-    color.setHex(K.color).convertSRGBToLinear();
+    color.setHex(K.color);      // setHex already lands in linear; converting again crushed every wall to near-black
     if (b.kind === "pad") pads.push(new THREE.Vector3((b.min[0] + b.max[0]) / 2, b.max[1], (b.min[2] + b.max[2]) / 2));
     const B = b.kind === "pad" ? null : bucket(CLASS[b.kind] || "concrete");
     for (const f of b.faces) {
@@ -259,6 +421,7 @@ export function buildArena() {
       for (let i = 0; i < vs.length; i++) { const a = vs[i], c = vs[(i + 1) % vs.length]; edges.push(a[0], a[1], a[2], c[0], c[1], c[2]); }
     }
   }
+  const plan = planShade(W);
   for (const k in buckets) {
     const B = buckets[k];
     const geo = new THREE.BufferGeometry();
@@ -270,12 +433,13 @@ export function buildArena() {
     const mat = new THREE.MeshStandardMaterial({
       map: s.map, normalMap: s.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), vertexColors: true,
       roughness: k === "metal" ? 0.5 : k === "surf" ? 0.3 : 0.9, metalness: k === "metal" ? 0.25 : k === "surf" ? 0.1 : 0.0,
-      emissive: k === "surf" ? 0x2a1d66 : 0x000000, emissiveIntensity: k === "surf" ? 0.7 : 0, envMapIntensity: k === "concrete" ? 0.25 : 0.6
+      emissive: k === "surf" ? 0x3a2a8c : 0x000000, emissiveIntensity: k === "surf" ? 0.35 : 0, envMapIntensity: k === "concrete" ? 0.25 : 0.6
     });
     if (k === "surf") mat.emissiveMap = s.map;
     // the low tier is for weak phones: the same textures, lit the cheap way, and no shadows
     const cheapMat = new THREE.MeshLambertMaterial({ map: s.map, vertexColors: true, emissive: mat.emissive, emissiveIntensity: mat.emissiveIntensity, emissiveMap: mat.emissiveMap || null });
     const mesh = new THREE.Mesh(geo, tier === "low" ? cheapMat : mat);
+    grounded(mat, plan); grounded(cheapMat, plan);
     mesh.userData.mats = { full: mat, cheap: cheapMat };
     mesh.receiveShadow = true; mesh.castShadow = true;
     mapGroup.add(mesh);
@@ -283,11 +447,13 @@ export function buildArena() {
   const pg = new THREE.BufferGeometry();
   pg.setAttribute("position", new THREE.Float32BufferAttribute(padPos, 3));
   pg.setAttribute("normal", new THREE.Float32BufferAttribute(padNor, 3));
-  mapGroup.add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: 0x3cff8a, emissive: 0x2bff7a, emissiveIntensity: 1.4, roughness: 0.4 })));
+  mapGroup.add(new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: 0x3cff8a, emissive: 0x18c45c, emissiveIntensity: 0.55, roughness: 0.4 })));
   const eg = new THREE.BufferGeometry();
   eg.setAttribute("position", new THREE.Float32BufferAttribute(edges, 3));
-  mapGroup.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x0a0f18, transparent: true, opacity: 0.32 })));
+  mapGroup.add(new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0x0a0f18, transparent: true, opacity: 0.22 })));
   scene.add(mapGroup);
+  paintSectors();
+  paintEdges(W);
   // a ring of light rising off every jump pad, so they read from across the map
   for (const p of pads) {
     for (let k = 0; k < 2; k++) {
@@ -630,6 +796,7 @@ export function frame(alpha, dt) {
   updateWorldFx(dt, alpha);
   updatePads(clockT);
   sky.position.copy(camera.position);
+  sky.material.uniforms.time.value = clockT;
   renderer.clear();
   renderer.render(scene, camera);
   if (vmVisible) {
@@ -655,6 +822,7 @@ export function idle(t, dt) {
   updateWorldFx(dt, 1);
   updatePads(clockT);
   sky.position.copy(camera.position);
+  sky.material.uniforms.time.value = clockT;
   renderer.clear();
   renderer.render(scene, camera);
 }
