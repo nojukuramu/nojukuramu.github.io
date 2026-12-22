@@ -18,7 +18,7 @@ import { noise, texture } from "./ground.js";
 const N = 256;
 let tex = null;
 /* red: broad stains. green: fine grain. blue: scratches. alpha: camouflage. */
-function gritTexture() {
+export function gritTexture() {
   if (tex) return tex;
   const rnd = mulberry32(1207), field = () => new Float32Array(N * N), d = new Uint8Array(N * N * 4);
   const stain = noise(noise(noise(field(), N, 4, 4, 0.5, rnd), N, 11, 11, 0.32, rnd), N, 31, 31, 0.18, rnd);
