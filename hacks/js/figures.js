@@ -151,7 +151,7 @@ function holdFor(f, a) {
   const H = f.held;
   if (H.key !== key) {
     if (H.obj) H.obj.removeFromParent();
-    const c = key.startsWith("u:") ? { obj: utilModel(A.util).g, t: { muzzle: new THREE.Vector3(), support: null } } : gunCopy(key);
+    const c = key.startsWith("u:") ? { obj: utilModel(A.util).g, t: { muzzle: new THREE.Vector3(), support: null } } : gunCopy(key, { world: true });
     H.key = key; H.obj = c ? c.obj : null; H.t = c ? c.t : null;
     if (H.obj) { H.obj.traverse((o) => { if (o.isMesh) o.castShadow = shadows; }); f.g.children[0].add(H.obj); }
   }

@@ -146,7 +146,7 @@ function itemFor(key) {
   if (want === "model") {
     const c = gunCopy(key);
     c.obj.traverse((o) => { if (o.isMesh) o.castShadow = false; });
-    it = { obj: c.obj, muzzle: c.t.muzzle, sight: c.t.sight, support: c.t.support, box: false, parts: partsOf(c.obj, c.t.parts) };
+    it = { obj: c.obj, muzzle: c.t.muzzle, sight: c.t.sight, support: c.t.support, box: false, parts: partsOf(c.obj, c.t.parts), at: c.t.at || {} };
   } else it = boxItem(key);
   it.obj.visible = false;
   holder.add(it.obj);
@@ -401,7 +401,8 @@ function eject(id) {
   const b = brass[brassI++ % brass.length], r = Math.random;
   b.m.material = id === "mauler" ? hullMat : brassMat;
   b.m.scale.set(c[1], c[1], c[0]);
-  onGun(b.m.position.set(c[2], c[3], c[4])); b.m.quaternion.copy(q);
+  const port = held.at && held.at.port;
+  onGun(port ? b.m.position.copy(port) : b.m.position.set(c[2], c[3], c[4])); b.m.quaternion.copy(q);
   b.v.set(1.5 + r() * 0.7, 1.0 + r() * 0.6, 0.35 + r() * 0.5).applyQuaternion(q);
   b.w.set(r() * 18 - 9, r() * 24 - 6, r() * 14 - 7);
   b.t = 0.7; b.m.visible = true;
@@ -554,7 +555,7 @@ const NOWHERE = v3(0, 0, 0);
 /* From what the fingers touch back to the wrist, which is what the rig is given. */
 const FEED_WRIST = v3(-0.045, -0.075, 0.05), CHARGE_WRIST = v3(-0.075, -0.03, 0.05), KNOB_WRIST = v3(0.035, -0.045, 0.075);
 const POMMEL = v3(-0.03, -0.055, 0.135);      // the katana's other hand, behind the first
-const held = { id: "", support: null, pistol: false, util: false };
+const held = { id: "", support: null, at: null, pistol: false, util: false };
 function onGun(out) { return out.applyQuaternion(q).add(holder.position); }
 /*
  * An arm is shorter than some of these guns. A point further along the gun than the left hand can go is brought
@@ -571,7 +572,7 @@ function withinReach(out) {
 }
 /** A place by name, from the eye. */
 function place(name, out) {
-  const feed = FEED[held.id] || NOWHERE;
+  const at = held.at || NOWHERE, feed = at.feed || FEED[held.id] || NOWHERE, charge = at.charge || CHARGE[held.id] || feed, knob = at.knob || KNOB[held.id] || NOWHERE;
   switch (name) {
     case "support": return held.support ? withinReach(onGun(out.copy(held.support).add(held.pistol ? SUPPORT_WRIST_P : SUPPORT_WRIST))) : held.id === "katana" ? onGun(out.copy(POMMEL)) : out.copy(LEFT_DOWN);
     case "racked": return withinReach(onGun(out.copy(held.support || NOWHERE).add(SUPPORT_WRIST))).add(tmp.set(0, 0, 0.085).applyQuaternion(q));
@@ -580,10 +581,10 @@ function place(name, out) {
     case "tugged": return onGun(out.copy(feed).add(FEED_WRIST).add(tmp.set(-0.03, -0.13, 0.04)));
     case "behind": return onGun(out.copy(feed).add(FEED_WRIST).add(tmp.set(-0.03, 0.02, 0.1)));
     case "low": return onGun(out.copy(feed).add(FEED_WRIST).add(tmp.set(-0.05, -0.2, 0.06)));
-    case "handle": return onGun(out.copy(CHARGE[held.id] || feed).add(CHARGE_WRIST));
-    case "handleBack": return onGun(out.copy(CHARGE[held.id] || feed).add(CHARGE_WRIST).add(tmp.set(-0.006, 0, held.pistol ? 0.035 : 0.075)));
-    case "bolt": return onGun(out.copy(KNOB[held.id] || NOWHERE).add(KNOB_WRIST));
-    case "boltBack": return onGun(out.copy(KNOB[held.id] || NOWHERE).add(KNOB_WRIST).add(tmp.set(-0.005, 0.02, 0.085)));
+    case "handle": return onGun(out.copy(charge).add(CHARGE_WRIST));
+    case "handleBack": return onGun(out.copy(charge).add(CHARGE_WRIST).add(tmp.set(-0.006, 0, held.pistol ? 0.035 : 0.075)));
+    case "bolt": return onGun(out.copy(knob).add(KNOB_WRIST));
+    case "boltBack": return onGun(out.copy(knob).add(KNOB_WRIST).add(tmp.set(-0.005, 0.02, 0.085)));
     case "grip": return onGun(out.copy(held.util ? GRIP_WRIST_U : held.pistol ? GRIP_WRIST_P : GRIP_WRIST));
     case "pin": return onGun(out.set(-0.055, 0.035, 0.05));
     case "yank": return onGun(out.set(-0.25, -0.03, 0.08));
@@ -652,7 +653,7 @@ export function updateViewmodel(dt, aspect, zoom) {
   if (current !== it || !it.obj.visible) { for (const k in items) items[k].obj.visible = false; it.obj.visible = true; }
   current = it;
   holder.visible = true;
-  held.id = key; held.support = it.support; held.pistol = pistol; held.util = util;
+  held.id = key; held.support = it.support; held.at = it.at || null; held.pistol = pistol; held.util = util;
 
   // hit-stop: a cut that lands at speed freezes the hands for an instant
   V.stop = Math.max(0, V.stop - dt);

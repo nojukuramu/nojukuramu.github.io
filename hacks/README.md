@@ -141,14 +141,16 @@ The look of the place — what everything is, its colours and its light — is d
 
 ## Models
 
-The guns, the blades and the players are public-domain (CC0) models by Quaternius, from
-OpenGameArt, converted to GLB for this game — see [`assets/models/CREDITS.md`](assets/models/CREDITS.md).
-Every player is the same body, posed each frame from the seventeen bones the hitboxes use
-(`js/rig.js`), so a head you can see is a head you can hit. The helmet, plates, pads and boots are built in code
-(`js/gear.js`) and merged into that body as it loads, so a dressed player is still one draw; the
-armour, in a field-worn shade, and the lens are their colour. Camouflage, webbing, chipped paint and
-dirt are drawn by the shader (`js/grit.js`), with no textures to download. Until the models have loaded, or if they never do, the old
-box-built mannequins and guns stand in.
+The guns and the blades are built in code (`js/gunsmith.js`), with their magazines, slides, bolts,
+pumps and cylinders as parts that move, and a light version for other people's hands. The player's
+body is a public-domain (CC0) model by Quaternius, from OpenGameArt, converted to GLB for this game
+— see [`assets/models/CREDITS.md`](assets/models/CREDITS.md). Every player is the same body, posed
+each frame from the seventeen bones the hitboxes use (`js/rig.js`), so a head you can see is a head
+you can hit. The helmet, plates, pads and boots are built in code too (`js/gear.js`) and merged into
+that body as it loads, so a dressed player is still one draw; the armour, in a field-worn shade, and
+the lens are their colour. Camouflage, webbing, chipped paint and dirt are drawn by the shader
+(`js/grit.js`), with no textures to download. Until the body has loaded, or if it never does, a
+box-built mannequin stands in.
 
 ## Hacks
 
@@ -252,7 +254,7 @@ hand's tremor (`js/gyro.js`). It reads the rotation rate, so it never drifts; iP
 | [`js/plants.js`](js/plants.js), [`js/garden.js`](js/garden.js) | what has grown back: reeds, grass, ferns, moss, ivy and leaves, placed by where it is damp ([credits](assets/plants/CREDITS.md)) |
 | [`js/torrent.js`](js/torrent.js) | where the stream comes from and goes: the burst main, the fall onto the perch, the run down its ramp, the drain |
 | [`js/water.js`](js/water.js) | the stream and the pools: current, ripples, the mirror on the high tier, splashes from feet, falls, bullets and blasts |
-| [`js/models.js`](js/models.js), [`js/rig.js`](js/rig.js), [`js/gear.js`](js/gear.js), [`js/grit.js`](js/grit.js) | the CC0 models, loaded in the background; the body posed on the game's bones; the armour it wears, and the wear on it |
+| [`js/models.js`](js/models.js), [`js/rig.js`](js/rig.js), [`js/gear.js`](js/gear.js), [`js/gunsmith.js`](js/gunsmith.js), [`js/grit.js`](js/grit.js) | the CC0 models, loaded in the background; the body posed on the game's bones; the armour it wears, and the wear on it |
 | [`js/figures.js`](js/figures.js), [`js/viewmodel.js`](js/viewmodel.js) | everybody else's body and gun; your own arms and gun, sights on the screen's centre |
 | [`js/input.js`](js/input.js), [`js/touch.js`](js/touch.js), [`js/controls.js`](js/controls.js) | keys and mouse, the touch controls and their editor, the table of actions and layouts |
 | [`js/hud.js`](js/hud.js), [`js/menus.js`](js/menus.js), [`js/audio.js`](js/audio.js) | what is drawn over the game, every screen, recorded and synthesised sound and the announcer |
