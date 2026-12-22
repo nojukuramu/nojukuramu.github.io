@@ -2,7 +2,7 @@
 
 Every surface here is a photo scan from Poly Haven (https://polyhaven.com), public domain (CC0 1.0).
 Each was taken at 1k, evened to a common brightness so vertex colours can paint it, shrunk to 1024 px
-(concrete, panels, ramp) or 512 px, and saved as WebP in three files: `name.webp` its colour,
+(concrete, panels, ramp, plaster, peeled) or 512 px, and saved as WebP in three files: `name.webp` its colour,
 `name_n.webp` its normals (OpenGL), `name_arm.webp` ambient shade, roughness and metal in red, green and
 blue, at half the size.
 
@@ -20,6 +20,9 @@ blue, at half the size.
 | `roof.webp`, `roof_n.webp`, `roof_arm.webp` | [worn_corrugated_iron](https://polyhaven.com/a/worn_corrugated_iron) | Jenelle van Heerden, Dimitrios Savva | CC0 1.0 | mostly bleached |
 | `tiles.webp`, `tiles_n.webp`, `tiles_arm.webp` | [long_white_tiles](https://polyhaven.com/a/long_white_tiles) | Jenelle van Heerden, Sergej Majboroda | CC0 1.0 |  |
 | `ramp.webp`, `ramp_n.webp`, `ramp_arm.webp` | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | Dimitrios Savva, Rico Cilliers | CC0 1.0 | lightened |
-| `tarp.webp`, `tarp_n.webp`, `tarp_arm.webp` | [rough_linen](https://polyhaven.com/a/rough_linen) | colormass, Rico Cilliers | CC0 1.0 | bleached to grey |
-| `floor.webp`, `floor_n.webp` | [garage_floor](https://polyhaven.com/a/garage_floor) | Jenelle van Heerden | CC0 1.0 | laid over the painted slabs by `js/ground.js`; no `_arm` |
+| `plaster.webp`, `plaster_n.webp`, `plaster_arm.webp` | [rough_plaster_brick_04](https://polyhaven.com/a/rough_plaster_brick_04) | Rob Tuytel | CC0 1.0 | evened, turned towards cream |
+| `peeled.webp`, `peeled_n.webp`, `peeled_arm.webp` | [damaged_plaster](https://polyhaven.com/a/damaged_plaster) | Amal Kumar | CC0 1.0 | colour calmed |
+| `boards.webp`, `boards_n.webp`, `boards_arm.webp` | [wood_planks_grey](https://polyhaven.com/a/wood_planks_grey) | Rob Tuytel | CC0 1.0 |  |
+| `slabedge.webp`, `slabedge_n.webp`, `slabedge_arm.webp` | [concrete_debris](https://polyhaven.com/a/concrete_debris) | Amal Kumar | CC0 1.0 | colour calmed |
+| `floor.webp`, `floor_n.webp` | [large_floor_tiles_02](https://polyhaven.com/a/large_floor_tiles_02) | Rob Tuytel | CC0 1.0 | nine one-metre tiles, laid one by one by `js/ground.js`; 816 px, no `_arm` |
 | `grating.webp`, `grating_n.webp` | bar grating drawn for this game, its metal from [rusty_metal_02](https://polyhaven.com/a/rusty_metal_02) | Rob Tuytel | CC0 1.0 | |
