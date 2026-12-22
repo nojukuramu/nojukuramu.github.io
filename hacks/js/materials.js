@@ -17,20 +17,23 @@ import * as THREE from "three";
 
 /* tile: metres the photograph covers. flat: its average colour. */
 const KIT = {
-  concrete:  { tile: 2.2, flat: 0x9c978a },
-  panels:    { tile: 2.4, flat: 0xa49f99 },
-  brick:     { tile: 1.5, flat: 0x8c7460 },
-  container: { tile: 2.0, flat: 0x989898, bump: 1.3 },
-  steel:     { tile: 2.0, flat: 0x909491 },
-  galv:      { tile: 2.6, flat: 0x9c9588, metal: 0.45 },
-  rust:      { tile: 2.2, flat: 0x7c4e31 },
-  grating:   { tile: 0.6, flat: 0x6b6355, metal: 0.4, rough: 0.6, open: true },
-  tread:     { tile: 0.8, flat: 0x6a6250 },
-  planks:    { tile: 1.8, flat: 0x836d59 },
-  roof:      { tile: 1.8, flat: 0x969595, metal: 0.25 },
-  tiles:     { tile: 1.27, flat: 0xc1bcaf },
-  ramp:      { tile: 3.0, flat: 0x90908d },
-  tarp:      { tile: 1.0, flat: 0x9e9e9e }
+  concrete:  { tile: 2.2, flat: 0x9c9789 },
+  panels:    { tile: 2.4, flat: 0x9e9a95 },
+  brick:     { tile: 1.5, flat: 0x827060 },
+  container: { tile: 2.0, flat: 0x999998, bump: 1.3 },
+  steel:     { tile: 2.0, flat: 0x8e918c },
+  galv:      { tile: 2.6, flat: 0x979288, metal: 0.45 },
+  rust:      { tile: 2.2, flat: 0x6c4d39 },
+  grating:   { tile: 0.6, flat: 0x6b6354, metal: 0.4, rough: 0.6, open: true },
+  tread:     { tile: 0.8, flat: 0x6f695d },
+  planks:    { tile: 1.8, flat: 0x7a6d62 },
+  roof:      { tile: 1.8, flat: 0x969594, metal: 0.25 },
+  tiles:     { tile: 1.27, flat: 0xc2bcaf },
+  ramp:      { tile: 3.0, flat: 0x8f908d },
+  plaster:   { tile: 2.6, flat: 0xb3a691 },
+  peeled:    { tile: 2.6, flat: 0x9e9285 },
+  boards:    { tile: 1.5, flat: 0x67645e },
+  slabedge:  { tile: 1.2, flat: 0x8c867e, bump: 1.4 }
 };
 export const MATERIALS = Object.keys(KIT);
 

@@ -1,21 +1,20 @@
-/* ground.js — the floor: poured concrete, and the paint on it.
+/* ground.js — the floor: the hall's old stone, and the paint on it.
  *
- * The walls' surface() draws its tile with canvas calls, which is enough for
- * something you pass; the floor is half of every screen, so its tile is worked
- * out number by number instead, as a height field that the colour, the bumps
- * and the shine are all read from — a crack is dark, sunken and rough in the
- * same place.
+ * One-metre tiles of worn grey stone, laid four to a bay with a dark dividing
+ * strip between bays. They are what is left of the grand floor ART.md describes:
+ * some cracked through, some gone altogether with the bed they lay in showing.
+ * The joints are on metres because a grid is how you judge a jump.
  *
- * One tile is eight metres, four slabs of four, each cast a little lighter or
- * darker and broomed its own way. The metre grid stays, as saw cuts, because a
- * grid is how you judge a jump. What a tile cannot hide — that it repeats, and
- * that it blurs at your feet — the shader does: a tone for every slab in the
- * arena, and a fine grain at a scale of its own.
+ * The walls are photographs on flat faces; the floor is half of every screen, so
+ * its tile is worked out number by number, as a height field that the colour,
+ * the bumps and the shine are all read from — a crack is dark, sunken and rough
+ * in the same place. When the photographs of real stone arrive (floor.webp,
+ * nine tiles of it) each metre is given one of the nine, turned one of four
+ * ways; without them the painted stone stands on its own.
  *
- * Over that goes a photograph of real worn concrete (floor.webp), when it
- * arrives: its colour multiplies the slabs and its relief joins theirs, turned
- * a different way on each slab so its own repeat is hard to find. Until then,
- * or without it, the painted floor stands on its own. */
+ * What an eight-metre tile cannot hide — that it repeats, and that it blurs at
+ * your feet — the shader does: a tone for every metre in the arena, a fine
+ * grain at a scale of its own, and silt and moss lying where the water has been. */
 
 import * as THREE from "three";
 import { mulberry32 } from "./util.js";
@@ -58,10 +57,10 @@ export function groundSurface(aniso) {
   const grain = noise(noise(field(), N, 300, 300, 0.6, rnd), N, 128, 128, 0.4, rnd);
   const broomX = noise(field(), N, 12, 330, 1, rnd), broomY = noise(field(), N, 330, 12, 1, rnd);
 
-  // hairline cracks: a wandering line from a joint into two of the slabs, kept thin so it never reads as a grid line
+  // cracks: wandering lines that run on through a joint or two, kept thin so they never read as grid lines
   const crack = field();
   const TAU = Math.PI * 2;
-  for (const [x0, y0, dir, len] of [[0, 210, 0.35, 330], [700, 0, 1.25, 260], [N - 1, 800, 3.5, 230]]) {
+  for (const [x0, y0, dir, len] of [[0, 210, 0.35, 330], [700, 0, 1.25, 260], [N - 1, 800, 3.5, 230], [300, 640, 0.9, 200], [470, 90, 2.4, 150], [820, 420, 5.2, 170]]) {
     let x = x0, y = y0, a = dir;
     for (let i = 0; i < len; i++) {
       a += (rnd() - 0.5) * 0.7 + (dir - a) * 0.12;
@@ -78,30 +77,38 @@ export function groundSurface(aniso) {
     stone[o] = v; stone[o + 1] = v * 0.6;
   }
 
-  const TONE = [0.0, -0.035, -0.02, 0.03];
+  // tiles that have come up: a ragged hole inside one metre, down to the mortar bed. Three in sixty-four
+  const LOST = [[2, 5], [6, 1], [5, 6]];
   // how far a pixel is from the nearest joint, and from the nearest saw cut
   const joint = new Float32Array(N), cut = new Float32Array(N);
   for (let i = 0; i < N; i++) { const j = i % SLAB, m = i % METRE; joint[i] = Math.min(j, SLAB - j); cut[i] = Math.min(m, METRE - m); }
 
+  const gone = field();
+  for (const [cx, cy] of LOST) for (let y = 0; y < METRE; y++) for (let x = 0; x < METRE; x++) {
+    const o = (cy * METRE + y) * N + cx * METRE + x, e = Math.min(x, y, METRE - x, METRE - y) / METRE;
+    gone[o] = Math.max(0, Math.min(1, (e * 5 - 0.35 + stain[o] * 1.5 + grain[o] * 0.25) * 4));
+  }
   const h = field(), col = new Uint8Array(N * N * 4), rough = new Uint8Array(SLAB * SLAB * 4);
   for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
-    const q = (x >= SLAB ? 1 : 0) + (y >= SLAB ? 2 : 0), s = stain[o];
-    const broom = q === 0 || q === 3 ? broomX[o] : broomY[o];
+    const s = stain[o], lost = gone[o], m = ((x / METRE) | 0) * 7 + ((y / METRE) | 0) * 13;
+    const broom = (m & 1 ? broomX : broomY)[o] * 0.5;
     const j = Math.min(joint[x], joint[y]), c = Math.min(cut[x], cut[y]);
-    const groove = j < 4 ? 1 - j / 4 : 0, saw = c < 2 ? 1 - c / 2 : 0;
-    const dirt = j < 26 ? (1 - j / 26) * (1 - j / 26) * (0.6 + s * 0.7) : 0;       // it gathers along the joints
-    const dark = s < -0.22 ? Math.min(1, (-0.22 - s) * 4) : 0;                       // and in old spills
-    let v = 0.845 + TONE[q] + s * 0.07 + grain[o] * 0.035 + broom * 0.022 + stone[o] * 0.16 - dark * 0.05;
-    v *= (1 - dirt * 0.28) * (1 - saw * 0.32) * (1 - groove * 0.62) * (1 - crack[o] * 0.4);
-    const warm = (dirt + dark * 0.5) * 0.03, p = o * 4;
+    // a bay's dividing strip, and the grout between tiles, with the dirt that gathers along both
+    const groove = j < 5 ? 1 - j / 5 : 0, saw = c < 3 ? 1 - c / 3 : 0;
+    const dirt = c < 18 ? (1 - c / 18) * (1 - c / 18) * (0.55 + s * 0.8) : 0;
+    const dark = s < -0.22 ? Math.min(1, (-0.22 - s) * 4) : 0;                       // old damp
+    let v = 0.8 + ((m * 37) % 11 - 5) * 0.008 + s * 0.07 + grain[o] * 0.03 + broom * 0.012 + stone[o] * 0.14 - dark * 0.06;
+    v *= (1 - dirt * 0.3) * (1 - saw * 0.5) * (1 - groove * 0.35) * (1 - crack[o] * 0.5);
+    v += (0.62 + stone[o] * 0.5 + grain[o] * 0.16 - v) * lost;
+    const warm = 0.035 + (dirt + dark * 0.5) * 0.035 + lost * 0.05, p = o * 4;
     col[p] = Math.max(0, Math.min(255, (v + warm) * 255));
-    col[p + 1] = Math.max(0, Math.min(255, v * 253));
+    col[p + 1] = Math.max(0, Math.min(255, v * 254));
     col[p + 2] = Math.max(0, Math.min(255, (v - warm) * 250));
     col[p + 3] = 255;
-    h[o] = -groove * 2.2 - saw * 0.7 - crack[o] * 0.8 + grain[o] * 0.16 + broom * 0.2 + stone[o] * 0.3;
+    h[o] = -groove * 1.2 - saw * 1.7 - crack[o] * 1.1 + grain[o] * 0.12 + broom * 0.08 + stone[o] * (0.2 + lost) - lost * 3;
     // the shine varies slowly, so half the size is plenty: worn, trodden patches are smoother
     if (!(x & 1) && !(y & 1)) {
-      const r = 0.86 - Math.max(0, s) * 0.55 + dirt * 0.2 + groove * 0.2 + broom * 0.05, i = ((y >> 1) * SLAB + (x >> 1)) * 4;
+      const r = 0.8 - Math.max(0, s) * 0.6 + dirt * 0.3 + saw * 0.2 + lost * 0.2, i = ((y >> 1) * SLAB + (x >> 1)) * 4;
       rough[i] = rough[i + 1] = rough[i + 2] = Math.max(0, Math.min(255, r * 255)); rough[i + 3] = 255;
     }
   }
@@ -122,12 +129,13 @@ export function groundSurface(aniso) {
 
   const out = { map: texture(col, N, true, aniso), normalMap: texture(nor, N, false, aniso), roughnessMap: texture(rough, SLAB, false, aniso), detail: texture(det, D, false, aniso) };
   for (const k of ["map", "normalMap", "roughnessMap"]) out[k].repeat.set(0.5, 0.5);
-  scan(out, col, nor);
+  scan(out, col, nor, gone);
   return out;
 }
 
-/* The photograph laid over the painted tile: two metres across, so it is seen at its own sharpness. */
-const PHOTO = 256;
+/* The photographs: nine tiles in one picture, three by three, read at the floor's own scale. A few pixels are
+   left off round each, because their joints are the painted ones. */
+const LIP = 4, CELL = METRE + LIP * 2, PHOTO = CELL * 3;
 function pixels(file) {
   return new Promise((res, rej) => {
     const im = new Image();
@@ -141,35 +149,47 @@ function pixels(file) {
     im.src = "assets/textures/" + file + ".webp";
   });
 }
-function scan(out, col, nor) {
+function scan(out, col, nor, gone) {
   Promise.all([pixels("floor"), pixels("floor_n")]).then(([c, n]) => {
-    const mean = [0, 0, 0];
-    for (let i = 0; i < c.length; i += 4) for (let k = 0; k < 3; k++) mean[k] += c[i + k];
-    // its light and dark, a little stronger than life, and only a third of its hue: the slabs stay the grey they were
-    const count = c.length / 4, grey = (mean[0] + mean[1] + mean[2]) / 3 / count;
-    const M = PHOTO - 1, b8 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
-    for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
-      const q = (x >= SLAB ? 1 : 0) + (y >= SLAB ? 2 : 0), p = o * 4;
-      // four slabs, four quarter turns; the relief turns with it
-      const u = (q === 0 ? x : q === 1 ? y : q === 2 ? -x : -y) & M, v = (q === 0 ? y : q === 1 ? -x : q === 2 ? -y : x) & M, i = (v * PHOTO + u) * 4;
-      const lum = (c[i] + c[i + 1] + c[i + 2]) / 3, f = 1 + (lum / grey - 1) * 1.25;
-      for (let k = 0; k < 3; k++) col[p + k] = b8(col[p + k] * f * (1 + ((c[i + k] / (lum || 1)) - 1) * 0.33));
-      // a normal map's green counts up the picture, and rows here count down it
-      const a = n[i] - 128, b = 128 - n[i + 1];
-      nor[p] = b8(nor[p] + (q === 0 ? a : q === 1 ? -b : q === 2 ? -a : b) * 0.9);
-      nor[p + 1] = b8(nor[p + 1] + (q === 0 ? b : q === 1 ? a : q === 2 ? -b : -a) * 0.9);
+    let mean = 0;
+    for (let i = 0; i < c.length; i += 4) mean += c[i] + c[i + 1] + c[i + 2];
+    mean /= c.length / 4 * 3;
+    const rnd = mulberry32(77), L = METRE - 1, b8 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+    for (let cy = 0; cy < 8; cy++) for (let cx = 0; cx < 8; cx++) {
+      const pick = (rnd() * 9) | 0, q = (rnd() * 4) | 0, px = (pick % 3) * CELL + LIP, py = ((pick / 3) | 0) * CELL + LIP;
+      for (let y = 0; y < METRE; y++) for (let x = 0; x < METRE; x++) {
+        const o = (cy * METRE + y) * N + cx * METRE + x, p = o * 4, w = 1 - gone[o];
+        const u = q === 0 ? x : q === 1 ? y : q === 2 ? L - x : L - y, v = q === 0 ? y : q === 1 ? L - x : q === 2 ? L - y : x, i = ((py + v) * PHOTO + px + u) * 4;
+        const lum = (c[i] + c[i + 1] + c[i + 2]) / 3, f = 1 + (lum / mean - 1) * 1.15 * w;
+        for (let k = 0; k < 3; k++) col[p + k] = b8(col[p + k] * f);
+        // the relief turns with its tile; a normal map's green counts up the picture, and rows here count down it
+        const a = (n[i] - 128) * w, b = (128 - n[i + 1]) * w;
+        nor[p] = b8(nor[p] + (q === 0 ? a : q === 1 ? -b : q === 2 ? -a : b) * 0.9);
+        nor[p + 1] = b8(nor[p + 1] + (q === 0 ? b : q === 1 ? a : q === 2 ? -b : -a) * 0.9);
+      }
     }
     out.map.needsUpdate = true; out.normalMap.needsUpdate = true;
   }).catch(() => { /* the painted floor stands on its own */ });
 }
 
-/** GLSL for render.js's grounded(), after the texture's colour is in: each slab's own tone, and the grain. */
+/** GLSL for render.js's grounded(), after the texture's colour is in: each tile's own tone, the grain, and what the
+    water has left behind. It reads water.js's wet picture, which grounded() binds beside the grain. */
 export const GROUND_GLSL = [
-  "vec2 slab = floor(vAt.xz * 0.25);",
+  "vec2 slab = floor(vAt.xz);",
   "float cast1 = fract(sin(dot(slab, vec2(12.9898, 78.233))) * 43758.5453);",
-  "diffuseColor.rgb *= 1.0 + (cast1 - 0.5) * 0.13;",
-  "diffuseColor.rgb *= mix(vec3(1.012, 1.0, 0.982), vec3(0.985, 1.0, 1.02), fract(cast1 * 7.31));",
-  "diffuseColor.rgb *= 1.0 + (texture2D(detail, vAt.xz * 0.83).r - 0.5) * 0.34;"].join("\n");
+  "diffuseColor.rgb *= 1.0 + (cast1 - 0.5) * 0.12;",
+  "diffuseColor.rgb *= mix(vec3(1.03, 1.0, 0.95), vec3(0.985, 1.0, 1.0), fract(cast1 * 7.31));",
+  "float fineG = texture2D(detail, vAt.xz * 0.83).r;",
+  "diffuseColor.rgb *= 1.0 + (fineG - 0.5) * 0.3;",
+  // silt: a flood's worth beside the water, thinning out over a metre or two, in drifts; moss just above the waterline
+  "float shoreV = texture2D(wetMap, vAt.xz / 128.0 + 0.5).r * 2.0 - 1.0;",
+  "float drift = texture2D(detail, vAt.xz * 0.037).r * 0.6 + texture2D(detail, vAt.zx * 0.11).r * 0.4;",
+  "float silt = smoothstep(-1.0, -0.1, shoreV + (drift - 0.5) * 2.2) * step(-0.995, shoreV);",
+  "silt = max(silt * 0.75, smoothstep(0.56, 0.7, drift) * 0.35);",
+  "float lumF = dot(diffuseColor.rgb, vec3(0.333));",
+  "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.12, 0.95, 0.74) * mix(lumF, 0.2, 0.6) * (0.75 + 0.5 * fineG), silt * 0.7);",
+  "float moss = smoothstep(0.5, 0.62, texture2D(detail, vAt.zx * 0.19).r * 0.7 + fineG * 0.3) * smoothstep(-0.75, -0.25, shoreV) * (1.0 - smoothstep(0.0, 0.25, shoreV));",
+  "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.085, 0.1, 0.035) * (0.6 + 0.9 * fineG), moss * 0.7);"].join("\n");
 
 /* ---------------------------------------------------------------
    Paint round the pads

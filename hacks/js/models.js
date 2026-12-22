@@ -38,13 +38,17 @@ export const modelsReady = () => loaded === GUN_FILES.length + 1;
 export const modelsProgress = () => settled / (GUN_FILES.length + 1);
 export function onModels(fn) { listeners.push(fn); }
 
+const HSL = {};
 /** One template per file: the scene, and the anchors as plain vectors. */
 function template(id, scene) {
   const anchor = (n) => { const o = scene.getObjectByName(n); return o ? o.position.clone() : null; };
   scene.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true;
-    for (const m of [].concat(o.material)) { m.envMapIntensity = 0.7; if (m.name === "Blade") m.envMapIntensity = 1.3; }
+    for (const m of [].concat(o.material)) {
+      // the pack's gunmetal is navy; this place has no blue steel in it (ART.md)
+      if (m.color) { m.color.getHSL(HSL); if (HSL.h > 0.48 && HSL.h < 0.75) m.color.setHSL(0.09, HSL.s * 0.14, HSL.l * 0.92); }
+      m.envMapIntensity = 0.7; if (m.name === "Blade") m.envMapIntensity = 1.3; }
   });
   return { id, scene, muzzle: anchor("muzzle") || new THREE.Vector3(0, 0, -0.5), sight: anchor("sight"), support: anchor("support") };
 }

@@ -34,19 +34,14 @@ import { save } from "./save.js";
 import { GUNS } from "./weapons.js";
 import { HOOK } from "./movement.js";
 import { waterAt, STREAM, TORRENT } from "./map.js";
+import { world } from "./game.js";
+import { ray, newTrace } from "./brush.js";
+import { surfaceAt } from "./surfaces.js";
+import { initAcoustics, listen, place, move, hidden, echo, distanceTo } from "./acoustics.js";
 
-let ctx = null, master, sfxBus, voiceBus, verb, verbSend, noiseW, noiseB, deaf;
+let ctx = null, master, sfxBus, voiceBus, verbSend, noiseW, noiseB, deaf;
 let started = false;
 
-function makeVerb(seconds, decay) {
-  const rate = ctx.sampleRate, len = Math.floor(rate * seconds);
-  const buf = ctx.createBuffer(2, len, rate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buf.getChannelData(ch);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
-  }
-  const c = ctx.createConvolver(); c.buffer = buf; return c;
-}
 function noiseBuffer(seconds, brown) {
   const len = Math.floor(ctx.sampleRate * seconds);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -77,9 +72,10 @@ function start() {
   deaf.connect(master);
   sfxBus = ctx.createGain(); sfxBus.connect(deaf);
   voiceBus = ctx.createGain(); voiceBus.connect(master);
-  verb = makeVerb(1.6, 3);
+  // everything in the arena happens somewhere in it, and the hall answers (acoustics.js)
+  initAcoustics(ctx, sfxBus, () => (S.mode === "play" ? world() : null));
   verbSend = ctx.createGain(); verbSend.gain.value = 0.22;
-  verbSend.connect(verb); verb.connect(deaf);
+  echo(verbSend, 1);
   noiseW = noiseBuffer(2, false); noiseB = noiseBuffer(3, true);
   applyVolumes();
   loadSounds();
@@ -106,7 +102,7 @@ export const SOUND_FILES = [
   "wasp", "wasp_far", "brick", "brick_far", "hornet", "hornet_far", "kestrel", "kestrel_far", "mauler", "mauler_far",
   "talon", "talon_far", "condor", "condor_far",
   "reload_mag", "reload_rifle", "pump", "rack", "shell", "clip", "bolt",
-  "slice", "slice2", "draw", "chop", "step1", "step2", "step3", "step4", "wade1", "wade2", "splash", "drip1", "drip2", "drip3", "clank", "dink", "yelp", "grunt",
+  "slice", "slice2", "draw", "chop", "step1", "step2", "step3", "step4", "wade1", "wade2", "splash", "swood1", "swood2", "swood3", "smetal1", "smetal2", "smetal3", "sgrate1", "sgrate2", "hmetal1", "hmetal2", "hmetal3", "hwood1", "hwood2", "hwood3", "hstone1", "hstone2", "hstone3", "hglass1", "hglass2", "debris1", "debris2", "drip1", "drip2", "drip3", "clank", "dink", "yelp", "grunt",
   "vo_fight", "vo_team_deathmatch", "vo_first_blood", "vo_double_kill", "vo_triple_kill", "vo_multi_kill",
   "vo_rampage", "vo_dominating", "vo_unstoppable", "vo_annihilation", "vo_headshot", "vo_killshot", "vo_precision_kill",
   "vo_revenge_kill", "vo_combo_breaker", "vo_final_round", "vo_round_winner", "vo_flawless_victory", "vo_game_over",
@@ -132,7 +128,7 @@ function sample(name, vol, rate, delay, bus) {
   src.playbackRate.value = rate || 1;
   const g = ctx.createGain();
   g.gain.value = vol;
-  src.connect(g); g.connect(bus || out || sfxBus);
+  src.connect(g); g.connect(bus || out || own || sfxBus);
   src.start(ctx.currentTime + (delay || 0));
   return b.duration / (rate || 1);
 }
@@ -142,6 +138,7 @@ const vary = (k) => 1 + (Math.random() - 0.5) * 2 * (k || 0.04);
    Building blocks: a tone, a burst of filtered noise, and where it is
    --------------------------------------------------------------- */
 let out = null;         // the node recipes connect to: the bus, or a panner for somebody else's sound
+let own = null;         // your own loud sounds: at your ears, with the hall answering
 let outDist = 0;        // how far that somebody is, for picking the distant take of a gunshot
 function tone(f0, f1, dur, type, vol, delay, opts) {
   opts = opts || {};
@@ -155,8 +152,8 @@ function tone(f0, f1, dur, type, vol, delay, opts) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   let node = o;
   if (opts.lp) { const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = opts.lp; node.connect(f); node = f; }
-  node.connect(g); g.connect(opts.bus || out || sfxBus);
-  if (opts.verb) g.connect(verbSend);
+  node.connect(g); g.connect(opts.bus || out || own || sfxBus);
+  if (opts.verb && !out && !own) g.connect(verbSend);        // placed sounds, and your loud ones, already wake the room
   o.start(t); o.stop(t + dur + 0.05);
 }
 function noise(dur, vol, type, f0, f1, delay, opts) {
@@ -174,8 +171,8 @@ function noise(dur, vol, type, f0, f1, delay, opts) {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(vol, t + (opts.attack || 0.003));
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f); f.connect(g); g.connect(opts.bus || out || sfxBus);
-  if (opts.verb) g.connect(verbSend);
+  src.connect(f); f.connect(g); g.connect(opts.bus || out || own || sfxBus);
+  if (opts.verb && !out && !own) g.connect(verbSend);        // placed sounds, and your loud ones, already wake the room
   src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.05);
 }
 const throttle = {};
@@ -185,23 +182,31 @@ function gate(key, ms) {
   throttle[key] = now; return true;
 }
 
-/* Somebody else's sound: panned by where they are from where you look, and
-   quieter with distance (an inverse falloff that never quite reaches zero). */
-function at(a) {
+/* How far a sound carries (metres at which it is as loud as recorded), how much of the hall it wakes, and
+   how high above its owner's feet it is. Anything not here is a small sound at chest height. */
+const CARRY = { step: [5, 0.16, 0.05], wade: [5, 0.2, 0.05], splash: [7, 0.3, 0.05], land: [5, 0.2, 0.05], explode: [16, 0.9, 0], flashbang: [14, 0.8, 0], impact: [6, 0.3, 0], ricochet: [7, 0.45, 0], whiz: [3, 0.1, 0], drip: [3, 0.6, 0], creak: [16, 1.1, 0], debris: [9, 0.8, 0], grunt: [6, 0.35, 1.5], hookfire: [7, 0.35, 1.3] };
+const GUN_CARRY = [11, 0.6, 1.4];
+const OWN_ECHO = { explode: 0.9, land: 0.12, step: 0.07, hookfire: 0.2, slashHit: 0.15, swing: 0.05, pad: 0.2, wade: 0.1, splash: 0.2 };
+/** Somebody else's sound, or one that happens at a point: where it is, in the round (acoustics.js). */
+function at(a, name) {
   if (!a || a === S.me || !S.me) return null;
-  const dx = a.body.x - S.cam.x, dz = a.body.z - S.cam.z;
-  const d = Math.hypot(dx, a.body.y - S.cam.y, dz);
-  outDist = d;
-  const g = ctx.createGain();
-  g.gain.value = Math.min(1, 8 / (d + 4));
-  const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-  if (p) {
-    const ang = Math.atan2(dx, dz) - Math.atan2(-Math.sin(S.cam.yaw), -Math.cos(S.cam.yaw));
-    p.pan.value = Math.max(-1, Math.min(1, -Math.sin(ang)));
-    g.connect(p); p.connect(sfxBus);
-  } else g.connect(sfxBus);
-  setTimeout(() => { try { g.disconnect(); if (p) p.disconnect(); } catch (e) {} }, 6000);
+  const c = GUN_SYNTH[name] ? GUN_CARRY : CARRY[name] || [5, 0.22, 1.2], b = a.body, y = b.y + (a.id === undefined ? 0 : c[2]);
+  outDist = distanceTo(b.x, y, b.z);
+  return place(b.x, y, b.z, { ref: c[0], wet: c[1], keep: 5, late: true }).input;
+}
+function atMyEars(name) {
+  const k = GUN_SYNTH[name] ? 0.34 : OWN_ECHO[name];
+  if (!k) return null;
+  const g = ctx.createGain(); g.connect(sfxBus);
+  const e = echo(g, k);
+  setTimeout(() => { try { g.disconnect(); e.disconnect(); } catch (x) { /* already off */ } }, 5000);
   return g;
+}
+const DOWN = newTrace();
+/** What is under somebody's feet. */
+function underfoot(b) {
+  ray(world(), b.x, b.y + 0.3, b.z, b.x, b.y - 0.6, b.z, DOWN);
+  return DOWN.brush ? surfaceAt(DOWN.brush.kind, b.x, b.y, b.z, DOWN.ny, DOWN.brush) : "stone";
 }
 
 /* ---------------------------------------------------------------
@@ -274,20 +279,42 @@ const SFX = {
   hurt() { if (gate("hurt", 60)) { tone(140, 60, 0.2, "sawtooth", 0.14, 0, { lp: 700 }); noise(0.12, 0.2, "lowpass", 700, 200); } },
   death() { [0, -4, -9].forEach((s, i) => tone(330 * Math.pow(2, s / 12), 0, 0.5, "triangle", 0.07, i * 0.16, { verb: true })); },
   grunt() { sample("grunt", 0.6, vary(0.12)); },
-  step() { if (gate("step" + (out ? "o" : ""), 70)) sample("step" + (1 + Math.floor(Math.random() * 4)), out ? 0.7 : 0.34, vary(0.08)) || noise(0.05, 0.06, "lowpass", 900, 300); },
-  /* water underfoot: a recording, with a few drops of its own after it so no two steps match. k is how big */
-  wade(k) {
-    sample(Math.random() < 0.5 ? "wade1" : "wade2", (out ? 0.9 : 0.5) * (0.35 + k), vary(0.14)) || noise(0.2, 0.12 + k * 0.2, "bandpass", 1500, 500, 0, { q: 0.6, attack: 0.01 });
-    noise(0.12, 0.04 + k * 0.08, "lowpass", 420, 140);
-    for (let i = 0; i < 2; i++) { const f = 700 + Math.random() * 900; tone(f, f * 1.7, 0.035, "sine", 0.012 + k * 0.02, 0.07 + Math.random() * 0.16); }
+  /* one step, on whatever it lands on: the boot, and what the thing under it does about it */
+  step(on) {
+    if (!gate("step" + (out ? "o" : ""), 70)) return;
+    const v = out ? 1 : 0.5, any = (n, k) => n + (1 + Math.floor(Math.random() * k));
+    const boot = (k) => sample(any("step", 4), v * 0.68 * k, vary(0.08)) || noise(0.05, 0.06, "lowpass", 900, 300);
+    if (on === "wood") { sample(any("swood", 3), v * 0.8, vary(0.1)) || boot(1); tone(95, 60, 0.09, "sine", v * 0.1); }
+    else if (on === "metal") { boot(0.5); sample(any("smetal", 3), v * 0.26, vary(0.12) * 0.82); tone(130, 80, 0.12, "sine", v * 0.09); }
+    // bars, with air under them: thinner than a deck, and they go on singing a moment
+    else if (on === "grating") { boot(0.35); sample(any("sgrate", 2), v * 0.3, vary(0.1) * 1.05); const f = 620 * vary(0.06); tone(f, f, 0.22, "sine", v * 0.02); tone(f * 1.59, f * 1.59, 0.16, "sine", v * 0.014); }
+    else if (on === "glass") { boot(0.6); sample(any("hglass", 2), v * 0.12, vary(0.08) * 0.62); }
+    else boot(1);
   },
-  splash(k) {
-    sample("splash", (out ? 1 : 0.6) * Math.min(1.2, 0.4 + k), vary(0.08) * (1.1 - k * 0.2)) || noise(0.5, 0.2 + k * 0.2, "bandpass", 1200, 350, 0, { q: 0.5, attack: 0.01 });
-    noise(0.22, 0.1 + k * 0.14, "lowpass", 380, 80, 0, { brown: true });
+  /* a round against the world */
+  impact(on) {
+    const v = out && outDist < 4 ? 0.7 : 1, any = (n, k) => n + (1 + Math.floor(Math.random() * k));
+    if (on === "wood") sample(any("hwood", 3), v * 0.8, vary(0.12)) || noise(0.08, 0.2, "lowpass", 900, 200);
+    else if (on === "metal") { sample(any("hmetal", 3), v * 0.75, vary(0.14)) || tone(1900, 1700, 0.12, "square", 0.05); }
+    else if (on === "grating") { sample(any("hmetal", 3), v * 0.6, vary(0.12) * 1.3) || tone(2300, 2100, 0.1, "square", 0.05); const f = 1450 * vary(0.1); tone(f, f, 0.3, "sine", 0.03 * v); }
+    else if (on === "glass") sample(any("hglass", 2), v * 0.8, vary(0.1) * 0.85) || noise(0.12, 0.2, "highpass", 3500, 5000);
+    else { sample(any("hstone", 3), v * 0.7, vary(0.12)) || noise(0.07, 0.2, "bandpass", 1600, 500); noise(0.16, 0.06 * v, "highpass", 2500, 1200, 0.03); }    // and the grit that falls after
   },
-  drip() { sample("drip" + (1 + Math.floor(Math.random() * 3)), 0.8, vary(0.2)); },
+  ricochet() { const f = 2600 * vary(0.3); tone(f, f * 0.32, 0.42, "sine", 0.05, 0.01); tone(f * 1.51, f * 0.5, 0.3, "triangle", 0.018, 0.01); noise(0.3, 0.05, "bandpass", f, f * 0.4, 0.01, { q: 7 }); },
+  /* one that missed you: the crack of it, then the air closing behind it */
+  whiz(d) { const k = 1 - d / 4; noise(0.05, 0.3 * k, "highpass", 3000, 1800); noise(0.2, 0.22 * k, "bandpass", 3600, 800, 0.01, { q: 2.2 }); },
+  /* the building, by itself */
+  creak() { sample("smetal2", 0.5, 0.2 + Math.random() * 0.14); sample("hmetal1", 0.12, 0.3, 0.5); },
+  debris() { sample(Math.random() < 0.7 ? "debris1" : "debris2", 0.4, vary(0.2) * 0.85); },
   jump() { noise(0.1, 0.05, "lowpass", 600, 200); },
-  land(v) { noise(0.14, Math.min(0.3, 0.05 + (v || 0) * 0.018), "lowpass", 500, 90, 0, { brown: true }); if (v > 9) sample("step1", Math.min(0.5, v * 0.03), 0.8); },
+  land(L) {
+    const v = L.v || 0, k = Math.min(1, 0.25 + v * 0.07);
+    noise(0.14, Math.min(0.3, 0.05 + v * 0.018), "lowpass", 500, 90, 0, { brown: true });
+    if (L.on === "metal" || L.on === "grating") sample(L.on === "metal" ? "smetal3" : "sgrate2", 0.5 * k, 0.72 * vary(0.06));
+    else if (L.on === "wood") sample("hwood2", 0.6 * k, 0.75 * vary(0.06));
+    else if (L.on === "glass") sample("hglass1", 0.35 * k, 0.5);
+    if (v > 9) sample("step1", Math.min(0.5, v * 0.03), 0.8);
+  },
   walljump() { noise(0.2, 0.14, "bandpass", 700, 2600, 0, { q: 0.7 }); tone(220, 440, 0.1, "triangle", 0.04); },
   climb() { noise(0.3, 0.06, "bandpass", 400, 900, 0, { q: 1.5 }); sample("grab", 0.5, vary(0.1)); },
   // over a ledge: the hands slap onto it, the body hauls up
@@ -341,7 +368,7 @@ export function play(name, a, who) {
   if (!ctx) return;
   const r = SFX[name] || (GUN_SYNTH[name] ? () => gunshot(name) : null);
   if (!r) return;
-  try { outDist = 0; out = who ? at(who) : null; r(a); } catch (e) { /* a sound is only a sound */ } finally { out = null; }
+  try { outDist = 0; out = who ? at(who, name) : null; own = out ? null : atMyEars(name); r(a); } catch (e) { /* a sound is only a sound */ } finally { out = null; own = null; }
 }
 
 /* ---------------------------------------------------------------
@@ -443,45 +470,61 @@ function scrapeLoop() {
    The chatter wanders in pitch and level, because water that holds one note is a hiss. */
 let water = null;
 function waterLoops() {
-  const loop = (buffer, type, freq, q) => {
+  const loop = (buffer, type, freq, q, ref, wet) => {
     const src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = ctx.createGain(); g.gain.value = 0;
-    const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    src.connect(f); f.connect(g);
-    if (p) { g.connect(p); p.connect(sfxBus); } else g.connect(sfxBus);
-    src.start();
-    return { f, g, p };
+    const s = place(TORRENT.fall[0], TORRENT.fall[1], TORRENT.fall[2], { ref, wet });
+    src.connect(f); f.connect(g); g.connect(s.input); src.start();
+    return { f, g, s, shut: 0 };
   };
-  water = { rumble: loop(noiseB, "lowpass", 420, 0.4), hiss: loop(noiseW, "bandpass", 1500, 0.35), brook: loop(noiseW, "bandpass", 900, 1.6), t: 0 };
-}
-function panTo(p, x, z, d) {
-  if (!p) return;
-  const ang = Math.atan2(x - S.cam.x, z - S.cam.z) - Math.atan2(-Math.sin(S.cam.yaw), -Math.cos(S.cam.yaw));
-  // standing in it, it is all round you
-  p.pan.setTargetAtTime(-Math.sin(ang) * Math.min(0.85, d / 8), ctx.currentTime, 0.08);
+  water = { rumble: loop(noiseB, "lowpass", 420, 0.4, 9, 0.35), hiss: loop(noiseW, "bandpass", 1500, 0.35, 7, 0.3), brook: loop(noiseW, "bandpass", 900, 1.6, 2.6, 0.18), t: 0, look: 0 };
 }
 function tickWater(dt) {
   if (!water) waterLoops();
   const W = water, t = ctx.currentTime, on = S.mode === "play" && !S.paused, F = TORRENT.fall;
   W.t += dt;
-  const d = Math.hypot(F[0] - S.cam.x, F[1] - S.cam.y, F[2] - S.cam.z), near = on ? 1 / (1 + (d / 9) * (d / 9)) : 0;
-  W.rumble.g.gain.setTargetAtTime(near * 0.5, t, 0.12); W.hiss.g.gain.setTargetAtTime(near * near * 0.17, t, 0.12);
-  // the far roar loses its top first
-  W.rumble.f.frequency.setTargetAtTime(160 + 420 * near, t, 0.2);
-  panTo(W.rumble.p, F[0], F[2], d); panTo(W.hiss.p, F[0], F[2], d);
-  let bd = 1e9, bp = null;
+  const d = distanceTo(F[0], F[1], F[2]), near = on ? 1 / (1 + (d / 26) * (d / 26)) : 0;
+  let bd = 1e9, bp = STREAM[0];
   for (const p of STREAM) { const e = (p[0] - S.cam.x) ** 2 + (p[1] - S.cam.z) ** 2; if (e < bd) { bd = e; bp = p; } }
-  bd = Math.hypot(Math.max(0, Math.sqrt(bd) - 1.5), S.cam.y - 1.6);
-  const by = on ? 1 / (1 + (bd / 4) * (bd / 4)) : 0;
-  W.brook.g.gain.setTargetAtTime(by * (0.075 + 0.03 * Math.sin(W.t * 3.1) * Math.sin(W.t * 1.3 + 1)), t, 0.09);
+  // what is in the way changes slowly: look now and then, not every frame
+  if ((W.look -= dt) < 0 && on) { W.look = 0.2; W.rumble.shut = W.hiss.shut = hidden(F[0], F[1] + 0.5, F[2]); W.brook.shut = hidden(bp[0], 0.3, bp[1]); }
+  W.rumble.g.gain.setTargetAtTime(near * 0.5, t, 0.12); W.hiss.g.gain.setTargetAtTime(near * 0.16, t, 0.12);
+  move(W.rumble.s, F[0], F[1], F[2], W.rumble.shut); move(W.hiss.s, F[0], F[1], F[2], W.hiss.shut);
+  W.brook.g.gain.setTargetAtTime(on ? 0.085 + 0.03 * Math.sin(W.t * 3.1) * Math.sin(W.t * 1.3 + 1) : 0, t, 0.09);
   W.brook.f.frequency.setTargetAtTime(880 + 260 * Math.sin(W.t * 2.3) * Math.sin(W.t * 0.9) + 160 * Math.sin(W.t * 7.7), t, 0.05);
-  panTo(W.brook.p, bp[0], bp[1], bd);
+  move(W.brook.s, bp[0], 0.1, bp[1], W.brook.shut);
 }
+/* The ruin itself, under everything and never over it: wind across the broken roof, rising and falling, and
+   now and then steel settling overhead or a bit of the place letting go somewhere out of sight. */
+let wind = null, groan = 6;
+const spot = { body: { x: 0, y: 0, z: 0 } };
+function tickRuin(dt) {
+  const t = ctx.currentTime, on = S.mode === "play" && !S.paused;
+  if (!wind) {
+    const src = ctx.createBufferSource(); src.buffer = noiseB; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 260; f.Q.value = 0.8;
+    const g = ctx.createGain(); g.gain.value = 0;
+    src.connect(f); f.connect(g); g.connect(sfxBus); echo(g, 0.25); src.start();
+    wind = { f, g, t: Math.random() * 100 };
+  }
+  const W = wind; W.t += dt;
+  const gust = 0.5 + 0.5 * Math.sin(W.t * 0.23) * Math.sin(W.t * 0.071 + 2);
+  W.g.gain.setTargetAtTime(on ? 0.02 + 0.045 * gust * (0.6 + Math.min(1, S.cam.y / 20)) : 0, t, 0.4);      // stronger the higher you stand
+  W.f.frequency.setTargetAtTime(200 + 260 * gust, t, 0.4);
+  if (!on || (groan -= dt) > 0) return;
+  groan = 9 + Math.random() * 16;
+  const a = Math.random() * 6.28, up = Math.random() < 0.6, R = up ? 30 : 45;
+  spot.body.x = S.cam.x * 0.4 + Math.cos(a) * R; spot.body.y = up ? 28 : 1; spot.body.z = S.cam.z * 0.4 + Math.sin(a) * R;
+  play(up ? "creak" : "debris", 0, spot);
+}
+on("quit", () => { if (wind) wind.g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); });
 on("quit", () => { if (water) for (const k of ["rumble", "hiss", "brook"]) water[k].g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); });
 export function tickSteps(dt) {
   if (!ctx) return;
+  listen(S.cam, dt);
   tickWater(dt);
+  tickRuin(dt);
   if (scrape && S.me) {
     const b = S.me.body, on = S.me.alive && b.wallSlide, v = Math.hypot(b.vx, b.vz), t = ctx.currentTime;
     scrape.g.gain.setTargetAtTime(on ? Math.min(0.3, 0.08 + v * 0.015) : 0, t, on ? 0.04 : 0.1);
@@ -493,7 +536,7 @@ export function tickSteps(dt) {
     const hs = Math.hypot(a.body.vx, a.body.vz);
     if (hs < 2.5) continue;
     const acc = (stepAcc.get(a.id) || 0) + hs * dt;
-    if (acc > 2.1) { stepAcc.set(a.id, 0); play("step", 0, a === S.me ? null : a); } else stepAcc.set(a.id, acc);
+    if (acc > 2.1) { stepAcc.set(a.id, 0); play("step", underfoot(a.body), a === S.me ? null : a); } else stepAcc.set(a.id, acc);
   }
   if (reel && S.me) {
     const b = S.me.body, on = S.me.alive && b.hook === HOOK.ON;
@@ -505,6 +548,27 @@ export function tickSteps(dt) {
 const whoOf = (a) => (a === S.me ? null : a);
 on("drip", (d) => play("drip", 0, d));
 on("splash", (a, k) => { if (a.id === undefined ? gate("rain", 40) : true) play(k > 0.65 && !a.body.sliding ? "splash" : "wade", k, whoOf(a)); });
+/* A round lands: what it hit, where it hit it. Off steel, at a shallow angle, it may go singing on. */
+const point = (x, y, z) => ({ body: { x, y, z } });
+function landed(h, dx, dy, dz) {
+  if (!ctx || !h.world || h.nx === undefined || distanceTo(h.x, h.y, h.z) > 70) return;
+  const on = surfaceAt(h.kind, h.x, h.y, h.z, h.ny, h.brush);
+  if (on === "water" || !gate("impact" + on, 32)) return;
+  play("impact", on, point(h.x, h.y, h.z));
+  const graze = 1 - Math.abs(dx * h.nx + dy * h.ny + dz * h.nz);
+  if (Math.random() < (on === "metal" || on === "grating" ? 0.4 : on === "stone" ? 0.16 : 0) * (0.3 + graze) && gate("ric", 220)) play("ricochet", 0, point(h.x, h.y, h.z));
+}
+on("tracer", (a, o, h) => {
+  const f = h.from || o, dx = h.x - f[0], dy = h.y - f[1], dz = h.z - f[2], l = Math.hypot(dx, dy, dz) || 1;
+  landed(h, dx / l, dy / l, dz / l);
+  // somebody else's round going past your head
+  if (!ctx || a === S.me || h.actor === S.me || !S.me || !S.me.alive) return;
+  const k = ((S.cam.x - f[0]) * dx + (S.cam.y - f[1]) * dy + (S.cam.z - f[2]) * dz) / (l * l);
+  if (k < 0.05 || k > 1) return;
+  const x = f[0] + dx * k, y = f[1] + dy * k, z = f[2] + dz * k, d = distanceTo(x, y, z);
+  if (d < 3.5 && gate("whiz", 60)) play("whiz", d, point(x, y, z));
+});
+on("impact", (p, h) => { const l = Math.hypot(p.vx, p.vy, p.vz) || 1; landed(h, p.vx / l, p.vy / l, p.vz / l); });
 on("fired", (a, e) => play(e.gun, 0, whoOf(a)));
 on("arms", (a, e) => {
   if (e.type === "fire") return;
@@ -517,7 +581,7 @@ on("arms", (a, e) => {
 });
 on("move", (a, ev) => {
   const who = whoOf(a);
-  if (ev === "land") play("land", a.body.landSpeed, who);
+  if (ev === "land") { const on = underfoot(a.body); if (on !== "water") play("land", { v: a.body.landSpeed, on }, who); }
   else if (SFX[ev]) play(ev, 0, who);
 });
 on("hit", (a, b, dmg, info) => {
