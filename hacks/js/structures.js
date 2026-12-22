@@ -28,9 +28,13 @@
  * worked out once per corner of every tile and baked into the colour, and so is
  * the green that creeps up masonry from a wet floor.
  *
+ * deckAt() says what a deck is made of at a point, for the sound of a step on it.
+ *
  * Pure arithmetic, no three.js: buildStructures(W) returns plain arrays by
  * material name. UVs are in metres, colours are linear and multiply the
  * photographs in materials.js. */
+
+import { buildMap } from "./map.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
@@ -51,7 +55,26 @@ const C = {
   wood: [1.7, 1.66, 1.55], batten: [1.45, 1.4, 1.3], board: [1.1, 1.1, 1.08], stencil: [0.16, 0.16, 0.16], tarp: [0.32, 0.37, 0.24], rope: [1.5, 1.45, 1.2]
 };
 
+/* Where a deck's top is not slab, as buildStructures laid it: written down as it is laid, so what is heard
+   underfoot cannot disagree with what is drawn. One quarter's worth: kind, plate or grating, x0, z0, x1, z1. */
+let patches = null;
+/**
+ * What a point on top of a "bridge", "canopy" or "kite" brush is made of: "grating", "tread" or "slab". The same
+ * answer for the same point always, in every quarter. If nothing has been built yet it builds the map's own layout, once.
+ */
+export function deckAt(kind, x, z) {
+  if (kind === "kite") return "grating";      // to its rim: the frame rings with the rest
+  if (!patches) buildStructures(buildMap());
+  for (let q = 0; q < 4; q++) {
+    for (let i = 0; i < patches.length; i++) { const p = patches[i]; if (p.kind === kind && x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p.is; }
+    const t = x; x = z; z = -t;            // the same point, seen from the next quarter
+  }
+  return "slab";
+}
+
 export function buildStructures(W) {
+  let noting = false;
+  const laid = [], note = (kind, is, p, q) => { if (noting) laid.push({ kind, is, x0: Math.min(p[0], q[0]), z0: Math.min(p[2], q[2]), x1: Math.max(p[0], q[0]), z1: Math.max(p[2], q[2]) }); };
   /* ---------------------------------------------------------------
      What is solid, looked up quickly
      --------------------------------------------------------------- */
@@ -304,6 +327,7 @@ export function buildStructures(W) {
   function well(b, k, t0, t1, mat, tint, rim, gap, beam) {
     const j = 2 - k, y0 = b.min[1], y1 = b.max[1], s0 = b.min[j] + rim, s1 = b.max[j] - rim, a0 = b.min[k] + t0, a1 = b.min[k] + t1;
     const P = (a, s, y) => { const p = [0, y, 0]; p[k] = a; p[j] = s; return p; };
+    if (mat === "grating") note(b.kind, "grating", P(a0, s0, y1), P(a1, s1, y1));
     // which way round a quad goes depends on which axis is along
     const Q = (p, q, u, v, m, t, w, h) => (k === 0 ? quad(p, q, u, v, m, t, w, h) : quad(q, p, v, u, m, t, w, h));
     Q(P(a0, s1, y1 - 0.012), P(a1, s1, y1 - 0.012), P(a1, s0, y1 - 0.012), P(a0, s0, y1 - 0.012), mat, tint, a1 - a0, s1 - s0);
@@ -409,6 +433,7 @@ export function buildStructures(W) {
     if (o.plates) for (let i = 0; i < n; i++) if (rnd(i, F.c, 9) < o.plates && !(o.open && o.open(i))) {
       // sheet steel over a hole, bolted down at its corners
       const p = L * i / n + 0.15, q = rnd(i, 2) > 0.5 ? 0.12 : wide - 1.62; line(p, q, p + 1.7, q + 1.5, 0.008, "tread", C.tread);
+      { const A = P(p, q), B = P(p + 1.7, q + 1.5), a = at(F, A[0], A[1], 0), c = at(F, B[0], B[1], 0); if (F.seen((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) note(F.brush.kind, "tread", a, c); }
       for (const [x, y] of [[0.1, 0.1], [1.54, 0.1], [0.1, 1.34], [1.54, 1.34]]) line(p + x, q + y, p + x + 0.06, q + y + 0.06, 0.01, "steel", C.iron, FLAT);
     }
     if (o.ragged !== false) { ragged(F, F.a0, F.a1, F.b0, 1, 0.3, F.c); ragged(F, F.a0, F.a1, F.b1, -1, 0.3, F.c + 2); if (F.h > 1.5) { ragged(F, F.b0, F.b1, F.a0, 1, 0.3, F.c + 4, true); ragged(F, F.b0, F.b1, F.a1, -1, 0.3, F.c + 6, true); } }
@@ -799,10 +824,13 @@ export function buildStructures(W) {
   // map.js lays the floor, then one quarter turned four ways, then the Core with its ramp turned four ways, then the lid
   const first = W.brushes.findIndex((b) => b.kind === "core"), per = (first - 1) / 4, core = W.brushes.slice(first).filter((b) => b.kind !== "clip");
   begin();
+  noting = true;
   const quarter = W.brushes.slice(1, 1 + per);
   for (const b of quarter) if (b.kind !== "pad" && b.kind !== "floor" && b.kind !== "bank" && b.kind !== "clip") dress(b);
   banks(quarter.filter((b) => b.kind === "bank"));
   dress(core.find((b) => b.kind === "slope"));
+  noting = false;
+  patches = laid;
   for (let q = 0; q < 4; q++) stamp(q);
   begin();
   for (const b of core) if (b.kind === "core") dress(b);
