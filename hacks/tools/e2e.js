@@ -159,8 +159,10 @@ const fastForward = (page, seconds) => page.evaluate((s) => { const { game } = w
     await p.click("#btnPlay");
     await p.evaluate(() => { const r = document.getElementById("spBots"); r.value = 5; r.dispatchEvent(new Event("input")); });
     await p.click('#spDiff [data-v="hard"]');
+    // watched from inside the page: by the time a click has reported back, a cover that came and went is history
+    await p.evaluate(() => { const L = document.getElementById("loading"); window.__covered = false; new MutationObserver(() => { if (!L.hidden && !L.classList.contains("gone") && /arena/.test(document.getElementById("loadText").textContent)) window.__covered = true; }).observe(L, { attributes: true }); });
     await p.click("#btnPlayGo");
-    check("starting a match covers the screen while it is built", await p.evaluate(() => !document.getElementById("loading").hidden && /arena/.test(document.getElementById("loadText").textContent)));
+    check("starting a match covers the screen while it is built", await soft(until(p, () => window.__covered, null, 5000)));
     await shot(p, "01-loading");
     const t0 = await p.evaluate(() => window.HK_DEBUG.S.tick);
     check("and the world waits behind the cover", await p.evaluate(async (t) => { const L = await import("./js/loader.js"); return !L.covering() || window.HK_DEBUG.S.tick === t; }, t0));
@@ -208,13 +210,19 @@ const fastForward = (page, seconds) => page.evaluate((s) => { const { game } = w
     await until(p, () => window.HK_DEBUG.S.me.body.onGround, null, 5000);
     const y0 = await p.evaluate(() => window.HK_DEBUG.S.me.body.y);
     await p.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " })));
-    const jumped = await soft(until(p, (y) => window.HK_DEBUG.S.me.body.y > y + 0.3, y0, 4000));
+    // the top of the jump, kept by the page itself: a poll can miss it when a frame takes half a second
+    const jumped = await p.evaluate((y) => new Promise((res) => {
+      const t0 = performance.now();
+      const look = () => { if (window.HK_DEBUG.S.me.body.y > y + 0.3) res(true); else if (performance.now() - t0 > 6000) res(false); else setTimeout(look, 4); };
+      look();
+    }), y0);
     await p.evaluate(() => dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " " })));
     check("Space jumps", jumped);
     // hold, toggle and mixed, on the crouch key
     const crouchOn = () => p.evaluate(async () => { const I = await import("./js/input.js"); const { B } = await import("./js/movement.js"); return !!(I.buildCmd().buttons & B.CROUCH); });
     const key = (type) => p.evaluate((type) => dispatchEvent(new KeyboardEvent(type, { code: "KeyC", key: "c" })), type);
-    const tap = async () => { await key("keydown"); await key("keyup"); };
+    // down and up in one go: two trips to a slow page can take longer than a "long press"
+    const tap = () => p.evaluate(() => { for (const type of ["keydown", "keyup"]) dispatchEvent(new KeyboardEvent(type, { code: "KeyC", key: "c" })); });
     await p.evaluate(() => { window.HK_DEBUG.save.settings.keyModes.crouch = "toggle"; });
     await tap(); const t1 = await crouchOn(); await tap(); const t2 = await crouchOn();
     check("a toggled key: one press on, the next off", t1 && !t2, JSON.stringify([t1, t2]));
@@ -321,7 +329,10 @@ const fastForward = (page, seconds) => page.evaluate((s) => { const { game } = w
       on("move", (a, e) => { if (a === window.HK_DEBUG.S.me && /^hook/.test(e)) { window.__hookEv.push(e); if (e === "hookhit" || e === "hookgrab") window.HK_DEBUG.S.paused = true; } });
       const tick = () => { if (!document.getElementById("hookInd").hidden) window.__hookSeen = true; if (window.__hookEv.length < 50) requestAnimationFrame(tick); };
       tick();
-      window.HK_DEBUG.S.view.pitch = -0.12;   // the floor a dozen metres out: a pull long enough for the HUD to be seen
+      // from a spot with open floor ahead, not wherever the respawn was: a wall a step away ends the pull inside one slow frame
+      const { S } = window.HK_DEBUG;
+      Object.assign(S.me.body, { x: 36, y: 0.02, z: 3, vx: 0, vy: 0, vz: 0 }); S.view.yaw = Math.atan2(36, 3);
+      S.view.pitch = -0.12;   // the floor a dozen metres out: a pull long enough for the HUD to be seen
     });
     // the grapple is a gun: its slot's number draws it, and Fire (held, here as the touch layer holds it) sends the hook
     await p.keyboard.press("Digit2");

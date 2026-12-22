@@ -5,7 +5,7 @@ apply to **every** project folder, not just the one being worked on. When a
 project's own `CLAUDE.md` or `README.md` says something more specific, that
 wins for that project; these are the defaults.
 
-## Reuse before you build
+## Reduce, Reuse, Upgrade
 
 **Always look for an existing implementation in another app in this repository
 before writing a new one.** Reusing a feature is better than inventing a second
@@ -30,6 +30,27 @@ Before adding anything non-trivial, grep for it:
 ```
 grep -rln "<the thing>" --include=*.js --include=*.html . | grep -v vendor
 ```
+
+**Then upgrade it.** Moving it over is the halfway point, not the finish. What was
+lifted was built for another project, so once it works here, make it better for
+this one before calling it done:
+
+- **Reduce** — drop what this project does not need, and one copy is better than
+  two: extend what is already here before bringing in anything else.
+- **Reuse** — start from the version that already works (above).
+- **Upgrade** — improve it for where it now lives: looks, feel, performance,
+  phones, edge cases, whatever this project cares about most. If the original
+  had a weakness, fix it rather than inherit it.
+
+Say what was upgraded, in the note at the top of the copy and in the commit
+message. "Lifted from X, unchanged" needs a reason: a shared wire format or
+protocol (`peer.js`, `"skip-waiting"`) must stay identical, so there the upgrade
+goes around it, not into it. If an upgrade would help the original too, mention
+it; do not change the other project unasked.
+
+`hacks/js/water.js` is an example: `3dtd`'s mirror, upgraded to draw only when a
+pool is near and in view, to keep highlights brighter than white, and to ripple
+from footsteps.
 
 Only write a fresh implementation when the existing one genuinely does not fit,
 **or when the user explicitly asks for a new one.** If you do, say in the

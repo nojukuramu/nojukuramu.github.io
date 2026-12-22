@@ -3,8 +3,15 @@
  * Each player is the CC0 body from models.js, posed every frame by rig.js
  * from the seventeen bones skeleton.js computed — the same points the
  * hitboxes and the hack API use, so a head you can see is a head you can
- * hit. Their shirt is their colour, a band of light across the eyes is too,
+ * hit. Their armour is their colour, the lens across the eyes glows in it,
  * and the gun or blade in their hand is the one they are holding.
+ *
+ * What a body does between and on top of those bones is drawn here only, and
+ * kept small, because the bones are what gets hit: a change of pose is eased
+ * instead of jumped, a gun kicks, a chest breathes, a landing gives, a hit
+ * makes them flinch, a magazine is changed by hand. The dead are the
+ * exception — nothing can hit them, so they fall properly: knees first, then
+ * the way they were going or were pushed, down to whatever ground is there.
  *
  * Until the models have loaded (or if they never do) a player is the
  * mannequin this game always drew: limbs as cylinders stretched between two
@@ -13,25 +20,30 @@
 
 import * as THREE from "three";
 import { S, on } from "./state.js";
-import { BI } from "./skeleton.js";
-import { owns, renderPos } from "./game.js";
+import { BI, feet } from "./skeleton.js";
+import { owns, renderPos, world } from "./game.js";
+import { ray, newTrace } from "./brush.js";
+import { clamp, damp } from "./util.js";
 import { GUNS, gunOf, grappleOut, utilOut } from "./weapons.js";
 import { utilModel } from "./worldfx.js";
 import { LUNGE } from "./movement.js";
-import { humanCopy, gunCopy, paint, hasHuman, onModels } from "./models.js";
+import { humanCopy, gunCopy, paint, bodyMaterial, hasHuman, onModels } from "./models.js";
+import { visorGeometry } from "./gear.js";
 import { makeRig, poseRig, rigPoint } from "./rig.js";
 
 let scene = null, shadows = false, cheap = false;
 const figs = new Map();
 const xrayMat = new Map();
-const DIE_T = 1.6;
+const DIE_T = 2.8;
 
 export function initFigures(sc) {
   scene = sc;
   // the models arrive after the first match may have started: rebuild everyone as a body
   onModels(() => { for (const id of [...figs.keys()]) dropFigure(id); });
-  on("hit", (a, b) => { const f = b && figs.get(b.id); if (f) f.flash = 0.16; });
-  on("fired", (a) => { const f = figs.get(a.id); if (f) f.muzzleT = 0.06; });
+  on("hit", (a, b) => { const f = b && figs.get(b.id); if (f) { f.flash = 0.16; flinch(f, a, b); } });
+  on("died", (b, byId, info) => { const f = b && figs.get(b.id); if (f) { f.killer = byId; f.headshot = !!info && info.part === "head"; } });
+  on("arms", (a, e) => { const f = e.type === "throw" && figs.get(a.id); if (f) f.throwT = 0.4; });
+  on("fired", (a, e) => { const f = figs.get(a.id); if (f) { f.muzzleT = 0.06; f.kick = Math.min(1, (f.kick || 0) + (KICKS[e.gun] || 0.45)); } });
 }
 /* A flash at the muzzle of whatever somebody is holding, the frame they fire. */
 const flashTex = (() => {
@@ -79,21 +91,21 @@ function xray(hl) {
 /* ---------------------------------------------------------------
    The body
    --------------------------------------------------------------- */
-const visorGeo = new THREE.BoxGeometry(1, 1, 1);
+let visorGeo = null;
 function makeHuman(a) {
   const c = humanCopy();
   const rig = makeRig(c);
-  const mat = cheap ? new THREE.MeshLambertMaterial({ map: paint(a.color, a.id) }) : new THREE.MeshStandardMaterial({ map: paint(a.color, a.id), roughness: 0.78, metalness: 0.04 });
+  const mat = bodyMaterial(a.color, a.id, cheap);
   c.mesh.material = mat;
   c.mesh.castShadow = shadows;
-  // a band of light across the eyes, in the player's colour: it reads at any distance
-  const visorMat = new THREE.MeshStandardMaterial({ color: 0x0c1016, emissive: a.color, emissiveIntensity: 2.2, roughness: 0.25, metalness: 0.3 });
+  // the lens across the eyes, glowing in the player's colour: it reads at any distance
+  const visorMat = new THREE.MeshStandardMaterial({ color: 0x0c1016, emissive: a.color, emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.3, side: THREE.DoubleSide });
+  if (!visorGeo) visorGeo = visorGeometry();
   const visor = new THREE.Mesh(visorGeo, visorMat);
   const B = rig.bind;
   const headInv = B.wq.Head.clone().invert();
-  visor.position.set(0, 1.685, -0.085).sub(B.wp.Head).applyQuaternion(headInv);
+  visor.position.copy(B.wp.Head).negate().applyQuaternion(headInv);
   visor.quaternion.copy(headInv);
-  visor.scale.set(0.17, 0.042, 0.05);
   visor.castShadow = false; visor.userData.glow = true;
   c.bones.Head.add(visor);
   // the x-ray copy: the same skin, on the same skeleton, drawn over everything
@@ -105,13 +117,25 @@ function makeHuman(a) {
   const g = new THREE.Group();
   g.add(c.root);
   scene.add(g);
-  return { kind: "human", g, rig, mat, visorMat, xm, color: a.color, seed: a.id, held: { key: "", obj: null, t: null }, flash: 0, dieT: -1, wasAlive: a.alive };
+  return { kind: "human", g, rig, mat, visorMat, xm, color: a.color, seed: a.id, held: { key: "", obj: null, t: null }, flash: 0, dieT: -1, wasAlive: a.alive, anim: newAnim() };
 }
 
 /* Pose targets in the body's frame, made from the game's bones. */
-const T = { pelvis: new THREE.Vector3(), spine: new THREE.Vector3(), chest: new THREE.Vector3(), neck: new THREE.Vector3(), head: new THREE.Vector3(),
-  lHand: new THREE.Vector3(), rHand: new THREE.Vector3(), lElbow: new THREE.Vector3(), rElbow: new THREE.Vector3(),
-  lFoot: new THREE.Vector3(), rFoot: new THREE.Vector3(), lKnee: new THREE.Vector3(), rKnee: new THREE.Vector3(), pitch: 0 };
+const JOINTS = [["pelvis", "pelvis"], ["spine", "spine"], ["chest", "chest"], ["neck", "neck"], ["head", "head"], ["lHand", "l_hand"], ["rHand", "r_hand"],
+  ["lElbow", "l_elbow"], ["rElbow", "r_elbow"], ["lFoot", "l_foot"], ["rFoot", "r_foot"], ["lKnee", "l_knee"], ["rKnee", "r_knee"]].map(([k, n]) => [k, BI[n]]);
+const KEYS = JOINTS.map((j) => j[0]).concat("hipR", "shR");
+const UPPER = ["spine", "chest", "neck", "head", "lHand", "rHand", "lElbow", "rElbow"];
+const T = { pitch: 0, lTip: 0, rTip: 0, footYaw: 0, footFree: 0, limp: 0 };
+for (const k of KEYS) T[k] = new THREE.Vector3();
+const KICKS = { wasp: 0.5, brick: 1, hornet: 0.35, kestrel: 0.45, mauler: 1, talon: 1, condor: 1, cannon: 1 };
+/* What is remembered about a body from one frame to the next: where each joint was asked to be, how far it is
+   still drawn from there, and where it was last drawn (which is where a fall starts). */
+function newAnim() {
+  const A = { fresh: true, was: {}, off: {}, drawn: {}, tips: { l: 0, r: 0, yaw: 0, free: 0 }, l: 0, r: 0, yaw: 0, free: 0,
+    t: Math.random() * 20, ground: true, vx: 0, vy: 0, vz: 0, dip: 0, dipV: 0, sprint: 0, swap: 0, reload: 0, fx: 0, fz: 0, hit: 0, fall: null };
+  for (const k of KEYS) { A.was[k] = new THREE.Vector3(); A.off[k] = new THREE.Vector3(); A.drawn[k] = new THREE.Vector3(); }
+  return A;
+}
 const gq = new THREE.Quaternion(), gp = new THREE.Vector3(), tmp = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0);
 function localBone(a, i, out) {
   const bn = a.bones, b = a.body, cy = Math.cos(b.yaw), sy = Math.sin(b.yaw);
@@ -127,41 +151,223 @@ function holdFor(f, a) {
   const H = f.held;
   if (H.key !== key) {
     if (H.obj) H.obj.removeFromParent();
-    const c = key.startsWith("u:") ? { obj: utilModel(A.util).g, t: { muzzle: new THREE.Vector3(), support: null } } : gunCopy(key);
+    const c = key.startsWith("u:") ? { obj: utilModel(A.util).g, t: { muzzle: new THREE.Vector3(), support: null } } : gunCopy(key, { world: true });
     H.key = key; H.obj = c ? c.obj : null; H.t = c ? c.t : null;
     if (H.obj) { H.obj.traverse((o) => { if (o.isMesh) o.castShadow = shadows; }); f.g.children[0].add(H.obj); }
   }
   return g;
 }
-function poseHuman(f, a) {
-  for (const [k, n] of [["pelvis", "pelvis"], ["spine", "spine"], ["chest", "chest"], ["neck", "neck"], ["head", "head"], ["lElbow", "l_elbow"], ["rElbow", "r_elbow"],
-    ["lFoot", "l_foot"], ["rFoot", "r_foot"], ["lKnee", "l_knee"], ["rKnee", "r_knee"], ["lHand", "l_hand"], ["rHand", "r_hand"]]) localBone(a, BI[n], T[k]);
-  const pitch = a.body.pitch || 0;
-  T.pitch = pitch;
-  const g = holdFor(f, a);
-  const H = f.held, body = a.body;
+/* How far a joint may be drawn from its bone while it catches up: little where a shot is aimed, more at the feet. */
+const CAP = { hipR: 1.5, shR: 1.5, pelvis: 0.08, spine: 0.08, chest: 0.08, neck: 0.08, head: 0.08, rHand: 0.05, lHand: 0.15, lElbow: 0.18, rElbow: 0.18, lFoot: 0.18, rFoot: 0.18, lKnee: 0.18, rKnee: 0.18 };
+const EUL = new THREE.Euler(0, 0, 0, "YXZ"), jump = new THREE.Vector3(), vR = new THREE.Vector3();
+/* A pose that jumps — a jump leaves the ground, a slide starts — is drawn from where it was and carried
+   over in a tenth of a second. Ordinary motion is left alone, so a walking foot never lags its bone. */
+function ease(A, dt) {
+  const most = 0.035 + dt * 7, keep = Math.exp(-dt * 15);
+  for (const k of KEYS) {
+    const v = T[k], o = A.off[k];
+    if (A.fresh) o.set(0, 0, 0);
+    else {
+      jump.subVectors(A.was[k], v);
+      if (jump.lengthSq() > most * most) o.add(jump);
+      o.multiplyScalar(keep);
+      const l = o.length(), cap = CAP[k];
+      if (l > cap) o.multiplyScalar(cap / l);
+    }
+    A.was[k].copy(v);
+    v.add(o);
+  }
+  T.hipR.normalize(); T.shR.normalize();
+  A.fresh = false;
+}
+/** Somebody was hit: they give the way the shot was going. */
+function flinch(f, by, b) {
+  if (!f.anim || !b.alive) return;
+  const dx = by ? b.body.x - by.body.x : 0, dz = by ? b.body.z - by.body.z : 0, l = Math.hypot(dx, dz) || 1;
+  const c = Math.cos(b.body.yaw), s = Math.sin(b.body.yaw);
+  f.anim.hit = 1; f.anim.fx = (dx * c - dz * s) / l; f.anim.fz = (dx * s + dz * c) / l;
+}
+const shift = (x, y, z) => { for (const k of UPPER) { const v = T[k]; v.x += x; v.y += y; v.z += z; } };
+/* On top of the pose: breath, weight, landings and hits. A few centimetres at most. */
+function layers(f, a, dt) {
+  const A = f.anim, b = a.body, speed = Math.hypot(b.vx, b.vz), still = b.onGround && !b.sliding ? Math.max(0, 1 - speed / 1.2) : 0;
+  A.t += dt;
+  const breath = Math.sin(A.t * 1.9), sway = Math.sin(A.t * 0.63 + (a.id | 0)) * 0.012 * still;
+  if (b.onGround && !A.ground && !b.sliding) A.dipV += clamp(-A.vy * 0.11, 0, 1.1);
+  A.ground = b.onGround;
+  // a stiff spring, in steps small enough for a slow frame
+  for (let left = Math.min(dt, 0.1); left > 0; left -= 0.016) { const h = Math.min(left, 0.016); A.dipV += (-A.dip * 170 - A.dipV * 17) * h; A.dip = clamp(A.dip + A.dipV * h, -0.01, 0.06); }
+  A.hit = Math.max(0, A.hit - dt * 4.5);
+  const h = A.hit * A.hit;
+  T.pelvis.x += sway; T.pelvis.y -= A.dip;
+  shift(sway * 0.8 + A.fx * h * 0.02, breath * 0.003 - A.dip, A.fz * h * 0.02);
+  T.chest.x += A.fx * h * 0.02; T.chest.z += A.fz * h * 0.02 - A.dip * 0.4;
+  T.neck.x += A.fx * h * 0.03; T.neck.z += A.fz * h * 0.03 - A.dip * 0.5;
+  T.head.x += A.fx * h * 0.01; T.head.z += A.fz * h * 0.01 - A.dip * 0.5;
+  T.shR.applyAxisAngle(UP, -A.fx * h * 0.35);
+  T.pitch += breath * 0.008 * still - A.dip * 1.5 - h * 0.12;
+}
+/* The support hand through a reload: to the magazine, down to a pouch with it, back up, home, and to the handguard. */
+const POUCH = new THREE.Vector3(-0.1, 0.12, -0.17), mag = new THREE.Vector3(), pouch = new THREE.Vector3();
+function reloadHand(p, support) {
+  mag.set(0, -0.12, support.z * 0.4).add(SUPPORT_WRIST).applyQuaternion(gq).add(gp);
+  pouch.copy(T.pelvis).add(POUCH);
+  const e = (a, b) => { const k = clamp((p - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  T.lHand.lerp(mag, e(0, 0.14)).lerp(pouch, e(0.18, 0.34)).lerp(mag, e(0.42, 0.62));
+  tmp.copy(support).add(SUPPORT_WRIST).applyQuaternion(gq).add(gp);
+  T.lHand.lerp(tmp, e(0.74, 0.95));
+}
+function poseHuman(f, a, dt) {
+  const A = f.anim, body = a.body;
+  for (const [k, i] of JOINTS) localBone(a, i, T[k]);
+  T.hipR.subVectors(localBone(a, BI.r_hip, vR), localBone(a, BI.l_hip, tmp)).normalize();
+  T.shR.subVectors(localBone(a, BI.r_shoulder, vR), localBone(a, BI.l_shoulder, tmp)).normalize();
+  T.pitch = body.pitch || 0; T.limp = 0;
+  ease(A, dt);
+  feet(body, a.phase, A.tips);
+  A.l = damp(A.l, A.tips.l, 45, dt); A.r = damp(A.r, A.tips.r, 45, dt); A.yaw = damp(A.yaw, A.tips.yaw, 12, dt); A.free = damp(A.free, A.tips.free, 14, dt);
+  T.lTip = A.l; T.rTip = A.r; T.footYaw = A.yaw; T.footFree = A.free < 0.01 ? 0 : A.free;
+  layers(f, a, dt);
+  const pitch = body.pitch || 0;
+  const had = f.held.key, g = holdFor(f, a);
+  if (had && had !== f.held.key) A.swap = 1;
+  const H = f.held;
+  A.swap = Math.max(0, A.swap - dt * 3.2);
+  f.kick = Math.max(0, (f.kick || 0) - dt * 7);
+  f.throwT = Math.max(0, (f.throwT || 0) - dt);
+  A.sprint = damp(A.sprint, body.sprinting && body.onGround && (g || H.key === "grapple") ? 1 : 0, 12, dt);
+  const rl = g && a.arms.reloadT > 0 ? clamp(1 - a.arms.reloadT / g.reload, 0, 1) : -1;
+  A.reload = damp(A.reload, rl >= 0 && rl < 0.85 ? 1 : 0, 10, dt);
+  const swing = a.arms.swingT > 0 && !g ? 1 - a.arms.swingT / 0.25 : -1;
+  if (swing >= 0) T.shR.applyAxisAngle(UP, Math.cos(swing * Math.PI) * -0.55);      // wound up to the right, through to the left
+  if (f.throwT > 0) { const k = Math.sin((1 - f.throwT / 0.4) * Math.PI); T.shR.applyAxisAngle(UP, k * 0.5); T.rHand.y += k * 0.06; T.rHand.z -= k * 0.1; }
   if (H.obj) {
     // the gun lies along the aim with its grip in the right hand; a blade is held up, or swung
-    let tilt = 0;
-    if (!g) {
-      const sw = a.arms.swingT > 0 ? Math.sin((1 - a.arms.swingT / 0.25) * Math.PI) : 0;
-      tilt = a.arms.melee === "lancer" ? -0.15 : 0.95 - sw * 1.6;
+    let tilt = 0, turn = 0, roll = 0;
+    if (!g && H.key !== "grapple") {
+      tilt = a.arms.melee === "lancer" ? -0.15 : 0.95;
+      if (swing >= 0) { tilt -= Math.sin(swing * Math.PI) * 1.5; turn = Math.cos(swing * Math.PI) * -0.7; }
       if (body.lunge === LUNGE.DASH) tilt = 0;
       if (body.lunge === LUNGE.CHARGE) tilt = 0.4;
+    } else {
+      // carried across the chest at a sprint, dropped and brought up again when it changes, tipped over to reload
+      const w = A.swap * A.swap, sp = A.sprint;
+      tilt = (0.42 - pitch) * sp - w * 0.8 + A.reload * 0.22 + f.kick * 0.07;
+      turn = sp * 1.05 + w * 0.2; roll = -A.reload * 0.35 + sp * 0.25;
     }
-    gq.setFromAxisAngle(X, pitch + tilt);
+    EUL.set(pitch + tilt, turn, roll);
+    if (body.climbing) EUL.set(-1.2, 0, 0);
+    gq.setFromEuler(EUL);
+    if (f.kick > 0 && g) { T.rHand.add(tmp.set(0, 0.006, 0.035).multiplyScalar(f.kick).applyQuaternion(gq)); T.shR.applyAxisAngle(UP, -f.kick * 0.09); }
     gp.copy(T.rHand);
-    if (body.climbing) { gq.setFromAxisAngle(X, -1.2); }
+    gp.y -= A.swap * A.swap * 0.035;
     H.obj.position.copy(gp); H.obj.quaternion.copy(gq);
     T.rHand.copy(GRIP_WRIST).applyQuaternion(gq).add(gp);
-    if (H.t.support && !body.climbing) T.lHand.copy(H.t.support).add(SUPPORT_WRIST).applyQuaternion(gq).add(gp);
+    if (H.t.support && !body.climbing && !body.hook) {
+      if (rl >= 0) reloadHand(rl, H.t.support);
+      else T.lHand.copy(H.t.support).add(SUPPORT_WRIST).applyQuaternion(gq).add(gp);
+    }
     H.obj.visible = true;
   }
+  for (const k of KEYS) A.drawn[k].copy(T[k]);
+  A.vx = body.vx; A.vy = body.vy; A.vz = body.vz;
   poseRig(f.rig, T);
   // a standing body's legs are a few centimetres shorter than the game's: let it settle onto its feet
   const lf = rigPoint(f.rig, "LeftFoot"), rf = rigPoint(f.rig, "RightFoot");
   const drop = Math.max(0, Math.min(lf.y - T.lFoot.y, rf.y - T.rFoot.y));
   f.g.children[0].position.y = a.body.y - Math.min(0.06, drop);
+}
+
+/* ---------------------------------------------------------------
+   The dead
+   --------------------------------------------------------------- */
+/* A fall is three pictures: how they stood, halfway down, and lying. The middle one is what makes it a fall
+   and not a plank going over — the legs give first. Joints in KEYS' order, in the body's frame, feet at y = 0. */
+const POSES = {
+  // down on both knees, folding forward
+  kneel: [[0, 0.48, 0.1], [0, 0.71, 0.05], [0, 0.92, -0.03], [0, 1.06, -0.1], [0, 1.16, -0.2], [-0.3, 0.5, -0.16], [0.3, 0.48, -0.12], [-0.3, 0.7, 0.03], [0.3, 0.7, 0.05],
+    [-0.14, 0.1, 0.48], [0.17, 0.1, 0.44], [-0.16, 0.07, 0], [0.18, 0.07, -0.04], [1, 0, 0], [0.98, 0.1, 0.1]],
+  // sitting down backwards, arms thrown up
+  sit: [[0, 0.44, 0.16], [0, 0.65, 0.25], [0.01, 0.83, 0.36], [0.02, 0.95, 0.45], [0.03, 1.06, 0.48], [-0.42, 0.86, -0.12], [0.42, 0.74, -0.1], [-0.38, 0.72, 0.12], [0.4, 0.66, 0.16],
+    [-0.16, 0.07, -0.34], [0.18, 0.09, -0.24], [-0.2, 0.48, -0.2], [0.22, 0.46, -0.16], [1, 0, 0], [0.97, 0, 0.2]],
+  front: [[0, 0.13, -0.1], [0, 0.14, -0.34], [0.01, 0.14, -0.56], [0.02, 0.13, -0.72], [0.05, 0.12, -0.86], [-0.36, 0.05, -1.02], [0.36, 0.05, -0.3], [-0.42, 0.07, -0.74], [0.46, 0.09, -0.5],
+    [-0.13, 0.1, 0.78], [0.3, 0.1, 0.62], [-0.12, 0.09, 0.34], [0.36, 0.09, 0.22], [0.99, 0.08, 0], [0.98, -0.1, 0]],
+  back: [[0, 0.12, 0.2], [0, 0.13, 0.44], [0.01, 0.14, 0.66], [0.03, 0.13, 0.82], [0.07, 0.12, 0.96], [-0.62, 0.05, 0.86], [0.5, 0.05, 0.34], [-0.42, 0.07, 0.72], [0.42, 0.07, 0.56],
+    [-0.24, 0.07, -0.42], [0.22, 0.08, -0.68], [-0.28, 0.36, -0.14], [0.2, 0.12, -0.22], [0.99, -0.06, 0], [0.99, 0.06, 0]],
+  // on the left side, curled; the right side is its mirror image
+  side: [[-0.12, 0.17, 0.02], [-0.35, 0.16, 0], [-0.57, 0.17, -0.02], [-0.72, 0.16, -0.05], [-0.86, 0.13, -0.1], [-0.84, 0.05, -0.48], [-0.52, 0.07, -0.46], [-0.72, 0.06, -0.24], [-0.5, 0.22, -0.26],
+    [0.52, 0.08, -0.1], [0.68, 0.1, 0.12], [0.22, 0.09, -0.32], [0.3, 0.2, -0.14], [0, 0.94, 0.3], [0, 0.97, -0.2]]
+};
+const MIRROR = { lHand: "rHand", rHand: "lHand", lElbow: "rElbow", rElbow: "lElbow", lFoot: "rFoot", rFoot: "lFoot", lKnee: "rKnee", rKnee: "lKnee" };
+/** One of the pictures as vectors by joint, turned over for the other side if `flip`. */
+function picture(name, flip) {
+  const P = {};
+  KEYS.forEach((k, i) => {
+    const v = POSES[name][i], to = flip ? MIRROR[k] || k : k, axis = k === "hipR" || k === "shR";
+    // mirrored, a joint swaps sides; a direction "to my right" swaps sides and turns round
+    P[to] = !flip ? new THREE.Vector3(v[0], v[1], v[2]) : axis ? new THREE.Vector3(v[0], -v[1], -v[2]) : new THREE.Vector3(-v[0], v[1], v[2]);
+  });
+  return P;
+}
+const PICTURES = { kneel: picture("kneel"), sit: picture("sit"), front: picture("front"), back: picture("back"), left: picture("side"), right: picture("side", true) };
+const TR = newTrace();
+/** Decide a fall, once, as it starts: which way, how fast, and what there is to land on. */
+function startFall(f, a) {
+  const A = f.anim, b = a.body, c = Math.cos(b.yaw), s = Math.sin(b.yaw);
+  const k = S.actors.find((x) => x.id === f.killer);
+  let px = A.vx * 0.22, pz = A.vz * 0.22;
+  if (k && k !== a) { const dx = b.x - k.body.x, dz = b.z - k.body.z, l = Math.hypot(dx, dz) || 1; px += dx / l * 0.8; pz += dz / l * 0.8; }
+  const x = px * c - pz * s, z = px * s + pz * c;
+  let end = Math.abs(x) > Math.abs(z) * 1.15 ? (x < 0 ? "left" : "right") : z > 0 ? "back" : "front";
+  // through the head there is no stagger: straight down, mostly forward
+  if (f.headshot && end === "back" && (a.deaths || 0) % 3) end = "front";
+  // carried on a little by the speed they had, but not into a wall
+  const v = Math.hypot(A.vx, A.vz), far = Math.min(0.9, v * 0.11);
+  let dx = 0, dz = 0;
+  if (far > 0.02) {
+    const ux = A.vx / v, uz = A.vz / v;
+    ray(world(), b.x, b.y + 0.4, b.z, b.x + ux * (far + 0.9), b.y + 0.4, b.z + uz * (far + 0.9), TR);
+    const m = Math.min(far, Math.max(0, TR.fraction * (far + 0.9) - 0.9)); dx = ux * m; dz = uz * m;
+  }
+  ray(world(), b.x + dx, b.y + 0.5, b.z + dz, b.x + dx, b.y - 30, b.z + dz, TR);
+  const floor = TR.fraction < 1 ? TR.y : b.y;
+  A.fall = { mid: end === "back" ? PICTURES.sit : PICTURES.kneel, end: PICTURES[end], t1: f.headshot ? 0.26 : 0.34, t2: f.headshot ? 0.66 : 0.78,
+    dx, dz, y: b.y, vy: Math.min(4, A.vy), floor, spin: ((((a.id | 0) * 7 + (a.deaths || 0) * 3) % 9) / 8 - 0.5) * 0.7, seen: false,
+    gx: 0, gy: 0, gz: 0, gq: new THREE.Quaternion(), drop: new THREE.Quaternion() };
+  if (f.held.obj) {
+    const o = f.held.obj, Q = A.fall;
+    Q.gx = o.position.x; Q.gy = o.position.y; Q.gz = o.position.z; Q.gq.copy(o.quaternion);
+    Q.drop.setFromEuler(EUL.set(0, 0.5 + Q.spin * 2, Math.PI / 2));      // flat on its side
+  }
+  f.killer = null; f.headshot = false;
+}
+function poseDead(f, a, dt) {
+  const A = f.anim, Q = A.fall, root = f.g.children[0], t = f.dieT;
+  // off a ledge or out of the air, they come down first
+  Q.vy -= 19 * dt; Q.y += Q.vy * dt;
+  if (Q.y < Q.floor) { Q.y = Q.floor; Q.vy = 0; }
+  const go = 1 - Math.exp(-t * 4);
+  for (const k of KEYS) {
+    // hands and the head arrive after the body they hang from
+    const late = k === "lHand" || k === "rHand" ? 0.07 : k === "head" || k === "lElbow" || k === "rElbow" ? 0.035 : 0, tt = Math.max(0, t - late);
+    let k1 = Math.min(1, tt / Q.t1); k1 = k1 * k1 * (3 - 2 * k1);
+    let k2 = clamp((tt - Q.t1 * 0.75) / (Q.t2 - Q.t1 * 0.75), 0, 1); k2 *= k2;             // faster and faster, as falling is
+    T[k].copy(A.drawn[k]).lerp(Q.mid[k], k1).lerp(Q.end[k], k2);
+  }
+  // it gives once as it lands
+  const s = t - Q.t2;
+  if (s > 0 && s < 0.5) { const b = Math.sin(s / 0.24 * Math.PI) * Math.exp(-s * 9) * 0.05; if (b > 0) { T.chest.y += b; T.neck.y += b * 1.3; T.head.y += b * 1.6; T.lHand.y += b; T.rHand.y += b; } }
+  const down = clamp(t / Q.t1, 0, 1);
+  T.hipR.normalize(); T.shR.normalize();
+  T.limp = down; T.footFree = Math.max(A.free, down); T.lTip = A.l; T.rTip = A.r; T.footYaw = A.yaw;
+  poseRig(f.rig, T);
+  root.rotation.set(0, a.body.yaw + Q.spin * go, 0, "YXZ");
+  root.position.set(a.body.x + Q.dx * go, Q.y - Math.max(0, t - (DIE_T - 0.7)) * 0.6, a.body.z + Q.dz * go);
+  if (f.held.obj) {
+    const o = f.held.obj, g = Math.min(1, t / 0.42);
+    o.position.set(Q.gx + g * 0.18, Math.max(0.035, Q.gy - 9.5 * t * t), Q.gz - g * 0.12);
+    o.quaternion.copy(Q.gq).slerp(Q.drop, g);
+  }
 }
 
 /* ---------------------------------------------------------------
@@ -283,7 +489,7 @@ export function syncFigures(alpha, dt) {
     const mine = a === S.me && !third && !(S.me && !S.me.alive);
     // a death leaves the body for a moment, falling, before it goes
     if (f.wasAlive && !a.alive) f.dieT = 0;
-    if (a.alive) f.dieT = -1;
+    if (a.alive) { if (f.anim && !f.wasAlive) f.anim.fresh = true; f.dieT = -1; }
     f.wasAlive = a.alive;
     const dying = !a.alive && f.dieT >= 0 && f.dieT < DIE_T && a !== S.me;
     const vis = (a.alive || dying) && a.heard && !mine;
@@ -297,13 +503,13 @@ export function syncFigures(alpha, dt) {
       if (a.alive) {
         f.g.children[0].position.set(a.body.x, a.body.y, a.body.z);
         f.g.children[0].rotation.set(0, a.body.yaw, 0, "YXZ");
-        poseHuman(f, a);
+        f.anim.fall = null;
+        poseHuman(f, a, dt);
       } else {
-        // fall back, from the feet, and sink once down
+        if (!f.anim.fall) startFall(f, a);
         f.dieT += dt;
-        const k = Math.min(1, f.dieT / 0.45);
-        f.g.children[0].rotation.x = Math.PI / 2 * 0.92 * k * k;
-        f.g.children[0].position.y = a.body.y - Math.max(0, f.dieT - 1.0) * 0.6;
+        f.g.position.set(0, 0, 0);
+        poseDead(f, a, dt);
       }
       muzzleFlash(f, dt);
       f.flash = Math.max(0, f.flash - dt);

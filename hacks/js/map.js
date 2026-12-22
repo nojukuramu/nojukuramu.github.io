@@ -38,6 +38,10 @@
  * Long sightlines run along the Skyway, the Halo looks down on everything,
  * and every pad, drop and swing between them crosses open air.
  *
+ * And underfoot, shallow water: a burst storm main in one corner whose stream
+ * crosses the arena to a drain (TORRENT, STREAM), and the pools it links (POOLS). It changes what you see and hear, not how
+ * you move, but a splash gives you away.
+ *
  * Everything is a brush (brush.js). `kind` decides the colour and nothing
  * else — any wall can be climbed, any ceiling stuck to. Positions are metres,
  * y is up, and the floor is y = 0. */
@@ -67,6 +71,89 @@ export const KINDS = {
   bank:   { color: 0xd8608e, grid: 1 },
   clip:   { color: 0x000000, grid: 0, invisible: true }
 };
+
+/* ---------------------------------------------------------------
+   Water
+   --------------------------------------------------------------- */
+/* One quarter's pools, as ellipses on the floor; like the brushes, they are turned four ways. */
+export const POOLS = [
+  { x: 11, z: 30, rx: 7.5, rz: 5.2 },      // under the canopy and out into the sun
+  { x: 26.5, z: 50.4, rx: 6, rz: 3.4 },    // past the low end of the surf ridge
+  { x: 50.6, z: 13.5, rx: 3, rz: 2.4 },    // puddles: by the slipway, and on the way to the Core
+  { x: 5.4, z: 16.5, rx: 2.4, rz: 3 }
+];
+/* The burst main. One corner's storm pipe has let go: it pours onto that corner's perch, runs down the perch's
+   ramp and crosses the whole arena to a drain in the far wall, joining pools on its way. It is the one thing
+   here that is not turned four ways, so it is also how you know where you are. Paint and sound, like the pools. */
+export const TORRENT = {
+  mouth: [61.1, 12.6, 57], fall: [57.4, 6, 57],                 // out of the wall, onto the perch
+  perch: { x: 57, z: 57.4, rx: 3.4, rz: 3, y: 6 },              // the basin it has made up there
+  chute: { x0: 48, x1: 36, y0: 6, y1: 0, z: 60.2, hw: 0.95 },   // down the ramp
+  drain: [-31.5, -61]
+};
+/* Its course over the floor: x, z and half the width, every few metres. Found by sending a path from the ramp to
+   the drain through the pools and round everything solid, every pad and every spawn, then smoothing it. */
+export const STREAM = [
+  [34.6, 60.9, 0.8], [31.9, 58.9, 0.8], [31.2, 55.4, 0.8], [29.2, 52.3, 1.3], [26.4, 49.9, 1.5], [23.5, 47.6, 1.3],
+  [21.5, 44.6, 1.2], [20.9, 41.1, 1.2], [19.8, 37.6, 1.3], [17.6, 34.9, 1.4], [14.9, 32.3, 1.5], [12.2, 29.9, 1.5],
+  [10.8, 26.6, 1.4], [9.4, 23.4, 1.3], [7.2, 20.4, 1.2], [5.1, 17.5, 1.2], [1.8, 16.2, 1.1], [-1.6, 15.9, 1],
+  [-3.7, 12.6, 1.2], [-5.6, 9.6, 1.3], [-8.1, 7.2, 1.3], [-11.4, 5.6, 1.3], [-14.9, 5.4, 1.2], [-18.4, 5.6, 1.1],
+  [-21.9, 5.4, 1.1], [-25, 4.6, 1.2], [-27.8, 2.6, 1.3], [-29.7, 0.1, 1.4], [-31.9, -2.9, 1.3], [-32.8, -6.4, 1.2],
+  [-32.9, -9.9, 1.2], [-32.9, -13.4, 1.2], [-32.9, -16.9, 1.2], [-32.9, -20.4, 1.3], [-32.9, -23.9, 1.3], [-32.6, -27.4, 1.3],
+  [-31.8, -30.9, 1.2], [-31.5, -34.4, 1.2], [-31.4, -37.9, 1.2], [-31.4, -41.4, 1.2], [-30.8, -44.9, 1.2], [-28.8, -48.1, 1.3],
+  [-29.4, -51.4, 1.2], [-32, -54.4, 0.8], [-32.1, -57.6, 0.8], [-31.5, -60.6, 1.2]
+];
+const SEG = STREAM.slice(1).map((b, i) => { const a = STREAM[i], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); return { x: a[0], z: a[1], dx: dx / l, dz: dz / l, l, w0: a[2], w1: b[2] }; });
+const shore = (x, z) => Math.sin(x * 1.1 + Math.sin(z * 0.9) * 1.4) * 0.13 + Math.sin(z * 1.7 + x * 0.6) * 0.1 + Math.sin(x * 2.9 - z * 2.3) * 0.05;
+/** The stream at x, z: how wet, as wetAt counts it, and which way it runs ([wet, dx, dz], reused). */
+const SF = [-1, 0, 0];
+export function streamAt(x, z) {
+  let best = -1, fx = 0, fz = 0, sum = 0;
+  for (const s of SEG) {
+    const rx = x - s.x, rz = z - s.z, t = rx * s.dx + rz * s.dz;
+    if (t < -4 || t > s.l + 4) continue;
+    const k = Math.max(0, Math.min(1, t / s.l)), px = rx - s.dx * k * s.l, pz = rz - s.dz * k * s.l, d2 = px * px + pz * pz;
+    if (d2 > 16) continue;
+    const w = s.w0 + (s.w1 - s.w0) * k;
+    best = Math.max(best, 1 - d2 / (w * w));
+    // the current turns gradually: every reach near enough has a say, the nearest the most
+    const g = 1 / (0.05 + d2 * d2); fx += s.dx * g; fz += s.dz * g; sum += g;
+  }
+  SF[0] = best;
+  const l = sum ? Math.hypot(fx, fz) || 1 : 1;
+  SF[1] = fx / l; SF[2] = fz / l;
+  return SF;
+}
+/** How wet the floor is at x, z: above 0 is under water (1 is a pool's middle), a little below 0 is damp. */
+export function wetAt(x, z) {
+  // the shore wanders: water finds the low places, it does not draw ellipses
+  let best = streamAt(x, z)[0] + shore(x, z) * 0.7;
+  for (let q = 0, X = x, Z = z; q < 4; q++) {
+    for (const p of POOLS) {
+      const dx = X - p.x, dz = Z - p.z;
+      if (Math.abs(dx) > p.rx * 1.6 || Math.abs(dz) > p.rz * 1.6) continue;
+      best = Math.max(best, 1 - (dx * dx) / (p.rx * p.rx) - (dz * dz) / (p.rz * p.rz) + shore(X, Z));
+    }
+    const t = X; X = Z; Z = -t;            // the same point, seen from the next quarter
+  }
+  return Math.max(-1, Math.min(1, best));
+}
+/** Is something at x, y, z standing in water, wherever that water is: the floor, the perch's basin, the chute? */
+export function waterAt(x, y, z) {
+  if (y < 0.3) { const w = wetAt(x, z); if (w > 0.05) return w; }
+  const P = TORRENT.perch, C = TORRENT.chute;
+  if (Math.abs(y - P.y) < 0.3) return perchWet(x, z);
+  if (x < C.x0 && x > C.x1 && Math.abs(z - C.z) < C.hw && Math.abs(y - (x - C.x1) / (C.x0 - C.x1) * C.y0) < 0.35) return 0.6;
+  return 0;
+}
+/** The perch's basin and the run from it to the ramp's lip, as wetAt counts it. */
+export function perchWet(x, z) {
+  const P = TORRENT.perch, C = TORRENT.chute;
+  if (x < C.x0 || x > 62 || z > 62) return 0;
+  const a = 1 - ((x - P.x) / P.rx) ** 2 - ((z - P.z) / P.rz) ** 2;
+  const t = Math.max(0, Math.min(1, (x - C.x0) / (P.x - C.x0))), mid = C.z + (P.z - C.z) * t * t, b = 1 - ((z - mid) / (C.hw + 0.25 * t)) ** 2;
+  return Math.max(0, Math.min(1, Math.max(a, x < P.x ? b : -1) + shore(x, z) * 0.6));
+}
 
 /* ---------------------------------------------------------------
    Banks

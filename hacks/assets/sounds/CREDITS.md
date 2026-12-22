@@ -41,6 +41,12 @@ anyone close) and a mid-distance take (`_far`, anyone more than ~28 m away).
 |------|--------|--------|
 | `slice.mp3`, `slice2.mp3`, `chop.mp3` (pitched down 10%), `draw.mp3` | `knifeSlice`, `knifeSlice2`, `chop`, `drawKnife1` from **50 RPG sound effects**, https://opengameart.org/content/50-rpg-sound-effects | Kenney (kenney.nl) |
 | `step1.mp3` … `step4.mp3` | `footstep00` … `footstep03`, same pack | Kenney |
+| `splash.mp3`; `wade1.mp3` and `wade2.mp3`, its first 0.36 s and the drops from 0.45 s | `splash-small-1-s1529.flac`, https://bigsoundbank.com/splash-small-1-s1529.html, by way of `longlight` | Joseph SARDIN — BigSoundBank |
+| `drip1.mp3`, `drip2.mp3`, `drip3.mp3` | `drops-of-water-1-s1384.wav`, https://bigsoundbank.com/drops-of-water-1-s1384.html, by way of `lastflame` | Joseph SARDIN — BigSoundBank |
+| `swood1.mp3`, `swood2.mp3`, `swood3.mp3` | `wood01`–`wood03` from **Different steps on wood, stone, leaves, gravel and mud**, https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | TinyWorlds |
+| `smetal1.mp3`, `smetal2.mp3`, `smetal3.mp3`, `sgrate1.mp3`, `sgrate2.mp3` | `metal_sheet_03`, `_06`, `metal_slam_01`, `metal_sheet_04`, `_01` from **100 CC0 metal and wood SFX**, https://opengameart.org/content/100-cc0-metal-and-wood-sfx | rubberduck |
+| `hmetal1.mp3`, `hmetal2.mp3`, `hmetal3.mp3`, `hwood1.mp3`, `hwood2.mp3`, `hwood3.mp3`, `hglass1.mp3`, `hglass2.mp3` | `metal_hit_02`, `_04`, `_05`, `wood_hit_01`–`03`, `glass_hit_01`–`02` from **75 CC0 breaking / falling / hit sfx**, https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | rubberduck |
+| `hstone1.mp3`, `hstone2.mp3`, `hstone3.mp3`, `debris1.mp3`, `debris2.mp3` | `rock_hit_01`, `hit_10`, `rock_falling_08`, `rock_falling_03`, `glass_falling_02`, same pack | rubberduck |
 | `clank.mp3`, `dink.mp3` (pitched up 25%) | `impactMetal_000`, `impactMetal_002` from **Sci-fi Sounds**, https://opengameart.org/content/sci-fi-sounds | Kenney |
 | `yelp.mp3` (pitched up 45%), `grunt.mp3` | `2yell1.wav`, `3grunt1.wav` from **Male Grunt/Yelling sounds**, https://opengameart.org/content/male-gruntyelling-sounds | HaelDB |
 

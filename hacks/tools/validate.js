@@ -147,6 +147,9 @@ const allJs = jsFiles.map(read).join("\n");
     const msrc = read("js/models.js");
     const asked = JSON.parse((msrc.match(/GUN_FILES = (\[[^\]]+\])/) || [0, "[]"])[1]).concat([...msrc.matchAll(/"assets\/models\/(\w+)\.glb"/g)].map((m) => m[1]));
     check("models.js asks for exactly the models there are", asked.length === glbs.length && asked.every((n) => glbs.includes(n + ".glb")), asked.join(","));
+    // and the textures
+    const texs = fs.readdirSync(path.join(ROOT, "assets/textures")).filter((f) => f.endsWith(".webp")), tcred = read("assets/textures/CREDITS.md");
+    check("every texture is in SHELL and credited", texs.length > 0 && texs.every((f) => shell.includes("assets/textures/" + f)) && texs.every((f) => tcred.includes(f.replace(/(_n|_arm)?\.webp$/, ""))), texs.filter((f) => !shell.includes("assets/textures/" + f) || !tcred.includes(f.replace(/(_n|_arm)?\.webp$/, ""))).join(", "));
     // the sounds load by URL too
     const sounds = fs.readdirSync(path.join(ROOT, "assets/sounds")).filter((f) => f.endsWith(".mp3"));
     const scred = read("assets/sounds/CREDITS.md");
@@ -444,6 +447,64 @@ const allJs = jsFiles.map(read).join("\n");
     const NAV = await imp("js/nav.js");
     const W = MAP.buildMap();
     check("the arena is closed: a lid and four walls", W.brushes.some((b) => b.kind === "clip") && W.min[0] <= -64 && W.max[0] >= 64);
+    {
+      // the shore wanders, so it is sampled: dry under every pad and spawn, wet where the pools are, and the same in all four quarters
+      const pads = W.brushes.filter((b) => b.kind === "pad" && b.min[1] <= 0.01);
+      const dry = pads.every((b) => [b.min[0], b.max[0]].every((x) => [b.min[2], b.max[2]].every((z) => MAP.wetAt(x, z) <= 0))) && W.spawns.every((s) => MAP.wetAt(s.x, s.z) <= 0);
+      check("water keeps clear of the pads and the spawns", dry);
+      check("every pool is wet in its middle, in all four quarters", MAP.POOLS.every((p) => { let x = p.x, z = p.z; for (let q = 0; q < 4; q++) { if (!(MAP.wetAt(x, z) > 0.4)) return false; const t = x; x = -z; z = t; } return true; }));
+    }
+    {
+      // the stream was routed round everything solid; moving a brush into its bed should not go unnoticed
+      const inside = (x, z) => W.brushes.some((b) => b.kind !== "floor" && !b.nonsolid && b.kind !== "clip" && x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2] && Array.from({ length: b.np }).every((_, i) => b.planes[i * 4] * x + b.planes[i * 4 + 1] * 0.1 + b.planes[i * 4 + 2] * z - b.planes[i * 4 + 3] < 0));
+      const bad = MAP.STREAM.filter(([x, z]) => inside(x, z));
+      check("the stream runs from the ramp to the drain without passing through anything", bad.length === 0 && MAP.STREAM.every(([x, z]) => MAP.wetAt(x, z) > 0.4) && Math.hypot(MAP.STREAM.at(-1)[0] - MAP.TORRENT.drain[0], MAP.STREAM.at(-1)[1] - MAP.TORRENT.drain[1]) < 1.5, JSON.stringify(bad));
+    }
+    {
+      // what is drawn has to be what is solid: no corner of any structure may stand further off every brush than a
+      // hand's thickness, but for the light trusses hung under the decks high overhead
+      const { buckets } = (await imp("js/structures.js")).buildStructures(W), cell = new Map(), seen = new Set();
+      for (const b of W.brushes) if (b.kind !== "clip") for (let i = Math.floor((b.min[0] - 0.5) / 4); i <= Math.floor((b.max[0] + 0.5) / 4); i++) for (let j = Math.floor((b.min[2] - 0.5) / 4); j <= Math.floor((b.max[2] + 0.5) / 4); j++) { const k = i * 1000 + j; if (!cell.has(k)) cell.set(k, []); cell.get(k).push(b); }
+      const off = (x, y, z) => { let best = 9; for (const b of cell.get(Math.floor(x / 4) * 1000 + Math.floor(z / 4)) || []) { let m = -9; for (let k = 0; k < b.np && m < best; k++) m = Math.max(m, b.planes[k * 4] * x + b.planes[k * 4 + 1] * y + b.planes[k * 4 + 2] * z - b.planes[k * 4 + 3]); if (m < best) best = m; if (best < 0.045) break; } return best; };
+      const loose = [];
+      for (const m in buckets) {
+        const P = buckets[m].pos;
+        for (let i = 0; i < P.length; i += 3) {
+          const x = P[i], y = P[i + 1], z = P[i + 2], k = Math.round(x * 100) + "," + Math.round(y * 100) + "," + Math.round(z * 100);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const d = off(x, y, z);
+          if (d > 0.045 && !(m === "steel" && y > 11 && d < 0.4)) loose.push(m + " " + [x, y, z].map((v) => v.toFixed(2)).join(",") + " by " + d.toFixed(2));
+        }
+      }
+      check("nothing in the arena is drawn where nothing is solid", loose.length === 0, loose.length + ": " + loose.slice(0, 5).join("; "));
+    }
+    {
+      // the garden, grown again here and looked at from outside: garden.js tries each plant as it places it, this asks the brushes afresh
+      const GD = await imp("js/garden.js"), ST = await imp("js/structures.js"), garden = GD.grow(W, null, ST.buildStructures(W).buckets);
+      const solids = W.brushes.filter((b) => b.kind !== "clip"), by = new Map();
+      for (const b of solids) for (let i = Math.floor(b.min[0] / 4); i <= Math.floor(b.max[0] / 4); i++) for (let j = Math.floor(b.min[2] / 4); j <= Math.floor(b.max[2] / 4); j++) { const k = i * 999 + j; if (!by.has(k)) by.set(k, []); by.get(k).push(b); }
+      const inside = (p, e) => (by.get(Math.floor(p[0] / 4) * 999 + Math.floor(p[2] / 4)) || []).some((b) => { for (let k = 0; k < b.np; k++) if (b.planes[k * 4] * p[0] + b.planes[k * 4 + 1] * p[1] + b.planes[k * 4 + 2] * p[2] > b.planes[k * 4 + 3] - e) return false; return true; });
+      const at = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]], H = [-0.5, 0.5];
+      let air = 0, through = 0, off = 0, current = 0, tall = 0;
+      for (const { m, c } of garden.tuft.flat()) {
+        const p = at(m, 0, 0, 0);
+        if (!inside([p[0], p[1] - 0.02, p[2]], 0) || inside([p[0], p[1] + 0.03, p[2]], 0)) air++;
+        if ([0, 1, 2].some((k) => H.some((u) => [0.5, 1].some((v) => inside(at(m, ...GD.tuftPoint(k, u, v)), 0.005))))) through++;
+        if (p[1] < 0.1 && MAP.wetAt(p[0], p[2]) > 0 && MAP.streamAt(p[0], p[2])[0] > 0.2) current++;
+        if (p[1] < 7 && m[5] > (c === GD.CELL.reed ? 0.8 : 0.46)) tall++;
+      }
+      for (const { m } of garden.patch.flat()) {
+        const l = Math.hypot(m[8], m[9], m[10]), n = [m[8] / l, m[9] / l, m[10] / l];
+        for (const u of H) for (const v of H) { const p = at(m, u, v, 0); if (inside(p, 0.002)) through++; if (!inside(p.map((q, i) => q - n[i] * 0.065), 0)) off++; }
+      }
+      for (const { m } of garden.vine.flat()) {
+        for (const u of H) for (const o of [0, 1]) for (const y of [0, -0.34, -0.67, -1]) if (inside(at(m, u, y, o), 0.005)) through++;
+        const l = Math.hypot(m[8], m[10]); if (!inside([m[12] - m[8] / l * 0.06, m[13], m[14] - m[10] / l * 0.06], 0)) air++;
+      }
+      check("every plant is rooted in something, and no leaf is inside anything", garden.tuft.flat().length > 1000 && !air && !through && !off, JSON.stringify({ air, through, off }));
+      check("nothing grows in the current, or tall enough on the floor to hide behind", !current && !tall, JSON.stringify({ current, tall }));
+    }
     check("every spawn point is somewhere a body fits", W.spawns.every((s) => MV.fits(W, s.x, s.y, s.z, false)), W.spawns.length);
     check("every kind of place is there: surf, shaft, slope, canopy, pad, slipway, bank, and the Skyway, the Halo and kites above them", ["surf", "shaft", "slope", "canopy", "pad", "ride", "bank", "bridge", "halo", "kite"].every((k) => W.brushes.some((b) => b.kind === k)));
     {
@@ -584,6 +645,25 @@ const allJs = jsFiles.map(read).join("\n");
     check("a ray past the shoulder misses", !SK.rayBones(bones, 0.8, 1.2, 10, 0, 0, -1, 50));
     const crouched = SK.pose({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, onGround: true, crouched: true, eye: 1.02, phase: 0 }, "rifle");
     check("crouching lowers the head", crouched[SK.BI.head * 3 + 1] < head[1] - 0.2);
+    // a planted foot stays where it landed: walk, run, sprint, sidestep and back away, and measure what the ground sees
+    for (const [name, vx, vz, more] of [["walk", 0, -1.6], ["run", 0, -5.4], ["sprint", 0, -7.4, { sprinting: true }], ["sidestep", 4.5, 0], ["back away", 0, 3], ["creep", 0, -2.4, { eye: 1.02 }]]) {
+      const st = Object.assign({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx, vz, onGround: true, eye: 1.62, phase: 0 }, more);
+      const v = Math.hypot(vx, vz), out = new Float32Array(51), was = new Float32Array(51), dt = 1 / 64;
+      let slip = 0, went = 0, jump = 0, planted = 0, n = 0;
+      for (let i = 0; i < 256; i++, n++) {
+        st.x += vx * dt; st.z += vz * dt; st.phase = SK.stepPhase(st.phase, v, dt, true);
+        SK.pose(st, "rifle", out);
+        if (i) {
+          for (const f of [SK.BI.l_foot * 3, SK.BI.r_foot * 3]) if (out[f + 1] < 0.07 && was[f + 1] < 0.07) { slip += Math.hypot(out[f] - was[f], out[f + 2] - was[f + 2]); went += v * dt; planted++; }
+          for (let b = 0; b < 17; b++) jump = Math.max(jump, Math.hypot(out[b * 3] - was[b * 3] - vx * dt, out[b * 3 + 1] - was[b * 3 + 1], out[b * 3 + 2] - was[b * 3 + 2] - vz * dt));
+        }
+        was.set(out);
+      }
+      check(name + ": a planted foot does not skate, and nothing jumps", planted > 10 && slip / went < 0.06 && jump < 0.32, "slip " + (slip / went).toFixed(3) + ", furthest a bone moved in a tick " + jump.toFixed(3) + " m, planted " + planted);
+    }
+    const again = { x: 3, y: 1, z: -2, yaw: 0.7, pitch: -0.2, vx: 3, vy: 1, vz: 2, onGround: false, eye: 1.5, phase: 2.2 };
+    SK.pose(again, "pistol"); const p1 = SK.pose(again, "rifle"); SK.pose({ ...again, sliding: true }, "melee"); const p2 = SK.pose(again, "rifle");
+    check("the same state is always the same pose, whatever was posed before it", p1.every((v, i) => v === p2[i] && isFinite(v)));
     const np = SK.nutPoint(bones);
     const front = SK.rayBones(bones, np[0], np[1], np[2] - 10, 0, 0, 1, 50), back = SK.rayBones(bones, np[0], np[1], np[2] + 10, 0, 0, -1, 50);
     const facing = bones[SK.BI.head * 3 + 2] < 0.5;     // the standing body above faces -z
