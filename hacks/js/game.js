@@ -336,7 +336,7 @@ export function castRay(shooter, o, d, range, skip) {
   const W = world();
   ray(W, o[0], o[1], o[2], o[0] + d[0] * range, o[1] + d[1] * range, o[2] + d[2] * range, TR);
   let t = TR.fraction * range;
-  let hit = { t, actor: null, part: null, nx: TR.nx, ny: TR.ny, nz: TR.nz, kind: TR.brush ? TR.brush.kind : "", world: TR.fraction < 1 };
+  let hit = { t, actor: null, part: null, nx: TR.nx, ny: TR.ny, nz: TR.nz, kind: TR.brush ? TR.brush.kind : "", brush: TR.brush, world: TR.fraction < 1 };
   for (const b of S.actors) {
     if (b === shooter || !b.alive || !b.heard || !isEnemy(shooter, b) || (skip && skip.has(b.id))) continue;
     // cheap reject: the ray passes nowhere near this body
