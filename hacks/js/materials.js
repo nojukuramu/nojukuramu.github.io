@@ -35,8 +35,8 @@ const KIT = {
   galv:      { tile: 2.6, flat: 0x979288, metal: 0.45 },
   rust:      { tile: 2.2, flat: 0x6c4d39 },
   // open: how much of it is metal, and how fine the pattern is in metres
-  grating:   { tile: 0.6, flat: 0x6b6354, metal: 0.4, rough: 0.6, open: [0.37, 0.03], relief: true },
-  mesh:      { tile: 0.48, flat: 0x7a766c, metal: 0.4, rough: 0.6, open: [0.34, 0.085], relief: true },
+  grating:   { tile: 0.6, flat: 0x6b6354, metal: 0.4, rough: 0.6, open: [0.52, 0.03], relief: true },
+  mesh:      { tile: 0.48, flat: 0x7a766c, metal: 0.4, rough: 0.6, open: [0.42, 0.085], relief: true },
   glass:     { tile: 2.0, flat: 0x4a5041, rough: 0.22, glass: true, relief: true },
   room:      { tile: 1, flat: 0xffffff, room: true },
   tread:     { tile: 0.8, flat: 0x6f695d },
@@ -96,13 +96,18 @@ function dress(name, mat, low) {
 /* ---------------------------------------------------------------
    Seeing through
    --------------------------------------------------------------- */
+/* The sheet is flat, but what it stands for is not: bars have depth, so they close up as you look along them, and
+   from underneath you see their shaded sides against the light. Both are what make it look like it would stop a round. */
 const HOLES = (cover, fine) => `
 { vec2 fp = max(abs(dFdx(vMetre)), abs(dFdy(vMetre)));
   float away = smoothstep(0.16, 0.42, max(fp.x, fp.y) / ${fine.toFixed(4)}), a = ${cover.toFixed(3)};
+  vec3 flatN = normalize(cross(dFdx(vPlace), dFdy(vPlace)));
+  float along = 1.0 - abs(dot(flatN, normalize(cameraPosition - vPlace))), closed = smoothstep(0.35, 0.95, along) * 0.8;
   #ifdef USE_MAP
-  float ta = diffuseColor.a; a = clamp((ta - 0.5) / max(fwidth(ta), 0.02) + 0.5, 0.0, 1.0);
+  float ta = diffuseColor.a; a = clamp((ta - 0.4) / max(fwidth(ta), 0.02) + 0.5, 0.0, 1.0);
   #endif
-  diffuseColor.a = mix(a, ${cover.toFixed(3)}, away);
+  diffuseColor.a = mix(mix(a, ${cover.toFixed(3)}, away), 1.0, closed);
+  if (cameraPosition.y < vPlace.y && abs(flatN.y) > 0.5) diffuseColor.rgb *= 0.38;
   if (diffuseColor.a < 0.03) discard; }
 `;
 const PANE = `
