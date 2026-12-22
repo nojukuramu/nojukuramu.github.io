@@ -41,6 +41,27 @@ So there are three layers, and everything belongs to one of them:
 | crates | the survivors' supplies |
 | jump pads | the one working machine: salvaged steel plates that still have power |
 
+## What you can see through
+
+A ruin is full of holes, but this is a shooter: seeing through a thing changes the fight. So it is
+open where that makes a fight better, and solid where somebody is trusting it as cover.
+
+| See-through | Why there |
+|-------------|-----------|
+| Halo: the skylight's old wired glass, dirty and cracked, in its steel ring | the best view in the arena, and whoever holds it can be seen from below |
+| Skyway: a bay of open steel grating every so often, slab between | you catch feet overhead, and see who is under you; most of the walk still hides you |
+| Shaft: the short wall is lift-cage mesh, the tall one stays brick | climbing it is a risk you can see being taken |
+| Kites: grating | they hang in open sky, and light should come through them |
+| Facade: a few windows with bars and broken panes, a dim room behind | depth, out of reach behind the wall |
+| The roof overhead: panes still in their frames | it is what makes the light |
+
+**Always solid:** crates, blast walls, the Core, the perch, the launch decks, ramps, banks, surf
+ridges, ride panels, columns.
+
+They stop bullets, as their brushes always did, so they must look like they would: steel mesh and
+thick wired glass, never an empty gap or thin window glass. Nobody should shoot at a hole and hit
+air. It is the same on every quality tier: nobody sees more by turning the graphics down.
+
 ## Colour
 
 Muted and close together, so that light does the work and players stand out.
