@@ -37,6 +37,7 @@ var SHELL = [
   "./js/materials.js",
   "./js/structures.js",
   "./js/plants.js",
+  "./js/garden.js",
   "./assets/plants/plants.webp",
   "./js/rig.js",
   "./js/figures.js",

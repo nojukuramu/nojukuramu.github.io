@@ -434,7 +434,7 @@ export function buildArena() {
   const { buckets } = buildStructures(W);
   // what you can see through lets the light through too; its frames are in the steel, and those do cast
   for (const k in buckets) add(geometry(buckets[k]), () => outfit(k, false), () => outfit(k, true), !CLEAR.has(k));
-  initPlants(scene, W, { sunDir: SUN_DIR });
+  initPlants(scene, W, { sunDir: SUN_DIR, buckets });
   loadMaterials(renderer);
   const lit = padTexture();
   mapGroup.add(new THREE.Mesh(geometry(pad), new THREE.MeshStandardMaterial({ color: 0x2b3233, emissive: 0x3dff8e, emissiveMap: lit, emissiveIntensity: 1.1, roughness: 0.55, metalness: 0.5 })));

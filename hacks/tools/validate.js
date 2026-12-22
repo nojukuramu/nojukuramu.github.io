@@ -460,6 +460,32 @@ const allJs = jsFiles.map(read).join("\n");
       const bad = MAP.STREAM.filter(([x, z]) => inside(x, z));
       check("the stream runs from the ramp to the drain without passing through anything", bad.length === 0 && MAP.STREAM.every(([x, z]) => MAP.wetAt(x, z) > 0.4) && Math.hypot(MAP.STREAM.at(-1)[0] - MAP.TORRENT.drain[0], MAP.STREAM.at(-1)[1] - MAP.TORRENT.drain[1]) < 1.5, JSON.stringify(bad));
     }
+    {
+      // the garden, grown again here and looked at from outside: garden.js tries each plant as it places it, this asks the brushes afresh
+      const GD = await imp("js/garden.js"), ST = await imp("js/structures.js"), garden = GD.grow(W, null, ST.buildStructures(W).buckets);
+      const solids = W.brushes.filter((b) => b.kind !== "clip"), by = new Map();
+      for (const b of solids) for (let i = Math.floor(b.min[0] / 4); i <= Math.floor(b.max[0] / 4); i++) for (let j = Math.floor(b.min[2] / 4); j <= Math.floor(b.max[2] / 4); j++) { const k = i * 999 + j; if (!by.has(k)) by.set(k, []); by.get(k).push(b); }
+      const inside = (p, e) => (by.get(Math.floor(p[0] / 4) * 999 + Math.floor(p[2] / 4)) || []).some((b) => { for (let k = 0; k < b.np; k++) if (b.planes[k * 4] * p[0] + b.planes[k * 4 + 1] * p[1] + b.planes[k * 4 + 2] * p[2] > b.planes[k * 4 + 3] - e) return false; return true; });
+      const at = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]], H = [-0.5, 0.5];
+      let air = 0, through = 0, off = 0, current = 0, tall = 0;
+      for (const { m, c } of garden.tuft.flat()) {
+        const p = at(m, 0, 0, 0);
+        if (!inside([p[0], p[1] - 0.02, p[2]], 0) || inside([p[0], p[1] + 0.03, p[2]], 0)) air++;
+        if ([0, 1, 2].some((k) => H.some((u) => [0.5, 1].some((v) => inside(at(m, ...GD.tuftPoint(k, u, v)), 0.005))))) through++;
+        if (p[1] < 0.1 && MAP.wetAt(p[0], p[2]) > 0 && MAP.streamAt(p[0], p[2])[0] > 0.2) current++;
+        if (p[1] < 7 && m[5] > (c === GD.CELL.reed ? 0.8 : 0.46)) tall++;
+      }
+      for (const { m } of garden.patch.flat()) {
+        const l = Math.hypot(m[8], m[9], m[10]), n = [m[8] / l, m[9] / l, m[10] / l];
+        for (const u of H) for (const v of H) { const p = at(m, u, v, 0); if (inside(p, 0.002)) through++; if (!inside(p.map((q, i) => q - n[i] * 0.065), 0)) off++; }
+      }
+      for (const { m } of garden.vine.flat()) {
+        for (const u of H) for (const o of [0, 1]) for (const y of [0, -0.34, -0.67, -1]) if (inside(at(m, u, y, o), 0.005)) through++;
+        const l = Math.hypot(m[8], m[10]); if (!inside([m[12] - m[8] / l * 0.06, m[13], m[14] - m[10] / l * 0.06], 0)) air++;
+      }
+      check("every plant is rooted in something, and no leaf is inside anything", garden.tuft.flat().length > 1000 && !air && !through && !off, JSON.stringify({ air, through, off }));
+      check("nothing grows in the current, or tall enough on the floor to hide behind", !current && !tall, JSON.stringify({ current, tall }));
+    }
     check("every spawn point is somewhere a body fits", W.spawns.every((s) => MV.fits(W, s.x, s.y, s.z, false)), W.spawns.length);
     check("every kind of place is there: surf, shaft, slope, canopy, pad, slipway, bank, and the Skyway, the Halo and kites above them", ["surf", "shaft", "slope", "canopy", "pad", "ride", "bank", "bridge", "halo", "kite"].every((k) => W.brushes.some((b) => b.kind === k)));
     {
