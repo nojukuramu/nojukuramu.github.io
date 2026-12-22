@@ -19,6 +19,10 @@
  * bullet, so those have frames and joists as deep as their brush, one sheet to
  * look through, and nothing hidden behind it.
  *
+ * Things are laid on a face in whatever order they are easiest to describe, and
+ * settled once the face is finished (finish()): what is covered is cut away,
+ * what runs into another brush is trimmed, and no two surfaces share a plane.
+ *
  * Joints, window bays and planks sit on one-, two- and four-metre modules on
  * purpose: the grid the arena used to wear was how you judged a jump, and these
  * are that grid, wearing clothes.
