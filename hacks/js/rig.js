@@ -110,28 +110,60 @@ function limb(rig, side, upper, lower, end, parent, target, hint, l1, l2) {
   link(rig, side + end, side + lower, null);
 }
 
+/* Turn one link of the spine about its own length, so its right side points `k` of the way from the hips' to the shoulders'. */
+const qD = new THREE.Quaternion(), vE = new THREE.Vector3(), vF = new THREE.Vector3(), vG = new THREE.Vector3();
+function twist(rig, n, t, k) {
+  const W = rig.W[n], B = rig.bind;
+  vE.copy(B.rest[n]).applyQuaternion(W);                                        // its length
+  vF.copy(X).applyQuaternion(qA.copy(B.wq[n]).invert()).applyQuaternion(W);     // its right side now
+  vG.copy(t.hipR).lerp(t.shR, k);
+  vF.addScaledVector(vE, -vF.dot(vE)); vG.addScaledVector(vE, -vG.dot(vE));
+  if (vF.lengthSq() < 1e-6 || vG.lengthSq() < 1e-6) return;
+  const a = Math.atan2(vH.crossVectors(vF, vG).dot(vE), vF.dot(vG));
+  W.premultiply(qA.setFromAxisAngle(vE, a));
+}
+const vH = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+/* A foot on the ground is flat but for its tip, whatever the shin above it is doing; one off it follows the shin. */
+function foot(rig, n, tip, yaw, free) {
+  const W = rig.W[n];
+  qA.setFromAxisAngle(Y, -yaw).multiply(qB.setFromAxisAngle(X, tip)).multiply(rig.bind.wq[n]);
+  if (free > 0) W.copy(qA.slerp(W, free)); else W.copy(qA);
+}
+
 /**
  * Pose the body. `t` holds positions in the body's frame — pelvis, spine,
  * chest, neck, head, lHand, rHand, lElbow, rElbow, lFoot, rFoot, lKnee, rKnee
  * (THREE.Vector3) — and pitch, where the head looks. Feet may be left out
  * (the legs then stand as they were bound).
+ *
+ * Optional, for a whole body seen from outside: hipR and shR, which way the
+ * hips' and the shoulders' right sides point (the spine shares the difference
+ * out between them); lTip and rTip, how each foot is tipped, and footYaw,
+ * where they point; footFree, 0..1, how far the feet hang from the shins
+ * rather than stand; limp, 0..1, how far the head hangs from the neck rather
+ * than looks where the aim is.
  */
 export function poseRig(rig, t) {
   const B = rig.bind, W = rig.W, P = rig.P;
   // the hips: up along the spine, facing forward
   P.Hips.copy(t.pelvis);
   const up = vA.subVectors(t.spine, t.pelvis).normalize();
-  const right = vB.crossVectors(up, vC.set(0, 0, 1)).normalize();
+  const right = t.hipR ? vB.copy(t.hipR).addScaledVector(up, -t.hipR.dot(up)).normalize() : vB.crossVectors(up, vC.set(0, 0, 1)).normalize();
   const back = vC.crossVectors(right, up);
   mB.makeBasis(right, up, back);
   W.Hips.setFromRotationMatrix(mB).multiply(B.wq.Hips);
   link(rig, "Spine", "Hips", vD.subVectors(t.chest, t.spine));
+  if (t.shR) twist(rig, "Spine", t, 0.33);
   link(rig, "Spine1", "Spine", vD.subVectors(t.chest, t.spine));
+  if (t.shR) twist(rig, "Spine1", t, 0.7);
   link(rig, "Spine2", "Spine1", vD.subVectors(t.neck, t.chest));
+  if (t.shR) twist(rig, "Spine2", t, 1);
   link(rig, "Neck", "Spine2", vD.subVectors(t.head, t.neck));
   // the head looks where the aim is, whatever the torso is doing
   link(rig, "Head", "Neck", null);
+  if (t.limp) qD.copy(W.Head);
   W.Head.copy(qB.setFromAxisAngle(X, (t.pitch || 0) * 0.85)).multiply(B.wq.Head);
+  if (t.limp) W.Head.slerp(qD, t.limp);
   // arms, from the collarbones
   link(rig, "LeftShoulder", "Spine2", null);
   link(rig, "RightShoulder", "Spine2", null);
@@ -141,7 +173,8 @@ export function poseRig(rig, t) {
   if (t.lFoot) {
     limb(rig, "Left", "UpLeg", "Leg", "Foot", "Hips", t.lFoot, t.lKnee, B.thigh, B.shin);
     limb(rig, "Right", "UpLeg", "Leg", "Foot", "Hips", t.rFoot, t.rKnee, B.thigh, B.shin);
-    W.LeftFoot.copy(B.wq.LeftFoot); W.RightFoot.copy(B.wq.RightFoot);
+    foot(rig, "LeftFoot", t.lTip || 0, t.footYaw || 0, t.footFree || 0);
+    foot(rig, "RightFoot", t.rTip || 0, t.footYaw || 0, t.footFree || 0);
   } else {
     for (const s of ["Left", "Right"]) { link(rig, s + "UpLeg", "Hips", null); link(rig, s + "Leg", s + "UpLeg", null); link(rig, s + "Foot", s + "Leg", null); }
   }

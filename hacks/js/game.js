@@ -243,7 +243,7 @@ export function tick(dt) {
 
 export function poseState(a) {
   const b = a.body;
-  return { x: b.x, y: b.y, z: b.z, yaw: b.yaw, pitch: b.pitch, vx: b.vx, vz: b.vz, onGround: b.onGround, crouched: b.crouched, sliding: b.sliding, climbing: b.climbing || !!b.mantle, lunge: b.lunge, eye: b.eye, phase: a.phase,
+  return { x: b.x, y: b.y, z: b.z, yaw: b.yaw, pitch: b.pitch, vx: b.vx, vy: b.vy, vz: b.vz, onGround: b.onGround, sprinting: b.sprinting, crouched: b.crouched, sliding: b.sliding, climbing: b.climbing || !!b.mantle, lunge: b.lunge, eye: b.eye, phase: a.phase,
     hook: b.hook, hx: b.hx, hy: b.hy, hz: b.hz, wallSlide: b.wallSlide, wsnx: b.wsnx, wsnz: b.wsnz };
 }
 

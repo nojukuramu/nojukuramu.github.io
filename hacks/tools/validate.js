@@ -597,6 +597,25 @@ const allJs = jsFiles.map(read).join("\n");
     check("a ray past the shoulder misses", !SK.rayBones(bones, 0.8, 1.2, 10, 0, 0, -1, 50));
     const crouched = SK.pose({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx: 0, vz: 0, onGround: true, crouched: true, eye: 1.02, phase: 0 }, "rifle");
     check("crouching lowers the head", crouched[SK.BI.head * 3 + 1] < head[1] - 0.2);
+    // a planted foot stays where it landed: walk, run, sprint, sidestep and back away, and measure what the ground sees
+    for (const [name, vx, vz, more] of [["walk", 0, -1.6], ["run", 0, -5.4], ["sprint", 0, -7.4, { sprinting: true }], ["sidestep", 4.5, 0], ["back away", 0, 3], ["creep", 0, -2.4, { eye: 1.02 }]]) {
+      const st = Object.assign({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, vx, vz, onGround: true, eye: 1.62, phase: 0 }, more);
+      const v = Math.hypot(vx, vz), out = new Float32Array(51), was = new Float32Array(51), dt = 1 / 64;
+      let slip = 0, went = 0, jump = 0, planted = 0, n = 0;
+      for (let i = 0; i < 256; i++, n++) {
+        st.x += vx * dt; st.z += vz * dt; st.phase = SK.stepPhase(st.phase, v, dt, true);
+        SK.pose(st, "rifle", out);
+        if (i) {
+          for (const f of [SK.BI.l_foot * 3, SK.BI.r_foot * 3]) if (out[f + 1] < 0.07 && was[f + 1] < 0.07) { slip += Math.hypot(out[f] - was[f], out[f + 2] - was[f + 2]); went += v * dt; planted++; }
+          for (let b = 0; b < 17; b++) jump = Math.max(jump, Math.hypot(out[b * 3] - was[b * 3] - vx * dt, out[b * 3 + 1] - was[b * 3 + 1], out[b * 3 + 2] - was[b * 3 + 2] - vz * dt));
+        }
+        was.set(out);
+      }
+      check(name + ": a planted foot does not skate, and nothing jumps", planted > 10 && slip / went < 0.06 && jump < 0.32, "slip " + (slip / went).toFixed(3) + ", furthest a bone moved in a tick " + jump.toFixed(3) + " m, planted " + planted);
+    }
+    const again = { x: 3, y: 1, z: -2, yaw: 0.7, pitch: -0.2, vx: 3, vy: 1, vz: 2, onGround: false, eye: 1.5, phase: 2.2 };
+    SK.pose(again, "pistol"); const p1 = SK.pose(again, "rifle"); SK.pose({ ...again, sliding: true }, "melee"); const p2 = SK.pose(again, "rifle");
+    check("the same state is always the same pose, whatever was posed before it", p1.every((v, i) => v === p2[i] && isFinite(v)));
     const np = SK.nutPoint(bones);
     const front = SK.rayBones(bones, np[0], np[1], np[2] - 10, 0, 0, 1, 50), back = SK.rayBones(bones, np[0], np[1], np[2] + 10, 0, 0, -1, 50);
     const facing = bones[SK.BI.head * 3 + 2] < 0.5;     // the standing body above faces -z
