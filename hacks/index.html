@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Hacks">
 <link rel="stylesheet" href="css/game.css">
 <!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. Bumping it is what publishes an update. -->
-<script>window.HK_VERSION = "16";</script>
+<script>window.HK_VERSION = "17";</script>
 <script type="importmap">{"imports":{"three":"./vendor/build/three.module.min.js"}}</script>
 </head>
 <body class="atTitle">
@@ -149,6 +149,7 @@
       <div class="setrow"><label for="stSens">Mouse sensitivity <b id="stSensN" class="num"></b></label><input type="range" id="stSens" min="0.2" max="8" step="0.1"></div>
       <div class="setrow"><label for="stAds">Aiming sensitivity <b id="stAdsN" class="num"></b></label><input type="range" id="stAds" min="0.2" max="2" step="0.05"></div>
       <div class="setrow"><label for="stFov">Field of view <b id="stFovN" class="num"></b></label><input type="range" id="stFov" min="70" max="120" step="1"></div>
+      <div class="setrow"><label for="stCamMotion">Camera motion <button class="info" data-info="motion" aria-label="Camera motion"><i data-icon="info"></i></button> <b id="stCamMotionN" class="num"></b></label><input type="range" id="stCamMotion" min="0" max="1.5" step="0.1"></div>
       <label class="tog"><input type="checkbox" id="stFovFx"><span>Widen the view at speed and in a slide</span></label>
       <label class="tog"><input type="checkbox" id="stInvert"><span>Invert looking up and down</span></label>
       <div class="field"><label>Keys: hold or toggle <button class="info" data-info="modes" aria-label="Hold, toggle and mixed"><i data-icon="info"></i></button></label><div id="stKeyModes" class="modes" data-src="keyModes"></div></div>

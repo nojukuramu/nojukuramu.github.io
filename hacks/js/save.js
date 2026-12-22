@@ -17,6 +17,8 @@ const KEY = "hacks:v1";
 export const MAX_HACKS = 40;
 export const MAX_CODE = 100000;
 
+/* Somebody whose device asks for less motion starts with little of it. */
+function calm() { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } }
 export const DEFAULT_SETTINGS = {
   sens: 1.6, invertY: false, fov: 95, adsSens: 0.8,
   keyModes: KEY_MODES,       // per action: hold | toggle | mixed (sprint: or always) — controls.js MODAL
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS = {
   master: 0.8, sfx: 0.9, voice: 0.9,   // voice: the announcer
   showSpeed: true, showFps: false,
   fovFx: true,               // the view widens at speed and in a slide
+  camMotion: calm() ? 0.3 : 1,   // how much running, reloads and hits move the view (camfx.js); 0 is none
   crosshair: "#ffffff",
   pauseEditing: true,        // solo play pauses while the hacks panel is open
   touchLook: 1.0,
@@ -77,6 +80,7 @@ function clean(raw) {
   S.sens = clampN(s.sens, 0.1, 10, S.sens);
   S.fov = clampN(s.fov, 70, 120, S.fov);
   S.adsSens = clampN(s.adsSens, 0.2, 2, S.adsSens);
+  S.camMotion = clampN(s.camMotion, 0, 1.5, S.camMotion);
   S.master = clampN(s.master, 0, 1, S.master);
   S.sfx = clampN(s.sfx, 0, 1, S.sfx);
   S.voice = clampN(s.voice, 0, 1, S.voice);

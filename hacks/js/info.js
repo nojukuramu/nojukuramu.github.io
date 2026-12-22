@@ -27,6 +27,13 @@ const TOPICS = {
       "<p>Hacks can read everything, but can only ever change <i>you</i>. There is no way for a hack to touch " +
       "another player, anyone's health, or the score.</p>"
   },
+  motion: {
+    title: "Camera motion",
+    body:
+      "<p>How much your body moves your view: the bob of a run, leaning into a strafe, a slide's rumble, a glance down at a reload, the stagger when your shield breaks.</p>" +
+      "<p>It never moves your aim. Whenever you can fire, the middle of the screen is where the shot goes, and aiming down sights quiets nearly all of it.</p>" +
+      "<p>At 0 the view holds still. If moving pictures make you queasy, start there, and turn off <b>Widen the view at speed</b> too.</p>"
+  },
   howto: {
     title: "How to play",
     body:

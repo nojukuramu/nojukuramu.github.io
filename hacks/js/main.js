@@ -130,10 +130,7 @@ on("tracer", (a, o, h, gun) => {
   // a round that went on through a body starts its next stretch where it came out
   const mine = a === S.me && !(S.hackView && S.hackView.thirdPerson) && !h.from;
   render.tracer(h.from || [a.bones[30], a.bones[31], a.bones[32]], [h.x, h.y, h.z], h.actor ? 0xff9a7a : 0xffd98a, mine, h.from ? null : a.id);
-  if (h.actor) render.burst(h.x, h.y, h.z, 6, 0xff5f5f, 3);
-  else if (h.world) render.burst(h.x, h.y, h.z, 4, 0xffd070, 3);
 });
-on("impact", (p, h) => render.burst(h.x, h.y, h.z, h.actor ? 10 : 6, h.actor ? 0xff5f5f : 0xffe0a0, 4));
 on("fired", (a, e) => { if (a === S.me) render.vmFire(e); });
 on("arms", (a, e) => {
   if (a !== S.me) return;
@@ -146,7 +143,6 @@ on("move", (a, ev) => {
   if (a !== S.me) return;
   if (ev === "land") render.landDip(a.body.landSpeed);
   if (ev === "jump" || ev === "walljump") render.vmJump();
-  if (ev === "pad") render.burst(a.body.x, a.body.y, a.body.z, 20, 0x6dffa0, 6);
 });
 on("died", (b) => { if (b.alive === false) render.burst(b.body.x, b.body.y + 1, b.body.z, 24, 0xff5f5f, 5); });
 on("matchEnd", () => input.unlock());

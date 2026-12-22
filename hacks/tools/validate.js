@@ -235,6 +235,38 @@ const allJs = jsFiles.map(read).join("\n");
   const idle = (yaw) => ({ fwd: 0, side: 0, yaw: yaw || 0, pitch: 0, buttons: 0 });
   function run(p, ticks, cmdf, W, o) { for (let i = 0; i < ticks; i++) { pmove(W || flat, p, cmdf(i, p), TICK, o || {}); p.ev.length = 0; } return p; }
 
+  section("Behaviour: the camera moves, the aim does not");
+  {
+    const CF = await imp("js/camfx.js"), rest = [0, 0, 0, 0, 0, 0], F = CF.feel;
+    // every way of moving and everything that can happen to you, with the trigger live throughout
+    const stir = (motion, ads, fps, secs) => {
+      CF.reset(); F.gait = 0;
+      const b = newBody(0, 0, 0, 0); let turned = 0, off = 0, roll = 0, bad = 0, yaw = 0, moved = 0;
+      for (let i = 0; i < secs * fps; i++) {
+        const t = i / fps, leg = Math.floor(t) % 8, fresh = Math.floor(t) !== Math.floor(t - 1 / fps);
+        Object.assign(b, { onGround: leg !== 4 && leg !== 5, sprinting: leg === 1, sliding: leg === 2, climbing: leg === 5, lunge: leg === 6 ? 1 : 0, lungeCharge: 1, hook: leg === 7 ? 2 : 0, hx: 9, hy: 9, hz: 0, vx: leg === 3 ? 7 : 1, vy: leg === 4 ? -20 : 0, vz: leg === 0 ? 0 : -9, landSpeed: 15 });
+        if (fresh) { CF.moved(["jump", "land", "slide", "walljump", "pad", "lunge", "mantle", "land"][leg], b); CF.shot(3.3); CF.hurt(80, leg % 2 ? 1 : -1, 0.2); if (leg === 3) CF.shieldBroke(); if (leg === 6) CF.shieldUp(); }
+        yaw += Math.sin(t * 5) * 4 / fps;
+        CF.stepFeel(1 / fps, b, ads, rest, false, yaw, motion);
+        turned = Math.max(turned, Math.abs(F.pitch), Math.abs(F.yaw)); off = Math.max(off, Math.hypot(F.x, F.y, F.z)); roll = Math.max(roll, Math.abs(F.roll)); moved += Math.abs(F.y) + Math.abs(F.roll);
+        for (const k in F) if (!isFinite(F[k])) bad++;
+      }
+      return { turned, off, roll, bad, moved };
+    };
+    const full = stir(1.5, 0, 60, 24), slow = stir(1, 0, 5, 24), none = stir(0, 0, 60, 24), aimed = stir(1, 1, 60, 24);
+    check("while you can fire, nothing turns the view off where the shot goes", full.turned === 0 && slow.turned === 0, full.turned + " " + slow.turned);
+    check("and the eye is never carried more than a hand's width, nor rolled past 14 degrees", full.off > 0.03 && full.off < 0.18 && full.roll <= 0.2401, full.off.toFixed(3) + " m, " + full.roll.toFixed(3) + " rad");
+    check("a slide show of a frame rate does not blow it up", slow.bad === 0 && full.bad === 0);
+    check("Camera motion at 0 holds the view still", none.off === 0 && none.roll === 0 && none.turned === 0);
+    check("aiming quiets it: the eye stays on the sights", aimed.off === 0 && aimed.roll < full.roll, aimed.off.toFixed(4));
+    CF.reset();
+    const b = newBody(0, 0, 0, 0); b.onGround = true;
+    for (let i = 0; i < 60; i++) CF.stepFeel(1 / 60, b, 0, [-0.045, 0.09, 0, 0.34, -0.14, -0.46], true, 0, 1);
+    const glance = Math.abs(F.pitch) + Math.abs(F.roll);
+    for (let i = 0; i < 9; i++) CF.stepFeel(1 / 60, b, 0, rest, false, 0, 1);
+    check("a reload draws your eye down to it, and gives it back within 0.15 s", glance > 0.03 && Math.abs(F.pitch) < 5e-4 && Math.abs(F.yaw) < 5e-4, glance.toFixed(3) + " then " + F.pitch.toFixed(5));
+  }
+
   section("Behaviour: brushes");
   {
     const t = trace(flat, 0, 5, 0, 0, -5, 0, 0.4, 0.9, 0.4);

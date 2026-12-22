@@ -39,8 +39,10 @@ import { save } from "./save.js";
 import { clamp, damp, mulberry32 } from "./util.js";
 import { loadModels } from "./models.js";
 import { initFigures, syncFigures, hideFigures, figureQuality, muzzleOf } from "./figures.js";
-import { vScene, vCam, updateViewmodel, vmVisible, vmScoped, muzzleWorld, hookHandWorld } from "./viewmodel.js";
-import { initWorldFx, updateWorldFx } from "./worldfx.js";
+import { vScene, vCam, updateViewmodel, vmVisible, vmScoped, muzzleWorld, hookHandWorld, hands6, kickOf } from "./viewmodel.js";
+import * as camfx from "./camfx.js";
+import { initWorldFx, updateWorldFx, smokeTexture } from "./worldfx.js";
+import { shieldHit } from "./shieldfx.js";
 import { groundSurface, GROUND_GLSL, hazardFrames } from "./ground.js";
 import { initWater, updateWater, renderMirror, waterMirror, wetTexture, waterTime, WET_FLOOR, inWater, splash } from "./water.js";
 import { initTorrent, torrentTier } from "./torrent.js";
@@ -502,42 +504,63 @@ export function tracer(from, to, color, mine, who) {
   T.m.visible = true; T.t = 0.08;
   if (mine) { muzzleLight.position.copy(camera.position); muzzleLight.intensity = 14; }
 }
-const SPARKS = 400;
-const sparkGeo = new THREE.BufferGeometry();
-const sparkPos = new Float32Array(SPARKS * 3), sparkCol = new Float32Array(SPARKS * 3);
-const sparkVel = new Float32Array(SPARKS * 3), sparkLife = new Float32Array(SPARKS);
-sparkGeo.setAttribute("position", new THREE.BufferAttribute(sparkPos, 3));
-sparkGeo.setAttribute("color", new THREE.BufferAttribute(sparkCol, 3));
-const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.07, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-sparks.frustumCulled = false;
+/* Sparks: each a streak, drawn as long as it is fast, so a burst reads as something thrown and not as confetti. One
+   draw for all of them: a square per spark, stretched on the screen along the way it is going. */
+const SPARKS = 520;
+const sparkGeo = new THREE.InstancedBufferGeometry();
+sparkGeo.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+sparkGeo.setIndex([0, 1, 2, 0, 2, 3]); sparkGeo.instanceCount = SPARKS;
+const sparkPos = new Float32Array(SPARKS * 3), sparkCol = new Float32Array(SPARKS * 3), sparkVel = new Float32Array(SPARKS * 3);
+const sparkLife = new Float32Array(SPARKS), sparkFull = new Float32Array(SPARKS).fill(1), sparkK = new Float32Array(SPARKS);
+for (const [n, d, k] of [["at", sparkPos, 3], ["vel", sparkVel, 3], ["col", sparkCol, 3], ["k", sparkK, 1]]) sparkGeo.setAttribute(n, new THREE.InstancedBufferAttribute(d, k).setUsage(THREE.DynamicDrawUsage));
+const sparks = new THREE.Mesh(sparkGeo, new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `attribute vec3 at, vel, col; attribute float k; varying vec3 vC; varying vec2 q;
+    void main() {
+      if (k <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      vec4 a = viewMatrix * vec4(at, 1.0), b = viewMatrix * vec4(at - vel * 0.026, 1.0);
+      vec2 d = a.xy - b.xy; float l = length(d); d = l > 1e-4 ? d / l : vec2(0.0, 1.0);
+      float w = max(0.011 * (0.35 + 0.65 * k), -a.z * 0.0011);
+      vec4 p = position.y > 0.5 ? a : b; p.xy += (vec2(-d.y, d.x) * position.x + d * (position.y * 2.0 - 1.0)) * w;
+      vC = col * min(1.0, k * 2.2); q = vec2(position.x, position.y); gl_Position = projectionMatrix * p;
+    }`,
+  fragmentShader: `varying vec3 vC; varying vec2 q;
+    void main() { float a = (1.0 - q.x * q.x) * q.y; gl_FragColor = vec4((vC + a * a * 0.35) * 2.4, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      gl_FragColor.rgb *= a;
+    }`
+}));
+sparks.frustumCulled = false; sparks.renderOrder = 4;
 scene.add(sparks);
 let sparkI = 0;
-export function burst(x, y, z, n, color, speed) {
-  const c = new THREE.Color(color || 0xffd070);
+const sparkC = new THREE.Color();
+/** n sparks at up to `speed`. Give a direction and they leave that way in a cone; `life` stretches how long they last. */
+export function burst(x, y, z, n, color, speed, nx, ny, nz, life) {
+  const c = sparkC.set(color || 0xffd070), aimed = !!(nx || ny || nz);
   for (let k = 0; k < n; k++) {
-    const i = sparkI++ % SPARKS;
+    const i = sparkI++ % SPARKS, r = Math.random;
+    const s = (speed || 4) * (0.3 + r());
+    let vx = (r() - 0.5) * s, vy = r() * s, vz = (r() - 0.5) * s;
+    if (aimed) { vx = vx * 1.1 + nx * s * 0.65; vy = (vy - s * 0.5) * 1.1 + ny * s * 0.65; vz = vz * 1.1 + nz * s * 0.65; }
     sparkPos[i * 3] = x; sparkPos[i * 3 + 1] = y; sparkPos[i * 3 + 2] = z;
-    const s = (speed || 4) * (0.3 + Math.random());
-    sparkVel[i * 3] = (Math.random() - 0.5) * s; sparkVel[i * 3 + 1] = Math.random() * s; sparkVel[i * 3 + 2] = (Math.random() - 0.5) * s;
-    sparkCol[i * 3] = c.r; sparkCol[i * 3 + 1] = c.g; sparkCol[i * 3 + 2] = c.b;
-    sparkLife[i] = 0.35 + Math.random() * 0.3;
+    sparkVel[i * 3] = vx; sparkVel[i * 3 + 1] = vy; sparkVel[i * 3 + 2] = vz;
+    const v = 0.7 + r() * 0.5;
+    sparkCol[i * 3] = c.r * v; sparkCol[i * 3 + 1] = c.g * v; sparkCol[i * 3 + 2] = c.b * v;
+    sparkLife[i] = sparkFull[i] = (0.25 + r() * 0.35) * (life || 1);
   }
 }
 /* Puffs: dust off a wall, a red mist off a body. Soft sprites that grow and fade. */
-const puffTex = (() => {
-  const c = document.createElement("canvas"); c.width = c.height = 64;
-  const g = c.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, "rgba(255,255,255,0.9)"); r.addColorStop(0.5, "rgba(255,255,255,0.35)"); r.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-})();
+const puffTex = smokeTexture();
 const PUFFS = [];
 for (let i = 0; i < 96; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); PUFFS.push({ s, t: 0, life: 1, grow: 1, vy: 0 }); }
 let puffI = 0;
-export function puff(x, y, z, color, size, life) {
+/** A puff of dust or smoke; (vx, vz) blows it along the ground, slowing. */
+export function puff(x, y, z, color, size, life, vx, vz) {
   const P = PUFFS[puffI++ % PUFFS.length];
   P.s.position.set(x, y, z); P.s.material.color.setHex(color); P.s.visible = true;
-  P.t = 0; P.life = life || 0.5; P.size = size || 0.4; P.vy = 0.4;
+  P.t = 0; P.life = life || 0.5; P.size = size || 0.4; P.vy = 0.4; P.vx = vx || 0; P.vz = vz || 0; P.spin = (Math.random() - 0.5) * 1.6;
+  P.s.material.rotation = Math.random() * 6.28;
 }
 /* Holes where shots meet walls: a pool of small dark discs laid on the surface. */
 const holeTex = (() => {
@@ -567,20 +590,22 @@ export function hole(x, y, z, nx, ny, nz) {
 function updateEffects(dt) {
   for (const T of TRACERS) if (T.m.visible) { T.t -= dt; T.m.material.opacity = Math.max(0, T.t / 0.08) * 0.85; if (T.t <= 0) T.m.visible = false; }
   for (let i = 0; i < SPARKS; i++) {
-    if (sparkLife[i] <= 0) { sparkPos[i * 3 + 1] = -999; continue; }
-    sparkLife[i] -= dt;
+    if (sparkLife[i] <= 0) { sparkK[i] = 0; continue; }
+    sparkLife[i] -= dt; sparkK[i] = Math.max(0, sparkLife[i] / sparkFull[i]);
     sparkVel[i * 3 + 1] -= 12 * dt;
     sparkPos[i * 3] += sparkVel[i * 3] * dt; sparkPos[i * 3 + 1] += sparkVel[i * 3 + 1] * dt; sparkPos[i * 3 + 2] += sparkVel[i * 3 + 2] * dt;
   }
-  sparkGeo.attributes.position.needsUpdate = true;
-  sparkGeo.attributes.color.needsUpdate = true;
+  for (const n of ["at", "vel", "col", "k"]) sparkGeo.attributes[n].needsUpdate = true;
   for (const P of PUFFS) {
     if (!P.s.visible) continue;
     P.t += dt;
     const k = P.t / P.life;
     if (k >= 1) { P.s.visible = false; continue; }
     P.s.scale.setScalar(P.size * (0.5 + k * 1.2));
-    P.s.position.y += P.vy * dt;
+    const slow = Math.exp(-3.5 * dt);
+    P.vx *= slow; P.vz *= slow;
+    P.s.position.x += P.vx * dt; P.s.position.y += P.vy * dt; P.s.position.z += P.vz * dt;
+    P.s.material.rotation += P.spin * dt;
     P.s.material.opacity = (1 - k) * 0.7;
   }
   for (const H of HOLES) if (H.m.visible) { H.t -= dt; if (H.t < 2) H.m.material.opacity = Math.max(0, H.t / 2); if (H.t <= 0) H.m.visible = false; }
@@ -668,21 +693,22 @@ function placeCamera(alpha, dt) {
   if (!a.alive) { spectate(a, alpha, dt); return; }
   cam.spec = null;
   const p = renderPos(a, alpha);
-  const b = a.body;
+  const b = a.body, A = a.arms, g = gunOf(A);
+  // how the eye is carried: the run, the lean, the jolts, the glance down at a reload (camfx.js)
+  const motion = save.settings.camMotion, F = camfx.stepFeel(dt, b, A.ads, hands6.v, hands6.busy, S.view.yaw, motion);
   // the landing spring: pushed down, pulled back up past level, settling
   cam.dipV += (-cam.dip * 160 - cam.dipV * 14) * dt;
   cam.dip = clamp(cam.dip + cam.dipV * dt, -0.08, 0.3);
   cam.punch = damp(cam.punch, 0, 12, dt);
   // trauma shake: squared, so a small knock barely moves and a blast at your feet rattles
   cam.trauma = Math.max(0, cam.trauma - dt * 1.4);
-  const tr = cam.trauma * cam.trauma, tt = performance.now() / 1000;
+  const tr = cam.trauma * cam.trauma * Math.min(1, motion), tt = performance.now() / 1000;
   const tx = tr * (Math.sin(tt * 47) * 0.6 + Math.sin(tt * 31.7) * 0.4) * 0.05, ty = tr * (Math.sin(tt * 41.3 + 2) * 0.6 + Math.sin(tt * 27.1) * 0.4) * 0.05, trz = tr * Math.sin(tt * 37.9 + 4) * 0.06;
   // over a ledge: the head ducks towards the hands as you pull up, and comes back as you roll over
   const mk = mantleOf(b), mantleDip = mk > 0 ? Math.sin(mk * Math.PI) : 0;
-  const eye = p[1] + b.eye - cam.dip - mantleDip * 0.12;
+  const eye = p[1] + b.eye - cam.dip * Math.min(1, motion) - mantleDip * 0.12;
   const hs = Math.hypot(b.vx, b.vz);
   const yaw = S.view.yaw, pitch = S.view.pitch;
-  const A = a.arms, g = gunOf(A);
   // a scope shakes while its bolt is worked: seen, never aimed — S.view, where the next shot goes, is untouched
   const bolt = boltOf(A);
   const shake = bolt > 0 && g && g.bolt ? (bolt < 0.12 ? 1 - bolt / 0.12 * 0.4 : Math.sin(Math.min(1, (bolt - 0.12) / 0.8) * Math.PI) * 0.6) * g.bolt * A.ads : 0;
@@ -693,13 +719,13 @@ function placeCamera(alpha, dt) {
   const r = [Math.cos(yaw), -Math.sin(yaw)];
   const rideSide = b.wallSlide ? (b.wsnx * r[0] + b.wsnz * r[1] < 0 ? 1 : -1) : 0;
   cam.ride = damp(cam.ride, rideSide, rideSide ? 9 : 5, dt);
-  cam.roll = damp(cam.roll, (b.sliding ? 0.06 : 0) + mantleDip * 0.05, 8, dt);
-  camera.rotation.set(pitch + cam.punch + cam.shakeY + ty - mantleDip * 0.16, yaw + cam.shakeX + tx, cam.roll + cam.ride * 0.17 + trz);
+  cam.roll = damp(cam.roll, mantleDip * 0.05, 8, dt);
+  camera.rotation.set(pitch + cam.punch + cam.shakeY + ty - mantleDip * 0.16 + F.pitch, yaw + cam.shakeX + tx + F.yaw, cam.roll + cam.ride * 0.17 + trz + F.roll);
   if (hv.thirdPerson) {
     const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
     const T = camTrace(world(), p[0], eye, p[2], p[0] - f[0] * 3.2, eye - f[1] * 3.2 + 0.4, p[2] - f[2] * 3.2);
     camera.position.set(p[0] + (T.x - p[0]) * 0.92, eye + (T.y - eye) * 0.92, p[2] + (T.z - p[2]) * 0.92);
-  } else camera.position.set(p[0], eye, p[2]);
+  } else camera.position.set(p[0] + r[0] * F.x + Math.sin(yaw) * F.z, eye + F.y, p[2] + r[1] * F.x + Math.cos(yaw) * F.z);
   const base = hv.fov || save.settings.fov;
   const zoom = zoomOf(A);
   cam.fovAdd = damp(cam.fovAdd, (b.sprinting ? 4 : 0) + clamp((hs - 8) * 0.7, 0, 12) + (b.lunge === LUNGE.DASH ? 6 : 0) + (b.wallSlide ? 4 : 0), 5, dt);
@@ -707,7 +733,7 @@ function placeCamera(alpha, dt) {
   const slideWant = b.sliding ? clamp(3 + (hs - PM.slideStart) * 1.2, 3, 16) : 0;
   cam.slide = damp(cam.slide, slideWant, slideWant > cam.slide ? 10 : 3, dt);
   cam.slideKick = Math.max(0, cam.slideKick - dt * 3);
-  const widen = save.settings.fovFx ? Math.min(24, cam.fovAdd + cam.slide + cam.slideKick * 5) : 0;
+  const widen = save.settings.fovFx ? Math.min(24, cam.fovAdd + cam.slide + cam.slideKick * 5) + F.fov : 0;
   camera.fov = vfov((base + widen * (1 - A.ads)) / zoom);
   camera.updateProjectionMatrix();
   S.cam.x = camera.position.x; S.cam.y = camera.position.y; S.cam.z = camera.position.z;
@@ -718,7 +744,7 @@ function spectate(a, alpha, dt) {
   const target = S.spectate && S.spectate.alive ? S.spectate : a;
   const p = renderPos(target, alpha), b = target.body;
   const fresh = cam.spec !== target;
-  if (fresh) { cam.spec = target; cam.specYaw = target === a ? S.view.yaw : b.yaw; cam.specPitch = -0.25; cam.fovAdd = 0; cam.slide = 0; cam.slideKick = 0; cam.punch = 0; cam.dip = 0; cam.dipV = 0; cam.ride = 0; cam.roll = 0; }
+  if (fresh) { cam.spec = target; cam.specYaw = target === a ? S.view.yaw : b.yaw; cam.specPitch = -0.25; cam.fovAdd = 0; cam.slide = 0; cam.slideKick = 0; cam.punch = 0; cam.dip = 0; cam.dipV = 0; cam.ride = 0; cam.roll = 0; camfx.reset(); }
   // their facing, softened, and a gentle look down at them: never their scope, never upside down
   if (target !== a) cam.specYaw += wrapA(b.yaw - cam.specYaw) * Math.min(1, dt * 3);
   cam.specPitch = damp(cam.specPitch, clamp(-0.22 - (b.pitch || 0) * 0.15, -0.45, -0.05), 3, dt);
@@ -765,7 +791,7 @@ export function viewProjection() {
 /* ---------------------------------------------------------------
    A frame
    --------------------------------------------------------------- */
-let booted = false, clockT = 0;
+let booted = false, clockT = 0, drawnAt = 1;
 function boot() {
   booted = true;
   initFigures(scene);
@@ -773,13 +799,30 @@ function boot() {
   loadModels();
   // a round that meets water throws it up, and leaves no hole to see
   const wet = (h) => { if (!h.world || !inWater(h.x, h.y, h.z)) return false; splash(h.x, h.z, 0.45, h.y); emit("splash", { body: h }, 0.4); return true; };
-  on("tracer", (a, o, h) => { if (wet(h)) return; if (h.world && h.nx !== undefined) { hole(h.x, h.y, h.z, h.nx, h.ny, h.nz); puff(h.x + h.nx * 0.05, h.y + h.ny * 0.05, h.z + h.nz * 0.05, 0xb9b2a6, 0.35, 0.45); } else if (h.actor) puff(h.x, h.y, h.z, 0xb3202a, 0.3, 0.35); });
+  on("tracer", (a, o, h) => { if (wet(h)) return; if (h.world && h.nx !== undefined) { hole(h.x, h.y, h.z, h.nx, h.ny, h.nz); puff(h.x + h.nx * 0.05, h.y + h.ny * 0.05, h.z + h.nz * 0.05, 0xb9b2a6, 0.35, 0.45); } else if (h.actor) bleed(h, o, 0.3, 0.35, 6); if (h.world && h.nx !== undefined) burst(h.x, h.y, h.z, 7, 0xffd070, 5, h.nx, h.ny, h.nz); });
   on("move", (a, ev) => { if (a === S.me && ev === "slide") cam.slideKick = 1; });
-  on("impact", (p, h) => { if (wet(h)) return; if (h.world && h.nx !== undefined) hole(h.x, h.y, h.z, h.nx, h.ny, h.nz); puff(h.x, h.y, h.z, h.actor ? 0xb3202a : 0xb9b2a6, 0.6, 0.6); });
-  initWorldFx(scene, { burst, puff });
+  on("impact", (p, h) => { if (wet(h)) return; if (h.world && h.nx !== undefined) hole(h.x, h.y, h.z, h.nx, h.ny, h.nz); if (h.actor) bleed(h, [h.x - p.vx, h.y - p.vy, h.z - p.vz], 0.6, 0.6, 10); else { puff(h.x, h.y, h.z, 0xb9b2a6, 0.6, 0.6); burst(h.x, h.y, h.z, 14, 0xffe0a0, 7, h.nx, h.ny, h.nz); } });
+  initWorldFx(scene, { burst, puff, wet: inWater, posOf: (a) => renderPos(a, drawnAt) });
   // a blast shakes you the more the nearer it is; your own cannon kicks
-  on("explosion", (e) => { if (e.y < 2 && inWater(e.x, 0, e.z)) splash(e.x, e.z, 1.5); const d = Math.hypot(e.x - camera.position.x, e.y - camera.position.y, e.z - camera.position.z); shake(clamp(1.15 - d / (e.r * 3.2), 0, 1) * 0.95); });
-  on("fired", (a, e) => { if (a === S.me && e.gun === "cannon") shake(0.28); });
+  on("explosion", (e) => { if (e.y < 2 && inWater(e.x, 0, e.z)) splash(e.x, e.z, 1.5); const d = Math.hypot(e.x - camera.position.x, e.y - camera.position.y, e.z - camera.position.z); shake(clamp(1.15 - d / (e.r * 3.2), 0, 1) * 0.95); camfx.tear(1 - d / (e.r * 2.5)); });
+  on("fired", (a, e) => { if (a !== S.me) return; camfx.shot(kickOf(e.gun)); if (e.gun === "cannon") shake(0.28); });
+  on("move", (a, ev) => { if (a === S.me) camfx.moved(ev, a.body); });
+  on("hurt", (b, dmg, by) => {
+    if (b !== S.me) return;
+    const src = S.actors.find((x) => x.id === by), dx = src ? src.body.x - b.body.x : 0, dz = src ? src.body.z - b.body.z : 0, l = Math.hypot(dx, dz) || 1, c = Math.cos(S.view.yaw), s = Math.sin(S.view.yaw);
+    camfx.hurt(dmg, (dx * c - dz * s) / l, (-dx * s - dz * c) / l);
+  });
+  on("shieldBreak", (b) => { if (b === S.me) { camfx.shieldBroke(); shake(0.55); } });
+  on("shieldUp", (a) => { if (a === S.me) camfx.shieldUp(); });
+  on("medals", camfx.kill);
+  on("spawn", (a) => { if (a === S.me) camfx.reset(); });
+}
+/* A round meets a body: its shield lights and nothing is spilt, or it goes in, and out the far side. */
+function bleed(h, from, size, life, n) {
+  const dx = h.x - from[0], dy = h.y - from[1], dz = h.z - from[2], l = Math.hypot(dx, dy, dz) || 1;
+  if (shieldHit(h.actor, h.x, h.y, h.z, dx / l, dy / l, dz / l)) return;
+  puff(h.x, h.y, h.z, 0xb3202a, size, life);
+  burst(h.x, h.y, h.z, n, 0xff3a3a, 4, dx / l, dy / l + 0.2, dz / l);
 }
 /* The world, onto the screen: the water's mirror first, then the arena, through the high tier's air if it is on.
    A frame that draws the whole arena's shadows leaves the bodies out: they move, and that map does not. */
@@ -789,7 +832,7 @@ function drawWorld() {
     if (lamps.baking()) hideFigures();
   }
   renderMirror(renderer, scene, camera);
-  if (post) { post.render(scene, camera, lamps, clockT); return; }
+  if (post) { post.render(scene, camera, lamps, clockT, S.mode === "play" ? camfx.feel.warp * Math.min(1, save.settings.camMotion) : 0); return; }
   renderer.clear();
   renderer.render(scene, camera);
 }
@@ -800,13 +843,14 @@ export function frame(alpha, dt) {
   watchFrameRate(dt);
   clockT += dt;
   if (!mapGroup) buildArena();
+  drawnAt = alpha;
   placeCamera(alpha, dt);
   syncFigures(alpha, dt);
   updateViewmodel(dt, camera.aspect, S.cam.zoom || 1);
   updateEffects(dt);
   updateRounds(dt);
   updateRopes();
-  updateWorldFx(dt, alpha);
+  updateWorldFx(dt, alpha, camera);
   updatePads(clockT);
   updateWater(dt);
   updatePlants(dt, camera);
@@ -833,7 +877,7 @@ export function idle(t, dt) {
   hideFigures();
   for (const R of ropes) { R.line.visible = false; R.head.visible = false; }
   updateEffects(dt);
-  updateWorldFx(dt, 1);
+  updateWorldFx(dt, 1, camera);
   updatePads(clockT);
   updateWater(dt);
   updatePlants(dt, camera);

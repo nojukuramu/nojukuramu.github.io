@@ -39,7 +39,8 @@ import { S } from "./state.js";
 import { GUNS, gunOf, grappleOut, utilOut } from "./weapons.js";
 import { LUNGE, HOOK, mantleOf } from "./movement.js";
 import { utilModel } from "./worldfx.js";
-import { clamp, damp, wrapAngle } from "./util.js";
+import { clamp, damp, wrapAngle, bank, spring } from "./util.js";
+import { feel } from "./camfx.js";
 import { gunCopy, humanCopy, paint, bodyMaterial, hasHuman, onModels } from "./models.js";
 import { makeRig, poseRig } from "./rig.js";
 
@@ -437,32 +438,34 @@ function play(name, dur) { MV.name = name; MV.t = 0; MV.dur = dur || MOVES[name]
 /* ---------------------------------------------------------------
    Springs: what has weight
    --------------------------------------------------------------- */
-/* A bank of six springs, the same six offsets as a key. Stepped finely, so a long frame cannot make them blow up. */
-const bank = (k, c) => ({ x: [0, 0, 0, 0, 0, 0], v: [0, 0, 0, 0, 0, 0], to: [0, 0, 0, 0, 0, 0], k, c });
+/* Banks of six springs, the same six offsets as a key (util.js; camfx.js shakes the view with the same ones). */
 // a shot, a landing: stiff and a little under-damped, so it rings back past level once and settles
 const SPR = bank([300, 340, 380, 420, 300, 300], [20, 22, 22, 21, 18, 18]);
 // the gun's own inertia: it trails a turn and a change of direction, softly, barely overshooting as you stop
 const LAG = bank([120, 120, 110, 130, 130, 90], [17, 17, 17, 18, 18, 15]);
 // a long burst or a big shot pushes you off the line, slowly given and slowly taken back
 const PUSH = bank([60, 60, 60, 60, 60, 60], [15, 15, 15, 15, 15, 15]);
-function spring(B, dt, stiff) {
-  const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n, d = Math.sqrt(stiff);
-  for (let s = 0; s < n; s++) for (let j = 0; j < 6; j++) { B.v[j] += ((B.to[j] - B.x[j]) * B.k[j] * stiff - B.v[j] * B.c[j] * d) * h; B.x[j] += B.v[j] * h; }
-}
 /* Per gun: how hard a shot shoves back (m/s), flips up (rad/s) and twists; which way it likes to roll; how quickly
    it comes back (1 is a rifle's: a light pistol snaps, a .50 takes its time); and how much of it pushes you. */
 const KICK = {
   wasp: [0.9, 10, 2, 1.5, 1.5, 0.05], brick: [1.8, 21, 4, 4, 0.75, 0.25], hornet: [0.6, 4, 2.5, 0.8, 1.35, 0.06], kestrel: [0.9, 6, 2.2, 1.2, 1, 0.08],
   mauler: [2.4, 15, 4, 3, 0.65, 0.4], talon: [2.5, 14, 3, 2.5, 0.55, 0.45], condor: [3.3, 19, 5, 4, 0.4, 0.7], cannon: [3.6, 22, 6, -4, 0.45, 0.8]
 };
+/** How hard a gun shoves, a rifle being about 1: the view takes its share (camfx.js). */
+export const kickOf = (gun) => (KICK[gun] || [1])[0];
+/* How far the keys have carried what you hold from its rest, all of them together, and whether the hands are too
+   busy with it for the trigger to work: the head follows them (camfx.js). */
+export const hands6 = { v: [0, 0, 0, 0, 0, 0], busy: false };
+const carry6 = (m, w, busy) => { hands6.busy = hands6.busy || busy; for (let j = 0; j < 6; j++) hands6.v[j] += m[j] * w; };
+const restHands = () => { hands6.busy = false; hands6.v.fill(0); };
 /* How heavy each thing is to swing about: scales how far it trails. */
 const HEFT = { wasp: 0.7, brick: 0.9, hornet: 0.85, mauler: 1.15, talon: 1.3, condor: 1.55, cannon: 1.4, lancer: 1.2, grapple: 0.8 };
 
 /* ---------------------------------------------------------------
    Every frame
    --------------------------------------------------------------- */
-const V = { bob: 0, lastYaw: 0, lastPitch: 0, flashT: 0, swing: 0, swapT: 0, key: "", sprint: 0, air: 0, slide: 0, rush: 0, rushT: 0, hook: 0, stop: 0, wasGround: true, ride: 0, climb: 0, mantle: 0,
-  crouch: 0, wasCrouch: false, wasSlide: false, wasHook: 0, breath: 0, stiff: 1, away: 0, awayDur: 0, awayKey: "", combo: 0, comboT: 0, drawn: true, step: 0, shot: 9, chamber: 0, brassOut: true };
+const V = { lastYaw: 0, lastPitch: 0, flashT: 0, swing: 0, swapT: 0, key: "", sprint: 0, air: 0, slide: 0, rush: 0, rushT: 0, hook: 0, stop: 0, wasGround: true, ride: 0, climb: 0, mantle: 0,
+  crouch: 0, wasCrouch: false, wasSlide: false, wasHook: 0, breath: 0, stiff: 1, away: 0, awayDur: 0, awayKey: "", combo: 0, comboT: 0, drawn: true, shot: 9, chamber: 0, brassOut: true };
 export function vmFire(e) {
   const k = KICK[e.gun] || [1, 8, 2, 1, 1, 0.1], ads = S.me ? S.me.arms.ads : 0;
   V.stiff = k[4];
@@ -634,7 +637,7 @@ const drawFor = (g, grapple, util) => (util ? "drawUtil" : g || grapple ? ((g &&
 export function updateViewmodel(dt, aspect, zoom) {
   const a = S.me;
   const third = S.hackView && S.hackView.thirdPerson;
-  if (!a || !a.alive || third) { holder.visible = false; launcher.visible = false; if (shownProp) { shownProp.visible = false; shownProp = null; } if (arms) arms.root.visible = false; flash.material.opacity = 0; fireLight.intensity = 0; vmVisible = false; vmScoped = false; move = null; V.key = ""; V.away = 0; return; }
+  if (!a || !a.alive || third) { restHands(); holder.visible = false; launcher.visible = false; if (shownProp) { shownProp.visible = false; shownProp = null; } if (arms) arms.root.visible = false; flash.material.opacity = 0; fireLight.intensity = 0; vmVisible = false; vmScoped = false; move = null; V.key = ""; V.away = 0; return; }
   const A = a.arms, body = a.body;
   const wanted = gunOf(A) ? gunOf(A).id : grappleOut(A) ? "grapple" : utilOut(A) ? "u:" + A.util : A.melee;
   // what was in hand goes down before the next comes up: the first part of the swap, while no trigger works anyway
@@ -660,11 +663,7 @@ export function updateViewmodel(dt, aspect, zoom) {
   const adt = V.stop > 0 ? dt * 0.08 : dt;
   // how you are moving, along your own right and forward
   const cy = Math.cos(body.yaw), sy = Math.sin(body.yaw);
-  const hs = Math.hypot(body.vx, body.vz), vr = body.vx * cy - body.vz * sy, vf = -body.vx * sy - body.vz * cy;
-  const walking = body.onGround && !body.sliding ? 1 : 0;
-  // half a turn a footfall, and audio.js puts one every 2.1 m
-  V.bob = (V.bob + adt * walking * hs * Math.PI / 2.1) % (Math.PI * 2);
-  V.step = damp(V.step, walking * Math.min(1, hs / 7), 9, dt);
+  const vr = body.vx * cy - body.vz * sy, vf = -body.vx * sy - body.vz * cy;
   V.breath = (V.breath + dt * 1.5) % (Math.PI * 2);
   const inv = dt > 0 ? 1 / dt : 0;
   const dy = clamp(wrapAngle(S.view.yaw - V.lastYaw) * inv, -7, 7), dp = clamp((S.view.pitch - V.lastPitch) * inv, -7, 7);
@@ -708,7 +707,7 @@ export function updateViewmodel(dt, aspect, zoom) {
   let x = 0, y = 0, z = 0, rx = 0, ry = 0.04, rz = 0;
   x += LAG.x[0]; y += LAG.x[1]; z += LAG.x[2]; rx += LAG.x[3]; ry += LAG.x[4]; rz += LAG.x[5];
   // the walk: side to side once for two steps, up and down once a step — a figure of eight, dipping on the footfall
-  const run = V.sprint, st = V.step, s1 = Math.sin(V.bob), c2 = Math.cos(V.bob * 2);
+  const run = V.sprint, st = feel.step, s1 = Math.sin(feel.gait), c2 = Math.cos(feel.gait * 2);
   x += s1 * (0.008 + 0.014 * run) * st; y -= (0.5 + 0.5 * c2) * (0.008 + 0.012 * run) * st;
   rx -= c2 * (0.006 + 0.03 * run) * st; ry += s1 * (0.008 + 0.06 * run) * st; rz -= s1 * (0.014 + 0.05 * run) * st;
   // breathing, when there is nothing else to see
@@ -741,10 +740,13 @@ export function updateViewmodel(dt, aspect, zoom) {
   x += SPR.x[0] * 0.3; y += SPR.x[1] * 0.5 * (1 - ads * 0.6); z += SPR.x[2] * (0.3 + 0.25 * hip) + PUSH.x[2] * 0.3;
   rx += SPR.x[3] * (0.075 + 0.19 * hip) + PUSH.x[3] * 0.12 * hip; ry += SPR.x[4] * 0.3 * (1 - ads * 0.5); rz += SPR.x[5] * 0.3;
   // the move being played, keyed
+  restHands();
   const keyed = move, mk1 = move ? Math.min(1, (move.t += adt) / move.dur) : 0;
   if (move) {
     const m = sample(MOVES[move.name].keys, mk1, NOW), w = move.name.startsWith("draw") ? hip : 1;
     x += m[0] * w; y += m[1] * w; z += m[2] * w; rx += m[3] * w; ry += m[4] * w; rz += m[5] * w;
+    // a draw settles a little after the gun can fire, and a gun can fire out of a jab with its own butt
+    carry6(m, w, A.swapT > 0 || (!g && !move.name.startsWith("draw")));
   }
   // a reload, or the action worked between shots: the gun's part, and which track the hands are on
   let hands = null, hk01 = 0, carry = "";
@@ -753,11 +755,13 @@ export function updateViewmodel(dt, aspect, zoom) {
     hands = HANDS[kind]; hk01 = clamp(1 - A.reloadT / g.reload, 0, 1); carry = RELOAD_PROP[kind];
     const m = sample(RELOADS[kind], hk01, RL);
     x += m[0]; y += m[1]; z += m[2]; rx += m[3]; ry += m[4]; rz += m[5];
+    carry6(m, 1, true);
   } else if (g && V.away <= 0 && A.cool > 0 && A.cycle > 0 && (g.pump || g.bolt)) {
     hk01 = clamp(1 - A.cool / A.cycle, 0, 1);
     hands = g.pump ? HANDS.pumpCycle : HANDS.boltCycle;
     const m = sample(g.pump ? CYCLES.pump : CYCLES.bolt, hk01, RL);
     x += m[0] * hip; y += m[1] * hip; z += m[2]; rx += m[3] * hip; ry += m[4] * hip; rz += m[5];
+    carry6(m, hip, A.cool > 0.08);
   } else if (keyed && keyed.name === "quick") { hands = HANDS.quick; hk01 = mk1; carry = "u:" + A.util; }
   else if (keyed && keyed.name === "drawUtil" && (key === "u:frag" || key === "u:flash")) { hands = HANDS.pin; hk01 = mk1; }
   // riding a wall: the gun leans off it and shivers with the scrape

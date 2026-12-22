@@ -82,8 +82,10 @@ its beam crossed sets it off; a gas mine's cloud hurts its thrower's enemies str
 
 **Shields**, Apex's Evo: everyone spawns with 50 on top of 100 health, and dealing damage evolves it a level
 at a time, 50 more each, to 200 — white, blue, purple, red. A shield takes damage first, crackles when hit
-and shatters when it breaks (yours cracks the screen's edges in its colour), and charges back after a few
-quiet seconds, before health does. A hit marker on a shield is drawn in that shield's colour.
+and shatters when it breaks, and charges back after a few
+quiet seconds, before health does. On somebody else it shows as a shell of cells round the body, lit where the round
+met it, climbed by the new colour as it evolves, thrown off in pieces when it goes (`js/shieldfx.js`); yours is the
+same lattice round the rim of your screen, never across the middle. A hit marker on a shield is drawn in that shield's colour.
 
 A swing steps you into it. At speed a cut leaves an arc across the view — a cold streak when it cuts air, a
 hot one with a jolt of red and an instant of hit-stop when it lands.
@@ -98,6 +100,12 @@ tick, so a fast one no longer slips past a target between two checks. Carried at
 Aiming puts the gun's own sights in the middle of the screen, exactly where the shot goes, on any
 screen shape: every model's sight line is level, and the aimed pose puts it on the gun camera's
 axis (`js/viewmodel.js`). The Talon looks through a scope instead.
+
+**The camera is carried by a body** (`js/camfx.js`): it bobs with the footfalls of a run, leans into a strafe and a
+turn, rumbles in a slide, trembles as a lunge charges, hangs off the grapple's side, glances down at a reload in time
+with the hands, and staggers when your shield breaks. Whenever you could fire it only rolls, shifts a few centimetres
+or changes the field of view, so the middle of the screen is always where the shot goes; the validator checks that.
+**Camera motion** (Settings, Controls) scales it, down to nothing.
 
 ## The arena
 
@@ -258,6 +266,7 @@ hand's tremor (`js/gyro.js`). It reads the rotation rate, so it never drifts; iP
 | [`js/figures.js`](js/figures.js), [`js/viewmodel.js`](js/viewmodel.js) | everybody else's body and gun; your own arms and gun, sights on the screen's centre |
 | [`js/input.js`](js/input.js), [`js/touch.js`](js/touch.js), [`js/controls.js`](js/controls.js) | keys and mouse, the touch controls and their editor, the table of actions and layouts |
 | [`js/hud.js`](js/hud.js), [`js/menus.js`](js/menus.js), [`js/audio.js`](js/audio.js) | what is drawn over the game, every screen, recorded and synthesised sound and the announcer |
+| [`js/camfx.js`](js/camfx.js), [`js/shieldfx.js`](js/shieldfx.js) | how your body carries your view; a shield seen from outside: hit, broken, evolved, full |
 | [`js/worldfx.js`](js/worldfx.js), [`js/fx.js`](js/fx.js) | blasts, grenades, mines and gas in the world; what happens to your eyes (slashes, the flashbang, gas, a broken shield) |
 | [`js/buy.js`](js/buy.js), [`js/gyro.js`](js/gyro.js) | the buy menu; aiming by turning the phone |
 | [`js/medals.js`](js/medals.js) | what each of your kills was worth, and which of it the announcer says |
