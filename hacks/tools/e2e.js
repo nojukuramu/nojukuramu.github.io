@@ -97,6 +97,8 @@ async function alignment(page, where) {
     const V = await import("./js/viewmodel.js");
     const was = S.paused;
     S.paused = true;
+    // on a slow machine a bot may have got you by now, and the dead hold no gun to measure
+    if (!S.me.alive) window.HK_DEBUG.game.spawn(S.me);
     S.me.arms.cur = 0; S.me.arms.reloadT = 0; S.me.arms.swapT = 0;
     const out = [];
     for (const slot of [0, 1]) {

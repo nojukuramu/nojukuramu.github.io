@@ -482,7 +482,11 @@ dl.api dt code { color: var(--accent2); word-break: break-word; } dl.api dd { ma
 .shbar::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0, transparent calc(100% / var(--cells) - 2px), rgba(8,12,17,0.9) calc(100% / var(--cells) - 2px), rgba(8,12,17,0.9) calc(100% / var(--cells))); }
 .shbar em { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: rgba(255,255,255,0.75); }
 .shbar.charging i { animation: shcharge .6s ease-in-out infinite alternate; }
-.shbar.empty { background: rgba(255,80,80,0.12); }
+.shbar.broke { animation: shbroke .5s ease-out; }
+.shbar.rose { animation: shrose .7s ease-out; }
+@keyframes shbroke { 0% { transform: translateX(-5px) scaleY(2.2); background: var(--sc); box-shadow: 0 0 18px var(--sc); } 20% { transform: translateX(5px) scaleY(1.6); } 40% { transform: translateX(-3px); background: rgba(255,80,80,0.7); } 60% { transform: translateX(2px); } 100% { transform: none; } }
+@keyframes shrose { 0% { transform: scale(1); box-shadow: 0 0 0 0 var(--sc); } 25% { transform: scale(1.12, 2); box-shadow: 0 0 20px 2px var(--sc); } 100% { transform: scale(1); box-shadow: 0 0 0 8px transparent; } }
+.shbar.empty { padding: 0; background: rgba(255,80,80,0.12); }
 @keyframes shcharge { from { opacity: .65; } to { opacity: 1; } }
 body.touchOn .shbar { width: 80px; height: 5px; }
 @media (max-width: 760px) { .shbar { width: 90px; } }

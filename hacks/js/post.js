@@ -112,11 +112,13 @@ void main() {
   gl_FragColor = vec4(c / 20.0, 1.0);
 }`;
 const FINAL = `
-uniform sampler2D t, tDepth, tAir, bloom0, bloom1, rays; uniform mat4 projInv, camWorld; uniform vec2 half1, nf; uniform float rayK, eyeY;
+uniform sampler2D t, tDepth, tAir, bloom0, bloom1, rays; uniform mat4 projInv, camWorld; uniform vec2 half1, nf; uniform float rayK, eyeY, warp;
 ${AIR_GLSL}
 float z(float d) { return nf.x * nf.y / (nf.y - d * (nf.y - nf.x)); }
 void main() {
   vec3 c = texture2D(t, vUv).rgb; float d = texture2D(tDepth, vUv).r, z0 = z(d);
+  // a blow tears the lens: red and blue part, more towards the edges (camfx.js says when)
+  if (warp > 0.001) { vec2 e = vUv - 0.5, o = e * dot(e, e) * warp * 0.16; c.r = texture2D(t, vUv - o).r; c.b = texture2D(t, vUv + o).b; }
   // the four half-size pixels round this one, the ones on another surface left out
   vec4 air = vec4(0.0); float sum = 1e-4; vec2 g = vUv / half1 - 0.5, f = fract(g), b = (floor(g) + 0.5) * half1;
   for (int i = 0; i < 4; i++) { vec2 o = vec2(mod(float(i), 2.0), floor(float(i) * 0.5)), u = b + o * half1;
@@ -176,7 +178,7 @@ function drift() {
 /** Can this device do it at all? */
 export const canPost = (renderer) => renderer.capabilities.isWebGL2 && renderer.extensions.has("EXT_color_buffer_float");
 
-/** Build the pipeline: { render(scene, camera, lamps, time), setSize(w, h), dispose() }. Sizes are real pixels. */
+/** Build the pipeline: { render(scene, camera, lamps, time, warp), setSize(w, h), dispose() }. Sizes are real pixels. */
 export function makePost(renderer) {
   const target = (o) => { const r = new THREE.WebGLRenderTarget(4, 4, Object.assign({ type: THREE.HalfFloatType, depthBuffer: false }, o)); r.texture.generateMipmaps = false; return r; };
   const main = target({ depthBuffer: true, samples: 4 });
@@ -188,7 +190,7 @@ export function makePost(renderer) {
   const mAir = pass({ tDepth: depth, near0: val(null), far0: val(null), drift: val(drift()), wetMap: val(null), hasWet: val(0), projInv: pi, camWorld: cw, nearM: val(null), farM: val(null), eye: val(new THREE.Vector3()), px: half, time: val(0) }, AIR);
   const mBlur = pass({ t: src, tDepth: depth, step1, nf }, BLUR), mBright = pass({ t: val(main.texture), px: half }, BRIGHT), mSoft = pass({ t: src, step1 }, SOFT);
   const mRays = pass({ t: val(main.texture), tDepth: depth, sunAt: val(new THREE.Vector2()), aspect: val(1) }, RAYS);
-  const mFinal = pass({ t: val(main.texture), tDepth: depth, tAir: val(airA.texture), bloom0: val(b0.texture), bloom1: val(c0.texture), rays: val(ray.texture), projInv: pi, camWorld: cw, half1: half, nf, rayK: val(0), eyeY: val(0) }, FINAL, { toneMapped: true });
+  const mFinal = pass({ t: val(main.texture), tDepth: depth, tAir: val(airA.texture), bloom0: val(b0.texture), bloom1: val(c0.texture), rays: val(ray.texture), projInv: pi, camWorld: cw, half1: half, nf, rayK: val(0), eyeY: val(0), warp: val(0) }, FINAL, { toneMapped: true });
   const mats = [mAir, mBlur, mBright, mSoft, mRays, mFinal];
   const draw = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(stage, flat); };
   const soften = (a, b) => {
@@ -204,7 +206,8 @@ export function makePost(renderer) {
       dust.u.tall.value = h; at(main, 1); at(airA, 2); at(airB, 2); at(b0, 4); at(b1, 4); at(ray, 4); at(c0, 12); at(c1, 12);
       half.value.set(1 / airA.width, 1 / airA.height); mRays.uniforms.aspect.value = w / h;
     },
-    render(scene, camera, lamps, time) {
+    render(scene, camera, lamps, time, warp) {
+      mFinal.uniforms.warp.value = warp || 0;
       // the water knows where it is wet (water.js); its picture of that is borrowed the first time round
       if (!looked) { looked = true; scene.traverse((o) => { const u = o.material && o.material.uniforms; if (u && u.wetMap) { mAir.uniforms.wetMap.value = u.wetMap.value; mAir.uniforms.hasWet.value = 1; } }); }
       renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);

@@ -160,7 +160,8 @@ export function update(dt) {
   const blade = a.arms.cur === 2 && !grappleOut(a.arms);
   mm.hidden = !a.alive || !blade || bonus < 1.05;
   if (!mm.hidden) { set("meleeMul", "×" + bonus.toFixed(1)); mm.classList.toggle("hot", bonus >= 2); }
-  const rush = a.alive && blade ? Math.max(hb.lunge === LUNGE.DASH ? 0.75 : 0, Math.min(1, (v3 - 8) / 10)) : 0;
+  // with a gun they come later and fainter, and never while you aim
+  const rush = !a.alive ? 0 : blade ? Math.max(hb.lunge === LUNGE.DASH ? 0.75 : 0, Math.min(1, (v3 - 8) / 10)) : Math.max(0, Math.min(0.55, (v3 - 10.5) / 14)) * (1 - A.ads);
   const sl = $("speedLines"), op = rush > 0.02 ? rush.toFixed(2) : "0";
   if (sl.style.opacity !== op) sl.style.opacity = op;
   // lunge
@@ -233,6 +234,13 @@ function tags() {
   });
 }
 
+/* The shield bar plays a short animation of its own: it breaks, it rises. */
+function barPlays(name) {
+  const el = $("shBar");
+  el.classList.remove("broke", "rose"); void el.offsetWidth; el.classList.add(name);
+  // taken off again, or it would play once more whenever the HUD is hidden and shown
+  el.onanimationend = () => el.classList.remove("broke", "rose");
+}
 function killNote(m) {
   const el = $("killNote");
   const chips = m.list.map((x) => '<span class="medal t' + x.tier + '">' + (x.id === "nut" ? icon("nut") : x.id === "head" ? icon("head") : "") + escHtml(x.text) + "</span>").join("");
@@ -284,7 +292,8 @@ function scoreboard() { const el = $("scoreboard"); const h = boardHtml(); if (e
    --------------------------------------------------------------- */
 export function init() {
   on("hit", (a, b, dmg, info) => { if (a === S.me && b !== S.me) { hitT = 0.28; hitHead = info && info.part === "head"; hitKill = false; hitShield = info && info.sh ? info.sh : 0; } });
-  on("shieldUp", (a, lvl) => { if (a === S.me) toast("Shield level " + lvl, 1600); });
+  on("shieldUp", (a, lvl) => { if (a === S.me) { toast("Shield level " + lvl, 1600); barPlays("rose"); } });
+  on("shieldBreak", (b) => { if (b === S.me) barPlays("broke"); });
   on("hurt", (b, dmg, by) => {
     if (b !== S.me) return;
     hurtT = Math.min(0.5, hurtT + dmg / 120);

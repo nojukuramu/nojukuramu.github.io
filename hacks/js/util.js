@@ -5,6 +5,14 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export const isNum = (v) => typeof v === "number" && isFinite(v);
 
+/* A bank of springs that share a step: stiffness k and damping c for each, `to` where each is pulled. Give one a
+   shove by adding to v. Stepped finely, so a long frame cannot make them blow up. */
+export const bank = (k, c) => ({ x: k.map(() => 0), v: k.map(() => 0), to: k.map(() => 0), k, c });
+export function spring(B, dt, stiff) {
+  const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n, d = Math.sqrt(stiff);
+  for (let s = 0; s < n; s++) for (let j = 0; j < B.x.length; j++) { B.v[j] += ((B.to[j] - B.x[j]) * B.k[j] * stiff - B.v[j] * B.c[j] * d) * h; B.x[j] += B.v[j] * h; }
+}
+
 /** Wrap an angle to (-PI, PI]. */
 export function wrapAngle(a) {
   a = (a + Math.PI) % (Math.PI * 2);
