@@ -133,12 +133,14 @@ export function buildStructures(W) {
     B.pos.push(p[0], p[1], p[2]); B.nor.push(n[0], n[1], n[2]); B.uv.push(u, v); B.col.push(c[0] * k, c[1] * k, c[2] * k); B.obj.push(obj);
   }
 
+  let faces = [];
   /** A face as a flat sheet with its own axes: u along, v up (or up the slope), n out. Points are (a, b, off the face). */
   function sheet(b, f) {
     const n = f.n;
     let v = Math.abs(n[1]) > 0.999 ? [0, 0, n[1] > 0 ? -1 : 1] : unit([-n[0] * n[1], 1 - n[1] * n[1], -n[2] * n[1]]);
     const u = cross(v, n), vs = f.idx.map((i) => b.verts[i]);
-    const poly = vs.map((p) => [dot(p, u), dot(p, v)]), F = { brush: b, n, u, v, c: dot(vs[0], n), poly };
+    const poly = vs.map((p) => [dot(p, u), dot(p, v)]), F = { brush: b, n, u, v, c: dot(vs[0], n), poly, tiles: [], items: [] };
+    faces.push(F);
     F.a0 = Math.min(...poly.map((p) => p[0])); F.a1 = Math.max(...poly.map((p) => p[0]));
     F.b0 = Math.min(...poly.map((p) => p[1])); F.b1 = Math.max(...poly.map((p) => p[1]));
     F.w = F.a1 - F.a0; F.h = F.b1 - F.b0;
@@ -159,6 +161,115 @@ export function buildStructures(W) {
     }
     return o;
   };
+  /* ---------------------------------------------------------------
+     Who covers whom. Things are laid on a face in any order and at any height, so nothing is drawn until the
+     face is finished; then whatever is hidden is cut away, and no two surfaces are ever left in one plane.
+     --------------------------------------------------------------- */
+  const LAYER = 0.008, RIDE = { flat: true, ride: true };      // the least two layers may differ by: nearer, and they flicker across the arena
+  const area = (P) => { let s = 0; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; s += p[0] * q[1] - q[0] * p[1]; } return s / 2; };
+  const bounds = (P) => { const b = [1e9, 1e9, -1e9, -1e9]; for (const p of P) { b[0] = Math.min(b[0], p[0]); b[1] = Math.min(b[1], p[1]); b[2] = Math.max(b[2], p[0]); b[3] = Math.max(b[3], p[1]); } return b; };
+  const apart = (a, b) => a[2] <= b[0] + 1e-4 || b[2] <= a[0] + 1e-4 || a[3] <= b[1] + 1e-4 || b[3] <= a[1] + 1e-4;
+  const inside = (P, a, b) => { for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length]; if ((q[0] - p[0]) * (b - p[1]) - (q[1] - p[1]) * (a - p[0]) < 0) return false; } return true; };
+  /** Is a point inside any other brush, the see-through ones too? */
+  const taken = (p, me) => { if (solid(p[0], p[1], p[2], me)) return true; for (const b of clear) if (b !== me && p[0] > b.min[0] && p[0] < b.max[0] && p[1] > b.min[1] && p[1] < b.max[1] && p[2] > b.min[2] && p[2] < b.max[2]) return true; return false; };
+  /** The part of a polygon on the inner (sign 1) or outer (-1) side of the edge p→q moved in by `eps`. */
+  function half(P, p, q, sign, eps) {
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = -(q[1] - p[1]) / l, ny = (q[0] - p[0]) / l, c = nx * p[0] + ny * p[1] + eps, o = [];
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], da = (nx * a[0] + ny * a[1] - c) * sign, db = (nx * b[0] + ny * b[1] - c) * sign;
+      if (da >= -1e-7) o.push(a);
+      if ((da > 1e-7 && db < -1e-7) || (da < -1e-7 && db > 1e-7)) { const t = da / (da - db); o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+    }
+    return o;
+  }
+  /** Convex pieces less a convex hole. */
+  function minus(list, H, eps) {
+    const o = [], hb = bounds(H);
+    for (let P of list) {
+      if (apart(bounds(P), hb)) { o.push(P); continue; }
+      const keep = [], was = P;
+      for (let i = 0; i < H.length && P.length > 2; i++) { const p = H[i], q = H[(i + 1) % H.length]; if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-6) continue; const x = half(P, p, q, -1, eps); if (x.length > 2 && area(x) > 1e-5) keep.push(x); P = half(P, p, q, 1, eps); }
+      if (P.length > 2 && area(P) > 1e-6) o.push(...keep); else o.push(was);
+    }
+    return o;
+  }
+  /** Where another brush passes through this face's plane `d` off it, as a polygon on the face. */
+  function section(F, b, d) {
+    let P = [[F.a0 - 1, F.b0 - 1], [F.a1 + 1, F.b0 - 1], [F.a1 + 1, F.b1 + 1], [F.a0 - 1, F.b1 + 1]];
+    for (let k = 0; k < b.np && P.length > 2; k++) {
+      const n = [b.planes[k * 4], b.planes[k * 4 + 1], b.planes[k * 4 + 2]], A = dot(n, F.u), B = dot(n, F.v), C0 = b.planes[k * 4 + 3] - dot(n, F.n) * (F.c + d), o = [];
+      if (Math.abs(A) + Math.abs(B) < 1e-6) { if (C0 < 0) return null; continue; }
+      for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], dp = C0 - A * p[0] - B * p[1], dq = C0 - A * q[0] - B * q[1]; if (dp >= 0) o.push(p); if ((dp > 0 && dq < 0) || (dp < 0 && dq > 0)) { const t = dp / (dp - dq); o.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } }
+      P = o;
+    }
+    return P.length > 2 && area(P) > 1e-4 ? P : null;
+  }
+  /** Everything standing against this face, and any earlier brush whose own face lies in the same plane. */
+  function against(F) {
+    const o = [], me = F.brush, i0 = W.brushes.indexOf(me), lo = [0, 1, 2].map((k) => me.min[k] - 0.05), hi = [0, 1, 2].map((k) => me.max[k] + 0.05);
+    for (let i = 0; i < W.brushes.length; i++) {
+      const b = W.brushes[i];
+      if (b.kind === "clip" || (F.role === "side" && clear.has(b) && !clear.has(me))) continue;      // a wall behind mesh is still seen
+      if (b === me || b.kind === "floor" || b.min[0] > hi[0] || b.max[0] < lo[0] || b.min[1] > hi[1] || b.max[1] < lo[1] || b.min[2] > hi[2] || b.max[2] < lo[2]) continue;
+      const P = section(F, b, 0.02); if (P) o.push(P);
+      if (i < i0 && b.faces.some((f) => dot(f.n, F.n) > 0.9999 && Math.abs(dot(b.verts[f.idx[0]], F.n) - F.c) < 0.003)) { const Q = section(F, b, -0.01); if (Q) o.push(Q); }
+    }
+    return o;
+  }
+  function finish() {
+    for (const F of faces) {
+      if (!F.tiles.length && !F.items.length) continue;
+      const walls = against(F).map((P) => ({ P, box: bounds(P) })), I = F.items.map((it, i) => (it.i = i, it));
+      const order = I.slice().sort((p, q) => p.box[0] - q.box[0]);
+      let wide = 0; for (const it of I) wide = Math.max(wide, it.box[2] - it.box[0]);
+      const over = (box, test, each) => { let l = 0, h = order.length; const x = box[0] - wide - 0.001; while (l < h) { const m = (l + h) >> 1; if (order[m].box[0] < x) l = m + 1; else h = m; } for (; l < order.length && order[l].box[0] < box[2]; l++) { const it = order[l]; if (!apart(box, it.box) && test(it)) each(it); } };
+      for (const it of I) {
+        let list = [it.P];
+        for (const w of walls) if (!apart(it.box, w.box)) list = minus(list, w.P, 0);
+        // cut by what is higher, or as high and laid later. Where the higher one stands well clear, the cut is only
+        // to save drawing what it hides, so it is made only if it does not leave more pieces than it found
+        over(it.box, (j) => j !== it && (j.d > it.d + 1e-5 || (Math.abs(j.d - it.d) <= 1e-5 && j.i > it.i)), (j) => { if (!list.length) return; const x = minus(list, j.P, 0); if (j.d - it.d < LAYER - 1e-4 || x.length <= list.length) list = x; });
+        for (const P of list) piece(F, it, P);
+      }
+      for (const t of F.tiles) {
+        let list = [t.P];
+        const take = (P, eps, all) => { const x = minus(list, P, eps); if (all || x.length <= list.length) list = x; };
+        for (const w of walls) if (!apart(t.box, w.box)) take(w.P, 0, true);
+        // a centimetre of the base stays under the edge of whatever covers it, so no daylight shows at the joint
+        over(t.box, (j) => j.size > 0.12, (j) => { if (list.length) take(j.P, 0.01, false); });
+        for (const P of list) tile(F, t, P);
+      }
+    }
+    faces = [];
+  }
+  /** Draw what is left of a tile, its corners' shade spread across it. */
+  function tile(F, t, P) {
+    if (area(P) < 2e-4) return;
+    const B = buck(t.mat), [x0, y0, x1, y1] = t.box, S4 = t.shade, was = obj; obj = t.obj;
+    const V = P.map((p) => { const x = (p[0] - x0) / (x1 - x0), y = (p[1] - y0) / (y1 - y0); return [at(F, p[0], p[1], 0), p, (S4[0] * (1 - x) + S4[1] * x) * (1 - y) + (S4[3] * (1 - x) + S4[2] * x) * y]; });
+    // the quad is split along its darker diagonal, so a shaded corner stays round
+    const s = V.length === 4 && V[0][2] + V[2][2] < V[1][2] + V[3][2] ? 1 : 0;
+    for (let k = 1; k < V.length - 1; k++) for (const q of [V[s], V[(k + s) % V.length], V[(k + 1 + s) % V.length]]) vert(B, q[0], F.n, t.turn ? q[1][1] : q[1][0], t.turn ? q[1][0] : q[1][1], t.tint, q[2]);
+    obj = was;
+  }
+  /** Draw what is left of a fixed thing: its face, and its edges where they are still its own. */
+  function piece(F, it, P) {
+    const { d, tint, o, off } = it, B = buck(it.mat), k = it.shade, turn = o.turn, from = o.from || [0, 0], was = obj; obj = it.obj;
+    const top = P.map((p) => at(F, p[0], p[1], d));
+    damp = Math.max(...top.map((p) => p[1])) - Math.min(...top.map((p) => p[1])) < 1.6;
+    for (let i = 1; i < P.length - 1; i++) for (const q of [0, i, i + 1]) vert(B, top[q], F.n, (turn ? P[q][1] : P[q][0]) + off - from[0], (turn ? P[q][0] : P[q][1]) - from[1], tint, k);
+    if (!o.flat && d > 0.0085) for (let i = 0; i < P.length; i++) {
+      const p = P[i], q = P[(i + 1) % P.length], da = q[0] - p[0], db = q[1] - p[1], l = Math.hypot(da, db);
+      if (l < 1e-3) continue;
+      const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+      let own = false; for (let j = 0; j < it.P.length && !own; j++) { const a = it.P[j], b = it.P[(j + 1) % it.P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; own = Math.abs((b[0] - a[0]) * (my - a[1]) - (b[1] - a[1]) * (mx - a[0])) / L < 1e-4; }
+      if (!own) continue;
+      const n = [0, 1, 2].map((e) => (F.u[e] * db - F.v[e] * da) / l), e = k * 0.62, f0 = at(F, p[0], p[1], 0), f1 = at(F, q[0], q[1], 0), t0 = top[i], t1 = top[(i + 1) % P.length];
+      for (const [x, u, v] of [[f0, 0, 0], [f1, l, 0], [t1, l, d], [f0, 0, 0], [t1, l, d], [t0, 0, d]]) vert(B, x, n, u, v, tint, v ? k * 0.9 : e);
+    }
+    damp = true; obj = was;
+  }
+
   /**
    * Cover a face in tiles about `step` metres across, leaving out the ones buried in something else. `o.tone(i, j)`
    * fades single tiles, `o.mat(i, j)` makes them of something else; `o.turn` runs the material the other way (planks across instead of along).
@@ -176,33 +287,33 @@ export function buildStructures(W) {
       let ma = 0, mb = 0; for (const p of P) { ma += p[0] / P.length; mb += p[1] / P.length; }
       if (F.hole && F.hole(ma, mb)) continue;
       if (!F.seen(ma, mb) && !P.some((p) => F.seen(ma + (p[0] - ma) * 0.9, mb + (p[1] - mb) * 0.9))) continue;
-      const m = o.mat ? o.mat(i, j) : mat, B = buck(m), c = by(o.mat && m !== mat && COAT[m] ? COAT[m] : tint, o.tone ? o.tone(i, j) : 1), V = P.map((p) => [at(F, p[0], p[1], 0), p, shade(p[0], p[1])]);
-      // the quad is split along its darker diagonal, so a shaded corner stays round
-      const s = V.length === 4 && V[0][2] + V[2][2] < V[1][2] + V[3][2] ? 1 : 0;
-      for (let k = 1; k < V.length - 1; k++) for (const q of [V[s], V[(k + s) % V.length], V[(k + 1 + s) % V.length]]) vert(B, q[0], F.n, o.turn ? q[1][1] : q[1][0], o.turn ? q[1][0] : q[1][1], c, q[2]);
+      const m = o.mat ? o.mat(i, j) : mat, c = by(o.mat && m !== mat && COAT[m] ? COAT[m] : tint, o.tone ? o.tone(i, j) : 1);
+      F.tiles.push({ P, mat: m, tint: c, turn: o.turn, obj, box: [x0, y0, x1, y1], shade: [shade(x0, y0), shade(x1, y0), shade(x1, y1), shade(x0, y1)] });
     }
   }
   /** Something flat fixed to a face: any convex outline (a, b), standing `d` off it. Shaded once, as a piece.
       `o.flat` leaves its edges out: right for bolts and the like, too small for anyone to see round. */
   function fix(F, pts, d, mat, tint, o) {
+    o = o || {};
     let ma = 0, mb = 0; for (const p of pts) { ma += p[0] / pts.length; mb += p[1] / pts.length; }
-    if (!(o && o.sure) && !F.seen(ma, mb)) return;
-    if (F.hole && !(o && o.over) && F.hole(ma, mb)) return;
-    const B = buck(mat), k = open(F, ma, mb), turn = o && o.turn, off = o && o.from ? 0 : hash(Math.round(ma * 10) + Math.round(mb * 10) * 31) * 3, from = (o && o.from) || [0, 0];
-    const top = pts.map((p) => at(F, p[0], p[1], d)), foot = pts.map((p) => at(F, p[0], p[1], 0));
-    damp = Math.max(...top.map((p) => p[1])) - Math.min(...top.map((p) => p[1])) < 1.6;
-    for (let i = 1; i < pts.length - 1; i++) for (const q of [0, i, i + 1]) vert(B, top[q], F.n, (turn ? pts[q][1] : pts[q][0]) + off - from[0], (turn ? pts[q][0] : pts[q][1]) - from[1], tint, k);
-    if (d >= 0.006 && !(o && o.flat)) for (let i = 0; i < pts.length; i++) {
-      const j = (i + 1) % pts.length, da = pts[j][0] - pts[i][0], db = pts[j][1] - pts[i][1], l = Math.hypot(da, db);
-      if (l < 1e-4) continue;
-      const n = [0, 1, 2].map((q) => (F.u[q] * db - F.v[q] * da) / l), e = k * 0.62;
-      for (const [p, u, v] of [[foot[i], 0, 0], [foot[j], l, 0], [top[j], l, d], [foot[i], 0, 0], [top[j], l, d], [top[i], 0, d]]) vert(B, p, n, u, v, tint, v ? k * 0.9 : e);
-    }
-    damp = true;
+    const mid = at(F, ma, mb, 0.02);
+    if (mid[1] < 0.005 || Math.abs(mid[0]) > 63.9 || Math.abs(mid[2]) > 63.9 || (F.hole && !o.over && F.hole(ma, mb))) return;
+    // a chip or a bar belongs on whatever is already there, not under it
+    let on = 0; if (o.ride) for (const it of F.items) if (!it.ride && it.d > on && inside(it.P, ma, mb)) on = it.d;
+    // four layers and no more, 8 mm each: `d` is asked for in centimetres-or-so and lands on the nearest
+    d = o.ride ? on + LAYER : Math.max(1, Math.min(4, Math.round(d * 100 + 1e-6))) * LAYER;
+    // trimmed to the face. Past an upright's own corner it may go by its thickness, to close the corner, but only
+    // on the faces looking along x (or the two sides' pieces would share the corner), and only if nothing is there
+    const lap = (e, k) => (F.role === "side" && F.rect && Math.abs(F.n[0]) > 0.5 && d > LAYER && !taken(at(F, e + k * 0.02, mb, -0.01), F.brush) && !taken(at(F, e + k * 0.02, mb, 0.01), F.brush) ? d : 0);
+    let P = area(pts) < 0 ? pts.slice().reverse() : pts;
+    if (F.rect) P = cut(cut(cut(cut(P, 0, F.a0 - lap(F.a0, -1), 1), 0, F.a1 + lap(F.a1, 1), -1), 1, F.b0, 1), 1, F.b1, -1);
+    else for (let i = 0; i < F.poly.length && P.length; i++) P = half(P, F.poly[i], F.poly[(i + 1) % F.poly.length], 1, 0);
+    if (P.length < 3 || area(P) < 1e-5) return;
+    F.items.push({ P, d, mat, tint, o, obj, ride: o.ride, size: area(P), box: bounds(P), shade: open(F, ma, mb), off: o.from ? 0 : hash(Math.round(ma * 10) + Math.round(mb * 10) * 31) * 3 });
   }
   const strip = (F, a0, b0, a1, b1, d, mat, tint, o) => fix(F, [[a0, b0], [a1, b0], [a1, b1], [a0, b1]], d, mat, tint, o);
   /** A straight bar laid across a face from one point to another. */
-  const brace = (F, a0, b0, a1, b1, w, d, mat, tint) => { const l = Math.hypot(a1 - a0, b1 - b0), x = -(b1 - b0) / l * w / 2, y = (a1 - a0) / l * w / 2; fix(F, [[a0 - x, b0 - y], [a1 - x, b1 - y], [a1 + x, b1 + y], [a0 + x, b0 + y]], d, mat, tint, { turn: Math.abs(b1 - b0) > Math.abs(a1 - a0) }); };
+  const brace = (F, a0, b0, a1, b1, w, d, mat, tint, o) => { const l = Math.hypot(a1 - a0, b1 - b0), x = -(b1 - b0) / l * w / 2, y = (a1 - a0) / l * w / 2; fix(F, [[a0 - x, b0 - y], [a1 - x, b1 - y], [a1 + x, b1 + y], [a0 + x, b0 + y]], d, mat, tint, Object.assign({ turn: Math.abs(b1 - b0) > Math.abs(a1 - a0) }, o)); };
   /** A frame round a rectangle of a face. It overlaps past the edge by its own thickness, which closes the corner of a box. */
   function frame(F, a0, b0, a1, b1, w, d, mat, tint, lap) {
     const e = lap ? d : 0;
@@ -237,8 +348,8 @@ export function buildStructures(W) {
   /** A chip out of the surface: the aggregate behind it, and sometimes the steel. */
   function spall(F, a, b, r, bars) {
     const pts = []; for (let i = 0; i < 7; i++) { const t = i / 7 * Math.PI * 2, k = r * (0.62 + rnd(a, b, i) * 0.5); pts.push([Math.max(F.a0, Math.min(F.a1, a + Math.cos(t) * k)), Math.max(F.b0, Math.min(F.b1, b + Math.sin(t) * k * 1.25))]); }
-    fix(F, pts, 0.002, "slabedge", C.broken, FLAT);
-    if (bars) for (const s of [-0.35, 0.3]) brace(F, a + s * r, b - r * 0.8, a + s * r + 0.02, b + r * 0.8, 0.028, 0.012, "rust", C.bar);
+    fix(F, pts, 0, "slabedge", C.broken, RIDE);
+    if (bars) for (const s of [-0.35, 0.3]) brace(F, a + s * r, b - r * 0.8, a + s * r + 0.02, b + r * 0.8, 0.028, 0, "rust", C.bar, RIDE);
   }
   /** An edge that broke instead of ending: teeth of raw concrete along b = `b`, reaching `dir` × up to `deep` into the face. */
   function ragged(F, a0, a1, b, dir, deep, seed, along) {
@@ -253,14 +364,14 @@ export function buildStructures(W) {
   /** The end grain of a slab: broken concrete, with its reinforcement showing here and there. */
   function brokenEdge(F, b0, b1, d) {
     strip(F, F.a0 - d, b0, F.a1 + d, b1, d, "slabedge", C.broken);
-    for (let a = F.a0 + 0.3, i = 0; a < F.a1 - 0.2; a += 0.45, i++) if (rnd(i, F.c, 5) > 0.6) { const w = 0.05; strip(F, a - w / 2, b0 + (b1 - b0) * 0.3, a + w / 2, b0 + (b1 - b0) * 0.3 + w, d + 0.004, "rust", C.bar, FLAT); }
+    for (let a = F.a0 + 0.3, i = 0; a < F.a1 - 0.2; a += 0.45, i++) if (rnd(i, F.c, 5) > 0.6) { const w = 0.05; strip(F, a - w / 2, b0 + (b1 - b0) * 0.3, a + w / 2, b0 + (b1 - b0) * 0.3 + w, 0, "rust", C.bar, RIDE); }
   }
   /** Stain under a ledge: the same wall, darker, in runs of uneven length. */
   function runs(F, a0, a1, top, mat, tint, seed) {
     // each run is a wide faint one with a narrow darker one inside it, both tapering to nothing
     for (let a = a0, i = 0; a < a1; i++) {
       const w = 0.18 + rnd(i, seed, 1) * 0.4, l = 0.5 + rnd(i, seed, 4) * 1.6;
-      if (rnd(i, seed, 2) > 0.45 && a + w < a1) for (const [e, k, t, d] of [[0, 1, 0.84, 0.0015], [0.3, 0.7, 0.72, 0.0025]]) fix(F, [[a + w * (0.5 - (0.5 - e) * 0.16), top - l * k], [a + w * (0.5 + (0.5 - e) * 0.16), top - l * k], [a + w * (1 - e), top], [a + w * e, top]], d, mat, by(tint, t), FLAT);
+      if (rnd(i, seed, 2) > 0.45 && a + w < a1) for (const [e, k, t, d] of [[0, 1, 0.84, 0.0015], [0.3, 0.7, 0.72, 0.02]]) fix(F, [[a + w * (0.5 - (0.5 - e) * 0.16), top - l * k], [a + w * (0.5 + (0.5 - e) * 0.16), top - l * k], [a + w * (1 - e), top], [a + w * e, top]], d, mat, by(tint, t), FLAT);
       a += w + 0.1 + rnd(i, seed, 6) * 0.4;
     }
   }
@@ -274,26 +385,26 @@ export function buildStructures(W) {
       for (let x = x0 + 0.17; x < x1; x += 0.17) strip(F, x - 0.014, b, x + 0.014, y1, 0.03, "steel", C.iron, { turn: true });
       for (const k of [0.3, 0.66]) strip(F, x0, b + h * k - 0.03, x1, b + h * k + 0.03, 0.026, "steel", C.iron);
     } else strip(F, x0, b, x1, y1, 0.004, kind === "brick" ? "brick" : "concrete", kind === "brick" ? by(C.brick, 0.82) : C.void, FLAT);
+    for (const x of [x0 - 0.12, x1]) strip(F, x, b, x + 0.12, y1, 0.02, "concrete", by(C.stone, 0.94), { turn: true });
     // the head and one side stand in their own shadow, which is what makes it a hole and not a poster
-    if (kind === "brick") { strip(F, x0, y1 - 0.2, x1, y1, 0.006, "brick", by(C.brick, 0.38), FLAT); strip(F, x0, b, x0 + 0.1, y1 - 0.2, 0.006, "brick", by(C.brick, 0.45), FLAT); }
+    if (kind === "brick") { strip(F, x0, y1 - 0.2, x1, y1, 0.02, "brick", by(C.brick, 0.38), FLAT); strip(F, x0, b, x0 + 0.1, y1 - 0.2, 0.02, "brick", by(C.brick, 0.45), FLAT); }
     else if (kind !== "room") {
-      for (let k = 1; k < 3; k++) strip(F, x0 + w * k / 3 - 0.025, b, x0 + w * k / 3 + 0.025, y1, 0.012, "steel", C.iron, { turn: true });
-      for (const k of [0.34, 0.67]) strip(F, x0, b + h * k - 0.025, x1, b + h * k + 0.025, 0.012, "steel", C.iron);
+      for (let k = 1; k < 3; k++) strip(F, x0 + w * k / 3 - 0.025, b, x0 + w * k / 3 + 0.025, y1, 0.02, "steel", C.iron, { turn: true });
+      for (const k of [0.34, 0.67]) strip(F, x0, b + h * k - 0.025, x1, b + h * k + 0.025, 0.02, "steel", C.iron);
       // a pane or two that never fell
       if (kind === "open") for (let i = 0; i < 9; i++) if (rnd(i, a, b) > 0.74) { const px = x0 + w * (i % 3) / 3, py = b + h * Math.floor(i / 3) / 3; fix(F, [[px + 0.03, py + 0.03], [px + w / 3 - 0.03, py + 0.03], [px + w / 3 - 0.03, py + h * 0.2], [px + 0.03, py + h / 3 - 0.04]], 0.008, "steel", C.glass, FLAT); }
-      if (kind === "board") for (let i = 0, y = b + 0.05; y < y1 - 0.3; i++) { const t = 0.24 + rnd(i, a, 1) * 0.08, sk = (rnd(i, a, 2) - 0.5) * 0.14, e = 0.05 + rnd(i, a, 3) * 0.12; if (rnd(i, a, 4) > 0.14) fix(F, [[x0 - e, y + sk], [x1 + e, y - sk], [x1 + e, y - sk + t], [x0 - e, y + sk + t]], 0.026 + (i & 1) * 0.006, "boards", by(C.board, 0.85 + rnd(i, a, 5) * 0.3)); y += t + 0.02 + rnd(i, a, 6) * 0.07; }
+      if (kind === "board") for (let i = 0, y = b + 0.05; y < y1 - 0.3; i++) { const t = 0.24 + rnd(i, a, 1) * 0.08, sk = (rnd(i, a, 2) - 0.5) * 0.14, e = 0.05 + rnd(i, a, 3) * 0.12; if (rnd(i, a, 4) > 0.14) fix(F, [[x0 - e, y + sk], [x1 + e, y - sk], [x1 + e, y - sk + t], [x0 - e, y + sk + t]], 0.03 + (i & 1) * 0.01, "boards", by(C.board, 0.85 + rnd(i, a, 5) * 0.3)); y += t + 0.02 + rnd(i, a, 6) * 0.07; }
     }
     strip(F, x0 - 0.16, b - 0.16, x1 + 0.16, b, 0.04, "concrete", C.stone);
     strip(F, x0 - 0.16, y1, x1 + 0.16, y1 + 0.24, 0.035, "concrete", C.stone);
-    for (const x of [x0 - 0.12, x1]) strip(F, x, b, x + 0.12, y1, 0.028, "concrete", by(C.stone, 0.94), { turn: true });
   }
   /** A pair of lift doors that stopped for good, a hand's width open. */
   function liftDoors(F, a, b, h) {
     const w = 1.1;
     if (!F.seen(a, b + h / 2)) return;
     strip(F, a - w - 0.35, b, a + w + 0.35, b + h + 0.45, 0.02, "tiles", C.teal);
-    strip(F, a - w, b, a + w, b + h, 0.022, "concrete", C.void, FLAT);
-    for (const s of [-1, 1]) { const x0 = s < 0 ? a - w : a + 0.07, x1 = s < 0 ? a - 0.05 : a + w; strip(F, x0, b + 0.03, x1, b + h - 0.02, 0.028, "steel", C.door, { turn: true }); for (const y of [0.32, 0.7]) strip(F, x0 + 0.12, b + h * y - 0.012, x1 - 0.12, b + h * y + 0.012, 0.031, "steel", by(C.door, 0.55), FLAT); }
+    strip(F, a - w, b, a + w, b + h, 0.02, "concrete", C.void, FLAT);
+    for (const s of [-1, 1]) { const x0 = s < 0 ? a - w : a + 0.07, x1 = s < 0 ? a - 0.05 : a + w; strip(F, x0, b + 0.03, x1, b + h - 0.02, 0.028, "steel", C.door, { turn: true }); for (const y of [0.32, 0.7]) strip(F, x0 + 0.12, b + h * y - 0.012, x1 - 0.12, b + h * y + 0.012, 0, "steel", by(C.door, 0.55), RIDE); }
     strip(F, a - w - 0.12, b, a - w, b + h, 0.036, "steel", C.iron, { turn: true }); strip(F, a + w, b, a + w + 0.12, b + h, 0.036, "steel", C.iron, { turn: true }); strip(F, a - w - 0.12, b + h, a + w + 0.12, b + h + 0.13, 0.036, "steel", C.iron);
     strip(F, a - 0.3, b + h + 0.2, a + 0.3, b + h + 0.36, 0.034, "concrete", C.void);           // where the floor number lit up
     strip(F, a + w + 0.17, b + 1.0, a + w + 0.29, b + 1.3, 0.034, "steel", C.door);
@@ -430,14 +541,15 @@ export function buildStructures(W) {
     const lenA = F.w >= F.h, L = lenA ? F.w : F.h, n = mods(L, 2), P = (p, q) => (lenA ? [F.a0 + p, F.b0 + q] : [F.a0 + q, F.b0 + p]), wide = lenA ? F.h : F.w;
     const line = (p0, q0, p1, q1, d, m, t, op) => { const A = P(p0, q0), B = P(p1, q1); strip(F, A[0], A[1], B[0], B[1], d, m, t, op); };
     for (let i = 1; i < n; i++) line(L * i / n - 0.012, 0, L * i / n + 0.012, wide, 0.002, "concrete", C.crack, FLAT);
-    if (o.plates) for (let i = 0; i < n; i++) if (rnd(i, F.c, 9) < o.plates && !(o.open && o.open(i))) {
-      // sheet steel over a hole, bolted down at its corners
-      const p = L * i / n + 0.15, q = rnd(i, 2) > 0.5 ? 0.12 : wide - 1.62; line(p, q, p + 1.7, q + 1.5, 0.008, "tread", C.tread);
-      { const A = P(p, q), B = P(p + 1.7, q + 1.5), a = at(F, A[0], A[1], 0), c = at(F, B[0], B[1], 0); if (F.seen((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) note(F.brush.kind, "tread", a, c); }
-      for (const [x, y] of [[0.1, 0.1], [1.54, 0.1], [0.1, 1.34], [1.54, 1.34]]) line(p + x, q + y, p + x + 0.06, q + y + 0.06, 0.01, "steel", C.iron, FLAT);
-    }
     if (o.ragged !== false) { ragged(F, F.a0, F.a1, F.b0, 1, 0.3, F.c); ragged(F, F.a0, F.a1, F.b1, -1, 0.3, F.c + 2); if (F.h > 1.5) { ragged(F, F.b0, F.b1, F.a0, 1, 0.3, F.c + 4, true); ragged(F, F.b0, F.b1, F.a1, -1, 0.3, F.c + 6, true); } }
     for (let i = 0; i < Math.ceil(F.w * F.h / 45); i++) crack(F, F.a0 + F.w * (0.15 + 0.7 * rnd(i, F.c, 21)), F.b0 + F.h * (0.15 + 0.7 * rnd(i, F.c, 22)), rnd(i, F.c, 23) * 6.28, 1.2 + rnd(i, F.c, 24) * 2);
+    // last, because they were: laid over the cracks and the broken edge
+    if (o.plates) for (let i = 0; i < n; i++) if (rnd(i, F.c, 9) < o.plates && !(o.open && o.open(i))) {
+      // sheet steel over a hole, bolted down at its corners
+      const p = L * i / n + 0.15, q = rnd(i, 2) > 0.5 ? 0.12 : wide - 1.62; line(p, q, p + 1.7, q + 1.5, 0.0095, "tread", C.tread);
+      { const A = P(p, q), B = P(p + 1.7, q + 1.5), a = at(F, A[0], A[1], 0), c = at(F, B[0], B[1], 0); if (F.seen((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) note(F.brush.kind, "tread", a, c); }
+      for (const [x, y] of [[0.1, 0.1], [1.54, 0.1], [0.1, 1.34], [1.54, 1.34]]) line(p + x, q + y, p + x + 0.06, q + y + 0.06, 0, "steel", C.iron, RIDE);
+    }
   }
   /** The underside of a floor: ribbed decking the concrete was poured on, and the beams that carried it. */
   function soffit(F, o) {
@@ -481,7 +593,7 @@ export function buildStructures(W) {
         strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.07, 0.04, "rust", C.rust); strip(F, F.a0 - 0.04, m - 0.05, F.a1 + 0.04, m + 0.01, 0.04, "steel", C.beam);
         const n = mods(F.w, 2); for (let i = 0; i <= n; i++) { const a = F.a0 + 0.04 + (F.w - 0.08) * i / n; strip(F, a - 0.04, F.b0 + 0.07, a + 0.04, m - 0.05, 0.03, "steel", C.beam, { turn: true }); }
         // stubs of the balustrade, sheared off at the slab
-        for (let i = 0; i < n; i++) if (rnd(i, F.c, 31) > 0.35) { const a = F.a0 + F.w * (i + 0.5) / n; strip(F, a - 0.09, m + 0.06, a + 0.09, F.b1 - 0.04, 0.04, "rust", C.rust); }
+        for (let i = 0; i < n; i++) if (rnd(i, F.c, 31) > 0.35) { const a = F.a0 + F.w * (i + 0.5) / n; strip(F, a - 0.09, m + 0.06, a + 0.09, F.b1 - 0.04, 0, "rust", C.rust, RIDE); }
       }
     }
     if (b.min[1] > 11) trusses(b, C.beam);
@@ -553,7 +665,7 @@ export function buildStructures(W) {
       }
       // where a floor was torn away: raw edge, and the bars that tied it in
       brokenEdge(F, F.b1 - 0.5, F.b1, 0.036);
-      for (let a = F.a0 + 0.25, i = 0; a < F.a1; a += 0.5, i++) if (rnd(i, F.c, 41) > 0.35) brace(F, a, F.b1 - 0.46, a + (rnd(i, F.c, 42) - 0.5) * 0.22, F.b1 - 0.02 - rnd(i, F.c, 43) * 0.12, 0.028, 0.04, "rust", C.bar);
+      for (let a = F.a0 + 0.25, i = 0; a < F.a1; a += 0.5, i++) if (rnd(i, F.c, 41) > 0.35) brace(F, a, F.b1 - 0.46, a + (rnd(i, F.c, 42) - 0.5) * 0.22, F.b1 - 0.02 - rnd(i, F.c, 43) * 0.12, 0.028, 0, "rust", C.bar, RIDE);
       spall(F, F.a0 + 0.35, F.b0 + 1.3 + rnd(F.c, 5) * 1.4, 0.3, true); runs(F, F.a0 + 0.7, F.a1 - 0.7, F.b1 - 0.5, "concrete", C.concrete, F.c); crack(F, m + 1.9, F.b1 - 0.6, -1.4, 1.8);
     }
   }
@@ -617,7 +729,7 @@ export function buildStructures(W) {
       if (F.w < 2) { for (let y = 3; y < F.h; y += 3) strip(F, F.a0 - 0.03, F.b0 + y, F.a1 + 0.03, F.b0 + y + 0.3, 0.03, "concrete", C.stone); continue; }
       for (const a of [F.a0 - 0.04, F.a1 - 0.5]) strip(F, a, F.b0, a + 0.54, F.b1, 0.04, "concrete", C.stone, { turn: true });
       for (const y of [0, 3.7, 7.4]) { strip(F, F.a0 + 0.5, F.b0 + y, F.a1 - 0.5, F.b0 + y + 0.5, 0.036, "concrete", C.stone); strip(F, F.a0 + 0.5, F.b0 + y - 0.12, F.a1 - 0.5, F.b0 + y, 0.003, "concrete", C.soot, FLAT); if (y) runs(F, F.a0 + 0.5, F.a1 - 0.5, F.b0 + y - 0.12, "concrete", C.concrete, F.c + y); }
-      strip(F, F.a0 - 0.04, F.b1 - 0.45, F.a1 + 0.04, F.b1, 0.04, "steel", C.beam); for (let i = 0; i < 6; i++) strip(F, F.a0 + F.w * (i + 0.5) / 6 - 0.04, F.b1 - 0.26, F.a0 + F.w * (i + 0.5) / 6 + 0.04, F.b1 - 0.18, 0.044, "steel", by(C.beam, 1.5), FLAT);
+      strip(F, F.a0 - 0.04, F.b1 - 0.45, F.a1 + 0.04, F.b1, 0.04, "steel", C.beam); for (let i = 0; i < 6; i++) strip(F, F.a0 + F.w * (i + 0.5) / 6 - 0.04, F.b1 - 0.26, F.a0 + F.w * (i + 0.5) / 6 + 0.04, F.b1 - 0.18, 0, "steel", by(C.beam, 1.5), RIDE);
       if (F.n[0] < -0.5) opening(F, (F.a0 + F.a1) / 2, 4.7, 1.1, 1.9, "brick");
       spall(F, F.a0 + 0.2, F.b0 + 1.6 + rnd(F.c, 2) * 2, 0.34, true); crack(F, (F.a0 + F.a1) / 2 + 0.4, 2.9, -1.7, 1.6);
     }
@@ -672,7 +784,7 @@ export function buildStructures(W) {
       for (let i = 0; i < n; i++) for (const [p, q] of [[0.18, 2.4], [2.58, 4.9]]) if (rnd(i, p, 77) > 0.5) brace(F, F.a0 + F.w * i / n + 0.16, p, F.a0 + F.w * (i + 1) / n, q, 0.05, 0.02, "steel", st);
     }
     // the posts and rails run through from face to face
-    for (let i = 0; i <= n; i++) { const z = z0 + 0.08 + (z1 - z0 - 0.16) * i / n; for (const s of [-1, 1]) { const Z = z + s * 0.08; if (s < 0) quad([x1, y0, Z], [x0, y0, Z], [x0, y1, Z], [x1, y1, Z], "steel", by(st, 0.85), x1 - x0, y1); else quad([x0, y0, Z], [x1, y0, Z], [x1, y1, Z], [x0, y1, Z], "steel", by(st, 0.85), x1 - x0, y1); } }
+    for (let i = 0; i <= n; i++) { const z = z0 + 0.08 + (z1 - z0 - 0.16) * i / n; for (const s of [-1, 1]) { if ((i === 0 && s < 0) || (i === n && s > 0)) continue; const Z = z + s * 0.08; if (s < 0) quad([x1, y0, Z], [x0, y0, Z], [x0, y1, Z], [x1, y1, Z], "steel", by(st, 0.85), x1 - x0, y1); else quad([x0, y0, Z], [x1, y0, Z], [x1, y1, Z], [x0, y1, Z], "steel", by(st, 0.85), x1 - x0, y1); } }
     for (const y of [0.18, 2.4, 2.58, 4.9, 5.08]) { const up = y === 0.18 || y === 2.58 || y === 5.08; if (up) quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], "steel", st, x1 - x0, z1 - z0); else quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], "steel", by(st, 0.7), x1 - x0, z1 - z0); }
   }
 
@@ -736,7 +848,7 @@ export function buildStructures(W) {
       const [p, q] = e[0][0] < e[1][0] ? e : [e[1], e[0]], T0 = 0.42, dx = q[0] - p[0], yAt = (a) => p[1] + (q[1] - p[1]) * (a - p[0]) / dx;
       const band = cut([[p[0], p[1] - T0], [q[0], q[1] - T0], [q[0], q[1]], [p[0], p[1]]], 1, 0.0, 1);
       if (band.length > 2) fix(F, band, 0.03, "concrete", C.stone);
-      for (let a = p[0] + 0.5, i = 0; a < q[0] - 0.3; a += 0.6, i++) { const y = yAt(a) - T0 * 0.55; if (y > 0.15 && rnd(i, F.c, 81) > 0.5) { strip(F, a, y - 0.02, a + 0.04, y + 0.02, 0.036, "rust", C.bar, FLAT); if (rnd(i, F.c, 82) > 0.6) brace(F, a, y, a + 0.12, y - 0.34, 0.026, 0.038, "rust", C.bar); } }
+      for (let a = p[0] + 0.5, i = 0; a < q[0] - 0.3; a += 0.6, i++) { const y = yAt(a) - T0 * 0.55; if (y > 0.15 && rnd(i, F.c, 81) > 0.5) { strip(F, a, y - 0.02, a + 0.04, y + 0.02, 0, "rust", C.bar, RIDE); if (rnd(i, F.c, 82) > 0.6) brace(F, a, y, a + 0.12, y - 0.34, 0.026, 0, "rust", C.bar, RIDE); } }
     }
   }
   /** Banks: the drainage channel's curve, poured in one piece. Shaded round, so eight flats read as the arc they stand for. */
@@ -744,6 +856,7 @@ export function buildStructures(W) {
     thing();
     const B0 = S.concrete ? S.concrete.pos.length / 3 : 0;
     for (const b of list) for (const F of sides(b)) cover(F, "concrete", C.ramp, F.role === "under" || F.n[1] > 0.9995 ? 1.5 : 1);
+    finish();
     const B = S.concrete, sum = new Map(), key = (i) => Math.round(B.pos[i * 3] * 50) + "," + Math.round(B.pos[i * 3 + 1] * 50) + "," + Math.round(B.pos[i * 3 + 2] * 50), n0 = B.nor.slice(B0 * 3);
     const N = (i) => [n0[(i - B0) * 3], n0[(i - B0) * 3 + 1], n0[(i - B0) * 3 + 2]];
     for (let i = B0; i < B.pos.length / 3; i++) { const k = key(i); if (sum.has(k)) sum.get(k).push(N(i)); else sum.set(k, [N(i)]); }
@@ -779,7 +892,7 @@ export function buildStructures(W) {
         if (kind < 0.55) brace(F, x0 + w, kind < 0.28 ? y0 + w : y1 - w, x1 - w, kind < 0.28 ? y1 - w : y0 + w, 0.1, d * 0.8, "planks", by(tone, 0.92));
         else if (kind < 0.8) strip(F, x0 + w, (y0 + y1) / 2 - 0.05, x1 - w, (y0 + y1) / 2 + 0.05, d * 0.8, "planks", by(tone, 0.92));
         else { strip(F, x0 + 0.34, y0 + 0.42, x0 + 0.42, y1 - 0.4, 0.003, "planks", C.stencil, FLAT); fix(F, [[x0 + 0.28, y1 - 0.42], [x0 + 0.48, y1 - 0.42], [x0 + 0.38, y1 - 0.28]], 0.003, "planks", C.stencil, FLAT); strip(F, x0 + 0.6, y0 + 0.46, x1 - 0.24, y0 + 0.54, 0.003, "planks", C.stencil, FLAT); }
-        for (const [cx, cy] of [[x0, y0], [x1 - 0.1, y0], [x0, y1 - 0.1], [x1 - 0.1, y1 - 0.1]]) strip(F, cx, cy, cx + 0.1, cy + 0.1, d + 0.004, "rust", C.rust, FLAT);
+        for (const [cx, cy] of [[x0, y0], [x1 - 0.1, y0], [x0, y1 - 0.1], [x1 - 0.1, y1 - 0.1]]) strip(F, cx, cy, cx + 0.1, cy + 0.1, 0, "rust", C.rust, RIDE);
       }
     }
   }
@@ -787,7 +900,8 @@ export function buildStructures(W) {
   /* ---------------------------------------------------------------
      Which brush is which
      --------------------------------------------------------------- */
-  function dress(b) {
+  const dress = (b) => { lay(b); finish(); };
+  function lay(b) {
     const w = b.max[0] - b.min[0], h = b.max[1] - b.min[1], d = b.max[2] - b.min[2], thin = Math.min(w, d), long = Math.max(w, d);
     switch (b.kind) {
       case "crate": return crates(b);

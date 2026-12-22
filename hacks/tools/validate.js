@@ -460,6 +460,25 @@ const allJs = jsFiles.map(read).join("\n");
       const bad = MAP.STREAM.filter(([x, z]) => inside(x, z));
       check("the stream runs from the ramp to the drain without passing through anything", bad.length === 0 && MAP.STREAM.every(([x, z]) => MAP.wetAt(x, z) > 0.4) && Math.hypot(MAP.STREAM.at(-1)[0] - MAP.TORRENT.drain[0], MAP.STREAM.at(-1)[1] - MAP.TORRENT.drain[1]) < 1.5, JSON.stringify(bad));
     }
+    {
+      // what is drawn has to be what is solid: no corner of any structure may stand further off every brush than a
+      // hand's thickness, but for the light trusses hung under the decks high overhead
+      const { buckets } = (await imp("js/structures.js")).buildStructures(W), cell = new Map(), seen = new Set();
+      for (const b of W.brushes) if (b.kind !== "clip") for (let i = Math.floor((b.min[0] - 0.5) / 4); i <= Math.floor((b.max[0] + 0.5) / 4); i++) for (let j = Math.floor((b.min[2] - 0.5) / 4); j <= Math.floor((b.max[2] + 0.5) / 4); j++) { const k = i * 1000 + j; if (!cell.has(k)) cell.set(k, []); cell.get(k).push(b); }
+      const off = (x, y, z) => { let best = 9; for (const b of cell.get(Math.floor(x / 4) * 1000 + Math.floor(z / 4)) || []) { let m = -9; for (let k = 0; k < b.np && m < best; k++) m = Math.max(m, b.planes[k * 4] * x + b.planes[k * 4 + 1] * y + b.planes[k * 4 + 2] * z - b.planes[k * 4 + 3]); if (m < best) best = m; if (best < 0.045) break; } return best; };
+      const loose = [];
+      for (const m in buckets) {
+        const P = buckets[m].pos;
+        for (let i = 0; i < P.length; i += 3) {
+          const x = P[i], y = P[i + 1], z = P[i + 2], k = Math.round(x * 100) + "," + Math.round(y * 100) + "," + Math.round(z * 100);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const d = off(x, y, z);
+          if (d > 0.045 && !(m === "steel" && y > 11 && d < 0.4)) loose.push(m + " " + [x, y, z].map((v) => v.toFixed(2)).join(",") + " by " + d.toFixed(2));
+        }
+      }
+      check("nothing in the arena is drawn where nothing is solid", loose.length === 0, loose.length + ": " + loose.slice(0, 5).join("; "));
+    }
     check("every spawn point is somewhere a body fits", W.spawns.every((s) => MV.fits(W, s.x, s.y, s.z, false)), W.spawns.length);
     check("every kind of place is there: surf, shaft, slope, canopy, pad, slipway, bank, and the Skyway, the Halo and kites above them", ["surf", "shaft", "slope", "canopy", "pad", "ride", "bank", "bridge", "halo", "kite"].every((k) => W.brushes.some((b) => b.kind === k)));
     {
