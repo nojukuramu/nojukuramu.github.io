@@ -35,7 +35,7 @@ import { GUNS, gunOf, boltOf, grappleOut, utilOut } from "./weapons.js";
 import { LUNGE, HOOK, mantleOf } from "./movement.js";
 import { utilModel } from "./worldfx.js";
 import { clamp, damp, wrapAngle } from "./util.js";
-import { gunCopy, humanCopy, paint, hasHuman, onModels } from "./models.js";
+import { gunCopy, humanCopy, paint, bodyMaterial, hasHuman, onModels } from "./models.js";
 import { makeRig, poseRig } from "./rig.js";
 
 export const vScene = new THREE.Scene();
@@ -159,7 +159,7 @@ function armsFor(a) {
   if (!arms) {
     const c = humanCopy();
     const rig = makeRig(c);
-    const mat = new THREE.MeshStandardMaterial({ map: paint(a.color, a.id), roughness: 0.8 });
+    const mat = bodyMaterial(a.color, a.id, false);
     c.mesh.material = mat;
     c.root.position.copy(EYE).negate();
     // the camera is inside this head: fold the head and neck away to nothing

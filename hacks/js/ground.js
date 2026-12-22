@@ -1,0 +1,162 @@
+/* ground.js — the floor: poured concrete, and the paint on it.
+ *
+ * The walls' surface() draws its tile with canvas calls, which is enough for
+ * something you pass; the floor is half of every screen, so its tile is worked
+ * out number by number instead, as a height field that the colour, the bumps
+ * and the shine are all read from — a crack is dark, sunken and rough in the
+ * same place.
+ *
+ * One tile is eight metres, four slabs of four, each cast a little lighter or
+ * darker and broomed its own way. The metre grid stays, as saw cuts, because a
+ * grid is how you judge a jump. What a tile cannot hide — that it repeats, and
+ * that it blurs at your feet — the shader does: a tone for every slab in the
+ * arena, and a fine grain at a scale of its own. */
+
+import * as THREE from "three";
+import { mulberry32 } from "./util.js";
+
+const N = 1024, SLAB = N / 2, METRE = N / 8;
+
+/** Add smooth noise of `cells` x `cellsY` to a square field; it wraps, so the tile has no seam. */
+export function noise(out, size, cells, cellsY, amp, rnd) {
+  const L = new Float32Array(cells * cellsY);
+  for (let i = 0; i < L.length; i++) L[i] = rnd() * 2 - 1;
+  const xi = new Uint16Array(size), xj = new Uint16Array(size), xf = new Float32Array(size);
+  for (let x = 0; x < size; x++) {
+    const p = x * cells / size, i = Math.floor(p), f = p - i;
+    xi[x] = i; xj[x] = (i + 1) % cells; xf[x] = f * f * (3 - 2 * f);
+  }
+  const row = new Float32Array(cells);
+  for (let y = 0; y < size; y++) {
+    const p = y * cellsY / size, i = Math.floor(p), f = p - i, k = f * f * (3 - 2 * f);
+    const a = i * cells, b = ((i + 1) % cellsY) * cells;
+    for (let c = 0; c < cells; c++) row[c] = (L[a + c] + (L[b + c] - L[a + c]) * k) * amp;
+    for (let x = 0, o = y * size; x < size; x++, o++) { const v = row[xi[x]]; out[o] += v + (row[xj[x]] - v) * xf[x]; }
+  }
+  return out;
+}
+
+export function texture(data, size, srgb, aniso) {
+  const t = new THREE.DataTexture(data, size, size);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = aniso;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** The floor's textures. The arena's UVs are metres / 4, so an eight-metre tile repeats at a half. */
+export function groundSurface(aniso) {
+  const rnd = mulberry32(4711), field = () => new Float32Array(N * N);
+  const stain = noise(noise(noise(field(), N, 5, 5, 0.55, rnd), N, 13, 13, 0.3, rnd), N, 37, 37, 0.15, rnd);
+  const grain = noise(noise(field(), N, 300, 300, 0.6, rnd), N, 128, 128, 0.4, rnd);
+  const broomX = noise(field(), N, 12, 330, 1, rnd), broomY = noise(field(), N, 330, 12, 1, rnd);
+
+  // hairline cracks: a wandering line from a joint into two of the slabs, kept thin so it never reads as a grid line
+  const crack = field();
+  const TAU = Math.PI * 2;
+  for (const [x0, y0, dir, len] of [[0, 210, 0.35, 330], [700, 0, 1.25, 260], [N - 1, 800, 3.5, 230]]) {
+    let x = x0, y = y0, a = dir;
+    for (let i = 0; i < len; i++) {
+      a += (rnd() - 0.5) * 0.7 + (dir - a) * 0.12;
+      x += Math.cos(a); y += Math.sin(a);
+      const k = 0.85 * Math.min(1, (len - i) / 90), X = ((x | 0) + N) % N, Y = ((y | 0) + N) % N;
+      crack[Y * N + X] = Math.max(crack[Y * N + X], k);
+      crack[Y * N + (X + 1) % N] = Math.max(crack[Y * N + (X + 1) % N], k * 0.45);
+    }
+  }
+  // aggregate: small stones showing through, light and dark
+  const stone = field();
+  for (let i = 0; i < 9000; i++) {
+    const o = ((rnd() * N) | 0) * N + ((rnd() * (N - 1)) | 0), v = rnd() - 0.55;
+    stone[o] = v; stone[o + 1] = v * 0.6;
+  }
+
+  const TONE = [0.0, -0.035, -0.02, 0.03];
+  // how far a pixel is from the nearest joint, and from the nearest saw cut
+  const joint = new Float32Array(N), cut = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const j = i % SLAB, m = i % METRE; joint[i] = Math.min(j, SLAB - j); cut[i] = Math.min(m, METRE - m); }
+
+  const h = field(), col = new Uint8Array(N * N * 4), rough = new Uint8Array(SLAB * SLAB * 4);
+  for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
+    const q = (x >= SLAB ? 1 : 0) + (y >= SLAB ? 2 : 0), s = stain[o];
+    const broom = q === 0 || q === 3 ? broomX[o] : broomY[o];
+    const j = Math.min(joint[x], joint[y]), c = Math.min(cut[x], cut[y]);
+    const groove = j < 4 ? 1 - j / 4 : 0, saw = c < 2 ? 1 - c / 2 : 0;
+    const dirt = j < 26 ? (1 - j / 26) * (1 - j / 26) * (0.6 + s * 0.7) : 0;       // it gathers along the joints
+    const dark = s < -0.22 ? Math.min(1, (-0.22 - s) * 4) : 0;                       // and in old spills
+    let v = 0.845 + TONE[q] + s * 0.07 + grain[o] * 0.035 + broom * 0.022 + stone[o] * 0.16 - dark * 0.05;
+    v *= (1 - dirt * 0.28) * (1 - saw * 0.32) * (1 - groove * 0.62) * (1 - crack[o] * 0.4);
+    const warm = (dirt + dark * 0.5) * 0.03, p = o * 4;
+    col[p] = Math.max(0, Math.min(255, (v + warm) * 255));
+    col[p + 1] = Math.max(0, Math.min(255, v * 253));
+    col[p + 2] = Math.max(0, Math.min(255, (v - warm) * 250));
+    col[p + 3] = 255;
+    h[o] = -groove * 2.2 - saw * 0.7 - crack[o] * 0.8 + grain[o] * 0.16 + broom * 0.2 + stone[o] * 0.3;
+    // the shine varies slowly, so half the size is plenty: worn, trodden patches are smoother
+    if (!(x & 1) && !(y & 1)) {
+      const r = 0.86 - Math.max(0, s) * 0.55 + dirt * 0.2 + groove * 0.2 + broom * 0.05, i = ((y >> 1) * SLAB + (x >> 1)) * 4;
+      rough[i] = rough[i + 1] = rough[i + 2] = Math.max(0, Math.min(255, r * 255)); rough[i + 3] = 255;
+    }
+  }
+  const nor = new Uint8Array(N * N * 4);
+  for (let y = 0, o = 0; y < N; y++) {
+    const up = ((y + N - 1) % N) * N, dn = ((y + 1) % N) * N, at = y * N;
+    for (let x = 0; x < N; x++, o++) {
+      const nx = (h[at + ((x + N - 1) & (N - 1))] - h[at + ((x + 1) & (N - 1))]) * 0.55, ny = (h[up + x] - h[dn + x]) * 0.55;
+      const l = 127.5 / Math.sqrt(nx * nx + ny * ny + 1), p = o * 4;
+      nor[p] = 127.5 + nx * l; nor[p + 1] = 127.5 + ny * l; nor[p + 2] = 127.5 + l; nor[p + 3] = 255;
+    }
+  }
+
+  // the grain at your feet: grey, averaging a half, so its own mipmaps fade it out with distance
+  const D = 256, fine = noise(noise(noise(new Float32Array(D * D), D, 128, 128, 0.5, rnd), D, 51, 51, 0.3, rnd), D, 17, 17, 0.2, rnd);
+  const det = new Uint8Array(D * D * 4);
+  for (let i = 0; i < D * D; i++) { det[i * 4] = det[i * 4 + 1] = det[i * 4 + 2] = Math.max(0, Math.min(255, 127.5 + fine[i] * 150)); det[i * 4 + 3] = 255; }
+
+  const out = { map: texture(col, N, true, aniso), normalMap: texture(nor, N, false, aniso), roughnessMap: texture(rough, SLAB, false, aniso), detail: texture(det, D, false, aniso) };
+  for (const k of ["map", "normalMap", "roughnessMap"]) out[k].repeat.set(0.5, 0.5);
+  return out;
+}
+
+/** GLSL for render.js's grounded(), after the texture's colour is in: each slab's own tone, and the grain. */
+export const GROUND_GLSL = [
+  "vec2 slab = floor(vAt.xz * 0.25);",
+  "float cast1 = fract(sin(dot(slab, vec2(12.9898, 78.233))) * 43758.5453);",
+  "diffuseColor.rgb *= 1.0 + (cast1 - 0.5) * 0.13;",
+  "diffuseColor.rgb *= mix(vec3(1.012, 1.0, 0.982), vec3(0.985, 1.0, 1.02), fract(cast1 * 7.31));",
+  "diffuseColor.rgb *= 1.0 + (texture2D(detail, vAt.xz * 0.83).r - 0.5) * 0.34;"].join("\n");
+
+/* ---------------------------------------------------------------
+   Paint round the pads
+   --------------------------------------------------------------- */
+const RIM = 0.55;      // metres of stripes on each side
+function hazardTexture() {
+  const S = 512, c = document.createElement("canvas"); c.width = c.height = S;
+  const g = c.getContext("2d"), rnd = mulberry32(99), rim = S * RIM / (3 + RIM * 2);
+  g.fillStyle = "#e9b93a"; g.fillRect(0, 0, S, S);
+  g.strokeStyle = "#23262c"; g.lineWidth = 27;
+  for (let i = -S; i < S * 2; i += 76.8) { g.beginPath(); g.moveTo(i, -20); g.lineTo(i + S + 40, S + 20); g.stroke(); }
+  // boots have been over it: chips and scuffs down to the concrete
+  g.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 1500; i++) { g.globalAlpha = 0.3 + rnd() * 0.7; g.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 4, 1 + rnd() * 3); }
+  for (let i = 0; i < 70; i++) { g.globalAlpha = 0.15 + rnd() * 0.3; g.beginPath(); g.ellipse(rnd() * S, rnd() * S, 6 + rnd() * 26, 2 + rnd() * 6, rnd() * 3, 0, 7); g.fill(); }
+  g.globalAlpha = 1; g.fillRect(rim, rim, S - rim * 2, S - rim * 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+/** A worn striped frame on the floor round every pad that sits on it. Paint: there is nothing to collide with. */
+export function hazardFrames(brushes) {
+  const on = brushes.filter((b) => b.kind === "pad" && b.min[1] <= 0.01);
+  const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshLambertMaterial({ map: hazardTexture(), transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mesh = new THREE.InstancedMesh(geo, mat, on.length), m = new THREE.Matrix4();
+  on.forEach((b, i) => {
+    m.makeScale(b.max[0] - b.min[0] + RIM * 2, 1, b.max[2] - b.min[2] + RIM * 2);
+    m.setPosition((b.min[0] + b.max[0]) / 2, 0.01, (b.min[2] + b.max[2]) / 2);
+    mesh.setMatrixAt(i, m);
+  });
+  mesh.receiveShadow = true;
+  return mesh;
+}

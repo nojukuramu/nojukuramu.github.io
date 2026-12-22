@@ -11,14 +11,18 @@
  * arrived (or if it never does, offline before the first install finished)
  * the renderer keeps drawing the box-built versions it always had.
  *
- * The body is one skinned mesh with an eight-band texture atlas; paint()
- * makes each player's own, so a shirt is a team or a player colour and the
- * skin and hair vary from one player to the next. */
+ * The body is one skinned mesh, dressed as it arrives (gear.js) in a helmet,
+ * plates, pads and boots that are part of the same mesh. Its atlas is two
+ * columns of eight flat bands, the body's and the gear's; paint() makes each
+ * player's own, so the armour is a team or a player colour and skin, trousers
+ * and webbing vary from one player to the next. */
 
 import * as THREE from "three";
 import { GLTFLoader } from "../vendor/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "../vendor/jsm/utils/SkeletonUtils.js";
 import { mulberry32 } from "./util.js";
+import { dress, GEAR_ZONES } from "./gear.js";
+import { gritty } from "./grit.js";
 
 const GUN_FILES = ["kestrel", "hornet", "wasp", "brick", "mauler", "talon", "katana", "lancer"];
 /* Guns with no file of their own: another model, bigger and in a darker finish. The Condor is the Talon's
@@ -56,7 +60,7 @@ export function loadModels() {
   }
   loader.load("assets/models/human.glb", (g) => {
     const body = g.scene.getObjectByName("Body");
-    if (body) { M.human = g.scene; done(); } else failed();
+    if (body) { dress(g.scene); M.human = g.scene; done(); } else failed();
   }, undefined, failed /* keep the mannequins */);
 }
 
@@ -140,26 +144,58 @@ export function humanCopy() {
   return { root, mesh, bones };
 }
 
-/* The atlas: eight horizontal bands, top to bottom, that the converted body's UVs point into. */
+/* The atlas. Left column: eight horizontal bands, top to bottom, that the converted body's UVs point into.
+   Right column: gear.js's zones, bottom to top, the way its UVs count them. */
 const BANDS = ["skin", "eyes", "hair", "top", "trousers", "boots", "gloves", "spare"];   // spare: the sleeves
 const SKINS = ["#f1c7a0", "#e0ac83", "#c68a62", "#a86f4c", "#7f5238", "#5c3b28"];
-const HAIRS = ["#1d1a17", "#3b2a1c", "#6b4a2b", "#a07a45", "#d3b06d", "#8c3a22", "#cfd3d8", "#262b33"];
-const TROUSERS = ["#2a2f38", "#323a2c", "#3a3530", "#232831"];
-const hex = (c) => "#" + c.toString(16).padStart(6, "0");
+const WEBBING = ["#34373a", "#46463a", "#4e4638", "#3a3f36"];
+const TROUSERS = ["#4b4d42", "#575042", "#474b4f", "#3b4038"];
 
-/** A player's own texture: their colour on the shirt, a skin and hair picked from their id. */
+/** A player's own texture: their colour on the armour, the suit under it a dark shade of the same, and a skin,
+    trousers and webbing picked from their id. */
 export function paint(color, seed) {
   const rnd = mulberry32((seed | 0) * 2654435761);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
-  const sleeve = new THREE.Color(color).lerp(new THREE.Color(0x1c2128), 0.7);
-  const fill = { skin: pick(SKINS), eyes: "#15171a", hair: pick(HAIRS), top: hex(color), trousers: pick(TROUSERS), boots: "#15171b", gloves: "#20242b", spare: "#" + sleeve.getHexString() };
+  // field paint, not toy plastic: the same hue with most of the colour and the light taken out. Who somebody
+  // is still reads at a distance, off the helmet, the plates and the glowing lens
+  const c0 = new THREE.Color(color), hsl = c0.getHSL({}, THREE.SRGBColorSpace);
+  // (a violet looks stronger than a green at the same numbers, so it gives up a little more)
+  const drab = (s, l) => "#" + new THREE.Color().setHSL(hsl.h, Math.min(hsl.s, 0.9) * s * (hsl.h > 0.62 && hsl.h < 0.95 ? 0.75 : 1), l, THREE.SRGBColorSpace).getHexString();
+  const cloth = "#" + new THREE.Color(pick(TROUSERS)).lerp(new THREE.Color(drab(0.5, 0.3)), 0.3).getHexString();
+  const mix = (to, k) => "#" + new THREE.Color(color).lerp(new THREE.Color(to), k).getHexString();
+  const fill = { skin: pick(SKINS), eyes: "#15171a", hair: "#1d1a17", top: cloth, trousers: pick(TROUSERS), boots: "#15171b", gloves: "#20242b", spare: cloth };
+  const gear = { armour: drab(0.42, 0.27), armourDark: drab(0.2, 0.19), rubber: "#202226", webbing: pick(WEBBING), metal: "#5b6067", sole: "#0d0f12", light: mix(0xffffff, 0.45), trim: "#2b2d2c" };
   const c = document.createElement("canvas");
-  c.width = 4; c.height = 32;
+  c.width = 8; c.height = 32;
   const g = c.getContext("2d");
   BANDS.forEach((b, i) => { g.fillStyle = fill[b]; g.fillRect(0, i * 4, 4, 4); });
+  GEAR_ZONES.forEach((z, i) => { g.fillStyle = gear[z]; g.fillRect(4, 28 - i * 4, 4, 4); });
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
   t.generateMipmaps = false;
   return t;
+}
+
+/* How each band takes the light — cloth dull, painted plates with a sheen, metal metal. The same for
+   everybody, so one small texture is shared by every body: green is roughness, blue is metalness. */
+const FINISH = { armour: [0.68, 0], armourDark: [0.72, 0], rubber: [0.78, 0], webbing: [0.92, 0], metal: [0.45, 0.7], sole: [0.9, 0], light: [0.4, 0], trim: [0.95, 0] };       // trim: the balaclava's knit
+let finishTex = null;
+function finish() {
+  if (finishTex) return finishTex;
+  const d = new Uint8Array(2 * 8 * 4);
+  for (let i = 0; i < 8; i++) {
+    const skin = i === 7, [r, m] = FINISH[GEAR_ZONES[i]];
+    d.set([255, (skin ? 0.6 : 0.88) * 255, 0, 255], i * 8);
+    d.set([255, r * 255, m * 255, 255], i * 8 + 4);
+  }
+  finishTex = new THREE.DataTexture(d, 2, 8);
+  finishTex.needsUpdate = true;
+  return finishTex;
+}
+/** The material a body is drawn with, in a player's own paint; `cheap` is the low tier's. */
+export function bodyMaterial(color, seed, cheap) {
+  const map = paint(color, seed);
+  if (cheap) return gritty(new THREE.MeshLambertMaterial({ map }), seed);
+  return gritty(new THREE.MeshStandardMaterial({ map, roughnessMap: finish(), metalnessMap: finish(), roughness: 1, metalness: 1, envMapIntensity: 0.5 }), seed);
 }

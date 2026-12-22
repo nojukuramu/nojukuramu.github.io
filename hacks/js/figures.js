@@ -3,7 +3,7 @@
  * Each player is the CC0 body from models.js, posed every frame by rig.js
  * from the seventeen bones skeleton.js computed — the same points the
  * hitboxes and the hack API use, so a head you can see is a head you can
- * hit. Their shirt is their colour, a band of light across the eyes is too,
+ * hit. Their armour is their colour, the lens across the eyes glows in it,
  * and the gun or blade in their hand is the one they are holding.
  *
  * Until the models have loaded (or if they never do) a player is the
@@ -18,7 +18,8 @@ import { owns, renderPos } from "./game.js";
 import { GUNS, gunOf, grappleOut, utilOut } from "./weapons.js";
 import { utilModel } from "./worldfx.js";
 import { LUNGE } from "./movement.js";
-import { humanCopy, gunCopy, paint, hasHuman, onModels } from "./models.js";
+import { humanCopy, gunCopy, paint, bodyMaterial, hasHuman, onModels } from "./models.js";
+import { visorGeometry } from "./gear.js";
 import { makeRig, poseRig, rigPoint } from "./rig.js";
 
 let scene = null, shadows = false, cheap = false;
@@ -79,21 +80,21 @@ function xray(hl) {
 /* ---------------------------------------------------------------
    The body
    --------------------------------------------------------------- */
-const visorGeo = new THREE.BoxGeometry(1, 1, 1);
+let visorGeo = null;
 function makeHuman(a) {
   const c = humanCopy();
   const rig = makeRig(c);
-  const mat = cheap ? new THREE.MeshLambertMaterial({ map: paint(a.color, a.id) }) : new THREE.MeshStandardMaterial({ map: paint(a.color, a.id), roughness: 0.78, metalness: 0.04 });
+  const mat = bodyMaterial(a.color, a.id, cheap);
   c.mesh.material = mat;
   c.mesh.castShadow = shadows;
-  // a band of light across the eyes, in the player's colour: it reads at any distance
-  const visorMat = new THREE.MeshStandardMaterial({ color: 0x0c1016, emissive: a.color, emissiveIntensity: 2.2, roughness: 0.25, metalness: 0.3 });
+  // the lens across the eyes, glowing in the player's colour: it reads at any distance
+  const visorMat = new THREE.MeshStandardMaterial({ color: 0x0c1016, emissive: a.color, emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.3, side: THREE.DoubleSide });
+  if (!visorGeo) visorGeo = visorGeometry();
   const visor = new THREE.Mesh(visorGeo, visorMat);
   const B = rig.bind;
   const headInv = B.wq.Head.clone().invert();
-  visor.position.set(0, 1.685, -0.085).sub(B.wp.Head).applyQuaternion(headInv);
+  visor.position.copy(B.wp.Head).negate().applyQuaternion(headInv);
   visor.quaternion.copy(headInv);
-  visor.scale.set(0.17, 0.042, 0.05);
   visor.castShadow = false; visor.userData.glow = true;
   c.bones.Head.add(visor);
   // the x-ray copy: the same skin, on the same skeleton, drawn over everything

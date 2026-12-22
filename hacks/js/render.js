@@ -39,6 +39,7 @@ import { loadModels } from "./models.js";
 import { initFigures, syncFigures, hideFigures, figureQuality, muzzleOf } from "./figures.js";
 import { vScene, vCam, updateViewmodel, vmVisible, vmScoped, muzzleWorld, hookHandWorld } from "./viewmodel.js";
 import { initWorldFx, updateWorldFx } from "./worldfx.js";
+import { groundSurface, GROUND_GLSL, hazardFrames } from "./ground.js";
 import * as screenfx from "./fx.js";
 export { vmFire, vmSwing, vmThrow, vmHitStop, vmJump } from "./viewmodel.js";
 
@@ -261,7 +262,7 @@ function surface(kind) {
   };
   return { map: tex(c, true), normalMap: tex(nc, false) };
 }
-const CLASS = { floor: "concrete", wall: "concrete", block: "concrete", slope: "concrete", crate: "concrete", trim: "metal", shaft: "metal", core: "metal", canopy: "metal", surf: "surf", bridge: "metal", halo: "metal", kite: "metal", ride: "metal", bank: "concrete" };
+const CLASS = { floor: "ground", wall: "concrete", block: "concrete", slope: "concrete", crate: "concrete", trim: "metal", shaft: "metal", core: "metal", canopy: "metal", surf: "surf", bridge: "metal", halo: "metal", kite: "metal", ride: "metal", bank: "concrete" };
 
 /* Where things meet the floor, it darkens. The floor's part is a plan of the arena — every brush's
    footprint, blurred, the low ones tight and dark and the high ones wide and faint — and a wall's part is
@@ -304,15 +305,16 @@ function planShade(W) {
 }
 /* Added to both tiers' materials: the grounding above, and slow stains tens of metres wide, so a tile that
    repeats every four metres does not look like one. The arena never moves, so its position is the world's. */
-function grounded(mat, plan) {
+function grounded(mat, plan, detail) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.plan = { value: plan };
+    if (detail) sh.uniforms.detail = { value: detail };
     sh.vertexShader = "varying vec3 vAt; varying float vUp;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vAt = position; vUp = normal.y;");
-    sh.fragmentShader = "uniform sampler2D plan; varying vec3 vAt; varying float vUp;\n" + sh.fragmentShader
+    sh.fragmentShader = (detail ? "uniform sampler2D detail;\n" : "") + "uniform sampler2D plan; varying vec3 vAt; varying float vUp;\n" + sh.fragmentShader
       .replace("#include <color_fragment>", [
         "#include <color_fragment>",
         "float stain = sin(vAt.x * 0.21 + sin(vAt.z * 0.17) * 2.0) * sin(vAt.z * 0.19 + sin(vAt.y * 0.23 + vAt.x * 0.11) * 2.0);",
-        "diffuseColor.rgb *= 1.0 + stain * 0.06;"].join("\n"))
+        "diffuseColor.rgb *= 1.0 + stain * 0.06;", detail ? GROUND_GLSL : ""].join("\n"))
       .replace("#include <aomap_fragment>", [
         "#include <aomap_fragment>",
         "float flatK = smoothstep(0.5, 0.9, vUp) * (1.0 - smoothstep(0.1, 0.6, vAt.y));",
@@ -320,6 +322,8 @@ function grounded(mat, plan) {
         "float shade = 1.0 - max(texture2D(plan, vAt.xz / " + (HALF * 2).toFixed(1) + " + 0.5).r * flatK * 0.95, wallK);",
         "reflectedLight.indirectDiffuse *= shade; reflectedLight.directDiffuse *= mix(1.0, shade, 0.45);"].join("\n"));
   };
+  // two programs under one function: without a key three.js would hand the floor the walls' shader
+  mat.customProgramCacheKey = () => (detail ? "ground" : "wall");
   return mat;
 }
 
@@ -429,17 +433,17 @@ export function buildArena() {
     geo.setAttribute("normal", new THREE.Float32BufferAttribute(B.nor, 3));
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(B.uv, 2));
     geo.setAttribute("color", new THREE.Float32BufferAttribute(B.col, 3));
-    const s = surface(k);
+    const s = k === "ground" ? groundSurface(Math.min(8, renderer.capabilities.getMaxAnisotropy())) : surface(k);
     const mat = new THREE.MeshStandardMaterial({
       map: s.map, normalMap: s.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), vertexColors: true,
-      roughness: k === "metal" ? 0.5 : k === "surf" ? 0.3 : 0.9, metalness: k === "metal" ? 0.25 : k === "surf" ? 0.1 : 0.0,
-      emissive: k === "surf" ? 0x3a2a8c : 0x000000, emissiveIntensity: k === "surf" ? 0.35 : 0, envMapIntensity: k === "concrete" ? 0.25 : 0.6
+      roughnessMap: s.roughnessMap || null, roughness: k === "ground" ? 1 : k === "metal" ? 0.5 : k === "surf" ? 0.3 : 0.9, metalness: k === "metal" ? 0.25 : k === "surf" ? 0.1 : 0.0,
+      emissive: k === "surf" ? 0x3a2a8c : 0x000000, emissiveIntensity: k === "surf" ? 0.35 : 0, envMapIntensity: k === "concrete" || k === "ground" ? 0.25 : 0.6
     });
     if (k === "surf") mat.emissiveMap = s.map;
     // the low tier is for weak phones: the same textures, lit the cheap way, and no shadows
     const cheapMat = new THREE.MeshLambertMaterial({ map: s.map, vertexColors: true, emissive: mat.emissive, emissiveIntensity: mat.emissiveIntensity, emissiveMap: mat.emissiveMap || null });
     const mesh = new THREE.Mesh(geo, tier === "low" ? cheapMat : mat);
-    grounded(mat, plan); grounded(cheapMat, plan);
+    grounded(mat, plan, s.detail); grounded(cheapMat, plan, s.detail);
     mesh.userData.mats = { full: mat, cheap: cheapMat };
     mesh.receiveShadow = true; mesh.castShadow = true;
     mapGroup.add(mesh);
@@ -454,6 +458,7 @@ export function buildArena() {
   scene.add(mapGroup);
   paintSectors();
   paintEdges(W);
+  scene.add(hazardFrames(W.brushes));
   // a ring of light rising off every jump pad, so they read from across the map
   for (const p of pads) {
     for (let k = 0; k < 2; k++) {

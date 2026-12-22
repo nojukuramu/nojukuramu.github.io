@@ -136,8 +136,10 @@ voice, and only by one that runs on the device. The announcer has its own slider
 The guns, the blades and the players are public-domain (CC0) models by Quaternius, from
 OpenGameArt, converted to GLB for this game — see [`assets/models/CREDITS.md`](assets/models/CREDITS.md).
 Every player is the same body, posed each frame from the seventeen bones the hitboxes use
-(`js/rig.js`), so a head you can see is a head you can hit; their shirt and the band of light
-across their eyes are their colour. Until the models have loaded, or if they never do, the old
+(`js/rig.js`), so a head you can see is a head you can hit. The helmet, plates, pads and boots are built in code
+(`js/gear.js`) and merged into that body as it loads, so a dressed player is still one draw; the
+armour, in a field-worn shade, and the lens are their colour. Camouflage, webbing, chipped paint and
+dirt are drawn by the shader (`js/grit.js`), with no textures to download. Until the models have loaded, or if they never do, the old
 box-built mannequins and guns stand in.
 
 ## Hacks
@@ -234,7 +236,8 @@ hand's tremor (`js/gyro.js`). It reads the rotation rate, so it never drifts; iP
 | [`js/game.js`](js/game.js) | a match: actors, ticks, shots, damage, deaths, scoring |
 | [`js/bots.js`](js/bots.js) | bot brains, producing the same commands a player does |
 | [`js/render.js`](js/render.js) | the arena, the sky and the light, the sector letters and lit edges, tracers and bullet holes, the camera; the canvas measured, never assumed |
-| [`js/models.js`](js/models.js), [`js/rig.js`](js/rig.js) | the CC0 models, loaded in the background; the body posed on the game's bones |
+| [`js/ground.js`](js/ground.js) | the floor: poured concrete painted at load, and the hazard frames round the jump pads |
+| [`js/models.js`](js/models.js), [`js/rig.js`](js/rig.js), [`js/gear.js`](js/gear.js), [`js/grit.js`](js/grit.js) | the CC0 models, loaded in the background; the body posed on the game's bones; the armour it wears, and the wear on it |
 | [`js/figures.js`](js/figures.js), [`js/viewmodel.js`](js/viewmodel.js) | everybody else's body and gun; your own arms and gun, sights on the screen's centre |
 | [`js/input.js`](js/input.js), [`js/touch.js`](js/touch.js), [`js/controls.js`](js/controls.js) | keys and mouse, the touch controls and their editor, the table of actions and layouts |
 | [`js/hud.js`](js/hud.js), [`js/menus.js`](js/menus.js), [`js/audio.js`](js/audio.js) | what is drawn over the game, every screen, recorded and synthesised sound and the announcer |
