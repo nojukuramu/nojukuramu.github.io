@@ -159,8 +159,10 @@ const fastForward = (page, seconds) => page.evaluate((s) => { const { game } = w
     await p.click("#btnPlay");
     await p.evaluate(() => { const r = document.getElementById("spBots"); r.value = 5; r.dispatchEvent(new Event("input")); });
     await p.click('#spDiff [data-v="hard"]');
+    // watched from inside the page: by the time a click has reported back, a cover that came and went is history
+    await p.evaluate(() => { const L = document.getElementById("loading"); window.__covered = false; new MutationObserver(() => { if (!L.hidden && !L.classList.contains("gone") && /arena/.test(document.getElementById("loadText").textContent)) window.__covered = true; }).observe(L, { attributes: true }); });
     await p.click("#btnPlayGo");
-    check("starting a match covers the screen while it is built", await p.evaluate(() => !document.getElementById("loading").hidden && /arena/.test(document.getElementById("loadText").textContent)));
+    check("starting a match covers the screen while it is built", await soft(until(p, () => window.__covered, null, 5000)));
     await shot(p, "01-loading");
     const t0 = await p.evaluate(() => window.HK_DEBUG.S.tick);
     check("and the world waits behind the cover", await p.evaluate(async (t) => { const L = await import("./js/loader.js"); return !L.covering() || window.HK_DEBUG.S.tick === t; }, t0));
