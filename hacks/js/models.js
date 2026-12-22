@@ -89,7 +89,7 @@ export function paint(color, seed) {
   const c0 = new THREE.Color(color), hsl = c0.getHSL({}, THREE.SRGBColorSpace);
   // (a violet looks stronger than a green at the same numbers, so it gives up a little more)
   const drab = (s, l) => "#" + new THREE.Color().setHSL(hsl.h, Math.min(hsl.s, 0.9) * s * (hsl.h > 0.62 && hsl.h < 0.95 ? 0.75 : 1), l, THREE.SRGBColorSpace).getHexString();
-  const cloth = "#" + new THREE.Color(pick(TROUSERS)).lerp(new THREE.Color(drab(0.5, 0.3)), 0.3).getHexString();
+  const cloth = "#" + new THREE.Color(pick(TROUSERS)).lerp(new THREE.Color(drab(0.4, 0.3)), 0.17).getHexString();
   const mix = (to, k) => "#" + new THREE.Color(color).lerp(new THREE.Color(to), k).getHexString();
   const fill = { skin: pick(SKINS), eyes: "#15171a", hair: "#1d1a17", top: cloth, trousers: pick(TROUSERS), boots: "#15171b", gloves: "#20242b", spare: cloth };
   const gear = { armour: drab(0.42, 0.27), armourDark: drab(0.2, 0.19), rubber: "#202226", webbing: pick(WEBBING), metal: "#5b6067", sole: "#0d0f12", light: mix(0xffffff, 0.45), trim: "#2b2d2c" };

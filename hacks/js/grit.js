@@ -53,13 +53,20 @@ float isWeb = gGear && gBand > 2.5 && gBand < 3.5 ? 1.0 : 0.0;
 float isSkin = !gGear && gBand > 6.5 ? 1.0 : 0.0;
 float isLamp = gGear && gBand > 5.5 && gBand < 6.5 ? 1.0 : 0.0;
 float isCamo = !gGear && (gBand < 0.5 || (gBand > 2.5 && gBand < 4.5)) ? 1.0 : 0.0;
-float isCloth = max(max(isCamo, isWeb), gGear && gBand > 6.5 ? 1.0 : 0.0);
+float isGlove = !gGear && gBand > 0.5 && gBand < 1.5 ? 1.0 : 0.0;
+float isHide = isGlove * step(0.25, vMapUv.x);            // the leather of it; the rest is cloth (gear.js, gloveOf)
+float isCloth = max(max(isCamo, isWeb), max(isGlove - isHide, gGear && gBand > 6.5 ? 1.0 : 0.0));
 vec3 gN = pow(abs(normalize(cross(dFdx(vRest), dFdy(vRest)))) + 0.02, vec3(4.0));
 gN /= gN.x + gN.y + gN.z;
 vec3 gP = vRest + gritSeed;
 vec4 broad = gritAt(gP * 1.9, gN), close = gritAt(gP * 9.0, gN);
 float grain = gritAt(gP * 5.3, gN).g * 0.4 + texture2D(grit, vec2(vRest.x + vRest.z, vRest.y) * 14.0).g * 0.6;
 vec3 gC = diffuseColor.rgb;
+gC = mix(gC, mix(vec3(0.05, 0.052, 0.04), vec3(0.048, 0.036, 0.026), isHide), isGlove);
+// leather: creased, darkened by sweat, rubbed pale where it knocks on things
+gC *= 1.0 - isHide * 0.25 * smoothstep(0.45, 0.62, close.g) * (0.4 + 0.6 * broad.r);
+gC = mix(gC, gC * 1.6 + 0.01, isGlove * smoothstep(0.55, 1.1, vWear * 0.8 + close.r * 0.45) * 0.6);
+gC *= 1.0 - isGlove * 0.38 * smoothstep(0.93, 0.985, abs(vRest.x)) * (0.5 + broad.r);
 // camouflage: two shades cut out of the cloth's own colour, one towards earth
 gC = mix(gC, gC * vec3(0.5, 0.52, 0.5), isCamo * smoothstep(0.55, 0.59, broad.a));
 gC = mix(gC, gC * 1.35 + vec3(0.018, 0.012, 0.004), isCamo * smoothstep(0.55, 0.59, 1.0 - gritAt(gP.zxy * 2.6, gN.zxy).a));

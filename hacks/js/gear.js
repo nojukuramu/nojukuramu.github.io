@@ -19,7 +19,7 @@ import { toCreasedNormals, mergeVertices } from "../vendor/jsm/utils/BufferGeome
 export const GEAR_ZONES = ["armour", "armourDark", "rubber", "webbing", "metal", "sole", "light", "trim"];
 const Z = Object.fromEntries(GEAR_ZONES.map((n, i) => [n, i]));
 const HARD = new Set([Z.armour, Z.armourDark, Z.metal]);     // what chips; cloth and rubber only get dirty
-const HIDDEN = new Set([2, 5, 6]);        // the body's own bands (uv.y * 8): boots, hair, eyes
+const HIDDEN = new Set([1, 2, 5, 6]);     // the body's own bands (uv.y * 8): mittens, boots, hair, eyes
 
 /* ---------------------------------------------------------------
    Lofting
@@ -76,6 +76,77 @@ function bar(axis, t0, t1, u, v, ru, rv, n, b, seg) {
   if (b <= 0.003) return loft(axis, [[t0, u, v, ru, rv], [t1, u, v, ru, rv]], n || 4, seg || 12);
   const s = Math.sign(t1 - t0);
   return loft(axis, [[t0, u, v, ru - b, rv - b], [t0 + b * s, u, v, ru, rv], [t1 - b * s, u, v, ru, rv], [t1, u, v, ru - b, rv - b]], n || 4, seg || 12);
+}
+
+/* ---------------------------------------------------------------
+   Gloves
+   --------------------------------------------------------------- */
+/**
+ * A closed solid along any path: rings { c, u, s, w, wear } — centre, half-height, half-width, and which bone it
+ * goes with: [bone] or [bone, next, how much of next], so a finger bends at its joint instead of hinging apart.
+ * Same corners as skin(), with the ring's binding on the end.
+ */
+function tube(rings, n, seg) {
+  const out = [], pw = (c) => Math.sign(c) * Math.pow(Math.abs(c), 2 / n), UP = new THREE.Vector3(0, 1, 0);
+  const c = rings.map((r) => new THREE.Vector3(...r.c)), d = new THREE.Vector3(), u = new THREE.Vector3(), s = new THREE.Vector3(), q = new THREE.Vector3();
+  const at = rings.map((r, k) => {
+    d.subVectors(c[Math.min(k + 1, c.length - 1)], c[Math.max(k - 1, 0)]).normalize();
+    s.crossVectors(d, UP).normalize(); u.crossVectors(s, d);
+    return Array.from({ length: seg }, (_, i) => {
+      const a = (i + 0.5) / seg * Math.PI * 2, y = pw(Math.sin(a));
+      q.copy(c[k]).addScaledVector(s, pw(Math.cos(a)) * r.s).addScaledVector(u, y * r.u);
+      // only the back of a hand gets knocked
+      return [q.x, q.y, q.z, (r.wear || 0) * Math.max(0, y), r.w];
+    });
+  });
+  const mid = rings.map((r) => [...r.c, 0, r.w]);
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), O = new THREE.Vector3();
+  const tri = (a, b, e, from) => { A.fromArray(a); B.fromArray(b).sub(A); C.fromArray(e).sub(A); O.fromArray(from).sub(A); if (B.cross(C).dot(O) > 0) out.push(a, e, b); else out.push(a, b, e); };
+  for (let k = 0; k + 1 < rings.length; k++) {
+    const from = mid[k].slice(0, 3).map((x, j) => (x + mid[k + 1][j]) / 2);
+    for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; tri(at[k][i], at[k][j], at[k + 1][j], from); tri(at[k][i], at[k + 1][j], at[k + 1][i], from); }
+  }
+  const L = rings.length - 1;
+  for (const [k, inner] of [[0, 1], [L, L - 1]]) for (let i = 0; i < seg; i++) tri(mid[k], at[k][i], at[k][(i + 1) % seg], mid[inner]);
+  return out;
+}
+const CLOTH = 0.125, LEATHER = 0.375;      // where in the glove's band, across: grit.js tells the two apart by it
+/*
+ * One glove. The body has a mitten's bones — one chain for all four fingers and one for the thumb — so the
+ * fingers share the chain's joints, side by side along the line they all bend about, and what makes them four
+ * fingers and not a rake is built in: their lengths, a first finger that stays straighter than the rest (it is
+ * the one on the trigger) and a last one that curls sooner. J: where the joints are, in the bind pose.
+ */
+function gloveOf(side, J) {
+  const out = [], sx = side === "Left" ? -1 : 1, H = side + "Hand", I = [1, 2, 3, 4].map((i) => J[H + "Index" + i]), Th = [1, 2, 3, 4].map((i) => J[H + "Thumb" + i]);
+  const B = [1, 2, 3].map((i) => H + "Index" + i), K = [1, 2, 3].map((i) => H + "Thumb" + i), wrist = J[H];
+  const add = (mat, pts) => out.push([mat, pts]);
+  // a digit through its joints: thick at the joints, waisted between, blended across each. bend: how far the last bone is already turned
+  const digit = (p, bones, root, r, len, bend, flat) => {
+    const lerp = (a, b, k) => a.map((x, j) => x + (b[j] - x) * k), rings = [], caps = [];
+    const tip = lerp(p[2], p[3], len); tip[1] -= bend * Math.abs(p[3][0] - p[2][0]);
+    const R = (c, k, w, wear) => ({ c, u: r * k * (flat || 0.96), s: r * k, w, wear });
+    rings.push(R(lerp(p[0], root, 0.35), 0.98, [H]), R(p[0], 1.08, [H, bones[0], 0.5], 0.5), R(lerp(p[0], p[1], 0.22), 1.0, [bones[0]], 0.2), R(lerp(p[0], p[1], 0.55), 0.93, [bones[0]]), R(lerp(p[0], p[1], 0.84), 0.98, [bones[0], bones[1], 0.12], 0.2),
+      R(p[1], 1.03, [bones[0], bones[1], 0.5], 1), R(lerp(p[1], p[2], 0.2), 0.95, [bones[0], bones[1], 0.92], 0.2), R(lerp(p[1], p[2], 0.42), 0.88, [bones[1]]));
+    // the fingertip's own leather, standing a stitch proud of the cloth
+    caps.push(R(lerp(p[1], p[2], 0.3), 0.9, [bones[1]]), R(lerp(p[1], p[2], 0.33), 1.0, [bones[1]], 0.6), R(lerp(p[1], p[2], 0.75), 0.95, [bones[1]]), R(p[2], 0.99, [bones[1], bones[2], 0.5], 0.8), R(lerp(p[2], tip, 0.3), 0.94, [bones[2]], 0.2), R(lerp(p[2], tip, 0.65), 0.9, [bones[2]], 0.3), R(lerp(p[2], tip, 0.9), 0.74, [bones[2]], 0.3), R(tip, 0.42, [bones[2]], 0.2));
+    add(CLOTH, tube(rings, 2.3, 10)); add(LEATHER, tube(caps, 2.3, 10));
+  };
+  const mz = I[0][2], F = [[-0.0375, 0.0106, 1.15, -0.3], [-0.0125, 0.0109, 1.45, -0.06], [0.0125, 0.0105, 1.2, 0.1], [0.0362, 0.0094, 0.75, 0.3]];
+  F.forEach(([dz, r, len, bend]) => {
+    // the outer fingers' knuckles sit a little lower: a hand is an arch
+    const drop = -Math.pow(Math.abs(dz) / 0.0375, 2) * 0.0025, p = I.map((q, k) => [q[0], q[1] + drop, mz + dz * (1 - k * 0.035) + (q[2] - mz) * 0.5]);
+    digit(p, B, [wrist[0] + sx * 0.02, wrist[1], mz + dz * 0.85], r, len, bend);
+  });
+  digit([Th[0], Th[1], Th[2], Th[3]], K, [wrist[0], wrist[1] - 0.004, wrist[2]], 0.0122, 1.1, 0, 0.9);
+  // the hand itself: cloth over the back, leather over the palm and the ball of the thumb
+  const X = (t) => sx * t, y = wrist[1], ky = I[0][1], kx = Math.abs(I[0][0]);
+  const slab = (list, w) => list.map(([t, yy, z, u, s, wear]) => ({ c: [X(t), yy, z], u, s, w: w || [H], wear }));
+  add(CLOTH, tube(slab([[0.768, y, 0.058, 0.02, 0.028], [0.785, y + 0.001, 0.06, 0.0205, 0.032], [0.81, y + 0.003, 0.064, 0.019, 0.04], [0.84, y + 0.003, 0.068, 0.0175, 0.0465, 0.3], [kx - 0.012, ky + 0.002, mz, 0.0155, 0.048, 0.7], [kx + 0.004, ky, mz, 0.0125, 0.046, 0.4], [kx + 0.012, ky - 0.001, mz, 0.008, 0.042]]), 3, 18));
+  add(LEATHER, tube(slab([[0.79, y - 0.009, 0.062, 0.012, 0.03], [0.8, y - 0.011, 0.064, 0.015, 0.036], [0.835, y - 0.01, 0.068, 0.0145, 0.044], [kx - 0.012, ky - 0.006, mz, 0.0125, 0.0465], [kx + 0.002, ky - 0.007, mz, 0.009, 0.044]]), 3, 16));
+  add(LEATHER, tube([{ c: [X(0.795), y - 0.008, 0.042], u: 0.012, s: 0.013, w: [H] }, { c: [X(0.812), y - 0.009, 0.036], u: 0.0175, s: 0.018, w: [H] }, { c: Th[0].map((v, j) => v - (j === 1 ? 0.005 : 0)), u: 0.0175, s: 0.0175, w: [H, K[0], 0.5] },
+    { c: Th[0].map((v, j) => v + (Th[1][j] - v) * 0.6 - (j === 1 ? 0.002 : 0)), u: 0.0145, s: 0.0145, w: [K[0]] }, { c: Th[1], u: 0.011, s: 0.0115, w: [K[0], K[1], 0.4] }], 2.3, 12));
+  return out;
 }
 
 /* ---------------------------------------------------------------
@@ -166,7 +237,12 @@ function pieces() {
     add(side + "ForeArm", "rubber", loft("x", [[X(0.462), 1.38, 0.096, 0.024, 0.014], [X(0.472), 1.379, 0.1, 0.034, 0.02], [X(0.53), 1.371, 0.102, 0.034, 0.02], [X(0.542), 1.369, 0.098, 0.024, 0.014]], 3.5, 12));
     add(side + "ForeArm", "armourDark", loft("x", [[X(0.572), 1.412, 0.056, 0.008, 0.026], [X(0.58), 1.413, 0.056, 0.013, 0.034], [X(0.69), 1.4, 0.056, 0.012, 0.029], [X(0.7), 1.397, 0.056, 0.007, 0.021]], 5, 12));
     for (const t of [0.6, 0.665]) add(side + "ForeArm", "rubber", bar("x", X(t), X(t + 0.012), 1.36, 0.057, 0.051, 0.055, 2.4, 0.002, 14));
-    add(side + "Hand", "rubber", bar("x", X(0.752), X(0.79), 1.346, 0.057, 0.034, 0.042, 2.6, 0.004, 14));
+    // the glove's hard parts (the glove itself is gloveOf): a cuff, its strap and tab, a moulded guard over the knuckles
+    add(side + "Hand", "trim", loft("x", [[X(0.742), 1.347, 0.057, 0.036, 0.042], [X(0.748), 1.347, 0.057, 0.039, 0.045], [X(0.778), 1.346, 0.058, 0.03, 0.037], [X(0.792), 1.346, 0.059, 0.0235, 0.034]], 2.5, 16));
+    add(side + "Hand", "rubber", bar("x", X(0.768), X(0.786), 1.346, 0.0585, 0.0305, 0.038, 2.6, 0.002, 16));
+    add(side + "Hand", "rubber", bar("x", X(0.7655), X(0.7885), 1.3765, 0.066, 0.003, 0.017, 6, 0.0015, 10));
+    const g = 1.3565, k = 0.866;
+    add(side + "Hand", "armourDark", loft("z", [[0.021, X(k), g - 0.004, 0.006, 0.003], [0.024, X(k), g - 0.002, 0.0105, 0.0065], [0.0325, X(k), g, 0.0125, 0.009], [0.0435, X(k), g - 0.001, 0.0105, 0.0065], [0.057, X(k + 0.002), g + 0.001, 0.013, 0.0095], [0.0695, X(k), g, 0.0105, 0.0065], [0.0815, X(k), g, 0.0125, 0.009], [0.093, X(k - 0.001), g - 0.002, 0.0105, 0.006], [0.105, X(k - 0.003), g - 0.003, 0.0115, 0.0075], [0.114, X(k - 0.004), g - 0.005, 0.0095, 0.005], [0.117, X(k - 0.004), g - 0.007, 0.005, 0.0025]], 3.2, 12));
 
     // --- a leg
     const thigh = s * 0.1, shin = s * 0.111, foot = s * 0.118;
@@ -250,6 +326,14 @@ export function dress(root) {
       pos.push(v.x, v.y, v.z); uv.push(zone === null ? 0.25 : 0.75, ((zone === null ? band : zone) + 0.5) / 8); si.push(B.i, 0, 0, 0); sw.push(1, 0, 0, 0);
       rest.push(p[0], p[1], p[2]); wear.push(HARD.has(zone) ? p[3] : 0);
     }
+  }
+  const J = {}, index = {};
+  sk.bones.forEach((b, i) => { index[b.name] = i; if (/Hand/.test(b.name)) J[b.name] = v.setFromMatrixPosition(b.matrixWorld).applyMatrix4(rootInv).toArray(); });
+  for (const side of ["Left", "Right"]) for (const [u, pts] of gloveOf(side, J)) for (const p of pts) {
+    const [a, b, w] = p[4];
+    v.fromArray(p).applyMatrix4(toSkin(a).m);
+    pos.push(v.x, v.y, v.z); uv.push(u, 1.5 / 8); si.push(index[a], b ? index[b] : 0, 0, 0); sw.push(b ? 1 - w : 1, b ? w : 0, 0, 0);
+    rest.push(p[0], p[1], p[2]); wear.push(p[3]);
   }
   let g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
