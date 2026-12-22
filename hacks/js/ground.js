@@ -10,7 +10,12 @@
  * darker and broomed its own way. The metre grid stays, as saw cuts, because a
  * grid is how you judge a jump. What a tile cannot hide — that it repeats, and
  * that it blurs at your feet — the shader does: a tone for every slab in the
- * arena, and a fine grain at a scale of its own. */
+ * arena, and a fine grain at a scale of its own.
+ *
+ * Over that goes a photograph of real worn concrete (floor.webp), when it
+ * arrives: its colour multiplies the slabs and its relief joins theirs, turned
+ * a different way on each slab so its own repeat is hard to find. Until then,
+ * or without it, the painted floor stands on its own. */
 
 import * as THREE from "three";
 import { mulberry32 } from "./util.js";
@@ -117,7 +122,45 @@ export function groundSurface(aniso) {
 
   const out = { map: texture(col, N, true, aniso), normalMap: texture(nor, N, false, aniso), roughnessMap: texture(rough, SLAB, false, aniso), detail: texture(det, D, false, aniso) };
   for (const k of ["map", "normalMap", "roughnessMap"]) out[k].repeat.set(0.5, 0.5);
+  scan(out, col, nor);
   return out;
+}
+
+/* The photograph laid over the painted tile: two metres across, so it is seen at its own sharpness. */
+const PHOTO = 256;
+function pixels(file) {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement("canvas"); c.width = c.height = PHOTO;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, PHOTO, PHOTO);
+      res(g.getImageData(0, 0, PHOTO, PHOTO).data);
+    };
+    im.onerror = rej;
+    im.src = "assets/textures/" + file + ".webp";
+  });
+}
+function scan(out, col, nor) {
+  Promise.all([pixels("floor"), pixels("floor_n")]).then(([c, n]) => {
+    const mean = [0, 0, 0];
+    for (let i = 0; i < c.length; i += 4) for (let k = 0; k < 3; k++) mean[k] += c[i + k];
+    // its light and dark, a little stronger than life, and only a third of its hue: the slabs stay the grey they were
+    const count = c.length / 4, grey = (mean[0] + mean[1] + mean[2]) / 3 / count;
+    const M = PHOTO - 1, b8 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+    for (let y = 0, o = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
+      const q = (x >= SLAB ? 1 : 0) + (y >= SLAB ? 2 : 0), p = o * 4;
+      // four slabs, four quarter turns; the relief turns with it
+      const u = (q === 0 ? x : q === 1 ? y : q === 2 ? -x : -y) & M, v = (q === 0 ? y : q === 1 ? -x : q === 2 ? -y : x) & M, i = (v * PHOTO + u) * 4;
+      const lum = (c[i] + c[i + 1] + c[i + 2]) / 3, f = 1 + (lum / grey - 1) * 1.25;
+      for (let k = 0; k < 3; k++) col[p + k] = b8(col[p + k] * f * (1 + ((c[i + k] / (lum || 1)) - 1) * 0.33));
+      // a normal map's green counts up the picture, and rows here count down it
+      const a = n[i] - 128, b = 128 - n[i + 1];
+      nor[p] = b8(nor[p] + (q === 0 ? a : q === 1 ? -b : q === 2 ? -a : b) * 0.9);
+      nor[p + 1] = b8(nor[p + 1] + (q === 0 ? b : q === 1 ? a : q === 2 ? -b : -a) * 0.9);
+    }
+    out.map.needsUpdate = true; out.normalMap.needsUpdate = true;
+  }).catch(() => { /* the painted floor stands on its own */ });
 }
 
 /** GLSL for render.js's grounded(), after the texture's colour is in: each slab's own tone, and the grain. */
