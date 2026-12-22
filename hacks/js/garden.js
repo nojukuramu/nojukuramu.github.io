@@ -30,7 +30,7 @@ export function tuftPoint(k, u, v) {
   const a = k * Math.PI / 3 + 0.2, c = Math.cos(a), s = Math.sin(a), out = (k % 2 ? 1 : -1) * (0.05 + v * v * 0.2);
   return [c * u - s * out, v, s * u + c * out];
 }
-const TUFT = [0, 1, 2].flatMap((k) => [-0.5, 0.5].flatMap((u) => [0.35, 0.7, 1].map((v) => tuftPoint(k, u, v))));
+const TUFT = [0, 1, 2].flatMap((k) => [-0.5, 0.5].flatMap((u) => [0.3, 0.5, 0.75, 1].map((v) => tuftPoint(k, u, v))));
 const RELIEF = 0.045;      // how far structures.js may stand off a brush, and a little
 
 const G = 512, C = HALF * 2 / G, DG = 128;
@@ -211,7 +211,7 @@ export function grow(W, hang, buckets) {
     }
     const T = TORRENT;
     // the pipe itself runs a hand off these two walls: nothing may be between them
-    if (Math.abs(y - T.mouth[1] - 0.6) < 1.75 && ((z > 61 && x > 15) || (x > 61 && z > 45))) return false;
+    if (Math.abs(y - T.mouth[1] - 0.6) < 1.75 && ((z > 61 && x > 12) || (x > 61 && z > 45))) return false;
     if (Math.hypot(x - T.mouth[0], z - T.mouth[2]) < 3.6 && y > 6) return false;
     return !(Math.hypot(x - T.drain[0], z - T.drain[1]) < 2.4 && y < 3.6);
   };
@@ -285,7 +285,7 @@ export function grow(W, hang, buckets) {
     for (let go = 0; go < 3; go++, h *= 0.7) {
       const w = r(0.32, 0.6) * (1 - go * 0.2), deep = 0.13;
       let ok = true;
-      for (const s of [-0.5, 0.5]) for (const o of [0, 1]) for (let t = 0; t <= 1 && ok; t += 0.2) ok = !A.full(x - nz * w * s + nx * deep * o, y - h * t, z + nx * w * s + nz * deep * o, RELIEF + 0.1 * t, own);
+      for (const s of [-0.5, 0.5]) for (const o of [0, 1]) for (let t = 0; t < 1.01 && ok; t += 0.125) ok = !A.full(x - nz * w * s + nx * deep * o, y - h * t, z + nx * w * s + nz * deep * o, RELIEF + 0.1 * t, own);
       if (!ok) continue;
       put("vine", [nz * w, 0, -nx * w], [0, h, 0], [nx * deep, 0, nz * deep], x, y, z, rnd() < 0.5 ? CELL.vineA : CELL.vineB, tint(0.75), [h * 0.05, r(0, 6.283), 400, -1], true, { z0: 0, free });
       return;

@@ -26,8 +26,8 @@ import { grow, tuftPoint, CELL, AW, AH } from "./garden.js";
 import { waterTime } from "./water.js";
 
 const FEET = 8;
-// how much of the thinnable is drawn. Patches lie flat and are cheap, and a wall with a twelfth of its ivy looks diseased
-const FRACTION = { low: 0.08, medium: 0.34, high: 1 }, FLAT = { low: 0.5, medium: 0.8, high: 1 };
+// how much of the thinnable is drawn. Patches lie flat and are cheap, and a wall with half its ivy looks diseased
+const FRACTION = { low: 0.08, medium: 0.34, high: 1 }, FLAT = { low: 0.75, medium: 1, high: 1 };
 
 /* ---------------------------------------------------------------
    The three shapes
