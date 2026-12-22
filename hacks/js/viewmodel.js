@@ -45,8 +45,8 @@ import { makeRig, poseRig } from "./rig.js";
 
 export const vScene = new THREE.Scene();
 export const vCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
-vScene.add(new THREE.HemisphereLight(0xdde8ff, 0x403a36, 1.2));
-const vsun = new THREE.DirectionalLight(0xfff1de, 1.9);
+vScene.add(new THREE.HemisphereLight(0xe2e0d8, 0x5a4c3c, 1.25));
+const vsun = new THREE.DirectionalLight(0xffdcae, 2.2);
 vsun.position.set(0.4, 1, 0.5);
 vScene.add(vsun);
 const fireLight = new THREE.PointLight(0xffc477, 0, 1.6, 2);

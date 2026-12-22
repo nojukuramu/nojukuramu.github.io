@@ -1,29 +1,40 @@
 /* structures.js — what the arena's brushes are made to look like.
  *
- * map.js says where the arena is solid; this says what the solid things are. A
- * crate brush is a stack of plank crates, the launch decks are shipping
- * containers three high, the perch is a concrete bunker, the Core a brick
- * machine hall with containers on its roof, the Skyway a steel catwalk on
- * trusses — an old industrial yard that people have been training in.
+ * map.js says where the arena is solid; this says what the solid things are,
+ * after hacks/ART.md: a flooded atrium in an abandoned building. The outer
+ * walls are its storeyed facade, the Core its lift core left standing alone,
+ * the Skyway what remains of the first-floor gallery, the slopes floor slabs
+ * lying where they fell; the crates are what the people who came back left.
+ * Each thing is drawn as it was built, then as time left it, then as it was
+ * patched, in that order.
  *
  * The brush stays the truth. Everything here is laid on a brush's own faces,
  * and stands off them by four centimetres at the most (one, where feet go), so
- * what you see is what you hit, bump into and climb. The two exceptions are
- * out of reach of a head: the trusses hanging under the Skyway and the kites.
- * Depth beyond that is painted, as shade.
+ * what you see is what you hit, bump into and climb. The one exception is out
+ * of reach of a head: the trusses hanging under the Skyway. Depth beyond that
+ * is painted, as shade.
  *
- * Joints, plates and planks sit on one- and two-metre modules on purpose: the
- * grid the arena used to wear was how you judged a jump, and these are that
- * grid, wearing clothes.
+ * Some of it can be seen through — glass in the Halo, grating in the kites and
+ * in a bay of the Skyway here and there, the lift cage — and still stops a
+ * bullet, so those have frames and joists as deep as their brush, one sheet to
+ * look through, and nothing hidden behind it.
+ *
+ * Joints, window bays and planks sit on one-, two- and four-metre modules on
+ * purpose: the grid the arena used to wear was how you judged a jump, and these
+ * are that grid, wearing clothes.
  *
  * One quarter is built and turned four ways, like the map; each copy gets its
- * own fading, and its own paint on the containers. Shade in corners, under
- * slabs and along the foot of walls is worked out once per corner of every
- * tile and baked into the colour.
+ * own fading. Shade in corners, under slabs and along the foot of walls is
+ * worked out once per corner of every tile and baked into the colour, and so is
+ * the green that creeps up masonry from a wet floor.
+ *
+ * deckAt() says what a deck is made of at a point, for the sound of a step on it.
  *
  * Pure arithmetic, no three.js: buildStructures(W) returns plain arrays by
- * material name. UVs are in metres, colours are linear and meant to multiply
- * a light base. */
+ * material name. UVs are in metres, colours are linear and multiply the
+ * photographs in materials.js. */
+
+import { buildMap } from "./map.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
@@ -33,22 +44,44 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
-/* Real paint, years old: the hue map.js gives each kind, with most of its colour gone. */
+/* Coats over the photographs, linear: 1 is as photographed, and most of the place is near it. Shade is
+   baked on top of these, so they sit a little high; ART.md's rule is that shade is dim and never black. */
 const C = {
-  concrete: T(0xb9b7b0), slab: T(0x9ea3a8), wall: T(0x98a0ab), dark: T(0x33373d), gun: T(0x4c5258), joint: T(0x3a3d40),
-  wood: T(0xc2a57c), batten: T(0xa88860), iron: T(0x5c6066), brickRed: T(0xb0705c), brickOrange: T(0xc4906a), brickBlue: T(0x8f99a8),
-  blue: T(0x7389a8), yellow: T(0xc2a75e), orange: T(0xc07f4e), cyan: T(0x78a2ab), teal: T(0x86aaa4), green: T(0x8b9c90),
-  violet: T(0x89829f), rose: T(0xae918c), red: T(0xa5604f), galv: T(0xaab0b4), lamp: T(0xf2e6c4)
+  concrete: [1.3, 1.26, 1.16], floor: [0.94, 0.9, 0.81], stone: [1.5, 1.44, 1.32], plaster: [1.12, 1.08, 1.0], brick: [1.25, 1.12, 1.02], broken: [1.15, 1.1, 1.0], ramp: [1.02, 0.98, 0.89], terrazzo: [0.7, 0.66, 0.58],
+  soot: [0.4, 0.38, 0.34], crack: [0.3, 0.28, 0.25], void: [0.075, 0.075, 0.07],
+  iron: [0.42, 0.4, 0.37], beam: [0.62, 0.57, 0.5], ring: [0.62, 0.58, 0.5], deck: [0.95, 0.89, 0.79], door: [0.72, 0.71, 0.66], shutter: [0.72, 0.7, 0.62], glass: [0.5, 0.58, 0.55],
+  rust: [1.05, 0.98, 0.92], bar: [0.8, 0.7, 0.62], tread: [1.25, 1.25, 1.2], roof: [0.62, 0.72, 0.6], grating: [1, 0.96, 0.9], mesh: [1, 0.96, 0.9],
+  teal: [0.5, 0.72, 0.66], cream: [1.0, 0.96, 0.82], oxide: [0.52, 0.27, 0.2], hazard: [1.5, 1.08, 0.3],
+  wood: [1.7, 1.66, 1.55], batten: [1.45, 1.4, 1.3], board: [1.1, 1.1, 1.08], stencil: [0.16, 0.16, 0.16], tarp: [0.32, 0.37, 0.24], rope: [1.5, 1.45, 1.2]
 };
-const CONTAINERS = [0x7288a0, 0x8a939b, 0x5f7f86, 0x9a7a66, 0x6d7a92, 0x87918a].map(T);
-const CORE_BOXES = [0xb97a4c, 0xa8866a, 0xb98f58, 0x9c6a50].map(T);
+
+/* Where a deck's top is not slab, as buildStructures laid it: written down as it is laid, so what is heard
+   underfoot cannot disagree with what is drawn. One quarter's worth: kind, plate or grating, x0, z0, x1, z1. */
+let patches = null;
+/**
+ * What a point on top of a "bridge", "canopy" or "kite" brush is made of: "grating", "tread" or "slab". The same
+ * answer for the same point always, in every quarter. If nothing has been built yet it builds the map's own layout, once.
+ */
+export function deckAt(kind, x, z) {
+  if (kind === "kite") return "grating";      // to its rim: the frame rings with the rest
+  if (!patches) buildStructures(buildMap());
+  for (let q = 0; q < 4; q++) {
+    for (let i = 0; i < patches.length; i++) { const p = patches[i]; if (p.kind === kind && x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1) return p.is; }
+    const t = x; x = z; z = -t;            // the same point, seen from the next quarter
+  }
+  return "slab";
+}
 
 export function buildStructures(W) {
+  let noting = false;
+  const laid = [], note = (kind, is, p, q) => { if (noting) laid.push({ kind, is, x0: Math.min(p[0], q[0]), z0: Math.min(p[2], q[2]), x1: Math.max(p[0], q[0]), z1: Math.max(p[2], q[2]) }); };
   /* ---------------------------------------------------------------
      What is solid, looked up quickly
      --------------------------------------------------------------- */
   const cells = new Map(), CELL = 4;
-  const solids = W.brushes.filter((b) => b.kind !== "clip");
+  // what can be seen through hides nothing behind it, and shades next to nothing
+  const clear = new Set(W.brushes.filter((b) => b.kind === "halo" || b.kind === "kite" || (b.kind === "shaft" && b.max[1] < 8)));
+  const solids = W.brushes.filter((b) => b.kind !== "clip" && !clear.has(b));
   for (const b of solids) {
     if (b.kind === "floor") continue;
     for (let i = Math.floor(b.min[0] / CELL); i <= Math.floor(b.max[0] / CELL); i++) for (let j = Math.floor(b.min[2] / CELL); j <= Math.floor(b.max[2] / CELL); j++) {
@@ -77,7 +110,7 @@ export function buildStructures(W) {
         if (solid(F.u[0] * da + F.v[0] * db + F.n[0] * dc, F.u[1] * da + F.v[1] * db + F.n[1] * dc, F.u[2] * da + F.v[2] * db + F.n[2] * dc, F.brush)) s += w;
       }
     }
-    return 1 - Math.min(0.68, s * 0.2) ;
+    return 1 - Math.min(0.5, s * 0.15);
   }
   const FEEL = [[0.3, 1], [1.1, 0.7]];
 
@@ -90,8 +123,15 @@ export function buildStructures(W) {
   /** A new thing: everything laid after it fades together. `paints` gives each of the four copies its own. */
   const thing = (paints) => { obj = variants.length; variants.push(paints || null); };
   const FLAT = { flat: true };
-  const buck = (m) => (S[m] = S[m] || { pos: [], nor: [], uv: [], col: [], obj: [] });
-  function vert(B, p, n, u, v, c, k) { B.pos.push(p[0], p[1], p[2]); B.nor.push(n[0], n[1], n[2]); B.uv.push(u, v); B.col.push(c[0] * k, c[1] * k, c[2] * k); B.obj.push(obj); }
+  const buck = (m) => (S[m] = S[m] || { pos: [], nor: [], uv: [], col: [], obj: [], mossy: !!MOSSY[m] });
+  /* Masonry standing on a wet floor goes green from the bottom. A piece taller than the damp reaches is left
+     alone: it has no corner halfway up to stop the green at. */
+  let damp = true;
+  const MOSSY = { concrete: 1, plaster: 1, peeled: 1, brick: 1, slabedge: 1, tiles: 1 }, COAT = { plaster: C.plaster, peeled: C.plaster, brick: C.brick, tiles: C.terrazzo, concrete: C.concrete };
+  function vert(B, p, n, u, v, c, k) {
+    if (B.mossy && damp && p[1] < 1.1) { const g = (1 - Math.max(0, p[1]) / 1.1) * 0.75; c = [c[0] * (1 - g * 0.44), c[1] * (1 - g * 0.32), c[2] * (1 - g * 0.55)]; }
+    B.pos.push(p[0], p[1], p[2]); B.nor.push(n[0], n[1], n[2]); B.uv.push(u, v); B.col.push(c[0] * k, c[1] * k, c[2] * k); B.obj.push(obj);
+  }
 
   /** A face as a flat sheet with its own axes: u along, v up (or up the slope), n out. Points are (a, b, off the face). */
   function sheet(b, f) {
@@ -121,19 +161,22 @@ export function buildStructures(W) {
   };
   /**
    * Cover a face in tiles about `step` metres across, leaving out the ones buried in something else. `o.tone(i, j)`
-   * fades single tiles; `o.turn` runs the material the other way (planks across instead of along).
+   * fades single tiles, `o.mat(i, j)` makes them of something else; `o.turn` runs the material the other way (planks across instead of along).
    */
   function cover(F, mat, tint, step, o) {
     o = o || {};
-    const B = buck(mat), na = Math.max(1, Math.round(F.w / step)), nb = Math.max(1, Math.round(F.h / step)), sa = F.w / na, sb = F.h / nb;
+    // `o.bays` lines the tiles up with that many bays along the face's length, so an opening can take whole ones
+    const fit = (l, long) => (o.bays && long ? o.bays * Math.max(1, Math.round(l / o.bays / step)) : Math.max(1, Math.round(l / step)));
+    const na = fit(F.w, F.w >= F.h), nb = fit(F.h, F.h > F.w), sa = F.w / na, sb = F.h / nb;
     const seen = new Map(), shade = (a, b) => { const k = Math.round(a * 200) * 100003 + Math.round(b * 200); let s = seen.get(k); if (s === undefined) seen.set(k, (s = open(F, a, b))); return s; };
     for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) {
       const x0 = F.a0 + i * sa, x1 = x0 + sa, y0 = F.b0 + j * sb, y1 = y0 + sb;
       let P = F.rect ? [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] : cut(cut(cut(cut(F.poly, 0, x0, 1), 0, x1, -1), 1, y0, 1), 1, y1, -1);
       if (P.length < 3) continue;
       let ma = 0, mb = 0; for (const p of P) { ma += p[0] / P.length; mb += p[1] / P.length; }
+      if (F.hole && F.hole(ma, mb)) continue;
       if (!F.seen(ma, mb) && !P.some((p) => F.seen(ma + (p[0] - ma) * 0.9, mb + (p[1] - mb) * 0.9))) continue;
-      const c = o.tone ? by(tint, o.tone(i, j)) : tint, V = P.map((p) => [at(F, p[0], p[1], 0), p, shade(p[0], p[1])]);
+      const m = o.mat ? o.mat(i, j) : mat, B = buck(m), c = by(o.mat && m !== mat && COAT[m] ? COAT[m] : tint, o.tone ? o.tone(i, j) : 1), V = P.map((p) => [at(F, p[0], p[1], 0), p, shade(p[0], p[1])]);
       // the quad is split along its darker diagonal, so a shaded corner stays round
       const s = V.length === 4 && V[0][2] + V[2][2] < V[1][2] + V[3][2] ? 1 : 0;
       for (let k = 1; k < V.length - 1; k++) for (const q of [V[s], V[(k + s) % V.length], V[(k + 1 + s) % V.length]]) vert(B, q[0], F.n, o.turn ? q[1][1] : q[1][0], o.turn ? q[1][0] : q[1][1], c, q[2]);
@@ -144,16 +187,18 @@ export function buildStructures(W) {
   function fix(F, pts, d, mat, tint, o) {
     let ma = 0, mb = 0; for (const p of pts) { ma += p[0] / pts.length; mb += p[1] / pts.length; }
     if (!(o && o.sure) && !F.seen(ma, mb)) return;
-    const B = buck(mat), k = open(F, ma, mb), turn = o && o.turn, off = hash(Math.round(ma * 10) + Math.round(mb * 10) * 31) * 3;
+    if (F.hole && !(o && o.over) && F.hole(ma, mb)) return;
+    const B = buck(mat), k = open(F, ma, mb), turn = o && o.turn, off = o && o.from ? 0 : hash(Math.round(ma * 10) + Math.round(mb * 10) * 31) * 3, from = (o && o.from) || [0, 0];
     const top = pts.map((p) => at(F, p[0], p[1], d)), foot = pts.map((p) => at(F, p[0], p[1], 0));
-    for (let i = 1; i < pts.length - 1; i++) for (const q of [0, i, i + 1]) vert(B, top[q], F.n, (turn ? pts[q][1] : pts[q][0]) + off, turn ? pts[q][0] : pts[q][1], tint, k);
-    if (d < 0.006 || (o && o.flat)) return;
-    for (let i = 0; i < pts.length; i++) {
+    damp = Math.max(...top.map((p) => p[1])) - Math.min(...top.map((p) => p[1])) < 1.6;
+    for (let i = 1; i < pts.length - 1; i++) for (const q of [0, i, i + 1]) vert(B, top[q], F.n, (turn ? pts[q][1] : pts[q][0]) + off - from[0], (turn ? pts[q][0] : pts[q][1]) - from[1], tint, k);
+    if (d >= 0.006 && !(o && o.flat)) for (let i = 0; i < pts.length; i++) {
       const j = (i + 1) % pts.length, da = pts[j][0] - pts[i][0], db = pts[j][1] - pts[i][1], l = Math.hypot(da, db);
       if (l < 1e-4) continue;
       const n = [0, 1, 2].map((q) => (F.u[q] * db - F.v[q] * da) / l), e = k * 0.62;
       for (const [p, u, v] of [[foot[i], 0, 0], [foot[j], l, 0], [top[j], l, d], [foot[i], 0, 0], [top[j], l, d], [top[i], 0, d]]) vert(B, p, n, u, v, tint, v ? k * 0.9 : e);
     }
+    damp = true;
   }
   const strip = (F, a0, b0, a1, b1, d, mat, tint, o) => fix(F, [[a0, b0], [a1, b0], [a1, b1], [a0, b1]], d, mat, tint, o);
   /** A straight bar laid across a face from one point to another. */
@@ -177,408 +222,565 @@ export function buildStructures(W) {
   const mods = (len, size) => Math.max(1, Math.round(len / size));
 
   /* ---------------------------------------------------------------
-     The things themselves
+     Ruin: what time did to it, laid on any face
      --------------------------------------------------------------- */
-  /** Crates about 1.25 m a side, stacked to fill the brush: boards, a frame round each, a brace on some. */
-  function crates(b) {
-    thing();
-    for (const F of sides(b)) {
-      const top = F.role !== "side", na = mods(F.w, 1.3), nb = mods(F.h, 1.25), sa = F.w / na, sb = F.h / nb, w = 0.11, d = top ? 0.01 : 0.03;
-      cover(F, "planks", C.wood, 1.25, { tone: (i, j) => 0.82 + hash(i * 7 + j * 13 + F.c * 3.1) * 0.3 });
-      for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) {
-        const x = F.a0 + i * sa, y = F.b0 + j * sb, g = 0.012, x0 = x + g, x1 = x + sa - g, y0 = y + g, y1 = y + sb - g, tone = by(C.batten, 0.85 + hash(i * 3 + j * 5 + F.c) * 0.25);
-        if (!F.seen(x + sa / 2, y + sb / 2)) continue;
-        // the gap between one crate and the next
-        if (i) strip(F, x - g, y, x + g, y + sb, 0.004, "planks", C.dark); if (j) strip(F, x, y - g, x + sa, y + g, 0.004, "planks", C.dark);
-        frame(F, x0, y0, x1, y1, w, d, "planks", tone, !top);
-        if (top) continue;
-        const kind = hash(i * 17 + j * 29 + F.c * 1.7);
-        if (kind < 0.55) brace(F, x0 + w, kind < 0.28 ? y0 + w : y1 - w, x1 - w, kind < 0.28 ? y1 - w : y0 + w, 0.1, d * 0.8, "planks", by(tone, 0.92));
-        else if (kind < 0.8) strip(F, x0 + w, (y0 + y1) / 2 - 0.05, x1 - w, (y0 + y1) / 2 + 0.05, d * 0.8, "planks", by(tone, 0.92));
-        else { strip(F, x0 + 0.34, y0 + 0.42, x0 + 0.42, y1 - 0.4, 0.003, "steel", C.dark); fix(F, [[x0 + 0.28, y1 - 0.42], [x0 + 0.48, y1 - 0.42], [x0 + 0.38, y1 - 0.28]], 0.003, "steel", C.dark); strip(F, x0 + 0.6, y0 + 0.46, x1 - 0.24, y0 + 0.54, 0.003, "steel", C.dark); }
-        for (const [cx, cy] of [[x0, y0], [x1 - 0.1, y0], [x0, y1 - 0.1], [x1 - 0.1, y1 - 0.1]]) strip(F, cx, cy, cx + 0.1, cy + 0.1, d + 0.004, "steel", C.iron, FLAT);
-      }
+  const rnd = (a, b, c) => hash(a * 12.9 + b * 4.7 + (c || 0) * 1.31);
+  /** A crack: a dark line that cannot keep straight. */
+  function crack(F, a, b, ang, len) {
+    for (let i = 0, n = Math.max(4, Math.round(len / 0.24)); i < n; i++) {
+      const g = ang + Math.sin(i * 0.9 + a) * 0.35 + (rnd(a, b, i) - 0.5) * 1.7, l = 0.12 + rnd(b, a, i) * 0.22, x = a + Math.cos(g) * l, y = b + Math.sin(g) * l;
+      brace(F, a, b, x, y, 0.011 * (1 - i / n) + 0.004, 0.002, "concrete", C.void);
+      if (i === (n >> 1)) brace(F, x, y, x + Math.cos(g + 1.1) * 0.3, y + Math.sin(g + 1.1) * 0.3, 0.007, 0.002, "concrete", C.void);
+      a = x; b = y;
     }
   }
-
-  /** Shipping containers, `rows` high and `deep` across the short way, doors on their ends. */
-  function containers(b, rows, long, deep, paints) {
-    const Fs = sides(b), H = b.max[1] - b.min[1], rh = H / rows, across = long === "x" ? 2 : 0, sw = (b.max[across] - b.min[across]) / deep;
-    for (let r = 0; r < rows; r++) for (let k = 0; k < deep; k++) {
-      const pick = Math.floor(hash(r * 5 + k * 11 + rows) * paints.length);
-      thing([0, 1, 2, 3].map((q) => paints[(pick + q * 2 + r + (q & 1) * k) % paints.length]));
-      const lo = b.min[1] + r * rh, s0 = b.min[across] + k * sw;
-      for (const F of Fs) {
-        if (F.role === "under") { if (!r) cover(F, "steel", C.gun, 2); continue; }
-        const isEnd = F.role === "side" && Math.abs(F.n[across]) < 0.5;
-        if (F.role === "top") {
-          if (r !== rows - 1) continue;
-          const G = part(F, across, s0, s0 + sw);
-          cover(G, "tread", [0.62, 0.62, 0.62], 2, { tone: (i, j) => 0.9 + hash(i + j * 3) * 0.16 });
-          frame(G, G.a0, G.b0, G.a1, G.b1, 0.14, 0.008, "steel", [0.55, 0.55, 0.55]);
-          continue;
-        }
-        if (!isEnd && !(F.n[across] < 0 ? k === 0 : k === deep - 1)) continue;
-        const G = isEnd ? part(F, across, s0, s0 + sw) : Object.assign({}, F);
-        G.b0 = lo; G.b1 = lo + rh; G.h = rh; G.rect = true;
-        const P = [1, 1, 1];
-        cover(G, isEnd ? "steel" : "container", P, 2.4, { tone: (i, j) => 0.94 + hash(i * 3 + r) * 0.1 });
-        const w = 0.13;
-        frame(G, G.a0, lo, G.a1, lo + rh, w, 0.035, "steel", by(P, 0.8), true);
-        // the corner castings everything lifts and locks by
-        for (const a of [G.a0 - 0.035, G.a1 - 0.145]) for (const y of [lo, lo + rh - 0.14]) { strip(G, a, y, a + 0.18, y + 0.14, 0.04, "steel", [0.4, 0.4, 0.4]); strip(G, a + 0.06, y + 0.04, a + 0.12, y + 0.1, 0.042, "steel", [0.06, 0.06, 0.06], FLAT); }
-        if (isEnd) {
-          const m = (G.a0 + G.a1) / 2;
-          strip(G, m - 0.02, lo + w, m + 0.02, lo + rh - w, 0.006, "steel", [0.1, 0.1, 0.1]);
-          for (const s of [-1, 1]) {
-            for (const x of [0.28, 0.95]) {
-              const a = m + s * x;
-              strip(G, a - 0.022, lo + 0.07, a + 0.022, lo + rh - 0.07, 0.04, "steel", [0.62, 0.64, 0.66], { turn: true });
-              for (const y of [0.42, 1.2, 1.95]) strip(G, a - 0.07, lo + y, a + 0.07, lo + y + 0.07, 0.042, "steel", [0.45, 0.45, 0.45], FLAT);
-              strip(G, a - (s > 0 ? 0.02 : 0.42), lo + 0.98, a + (s > 0 ? 0.42 : 0.02), lo + 1.03, 0.04, "steel", [0.62, 0.64, 0.66]);
-            }
-            for (const y of [0.35, 0.95, 1.55, 2.0]) if (y < rh - 0.2) strip(G, m + s * (sw / 2 - 0.2) - 0.08, lo + y, m + s * (sw / 2 - 0.2) + 0.08, lo + y + 0.11, 0.02, "steel", [0.5, 0.5, 0.5], FLAT);
-            // pressed ribs across each door
-            for (let y = 0.5; y < rh - 0.3; y += 0.5) strip(G, m + s * (sw / 4) - sw / 4 + 0.2, lo + y - 0.03, m + s * (sw / 4) + sw / 4 - 0.2, lo + y + 0.03, 0.014, "steel", [0.86, 0.86, 0.86]);
-          }
-          strip(G, m + 0.36, lo + rh - 0.72, m + 0.84, lo + rh - 0.44, 0.012, "steel", [1.5, 1.5, 1.45], FLAT);
-        } else {
-          // the line's name, worn off to a few blocks of white
-          const n = 5 + Math.floor(hash(r + k * 3 + F.c) * 4);
-          let a = G.a0 + G.w * 0.5 - n * 0.24;
-          for (let i = 0; i < n; i++) { const lw = 0.2 + hash(i * 7 + r + F.c) * 0.18; if (hash(i + r * 9 + F.c) > 0.14) strip(G, a, lo + rh * 0.58, a + lw, lo + rh * 0.58 + 0.42, 0.012, "steel", [1.35, 1.35, 1.3], FLAT); a += lw + 0.12; }
-        }
-      }
+  /** A chip out of the surface: the aggregate behind it, and sometimes the steel. */
+  function spall(F, a, b, r, bars) {
+    const pts = []; for (let i = 0; i < 7; i++) { const t = i / 7 * Math.PI * 2, k = r * (0.62 + rnd(a, b, i) * 0.5); pts.push([Math.max(F.a0, Math.min(F.a1, a + Math.cos(t) * k)), Math.max(F.b0, Math.min(F.b1, b + Math.sin(t) * k * 1.25))]); }
+    fix(F, pts, 0.002, "slabedge", C.broken, FLAT);
+    if (bars) for (const s of [-0.35, 0.3]) brace(F, a + s * r, b - r * 0.8, a + s * r + 0.02, b + r * 0.8, 0.028, 0.012, "rust", C.bar);
+  }
+  /** An edge that broke instead of ending: teeth of raw concrete along b = `b`, reaching `dir` × up to `deep` into the face. */
+  function ragged(F, a0, a1, b, dir, deep, seed, along) {
+    const n = Math.max(2, Math.round((a1 - a0) / 0.55)), k = (i) => deep * (0.2 + 0.8 * rnd(i, seed, 3)), P = (x, y) => (along ? [y, x] : [x, y]);
+    for (let i = 0; i < n; i++) {
+      const x0 = a0 + (a1 - a0) * i / n, x1 = a0 + (a1 - a0) * (i + 1) / n;
+      let q = [P(x0, b), P(x1, b), P(x1, b + dir * k(i + 1)), P(x0, b + dir * k(i))];
+      if ((dir < 0) !== !!along) q = q.reverse();
+      fix(F, q, 0.003, "slabedge", C.broken, FLAT);
     }
   }
-  /** The piece of a face between two values of a world axis. */
-  function part(F, axis, lo, hi) {
-    const G = Object.assign({}, F), alongA = Math.abs(F.u[axis]) > 0.5, s = alongA ? F.u[axis] : F.v[axis], a = Math.min(lo * s, hi * s), b = Math.max(lo * s, hi * s);
-    if (alongA) { G.a0 = a; G.a1 = b; G.w = b - a; } else { G.b0 = a; G.b1 = b; G.h = b - a; }
-    G.rect = true;
-    return G;
+  /** The end grain of a slab: broken concrete, with its reinforcement showing here and there. */
+  function brokenEdge(F, b0, b1, d) {
+    strip(F, F.a0 - d, b0, F.a1 + d, b1, d, "slabedge", C.broken);
+    for (let a = F.a0 + 0.3, i = 0; a < F.a1 - 0.2; a += 0.45, i++) if (rnd(i, F.c, 5) > 0.6) { const w = 0.05; strip(F, a - w / 2, b0 + (b1 - b0) * 0.3, a + w / 2, b0 + (b1 - b0) * 0.3 + w, d + 0.004, "rust", C.bar, FLAT); }
   }
-
-  /** Cast concrete: pour lines every metre and a half, tie holes, a steel nosing on the walked edge. */
-  function cast(b, tint, o) {
-    o = o || {};
-    thing();
-    for (const F of sides(b)) {
-      if (F.role === "top") {
-        cover(F, o.topMat || "concrete", o.topTint || tint, 2, { tone: (i, j) => 0.92 + hash(i * 5 + j * 3 + F.c) * 0.14 });
-        if (F.rect && Math.min(F.w, F.h) > 1.5) frame(F, F.a0, F.b0, F.a1, F.b1, 0.09, 0.008, "steel", o.edge || C.gun);
-        continue;
-      }
-      cover(F, o.mat || "concrete", tint, F.role === "under" ? 2 : 1.5, { tone: (i, j) => 0.93 + hash(i * 3 + j * 7 + F.c * 2.3) * 0.13 });
-      if (F.role === "under" || !F.rect || o.plain) continue;
-      for (let y = 1.5; y < F.h - 0.4; y += 1.5) strip(F, F.a0, F.b0 + y - 0.012, F.a1, F.b0 + y + 0.012, 0.003, "concrete", C.joint);
-      const n = mods(F.w, 2);
-      for (let i = 1; i < n; i++) strip(F, F.a0 + F.w * i / n - 0.012, F.b0, F.a0 + F.w * i / n + 0.012, F.b1, 0.003, "concrete", C.joint);
-      for (let i = 0; i < n; i++) for (let y = 0.75; y < F.h - 0.2; y += 1.5) for (const s of [0.25, 0.75]) strip(F, F.a0 + F.w * (i + s) / n - 0.03, F.b0 + y - 0.03, F.a0 + F.w * (i + s) / n + 0.03, F.b0 + y + 0.03, 0.002, "concrete", C.dark);
-      strip(F, F.a0 - 0.02, F.b1 - 0.12, F.a1 + 0.02, F.b1, 0.02, "steel", o.edge || C.gun);
+  /** Stain under a ledge: the same wall, darker, in runs of uneven length. */
+  function runs(F, a0, a1, top, mat, tint, seed) {
+    // each run is a wide faint one with a narrow darker one inside it, both tapering to nothing
+    for (let a = a0, i = 0; a < a1; i++) {
+      const w = 0.18 + rnd(i, seed, 1) * 0.4, l = 0.5 + rnd(i, seed, 4) * 1.6;
+      if (rnd(i, seed, 2) > 0.45 && a + w < a1) for (const [e, k, t, d] of [[0, 1, 0.84, 0.0015], [0.3, 0.7, 0.72, 0.0025]]) fix(F, [[a + w * (0.5 - (0.5 - e) * 0.16), top - l * k], [a + w * (0.5 + (0.5 - e) * 0.16), top - l * k], [a + w * (1 - e), top], [a + w * e, top]], d, mat, by(tint, t), FLAT);
+      a += w + 0.1 + rnd(i, seed, 6) * 0.4;
     }
   }
-
-  /** The perch: a bunker with a loading door, buttresses and vents. */
-  function bunker(b) {
-    cast(b, C.slab, { topTint: C.concrete });
-    for (const F of sides(b)) {
-      if (F.role !== "side") continue;
-      const door = Math.abs(F.n[0]) > 0.5;
-      for (const p of door ? [48.35, 53.7] : [48.4, 51.6, 54.4, 57.6, 60.8]) { const a = p * (door ? F.u[2] : F.u[0]); strip(F, a - 0.3, F.b0, a + 0.3, F.b1 - 0.5, 0.04, "concrete", by(C.slab, 1.06)); }
-      strip(F, F.a0, F.b1 - 0.62, F.a1, F.b1 - 0.4, 0.04, "concrete", by(C.slab, 1.1));
-      if (door) {
-        // beside the ramp: a roller door that will not open again
-        const z = 51.1, s = F.u[2], a = z * s, w = 1.05;
-        strip(F, a - w, F.b0, a + w, F.b0 + 2.7, 0.012, "galv", by(C.galv, 0.75), { turn: true });
-        frame(F, a - w - 0.14, F.b0, a + w + 0.14, F.b0 + 2.84, 0.14, 0.04, "steel", C.yellow);
-        strip(F, a - w - 0.2, F.b0 + 2.84, a + w + 0.2, F.b0 + 3.14, 0.04, "steel", C.gun);
-        louvre(F, a - 0.7, F.b0 + 3.8, a + 0.7, F.b0 + 4.7);
-        lamp(F, a, F.b0 + 3.4);
-      } else for (const x of [50, 53]) louvre(F, x * F.u[0] - 0.5, F.b0 + 4.5, x * F.u[0] + 0.5, F.b0 + 5.1);
+  /** A window, dead one way or another: "brick"ed up, "board"ed over, left "open" with what is left of its frame, or barred with a "room" behind. */
+  function opening(F, a, b, w, h, kind) {
+    const x0 = a - w / 2, x1 = a + w / 2, y1 = b + h;
+    if (!F.seen(a, b + h / 2)) return;
+    if (kind === "room") {
+      // somewhere beyond the wall, seen through bars: the only depth in the building nobody can get to
+      strip(F, x0, b, x1, y1, 0.004, "room", [1, 1, 1], { flat: true, from: [x0, b] });
+      for (let x = x0 + 0.17; x < x1; x += 0.17) strip(F, x - 0.014, b, x + 0.014, y1, 0.03, "steel", C.iron, { turn: true });
+      for (const k of [0.3, 0.66]) strip(F, x0, b + h * k - 0.03, x1, b + h * k + 0.03, 0.026, "steel", C.iron);
+    } else strip(F, x0, b, x1, y1, 0.004, kind === "brick" ? "brick" : "concrete", kind === "brick" ? by(C.brick, 0.82) : C.void, FLAT);
+    // the head and one side stand in their own shadow, which is what makes it a hole and not a poster
+    if (kind === "brick") { strip(F, x0, y1 - 0.2, x1, y1, 0.006, "brick", by(C.brick, 0.38), FLAT); strip(F, x0, b, x0 + 0.1, y1 - 0.2, 0.006, "brick", by(C.brick, 0.45), FLAT); }
+    else if (kind !== "room") {
+      for (let k = 1; k < 3; k++) strip(F, x0 + w * k / 3 - 0.025, b, x0 + w * k / 3 + 0.025, y1, 0.012, "steel", C.iron, { turn: true });
+      for (const k of [0.34, 0.67]) strip(F, x0, b + h * k - 0.025, x1, b + h * k + 0.025, 0.012, "steel", C.iron);
+      // a pane or two that never fell
+      if (kind === "open") for (let i = 0; i < 9; i++) if (rnd(i, a, b) > 0.74) { const px = x0 + w * (i % 3) / 3, py = b + h * Math.floor(i / 3) / 3; fix(F, [[px + 0.03, py + 0.03], [px + w / 3 - 0.03, py + 0.03], [px + w / 3 - 0.03, py + h * 0.2], [px + 0.03, py + h / 3 - 0.04]], 0.008, "steel", C.glass, FLAT); }
+      if (kind === "board") for (let i = 0, y = b + 0.05; y < y1 - 0.3; i++) { const t = 0.24 + rnd(i, a, 1) * 0.08, sk = (rnd(i, a, 2) - 0.5) * 0.14, e = 0.05 + rnd(i, a, 3) * 0.12; if (rnd(i, a, 4) > 0.14) fix(F, [[x0 - e, y + sk], [x1 + e, y - sk], [x1 + e, y - sk + t], [x0 - e, y + sk + t]], 0.026 + (i & 1) * 0.006, "boards", by(C.board, 0.85 + rnd(i, a, 5) * 0.3)); y += t + 0.02 + rnd(i, a, 6) * 0.07; }
     }
+    strip(F, x0 - 0.16, b - 0.16, x1 + 0.16, b, 0.04, "concrete", C.stone);
+    strip(F, x0 - 0.16, y1, x1 + 0.16, y1 + 0.24, 0.035, "concrete", C.stone);
+    for (const x of [x0 - 0.12, x1]) strip(F, x, b, x + 0.12, y1, 0.028, "concrete", by(C.stone, 0.94), { turn: true });
+  }
+  /** A pair of lift doors that stopped for good, a hand's width open. */
+  function liftDoors(F, a, b, h) {
+    const w = 1.1;
+    if (!F.seen(a, b + h / 2)) return;
+    strip(F, a - w - 0.35, b, a + w + 0.35, b + h + 0.45, 0.02, "tiles", C.teal);
+    strip(F, a - w, b, a + w, b + h, 0.022, "concrete", C.void, FLAT);
+    for (const s of [-1, 1]) { const x0 = s < 0 ? a - w : a + 0.07, x1 = s < 0 ? a - 0.05 : a + w; strip(F, x0, b + 0.03, x1, b + h - 0.02, 0.028, "steel", C.door, { turn: true }); for (const y of [0.32, 0.7]) strip(F, x0 + 0.12, b + h * y - 0.012, x1 - 0.12, b + h * y + 0.012, 0.031, "steel", by(C.door, 0.55), FLAT); }
+    strip(F, a - w - 0.12, b, a - w, b + h, 0.036, "steel", C.iron, { turn: true }); strip(F, a + w, b, a + w + 0.12, b + h, 0.036, "steel", C.iron, { turn: true }); strip(F, a - w - 0.12, b + h, a + w + 0.12, b + h + 0.13, 0.036, "steel", C.iron);
+    strip(F, a - 0.3, b + h + 0.2, a + 0.3, b + h + 0.36, 0.034, "concrete", C.void);           // where the floor number lit up
+    strip(F, a + w + 0.17, b + 1.0, a + w + 0.29, b + 1.3, 0.034, "steel", C.door);
   }
   function louvre(F, a0, b0, a1, b1) {
-    strip(F, a0, b0, a1, b1, 0.004, "steel", C.dark);
+    strip(F, a0, b0, a1, b1, 0.004, "steel", C.void, FLAT);
     const n = Math.max(3, Math.round((b1 - b0) / 0.13));
-    for (let i = 0; i < n; i++) { const y = b0 + (b1 - b0) * (i + 0.25) / n; strip(F, a0, y, a1, y + (b1 - b0) / n * 0.55, 0.026, "steel", by(C.galv, 0.62)); }
-    frame(F, a0 - 0.07, b0 - 0.07, a1 + 0.07, b1 + 0.07, 0.07, 0.035, "steel", C.gun);
+    for (let i = 0; i < n; i++) if (rnd(i, a0, b0) > 0.12) { const y = b0 + (b1 - b0) * (i + 0.25) / n; strip(F, a0, y, a1, y + (b1 - b0) / n * 0.55, 0.026, "steel", C.iron); }
+    frame(F, a0 - 0.07, b0 - 0.07, a1 + 0.07, b1 + 0.07, 0.07, 0.035, "rust", C.rust);
   }
-  function lamp(F, a, b) { strip(F, a - 0.2, b - 0.07, a + 0.2, b + 0.1, 0.04, "steel", C.gun); strip(F, a - 0.16, b - 0.05, a + 0.16, b + 0.02, 0.042, "steel", by(C.lamp, 1.6), FLAT); }
+  /** A roller shutter, down for good. */
+  function shutter(F, a, w, b, h) {
+    strip(F, a - w, b, a + w, b + h, 0.012, "roof", C.shutter, { turn: true });
+    frame(F, a - w - 0.12, b, a + w + 0.12, b + h + 0.12, 0.12, 0.035, "steel", C.iron);
+    strip(F, a - w - 0.18, b + h + 0.12, a + w + 0.18, b + h + 0.42, 0.04, "steel", by(C.iron, 1.1));
+  }
 
-  /** The Core's lower tier: brick in three-metre bays, with blind windows and a stone course. */
-  function hall(b) {
-    thing();
-    for (const F of sides(b)) {
-      if (F.role === "top") { cover(F, "concrete", C.concrete, 2, { tone: (i, j) => 0.88 + hash(i * 3 + j) * 0.18 }); frame(F, F.a0, F.b0, F.a1, F.b1, 0.3, 0.01, "steel", C.orange); continue; }
-      if (F.role !== "side") continue;
-      cover(F, "brick", C.brickOrange, 1.5, { tone: (i, j) => 0.9 + hash(i * 5 + j * 3 + F.c) * 0.18 });
-      strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.45, 0.04, "concrete", C.slab);
-      strip(F, F.a0 - 0.04, F.b1 - 0.3, F.a1 + 0.04, F.b1, 0.04, "concrete", C.concrete);
-      const n = mods(F.w, 3), w = F.w / n;
-      for (let i = 0; i <= n; i++) { const a = F.a0 + Math.min(F.w - 0.25, Math.max(0.25, i * w)); strip(F, a - 0.25, F.b0 + 0.45, a + 0.25, F.b1 - 0.3, 0.035, "brick", by(C.brickOrange, 0.86)); }
-      for (let i = 0; i < n; i++) {
-        const a = F.a0 + (i + 0.5) * w;
-        if (Math.abs(a) < 1.8) continue;      // behind the ramp
-        const x0 = a - 0.7, x1 = a + 0.7, y0 = F.b0 + 1.5, y1 = F.b1 - 0.75;
-        strip(F, x0, y0, x1, y1, 0.004, "steel", by(C.dark, 0.7));
-        frame(F, x0 - 0.06, y0 - 0.02, x1 + 0.06, y1 + 0.04, 0.07, 0.03, "steel", C.gun);
-        for (let k = 1; k < 4; k++) strip(F, x0 + 1.4 * k / 4 - 0.018, y0, x0 + 1.4 * k / 4 + 0.018, y1, 0.02, "steel", C.gun, { turn: true });
-        for (let k = 1; k < 3; k++) strip(F, x0, y0 + (y1 - y0) * k / 3 - 0.018, x1, y0 + (y1 - y0) * k / 3 + 0.018, 0.02, "steel", C.gun);
-        strip(F, x0 - 0.18, y0 - 0.16, x1 + 0.18, y0 - 0.03, 0.04, "concrete", C.concrete); strip(F, x0 - 0.18, y1 + 0.05, x1 + 0.18, y1 + 0.25, 0.04, "concrete", C.concrete);
-      }
+  /* ---------------------------------------------------------------
+     What you can see through (ART.md says where, and why)
+     --------------------------------------------------------------- */
+  /** A free-standing quad, wound to face the way its corners say. */
+  function quad(a, b, c, d, mat, tint, w, h) {
+    const n = unit(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [d[0] - a[0], d[1] - a[1], d[2] - a[2]])), B = buck(mat);
+    for (const [p, u, v] of [[a, 0, 0], [b, w, 0], [c, w, h], [a, 0, 0], [c, w, h], [d, 0, h]]) vert(B, p, n, u, v, tint, 1);
+  }
+  /**
+   * An opening right through a deck, between two places along it: one sheet of `mat` at the top, the inside faces of
+   * the beams round it, and joists under it every `gap` metres. One layer is all there is to look through, and the
+   * beams' own depth is what says it would stop a bullet.
+   */
+  function well(b, k, t0, t1, mat, tint, rim, gap, beam) {
+    const j = 2 - k, y0 = b.min[1], y1 = b.max[1], s0 = b.min[j] + rim, s1 = b.max[j] - rim, a0 = b.min[k] + t0, a1 = b.min[k] + t1;
+    const P = (a, s, y) => { const p = [0, y, 0]; p[k] = a; p[j] = s; return p; };
+    if (mat === "grating") note(b.kind, "grating", P(a0, s0, y1), P(a1, s1, y1));
+    // which way round a quad goes depends on which axis is along
+    const Q = (p, q, u, v, m, t, w, h) => (k === 0 ? quad(p, q, u, v, m, t, w, h) : quad(q, p, v, u, m, t, w, h));
+    Q(P(a0, s1, y1 - 0.012), P(a1, s1, y1 - 0.012), P(a1, s0, y1 - 0.012), P(a0, s0, y1 - 0.012), mat, tint, a1 - a0, s1 - s0);
+    Q(P(a0, s0, y0), P(a1, s0, y0), P(a1, s0, y1), P(a0, s0, y1), "steel", beam, a1 - a0, y1 - y0);
+    Q(P(a1, s1, y0), P(a0, s1, y0), P(a0, s1, y1), P(a1, s1, y1), "steel", beam, a1 - a0, y1 - y0);
+    Q(P(a0, s1, y0), P(a0, s0, y0), P(a0, s0, y1), P(a0, s1, y1), "steel", beam, s1 - s0, y1 - y0);
+    Q(P(a1, s0, y0), P(a1, s1, y0), P(a1, s1, y1), P(a1, s0, y1), "steel", beam, s1 - s0, y1 - y0);
+    for (let i = 1, n = mods(a1 - a0, gap); i < n; i++) { const a = a0 + (a1 - a0) * i / n, big = i % 2 === 0; bar(P(a, s0, y1 - (big ? 0.16 : 0.09)), P(a, s1, y1 - (big ? 0.16 : 0.09)), big ? 0.12 : 0.07, "steel", beam); }
+    bar(P(a0, (s0 + s1) / 2, y1 - 0.1), P(a1, (s0 + s1) / 2, y1 - 0.1), 0.08, "steel", beam);
+  }
+  /** Tell a deck's top and underside where its wells are, so nothing is laid across them. */
+  function pierce(b, F, k, list, rim) {
+    if (F.role === "side" || !list.length) return;
+    const alongA = Math.abs(F.u[k]) > 0.5, s = alongA ? F.u[k] : F.v[k];
+    F.hole = (a, c) => { const t = (alongA ? a : c) * s - b.min[k], q = alongA ? c - F.b0 : a - F.a0, wide = alongA ? F.h : F.w; return q > rim * 0.6 && q < wide - rim * 0.6 && list.some(([x, y]) => t > x && t < y); };
+    const L = b.max[k] - b.min[k];
+    // the solid rim either side of each opening
+    for (const [x, y] of list) {
+      const u0 = Math.min((b.min[k] + x) * s, (b.min[k] + y) * s), u1 = Math.max((b.min[k] + x) * s, (b.min[k] + y) * s);
+      for (const e of [0, 1]) { const o = Object.assign({ sure: true, over: true }, FLAT); if (alongA) strip(F, u0, e ? F.b1 - rim : F.b0, u1, e ? F.b1 : F.b0 + rim, 0.001, "steel", C.beam, o); else strip(F, e ? F.a1 - rim : F.a0, u0, e ? F.a1 : F.a0 + rim, u1, 0.001, "steel", C.beam, o); }
+      if (F.role === "top") for (const e of [x, y]) { const m = (b.min[k] + e) * s; if (alongA) strip(F, m - 0.07, F.b0, m + 0.07, F.b1, 0.008, "steel", C.iron, { over: true }); else strip(F, F.a0, m - 0.07, F.a1, m + 0.07, 0.008, "steel", C.iron, { over: true }); }
     }
+    return L;
   }
 
-  /** The arena's outside: precast panels between columns, a coping, conduit and lamps. Nothing where letters are painted. */
-  function outer(b) {
+  /* ---------------------------------------------------------------
+     The building
+     --------------------------------------------------------------- */
+  /** A plastered wall, coming off its brick from the bottom up. `o.floors` are the heights ledges run at. */
+  function plastered(F, seed, o) {
+    const step = o.step || 2, foot = o.foot === undefined ? 1 : o.foot;
+    cover(F, "plaster", C.plaster, step, { mat: (i, j) => { const y = j * F.h / mods(F.h, step); return y < foot * step || rnd(Math.floor(i / 2), Math.floor(y / 3), seed) > (o.keep || 0.72) ? "peeled" : "plaster"; }, tone: (i, j) => 0.92 + rnd(i, j, seed) * 0.14 });
+  }
+
+  /** The atrium's inner face: three storeys of four-metre bays. Nothing stands out where the letters and bands are painted. */
+  function facade(b) {
     const alongX = b.max[0] - b.min[0] > b.max[2] - b.min[2];
     thing();
     for (const F of sides(b)) {
       if (F.role === "top") { cover(F, "concrete", C.concrete, 8); continue; }
       if (F.role !== "side" || (alongX ? F.n[2] : F.n[0]) > -0.5) continue;
-      const cols = alongX ? [0.3, 8, 16, 36, 44, 52] : [0.3, 8, 24, 32, 40, 48], s = alongX ? F.u[0] : F.u[2], letter = alongX ? [19, 29] : [9, 19];
-      cover(F, "panels", C.wall, 2, { tone: (i, j) => 0.9 + hash(Math.floor(i / 2) * 7 + Math.floor(j / 1.5) * 13 + (alongX ? 1 : 4)) * 0.17 });
-      for (let x = 4; x < 62; x += 4) strip(F, x * s - 0.02, 0, x * s + 0.02, 18, 0.004, "concrete", C.joint);
-      for (const y of [3, 6, 9, 12]) strip(F, F.a0, y - 0.02, F.a1, y + 0.02, 0.004, "concrete", C.joint);
-      for (const x of cols) {
-        strip(F, x * s - 0.35, 0, x * s + 0.35, 14.5, 0.04, "concrete", by(C.wall, 0.9));
-        strip(F, x * s - 0.5, 0, x * s + 0.5, 0.5, 0.04, "concrete", by(C.wall, 0.7));
-        strip(F, x * s - 0.5, 14.1, x * s + 0.5, 14.5, 0.04, "concrete", C.wall);
-        if (x > 1) lamp(F, x * s, 5.2);
+      const s = alongX ? F.u[0] : F.u[2], letter = alongX ? [19.2, 28.8] : [9.2, 18.8], seed = alongX ? 3 : 8, clear = (x, r) => x + r > letter[0] && x - r < letter[1];
+      const S2 = (x0, y0, x1, y1, d, m, t, o) => strip(F, Math.min(x0 * s, x1 * s), y0, Math.max(x0 * s, x1 * s), y1, d, m, t, o);
+      // each bay of each storey keeps its plaster, or does not
+      cover(F, "plaster", C.plaster, 2, { mat: (i, j) => { const x = Math.abs(F.a0 + (i + 0.5) * F.w / mods(F.w, 2)), y = j * 2; if (y >= 14 || (y > 3 && clear(x, 0.5))) return "plaster"; const r = rnd(Math.floor(x / 4), Math.floor(y / 6), seed); return y < 2 ? "peeled" : r > 0.62 ? "peeled" : r < 0.1 ? "brick" : "plaster"; }, tone: (i, j) => 0.93 + rnd(i, j, seed) * 0.12 });
+      const drain = (x) => alongX && Math.abs(x - 31.5) < 2.4;
+      for (let x = 4; x < 62; x += 4) {
+        if (clear(x, 0.5)) continue;
+        const great = x % 8 === 0;
+        S2(x - (great ? 0.42 : 0.24), drain(x) ? 3 : 0, x + (great ? 0.42 : 0.24), 14.4, 0.04, great ? "concrete" : "plaster", great ? C.stone : by(C.plaster, 1.06), { turn: true });
+        if (great) { S2(x - 0.55, 0, x + 0.55, drain(x) ? 0.02 : 0.7, 0.04, "concrete", by(C.stone, 0.85)); for (const y of [5.6, 11.6, 14]) S2(x - 0.55, y, x + 0.55, y + 0.4, 0.04, "concrete", C.stone); }
       }
-      strip(F, F.a0, 14.5, F.a1, 14.72, 0.04, "concrete", C.wall);
-      strip(F, F.a0, 16.3, F.a1, 16.42, 0.04, "steel", C.gun);
-      strip(F, F.a0, 17.4, F.a1, 18, 0.04, "concrete", by(C.wall, 1.12));
-      // conduit, low down, broken where the letter is
-      const runs = [[0.7, letter[0]], [letter[1], alongX ? 47 : 61.9]];
-      for (const [p, q] of runs) for (const y of [3.4, 3.56]) strip(F, Math.min(p * s, q * s), y, Math.max(p * s, q * s), y + 0.06, 0.04, "steel", by(C.galv, 0.7));
+      for (const [y, h] of [[6, 0.34], [12, 0.34]]) for (const [p, q] of [[0.1, letter[0]], [letter[1], 61.9]]) { S2(p, y, q, y + h, 0.04, "concrete", C.stone); S2(p, y - 0.13, q, y, 0.004, "concrete", C.soot, FLAT); runs(F, Math.min(p * s, q * s), Math.max(p * s, q * s), y - 0.13, "plaster", C.plaster, y + seed); }
+      S2(0, 14.42, 62, 14.72, 0.04, "concrete", C.stone); S2(0, 16.2, 62, 16.34, 0.04, "concrete", C.stone);
+      S2(0, 17.3, 62, 18, 0.04, "concrete", C.concrete); ragged(F, F.a0, F.a1, 18, -1, 0.7, seed, false);
+      for (let i = 0; i < 15; i++) {
+        const x = 2 + i * 4; if (x > 60 || clear(x, 1.4)) continue;
+        for (const y of [1.5, 7.4, 12.72]) {
+          if (y > 12.5) continue;
+          if (drain(x) && y < 6) continue;
+          const r = rnd(i, y, seed + 2), kind = y > 6 && (alongX ? x === 14 || x === 34 : x === 30) ? "room" : r < 0.55 ? "brick" : "board";
+          opening(F, x * s, y, 1.7, 3.1, kind);
+        }
+      }
     }
   }
 
-  /** Low walls: precast blast panels two metres wide, or brick, under a coping. */
-  function low(b) {
+  /** The launch deck: the piece of the first floor that stayed up. Brick under plaster, a kiosk with its shutter down. */
+  function firstFloor(b) {
     thing();
-    const brick = b.max[0] - b.min[0] > 5, tint = brick ? C.brickBlue : C.wall;
     for (const F of sides(b)) {
-      if (F.role === "top") { cover(F, "concrete", C.concrete, 1); continue; }
-      cover(F, brick ? "brick" : "panels", tint, 1, { tone: (i, j) => 0.92 + hash(i * 3 + j * 5 + F.c) * 0.14 });
-      strip(F, F.a0 - 0.04, F.b1 - 0.22, F.a1 + 0.04, F.b1, 0.04, "concrete", C.concrete);
-      strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.3, 0.04, "concrete", by(C.slab, 0.85));
-      if (F.w < 1.5) continue;
-      const n = mods(F.w, 2);
-      for (let i = 1; i < n; i++) {
-        const a = F.a0 + F.w * i / n;
-        if (brick) strip(F, a - 0.2, F.b0 + 0.3, a + 0.2, F.b1 - 0.22, 0.035, "brick", by(tint, 0.88));
-        else { strip(F, a - 0.03, F.b0, a + 0.03, F.b1, 0.005, "concrete", C.dark); }
+      if (F.role === "top") { flooring(F, "tiles", C.terrazzo); continue; }
+      if (F.role !== "side") continue;
+      const m = (F.a0 + F.a1) / 2, long = F.w > 8, seed = F.c;
+      plastered(F, seed, { step: 1.2, foot: 1, keep: 0.66 });
+      for (const a of long ? [F.a0, F.a0 + F.w / 3 - 0.25, F.a0 + F.w * 2 / 3 - 0.25, F.a1 - 0.5] : [F.a0, F.a1 - 0.5]) { strip(F, a - (a === F.a0 ? 0.04 : 0), F.b0, a + 0.5 + (a > F.a1 - 0.6 ? 0.04 : 0), 6.5, 0.04, "concrete", C.stone, { turn: true }); spall(F, a + 0.3, F.b0 + 1 + rnd(a, 1) * 3, 0.24, true); }
+      strip(F, F.a0 - 0.04, 3.7, F.a1 + 0.04, 3.95, 0.04, "concrete", C.stone); strip(F, F.a0, 3.56, F.a1, 3.7, 0.004, "concrete", C.soot, FLAT); runs(F, F.a0, F.a1, 3.56, "plaster", C.plaster, seed);
+      brokenEdge(F, 6.5, 7.2, 0.04);
+      if (long && F.n[2] < 0) { shutter(F, m, 1.3, 0.95, 1.9); strip(F, m - 1.45, 0.8, m + 1.45, 0.95, 0.04, "planks", C.wood); strip(F, m - 1.42, 0.1, m + 1.42, 0.8, 0.02, "tiles", C.teal); }
+      else if (long) opening(F, m, 1, 1.8, 2.1, "board");
+      if (long) for (const k of [-1, 1]) { opening(F, m + k * F.w / 3, 1, 1.7, 2.1, k < 0 ? "brick" : "board"); opening(F, m + k * F.w / 3, 4.25, 1.5, 1.7, k < 0 ? "board" : "brick"); }
+      else { doorway(F, m, 1.1, 2.3); opening(F, m, 4.25, 1.7, 1.7, "board"); }
+      if (long) opening(F, m, 4.25, 1.5, 1.7, "brick");
+    }
+  }
+  /** A door that was locked by the last one out. */
+  function doorway(F, a, w, h) {
+    if (!F.seen(a, 1.2)) return;
+    strip(F, a - w / 2, F.b0, a + w / 2, F.b0 + h, 0.012, "steel", C.oxide, { turn: true });
+    frame(F, a - w / 2 - 0.1, F.b0, a + w / 2 + 0.1, F.b0 + h + 0.1, 0.1, 0.035, "steel", C.iron);
+    strip(F, a - w / 2, F.b0 + 0.02, a + w / 2, F.b0 + 0.3, 0.018, "rust", C.rust); strip(F, a + w / 2 - 0.2, F.b0 + 1, a + w / 2 - 0.08, F.b0 + 1.18, 0.03, "steel", C.iron);
+  }
+
+  /** A walked floor: cast slab in two-metre bays, worn, cracked, with here and there a plate laid over a hole. */
+  function flooring(F, mat, tint, o) {
+    o = o || {};
+    const bays = mods(Math.max(F.w, F.h), 2);
+    const step = Math.min(F.w, F.h) < 3.5 ? 1 : 2;
+    cover(F, "concrete", C.floor, step, { bays, mat: (i, j) => (mat !== "concrete" && rnd(i, j, F.c) > 0.55 ? mat : "concrete"), tone: (i, j) => 0.9 + rnd(i, j, F.c + 1) * 0.16 });
+    const lenA = F.w >= F.h, L = lenA ? F.w : F.h, n = mods(L, 2), P = (p, q) => (lenA ? [F.a0 + p, F.b0 + q] : [F.a0 + q, F.b0 + p]), wide = lenA ? F.h : F.w;
+    const line = (p0, q0, p1, q1, d, m, t, op) => { const A = P(p0, q0), B = P(p1, q1); strip(F, A[0], A[1], B[0], B[1], d, m, t, op); };
+    for (let i = 1; i < n; i++) line(L * i / n - 0.012, 0, L * i / n + 0.012, wide, 0.002, "concrete", C.crack, FLAT);
+    if (o.plates) for (let i = 0; i < n; i++) if (rnd(i, F.c, 9) < o.plates && !(o.open && o.open(i))) {
+      // sheet steel over a hole, bolted down at its corners
+      const p = L * i / n + 0.15, q = rnd(i, 2) > 0.5 ? 0.12 : wide - 1.62; line(p, q, p + 1.7, q + 1.5, 0.008, "tread", C.tread);
+      { const A = P(p, q), B = P(p + 1.7, q + 1.5), a = at(F, A[0], A[1], 0), c = at(F, B[0], B[1], 0); if (F.seen((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)) note(F.brush.kind, "tread", a, c); }
+      for (const [x, y] of [[0.1, 0.1], [1.54, 0.1], [0.1, 1.34], [1.54, 1.34]]) line(p + x, q + y, p + x + 0.06, q + y + 0.06, 0.01, "steel", C.iron, FLAT);
+    }
+    if (o.ragged !== false) { ragged(F, F.a0, F.a1, F.b0, 1, 0.3, F.c); ragged(F, F.a0, F.a1, F.b1, -1, 0.3, F.c + 2); if (F.h > 1.5) { ragged(F, F.b0, F.b1, F.a0, 1, 0.3, F.c + 4, true); ragged(F, F.b0, F.b1, F.a1, -1, 0.3, F.c + 6, true); } }
+    for (let i = 0; i < Math.ceil(F.w * F.h / 45); i++) crack(F, F.a0 + F.w * (0.15 + 0.7 * rnd(i, F.c, 21)), F.b0 + F.h * (0.15 + 0.7 * rnd(i, F.c, 22)), rnd(i, F.c, 23) * 6.28, 1.2 + rnd(i, F.c, 24) * 2);
+  }
+  /** The underside of a floor: ribbed decking the concrete was poured on, and the beams that carried it. */
+  function soffit(F, o) {
+    o = o || {};
+    const lenA = F.w >= F.h, L = lenA ? F.w : F.h, n = mods(L, 2);
+    cover(F, "roof", C.deck, 1.5, { bays: n, turn: lenA, tone: (i, j) => 0.88 + rnd(i, j, F.c) * 0.2 });
+    for (let i = 0; i <= n; i++) { const p = 0.1 + (L - 0.2) * i / n; if (lenA) strip(F, F.a0 + p - 0.1, F.b0, F.a0 + p + 0.1, F.b1, 0.04, "steel", C.beam, { turn: true }); else strip(F, F.a0, F.b0 + p - 0.1, F.a1, F.b0 + p + 0.1, 0.04, "steel", C.beam); }
+    for (const s of [0, 1]) if (lenA) strip(F, F.a0, s ? F.b1 - 0.22 : F.b0, F.a1, s ? F.b1 : F.b0 + 0.22, 0.036, "steel", C.beam); else strip(F, s ? F.a1 - 0.22 : F.a0, F.b0, s ? F.a1 : F.a0 + 0.22, F.b1, 0.036, "steel", C.beam, { turn: true });
+  }
+  /** Light trusses hung below a deck that is far over anybody's head. */
+  function trusses(b, tint) {
+    const k = b.max[0] - b.min[0] >= b.max[2] - b.min[2] ? 0 : 2, j = 2 - k, L = b.max[k] - b.min[k], n = mods(L, 1.5), y0 = b.min[1], y1 = y0 - 0.31;
+    const P = (t, s, y) => { const p = [0, y, 0]; p[k] = b.min[k] + t; p[j] = s; return p; };
+    const hidden = (p) => solid(p[0], p[1] - 0.05, p[2], b);
+    for (const s of [b.min[j] + 0.3, b.max[j] - 0.3]) for (let i = 0; i < n; i++) {
+      const a = L * i / n + (i ? 0 : 0.2), c = L * (i + 1) / n - (i === n - 1 ? 0.2 : 0), m = (a + c) / 2;
+      if (hidden(P(m, s, y1))) continue;
+      bar(P(a, s, y1), P(c, s, y1), 0.08, "steel", tint); bar(P(a, s, y0), P(m, s, y1), 0.05, "steel", tint); bar(P(m, s, y1), P(c, s, y0), 0.05, "steel", tint);
+    }
+  }
+  /** Is anything standing on this stretch of a deck? A crate over a grating would show its missing underside. */
+  const crated = (b, k, t0, t1) => { for (let t = t0 + 0.1; t < t1; t += 0.3) for (let s = 0.2; s < 3; s += 0.4) { const p = [0, b.max[1] + 0.3, 0]; p[k] = b.min[k] + t; p[2 - k] = b.min[2 - k] + s; if (solid(p[0], p[1], p[2], b) || solid(p[0], b.min[1] - 0.2, p[2], b)) return true; } return false; };
+  /** The Skyway: the first-floor gallery. Slab over a rolled beam, plated where it went through. */
+  function gallery(b) {
+    thing();
+    const k = b.max[0] - b.min[0] >= b.max[2] - b.min[2] ? 0 : 2, L = b.max[k] - b.min[k], n = mods(L, 2), level = b.min[1] > 11, open = (i) => level && L > 6 && i % 4 === 2 && !crated(b, k, L * i / n, L * (i + 1) / n), wells = [];
+    for (let i = 0; i < n; i++) if (open(i)) { wells.push([L * i / n, L * (i + 1) / n]); well(b, k, L * i / n, L * (i + 1) / n, "grating", C.grating, 0.2, 0.5, C.beam); }
+    for (const F of sides(b)) {
+      pierce(b, F, k, wells, 0.2);
+      if (F.role === "top") flooring(F, "concrete", C.concrete, { plates: 0.3, open: (i) => wells.some(([x]) => Math.abs(x - L * i / n) < 0.1 || Math.abs(x - L * (n - 1 - i) / n) < 0.1) });
+      else if (F.role === "under") soffit(F);
+      else if (!F.rect) {
+        // the fallen span's flank: broken concrete above, the beam below, both following the climb
+        cover(F, "slabedge", C.broken, 1.5);
+        const P = F.poly, L = P.map((p, i) => [p, P[(i + 1) % P.length]]).filter(([p, q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) > 5), top = L.reduce((x, y) => (x[0][1] + x[1][1] > y[0][1] + y[1][1] ? x : y));
+        for (const e of L) if (e !== top) { brace(F, e[0][0], e[0][1] + 0.12, e[1][0], e[1][1] + 0.12, 0.2, 0.03, "steel", C.beam); brace(F, e[0][0], e[0][1] + 0.05, e[1][0], e[1][1] + 0.05, 0.07, 0.04, "rust", C.rust); }
+      } else {
+        const m = (F.b0 + F.b1) / 2;
+        cover(F, "steel", by(C.beam, 0.7), 2);
+        brokenEdge(F, m, F.b1, 0.036);
+        strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.07, 0.04, "rust", C.rust); strip(F, F.a0 - 0.04, m - 0.05, F.a1 + 0.04, m + 0.01, 0.04, "steel", C.beam);
+        const n = mods(F.w, 2); for (let i = 0; i <= n; i++) { const a = F.a0 + 0.04 + (F.w - 0.08) * i / n; strip(F, a - 0.04, F.b0 + 0.07, a + 0.04, m - 0.05, 0.03, "steel", C.beam, { turn: true }); }
+        // stubs of the balustrade, sheared off at the slab
+        for (let i = 0; i < n; i++) if (rnd(i, F.c, 31) > 0.35) { const a = F.a0 + F.w * (i + 0.5) / n; strip(F, a - 0.09, m + 0.06, a + 0.09, F.b1 - 0.04, 0.04, "rust", C.rust); }
       }
-      if (!brick) for (let i = 0; i < n; i++) for (const s of [0.25, 0.75]) strip(F, F.a0 + F.w * (i + s) / n - 0.08, F.b1 - 0.62, F.a0 + F.w * (i + s) / n + 0.08, F.b1 - 0.5, 0.02, "rust", C.galv, FLAT);
+    }
+    if (b.min[1] > 11) trusses(b, C.beam);
+  }
+  /** The canopies: gallery floor on its columns, its edges long gone. */
+  function balcony(b) {
+    thing();
+    for (const F of sides(b)) {
+      if (F.role === "top") flooring(F, "tiles", C.terrazzo, { plates: 0.18 });
+      else if (F.role === "under") soffit(F);
+      else { cover(F, "slabedge", C.broken, 1.5); strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.1, 0.04, "rust", C.rust); brokenEdge(F, F.b0 + 0.2, F.b1, 0.025); }
+    }
+  }
+  /** The Halo: the skylight's ring, its wired glass still in it. All steel round the edge, riveted, and dirty to look down through. */
+  function ring(b) {
+    thing();
+    const k = b.max[0] - b.min[0] >= b.max[2] - b.min[2] ? 0 : 2, L = b.max[k] - b.min[k], n = mods(L, 4), rim = 0.32, wells = [];
+    for (let i = 0; i < n; i++) { const x = L * i / n + 0.1, y = L * (i + 1) / n - 0.1; wells.push([x, y]); well(b, k, x, y, "glass", [1, 1, 1], rim, 1, C.ring); }
+    for (const F of sides(b)) {
+      if (F.role !== "side") {
+        // the ring itself: a rim round every pane, and rivets along it
+        const lenA = Math.abs(F.u[k]) > 0.5, s = lenA ? F.u[k] : F.v[k], wide = lenA ? F.h : F.w, o = { flat: true, sure: true };
+        const line = (t0, q0, t1, q1, d, m, t) => { const u0 = Math.min((b.min[k] + t0) * s, (b.min[k] + t1) * s), u1 = Math.max((b.min[k] + t0) * s, (b.min[k] + t1) * s); if (lenA) strip(F, u0, F.b0 + q0, u1, F.b0 + q1, d, m, t, o); else strip(F, F.a0 + q0, u0, F.a0 + q1, u1, d, m, t, o); };
+        for (const q of [0, wide - rim]) line(0, q, L, q + rim, 0, "steel", C.ring);
+        for (let i = 0; i <= n; i++) line(Math.max(0, L * i / n - 0.1), rim, Math.min(L, L * i / n + 0.1), wide - rim, 0, "steel", C.ring);
+        for (let i = 0; i < n * 4; i++) for (const q of [0.12, wide - 0.18]) { const t = L * (i + 0.5) / (n * 4); line(t - 0.03, q, t + 0.03, q + 0.06, 0.006, "steel", by(C.ring, 1.35)); }
+        // glazing bars, a metre apart, proud of the glass by their own thickness
+        if (F.role === "top") { for (let t = 1; t < L; t++) line(t - 0.025, rim, t + 0.025, wide - rim, 0.002, "rust", C.rust); line(0, wide / 2 - 0.03, L, wide / 2 + 0.03, 0.003, "rust", C.rust); }
+        continue;
+      }
+      cover(F, "steel", C.ring, 2);
+      strip(F, F.a0 - 0.04, F.b1 - 0.1, F.a1 + 0.04, F.b1, 0.04, "steel", by(C.ring, 1.1)); strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.1, 0.04, "rust", C.rust);
+      const m = mods(F.w, 1); for (let i = 0; i <= m; i++) { const a = F.a0 + 0.05 + (F.w - 0.1) * i / m; strip(F, a - 0.05, F.b0 + 0.1, a + 0.05, F.b1 - 0.1, 0.03, "steel", by(C.ring, 0.85), { turn: true }); }
+    }
+  }
+  /** Kites: maintenance decks of the old roof, still on their cables. Open grating in a frame, and the sky under it. */
+  function hanging(b) {
+    thing();
+    const L = b.max[0] - b.min[0], rim = 0.22;
+    well(b, 0, rim, L - rim, "grating", C.grating, rim, 0.5, C.beam);
+    for (const F of sides(b)) {
+      if (F.role !== "side") {
+        frame(F, F.a0, F.b0, F.a1, F.b1, rim, 0.004, "steel", C.beam);
+        if (F.role === "top") for (const x of [F.a0, F.a1 - 0.35]) for (const y of [F.b0, F.b1 - 0.35]) strip(F, x, y, x + 0.35, y + 0.35, 0.01, "rust", C.rust);   // where the cables come down
+        continue;
+      }
+      cover(F, "steel", C.beam, 2);
+      strip(F, F.a0 - 0.04, F.b1 - 0.09, F.a1 + 0.04, F.b1, 0.04, "steel", by(C.beam, 1.15)); strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.09, 0.04, "rust", C.rust);
+      for (let i = 0; i <= 4; i++) { const a = F.a0 + 0.05 + (F.w - 0.1) * i / 4; strip(F, a - 0.04, F.b0 + 0.09, a + 0.04, F.b1 - 0.09, 0.03, "steel", C.beam, { turn: true }); }
     }
   }
 
-  /** An upright of rolled steel: flanges on two sides, the web between them in shade, a plate and bolts at its foot. */
+  /** The Core: the lift and stair core, on its own since the floors let go of it. */
+  function liftCore(b) {
+    const lower = b.min[1] < 1;
+    thing();
+    for (const F of sides(b)) {
+      if (F.role === "top") { flooring(F, lower ? "tiles" : "concrete", C.terrazzo, { plates: lower ? 0 : 0.2 }); continue; }
+      if (F.role !== "side") continue;
+      const m = (F.a0 + F.a1) / 2;
+      cover(F, "concrete", C.concrete, 1.5, { tone: (i, j) => 0.92 + rnd(i, j, F.c) * 0.14 });
+      for (let y = F.b0 + 1.5; y < F.b1 - 0.6; y += 1.5) strip(F, F.a0, y - 0.012, F.a1, y + 0.012, 0.002, "concrete", C.crack, FLAT);
+      for (const a of [F.a0 - 0.04, F.a1 - 0.6]) strip(F, a, F.b0, a + 0.64, F.b1 - 0.5, 0.04, "concrete", C.stone, { turn: true });
+      if (lower) {
+        for (const k of [-1, 1]) if (Math.abs(F.n[0]) > 0.5) liftDoors(F, m + k * 3.6, F.b0 + 0.02, 2.5); else if (k < 0) { doorway(F, m - 3.6, 1.2, 2.3); strip(F, m - 4.1, 2.9, m - 3.1, 3.4, 0.014, "steel", C.oxide); } else { louvre(F, m + 2.9, 2.4, m + 4.3, 3.3); }
+        strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.3, 0.03, "concrete", by(C.stone, 0.8));
+      } else {
+        if (Math.abs(F.n[0]) > 0.5) liftDoors(F, m, F.b0 + 0.02, 2.4); else opening(F, m, F.b0 + 1.2, 1.5, 1.9, F.n[2] > 0 ? "board" : "brick");
+      }
+      // where a floor was torn away: raw edge, and the bars that tied it in
+      brokenEdge(F, F.b1 - 0.5, F.b1, 0.036);
+      for (let a = F.a0 + 0.25, i = 0; a < F.a1; a += 0.5, i++) if (rnd(i, F.c, 41) > 0.35) brace(F, a, F.b1 - 0.46, a + (rnd(i, F.c, 42) - 0.5) * 0.22, F.b1 - 0.02 - rnd(i, F.c, 43) * 0.12, 0.028, 0.04, "rust", C.bar);
+      spall(F, F.a0 + 0.35, F.b0 + 1.3 + rnd(F.c, 5) * 1.4, 0.3, true); runs(F, F.a0 + 0.7, F.a1 - 0.7, F.b1 - 0.5, "concrete", C.concrete, F.c); crack(F, m + 1.9, F.b1 - 0.6, -1.4, 1.8);
+    }
+  }
+
+  /** The perch: the plant room, where the main came in. */
+  function plant(b) {
+    thing();
+    for (const F of sides(b)) {
+      if (F.role === "top") { flooring(F, "concrete", C.concrete, { ragged: false }); continue; }
+      if (F.role !== "side") continue;
+      const door = Math.abs(F.n[0]) > 0.5, s = door ? F.u[2] : F.u[0];
+      cover(F, "concrete", C.concrete, 1.5, { tone: (i, j) => 0.92 + rnd(i, j, F.c) * 0.14 });
+      for (const y of [1.5, 3, 4.5]) strip(F, F.a0, y - 0.012, F.a1, y + 0.012, 0.002, "concrete", C.crack, FLAT);
+      for (const p of door ? [48.35, 53.75] : [48.35, 51.6, 54.4, 57.6, 60.8]) { strip(F, p * s - 0.3, F.b0, p * s + 0.3, F.b1 - 0.55, 0.04, "concrete", C.stone, { turn: true }); spall(F, p * s + 0.15, 1 + rnd(p, 3) * 3, 0.26, true); }
+      brokenEdge(F, F.b1 - 0.55, F.b1, 0.04);
+      if (door) {
+        shutter(F, 51.05 * s, 1.15, F.b0, 2.6); louvre(F, 51.05 * s - 0.75, 3.75, 51.05 * s + 0.75, 4.7);
+        for (let i = 0; i < 3; i++) strip(F, 53.1 * s - 0.05 - i * 0.14, F.b0, 53.1 * s + 0.05 - i * 0.14, 5.4, 0.04, i === 1 ? "steel" : "rust", i === 1 ? C.iron : C.rust, { turn: true });
+      } else for (const x of [50, 53]) louvre(F, x * s - 0.5, 4.2, x * s + 0.5, 4.9);
+      runs(F, F.a0, F.a1, F.b1 - 0.55, "concrete", C.concrete, F.c + 1);
+    }
+  }
+
+  /** What is left of rooms: a partition wall, brick under plaster, its top broken off. */
+  function partition(b) {
+    thing();
+    for (const F of sides(b)) {
+      if (F.role === "top") { cover(F, "slabedge", C.broken, 1); continue; }
+      plastered(F, F.c, { step: 1, foot: 1, keep: 0.6 });
+      ragged(F, F.a0, F.a1, F.b1, -1, 0.75, F.c);
+      strip(F, F.a0 - 0.03, F.b0, F.a1 + 0.03, F.b0 + 0.28, 0.03, "concrete", by(C.stone, 0.8));
+      if (F.w < 5) continue;
+      const n = mods(F.w, 4), h = Math.min(1.5, F.h - 1.5);
+      for (let i = 0; i < n; i++) opening(F, F.a0 + F.w * (i + 0.5) / n, 0.95, 1.3, h, rnd(i, F.c, 51) > 0.45 ? "brick" : "board");
+      for (let i = 1; i < n; i++) strip(F, F.a0 + F.w * i / n - 0.2, F.b0 + 0.28, F.a0 + F.w * i / n + 0.2, F.b1 - 0.75, 0.03, "plaster", by(C.plaster, 1.05), { turn: true });
+    }
+  }
+  /** Low walls of all sorts: balustrades and planters, cast in two-metre bays under a worn coping. */
+  function balustrade(b) {
+    thing();
+    for (const F of sides(b)) {
+      if (F.role === "top") { cover(F, "concrete", C.floor, 1); if (F.w > 2 || F.h > 2) ragged(F, F.a0, F.a1, F.b0, 1, 0.16, F.c); continue; }
+      cover(F, "concrete", by(C.concrete, 0.95), 1);
+      strip(F, F.a0 - 0.04, F.b1 - 0.16, F.a1 + 0.04, F.b1, 0.04, "concrete", C.stone); strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.16, 0.04, "concrete", by(C.stone, 0.85));
+      if (F.w < 1.5) continue;
+      const n = mods(F.w, 2), w = F.w / n;
+      for (let i = 0; i < n; i++) {
+        const a = F.a0 + i * w;
+        for (const x of [a, a + w - 0.16]) strip(F, x, F.b0 + 0.16, x + 0.16, F.b1 - 0.16, 0.03, "concrete", C.stone, { turn: true });
+        strip(F, a + 0.16, F.b1 - 0.24, a + w - 0.16, F.b1 - 0.16, 0.003, "concrete", C.soot, FLAT);
+        if (rnd(i, F.c, 61) > 0.7) spall(F, a + w * 0.5, F.b1 - 0.35, 0.28, true);
+      }
+    }
+  }
+  /** Corner piers and the Skyway's towers: cast concrete, panelled, stained, with a steel collar where the gallery bears. */
+  function pier(b) {
+    thing();
+    for (const F of sides(b)) {
+      if (F.role !== "side") { cover(F, "concrete", C.concrete, 2); continue; }
+      cover(F, "concrete", C.concrete, 1.5, { tone: (i, j) => 0.92 + rnd(i, j, F.c) * 0.13 });
+      if (F.w < 2) { for (let y = 3; y < F.h; y += 3) strip(F, F.a0 - 0.03, F.b0 + y, F.a1 + 0.03, F.b0 + y + 0.3, 0.03, "concrete", C.stone); continue; }
+      for (const a of [F.a0 - 0.04, F.a1 - 0.5]) strip(F, a, F.b0, a + 0.54, F.b1, 0.04, "concrete", C.stone, { turn: true });
+      for (const y of [0, 3.7, 7.4]) { strip(F, F.a0 + 0.5, F.b0 + y, F.a1 - 0.5, F.b0 + y + 0.5, 0.036, "concrete", C.stone); strip(F, F.a0 + 0.5, F.b0 + y - 0.12, F.a1 - 0.5, F.b0 + y, 0.003, "concrete", C.soot, FLAT); if (y) runs(F, F.a0 + 0.5, F.a1 - 0.5, F.b0 + y - 0.12, "concrete", C.concrete, F.c + y); }
+      strip(F, F.a0 - 0.04, F.b1 - 0.45, F.a1 + 0.04, F.b1, 0.04, "steel", C.beam); for (let i = 0; i < 6; i++) strip(F, F.a0 + F.w * (i + 0.5) / 6 - 0.04, F.b1 - 0.26, F.a0 + F.w * (i + 0.5) / 6 + 0.04, F.b1 - 0.18, 0.044, "steel", by(C.beam, 1.5), FLAT);
+      if (F.n[0] < -0.5) opening(F, (F.a0 + F.a1) / 2, 4.7, 1.1, 1.9, "brick");
+      spall(F, F.a0 + 0.2, F.b0 + 1.6 + rnd(F.c, 2) * 2, 0.34, true); crack(F, (F.a0 + F.a1) / 2 + 0.4, 2.9, -1.7, 1.6);
+    }
+  }
+  /** The gallery's columns: concrete with a capital, chipped back to the steel at boot and shoulder height. */
   function column(b) {
     thing();
     for (const F of sides(b)) {
-      if (F.role !== "side") { cover(F, "steel", C.gun, 2); continue; }
-      const web = Math.abs(F.n[2]) > 0.5, e = F.w * 0.17;
-      cover(F, "steel", web ? by(C.gun, 0.42) : C.gun, 1.6);
-      if (web) {
-        for (const a of [F.a0, F.a1 - e]) strip(F, a, F.b0, a + e, F.b1, 0.03, "steel", C.gun, { turn: true });
-        for (let y = 1.5; y < F.h - 0.5; y += 1.5) strip(F, F.a0 + e, F.b0 + y - 0.03, F.a1 - e, F.b0 + y + 0.03, 0.026, "steel", C.gun);
-      } else for (let y = 0.8; y < F.h; y += 1.5) for (const s of [0.2, 0.8]) strip(F, F.a0 + F.w * s - 0.035, F.b0 + y - 0.035, F.a0 + F.w * s + 0.035, F.b0 + y + 0.035, 0.012, "steel", by(C.gun, 1.4), FLAT);
-      strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.1, 0.04, "steel", C.iron);
-      strip(F, F.a0 - 0.04, F.b1 - 0.12, F.a1 + 0.04, F.b1, 0.04, "steel", C.gun);
-      strip(F, F.a0, F.b0 + 0.1, F.a1, F.b0 + 0.9, 0.032, "steel", C.yellow);
-      for (let i = 0; i < 2; i++) { const a = F.a0 + F.w * (i * 0.5 + 0.12); fix(F, [[a, F.b0 + 0.1], [a + F.w * 0.2, F.b0 + 0.1], [a + F.w * 0.2 + 0.3 * F.w, F.b0 + 0.9], [a + 0.3 * F.w, F.b0 + 0.9]].map(([x, y]) => [Math.min(F.a1, x), y]), 0.034, "steel", C.dark, FLAT); }
+      if (F.role !== "side") { cover(F, "concrete", C.concrete, 2); continue; }
+      cover(F, "concrete", C.concrete, 1.2, { tone: (i, j) => 0.94 + rnd(i, j, F.c) * 0.12 });
+      strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.35, 0.04, "concrete", by(C.stone, 0.85)); strip(F, F.a0 - 0.04, F.b1 - 0.4, F.a1 + 0.04, F.b1, 0.04, "concrete", C.stone); strip(F, F.a0 - 0.02, F.b1 - 0.56, F.a1 + 0.02, F.b1 - 0.4, 0.02, "concrete", C.stone);
+      const m = (F.a0 + F.a1) / 2; strip(F, m - F.w * 0.22, F.b0 + 0.6, m + F.w * 0.22, F.b1 - 0.8, 0.002, "concrete", by(C.concrete, 0.82), FLAT);
+      if (rnd(F.c, F.n[0] + 2, 7) > 0.35) spall(F, F.a0 + F.w * 0.25, F.b0 + 0.9 + rnd(F.c, 3) * 1.2, 0.3, true);
+      if (rnd(F.c, F.n[2] + 2, 8) > 0.5) spall(F, F.a1 - F.w * 0.2, F.b0 + 3 + rnd(F.c, 4) * 1.5, 0.24, true);
+      // the shelter's paint: a band you could find in the dark
+      strip(F, F.a0, F.b0 + 1.55, F.a1, F.b0 + 1.75, 0.003, "concrete", C.hazard, FLAT);
     }
   }
 
-  /** The Skyway's corner towers: angle-iron legs, crossed braces, sheeted in behind. */
-  function tower(b) {
+  /** The lift shaft's two standing walls: brick, the guide rails still bolted up the inside. */
+  function shaftWall(b) {
+    if (clear.has(b)) return cage(b);
     thing();
     for (const F of sides(b)) {
-      if (F.role !== "side") { cover(F, "steel", C.gun, 2); continue; }
-      cover(F, "galv", by(C.galv, 0.42), 1.5, { tone: (i, j) => 0.85 + hash(i + j * 3 + F.c) * 0.25 });
-      const n = 4, bh = F.h / n, w = 0.26;
-      for (let k = 0; k < n; k++) {
-        const y0 = F.b0 + k * bh, y1 = y0 + bh;
-        brace(F, F.a0 + w, y0 + 0.12, F.a1 - w, y1 - 0.12, 0.14, 0.028, "steel", C.gun);
-        brace(F, F.a0 + w, y1 - 0.12, F.a1 - w, y0 + 0.12, 0.14, 0.034, "steel", by(C.gun, 1.12));
-        strip(F, (F.a0 + F.a1) / 2 - 0.2, (y0 + y1) / 2 - 0.2, (F.a0 + F.a1) / 2 + 0.2, (y0 + y1) / 2 + 0.2, 0.038, "steel", C.iron);
-        strip(F, F.a0, y1 - 0.12, F.a1, y1 + (k < n - 1 ? 0.12 : 0), 0.036, "steel", C.gun);
-      }
-      for (const a of [F.a0 - 0.04, F.a1 - w]) strip(F, a, F.b0, a + w + 0.04, F.b1, 0.04, "steel", by(C.gun, 0.9), { turn: true });
-      strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.5, 0.04, "concrete", C.slab);
+      if (F.role === "top") { cover(F, "slabedge", C.broken, 1); continue; }
+      if (F.w < 2) { cover(F, "brick", C.brick, 1); ragged(F, F.a0, F.a1, F.b1, -1, 0.6, F.c); continue; }
+      const inner = b.min[0] < 54 ? F.n[0] > 0 : F.n[0] < 0;
+      cover(F, "brick", C.brick, 1.4, { mat: (i, j) => (rnd(Math.floor(i / 2), Math.floor(j / 2), F.c) > 0.6 ? "peeled" : "brick"), tone: (i, j) => 0.92 + rnd(i, j, F.c) * 0.14 });
+      for (const y of [3.6, 7.2]) if (y < F.h - 0.5) { strip(F, F.a0 - 0.03, y - 0.2, F.a1 + 0.03, y + 0.2, 0.035, "concrete", C.stone); strip(F, F.a0, y - 0.32, F.a1, y - 0.2, 0.003, "brick", by(C.brick, 0.4), FLAT); }
+      ragged(F, F.a0, F.a1, F.b1, -1, 0.9, F.c);
+      const n = 3;
+      if (inner) {
+        for (let i = 0; i < n; i++) for (const k of [-0.75, 0.75]) { const a = F.a0 + F.w * (i + 0.5) / n + k; strip(F, a - 0.05, F.b0, a + 0.05, F.b1 - 0.7, 0.034, "steel", C.iron, { turn: true }); for (let y = 1.2; y < F.h - 1; y += 2.4) strip(F, a - 0.16, y, a + 0.16, y + 0.12, 0.028, "rust", C.rust); }
+      } else for (let i = 0; i < n; i++) opening(F, F.a0 + F.w * (i + 0.5) / n, i === 1 ? 4.2 : 0.6, 1.5, 2.3, i === 1 ? "board" : "brick");
     }
   }
 
-  /** Parapets, lips and the lane's barrier: precast road barriers, two metres each. */
-  function barrier(b) {
+  /** The shaft's other wall: the lift cage. Mesh on both faces of a steel frame, so it has the thickness it stops things with. */
+  function cage(b) {
     thing();
+    const y0 = b.min[1], y1 = b.max[1], z0 = b.min[2], z1 = b.max[2], x0 = b.min[0], x1 = b.max[0], n = 6, st = C.iron;
     for (const F of sides(b)) {
-      if (F.role === "top") { cover(F, "concrete", by(C.concrete, 0.85), 1); continue; }
-      cover(F, "concrete", by(C.slab, 0.8), 1);
-      const n = mods(F.w, 2);
-      if (F.w > 1.5) for (let i = 0; i < n; i++) {
-        const a = F.a0 + F.w * i / n, w = F.w / n;
-        if (i) strip(F, a - 0.025, F.b0, a + 0.025, F.b1, 0.005, "concrete", C.dark);
-        // the foot stands out, the way these are cast; the reflector is long dead
-        strip(F, a + 0.03, F.b0, a + w - 0.03, F.b0 + F.h * 0.3, 0.04, "concrete", by(C.slab, 0.86));
-        strip(F, a + w / 2 - 0.12, F.b0 + F.h * 0.62, a + w / 2 + 0.12, F.b0 + F.h * 0.72, 0.012, "steel", (i & 1) ? C.orange : C.yellow, FLAT);
-      }
-      strip(F, F.a0, F.b1 - 0.05, F.a1, F.b1, 0.015, "concrete", C.concrete);
-    }
-  }
-  function pier(b) { cast(b, by(C.slab, 0.8), {}); }
-
-  /** A steel deck: tread plate over I-beams, a grille and crossbeams beneath, and where there is room a truss. */
-  function deck(b, tint, o) {
-    o = o || {};
-    thing();
-    const lx = b.max[0] - b.min[0], lz = b.max[2] - b.min[2], alongX = lx >= lz;
-    for (const F of sides(b)) {
-      if (F.role === "top") {
-        cover(F, o.top || "tread", tint, o.step || 1, { tone: (i, j) => 0.9 + hash(Math.floor(i / 2) * 3 + Math.floor(j / 2) * 11 + F.c) * 0.16 });
-        const lenA = F.w >= F.h, L = lenA ? F.w : F.h, n = mods(L, 2);
-        // plates two metres long, and the bolts that hold them
-        for (let i = 1; i < n; i++) { const p = L * i / n; if (lenA) strip(F, F.a0 + p - 0.012, F.b0, F.a0 + p + 0.012, F.b1, 0.003, "steel", C.dark); else strip(F, F.a0, F.b0 + p - 0.012, F.a1, F.b0 + p + 0.012, 0.003, "steel", C.dark); }
-        frame(F, F.a0, F.b0, F.a1, F.b1, 0.05, 0.009, "steel", by(tint, 0.7));
-        if (o.rivets) for (const e of [0.18]) for (let i = 0; i < n * 3; i++) { const p = L * (i + 0.5) / (n * 3); for (const q of [e, (lenA ? F.h : F.w) - e]) { const a = lenA ? F.a0 + p : F.a0 + q, c = lenA ? F.b0 + q : F.b0 + p; strip(F, a - 0.03, c - 0.03, a + 0.03, c + 0.03, 0.009, "steel", by(tint, 1.15), FLAT); } }
-      } else if (F.role === "side") {
-        cover(F, "steel", by(tint, 0.55), 1.5);
-        if (!F.rect) {
-          // the on-ramp's flank: its flanges follow the climb
-          const P = F.poly, L = P.map((p, i) => [p, P[(i + 1) % P.length]]).filter(([p, q]) => Math.hypot(p[0] - q[0], p[1] - q[1]) > 5);
-          const top = L.reduce((x, y) => (x[0][1] + x[1][1] > y[0][1] + y[1][1] ? x : y));
-          for (const e of L) { const k = e === top ? -0.06 : 0.06; brace(F, e[0][0], e[0][1] + k, e[1][0], e[1][1] + k, 0.09, 0.04, "steel", tint); }
-          continue;
-        }
-        strip(F, F.a0 - 0.04, F.b1 - 0.09, F.a1 + 0.04, F.b1, 0.04, "steel", tint); strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.09, 0.04, "steel", tint);
-        const n = mods(F.w, 1);
-        for (let i = 0; i <= n; i++) { const a = F.a0 + 0.03 + (F.w - 0.06) * i / n; strip(F, a - 0.03, F.b0 + 0.09, a + 0.03, F.b1 - 0.09, 0.032, "steel", by(tint, 0.85), { turn: true }); }
-      } else {
-        cover(F, "grating", by(C.galv, 0.9), 1.5);
-        const lenA = F.w >= F.h, L = lenA ? F.w : F.h, n = mods(L, 2);
-        for (let i = 0; i <= n; i++) { const p = 0.08 + (L - 0.16) * i / n; if (lenA) strip(F, F.a0 + p - 0.08, F.b0, F.a0 + p + 0.08, F.b1, 0.04, "steel", C.gun); else strip(F, F.a0, F.b0 + p - 0.08, F.a1, F.b0 + p + 0.08, 0.04, "steel", C.gun); }
-        for (const s of [0, 1]) if (lenA) strip(F, F.a0, s ? F.b1 - 0.2 : F.b0, F.a1, s ? F.b1 : F.b0 + 0.2, 0.038, "steel", C.gun); else strip(F, s ? F.a1 - 0.2 : F.a0, F.b0, s ? F.a1 : F.a0 + 0.2, F.b1, 0.038, "steel", C.gun);
-      }
-    }
-    if (o.truss) {
-      const k = alongX ? 0 : 2, j = 2 - k, L = b.max[k] - b.min[k], n = mods(L, 1.5), y0 = b.min[1], y1 = y0 - 0.31;
-      const P = (t, s, y) => { const p = [0, y, 0]; p[k] = b.min[k] + t; p[j] = s; return p; };
-      const hidden = (p) => solid(p[0], p[1] - 0.05, p[2], b);
-      for (const s of [b.min[j] + 0.3, b.max[j] - 0.3]) for (let i = 0; i < n; i++) {
-        const a = L * i / n + (i ? 0 : 0.2), c = L * (i + 1) / n - (i === n - 1 ? 0.2 : 0), m = (a + c) / 2;
-        if (hidden(P(m, s, y1))) continue;
-        bar(P(a, s, y1), P(c, s, y1), 0.08, "steel", tint); bar(P(a, s, y0), P(m, s, y1), 0.05, "steel", by(tint, 0.85)); bar(P(m, s, y1), P(c, s, y0), 0.05, "steel", by(tint, 0.85));
-      }
-      for (let i = 1; i < n; i += 2) { const t = L * i / n, p = P(t, b.min[j] + 0.3, y1), q = P(t, b.max[j] - 0.3, y1); if (!hidden(p) && !hidden(q)) bar(p, q, 0.06, "steel", by(tint, 0.8)); }
-    }
-  }
-
-  /** A roof you can walk on: ribbed sheet on purlins, a gutter board round it. */
-  function awning(b) {
-    thing();
-    for (const F of sides(b)) {
-      if (F.role === "top") { cover(F, "galv", C.cyan, 1, { tone: (i, j) => 0.86 + hash(Math.floor(i / 2) * 5 + F.c + (j >> 2)) * 0.22 }); frame(F, F.a0, F.b0, F.a1, F.b1, 0.16, 0.009, "steel", by(C.cyan, 0.7)); continue; }
-      if (F.role === "side") {
-        cover(F, "steel", by(C.cyan, 0.6), 1.5);
-        strip(F, F.a0 - 0.04, F.b1 - 0.1, F.a1 + 0.04, F.b1, 0.04, "steel", C.cyan); strip(F, F.a0 - 0.04, F.b0, F.a1 + 0.04, F.b0 + 0.07, 0.04, "steel", C.cyan);
-        const n = mods(F.w, 2); for (let i = 0; i <= n; i++) { const a = F.a0 + 0.05 + (F.w - 0.1) * i / n; strip(F, a - 0.05, F.b0 + 0.07, a + 0.05, F.b1 - 0.1, 0.03, "steel", by(C.cyan, 0.8), { turn: true }); }
+      if (Math.abs(F.n[0]) < 0.5) {
+        if (F.role === "side") { cover(F, "steel", st, 2); strip(F, F.a0, F.b0, F.a1, F.b0 + 0.3, 0.01, "rust", C.rust); }
+        else cover(F, "steel", st, 2);
         continue;
       }
-      cover(F, "galv", by(C.galv, 0.85), 1);
-      const n = mods(F.h, 1), m = mods(F.w, 3.4);
-      for (let i = 0; i <= n; i++) { const y = F.b0 + 0.06 + (F.h - 0.12) * i / n; strip(F, F.a0, y - 0.05, F.a1, y + 0.05, 0.028, "steel", C.gun); }
-      for (let i = 0; i <= m; i++) { const a = F.a0 + 0.12 + (F.w - 0.24) * i / m; strip(F, a - 0.12, F.b0, a + 0.12, F.b1, 0.04, "rust", C.galv, { turn: true }); }
+      // the mesh, a hand's breadth at a time where the tiled wall behind it lets it be seen
+      cover(F, "mesh", C.mesh, 1.2);
+      for (let i = 0; i <= n; i++) { const a = F.a0 + 0.08 + (F.w - 0.16) * i / n; strip(F, a - 0.08, F.b0, a + 0.08, F.b1, 0.03, "steel", st, { turn: true }); }
+      for (const y of [0, 2.4, 4.9, F.h - 0.18]) strip(F, F.a0 - 0.03, y, F.a1 + 0.03, y + 0.18, 0.036, y ? "steel" : "rust", y ? by(st, 1.1) : C.rust);
+      for (let i = 0; i < n; i++) for (const [p, q] of [[0.18, 2.4], [2.58, 4.9]]) if (rnd(i, p, 77) > 0.5) brace(F, F.a0 + F.w * i / n + 0.16, p, F.a0 + F.w * (i + 1) / n, q, 0.05, 0.02, "steel", st);
     }
+    // the posts and rails run through from face to face
+    for (let i = 0; i <= n; i++) { const z = z0 + 0.08 + (z1 - z0 - 0.16) * i / n; for (const s of [-1, 1]) { const Z = z + s * 0.08; if (s < 0) quad([x1, y0, Z], [x0, y0, Z], [x0, y1, Z], [x1, y1, Z], "steel", by(st, 0.85), x1 - x0, y1); else quad([x0, y0, Z], [x1, y0, Z], [x1, y1, Z], [x0, y1, Z], "steel", by(st, 0.85), x1 - x0, y1); } }
+    for (const y of [0.18, 2.4, 2.58, 4.9, 5.08]) { const up = y === 0.18 || y === 2.58 || y === 5.08; if (up) quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], "steel", st, x1 - x0, z1 - z0); else quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], "steel", by(st, 0.7), x1 - x0, z1 - z0); }
   }
 
-  /** The kick shaft: sheet piling in red lead, held by walers. */
-  function piling(b) {
-    thing();
-    for (const F of sides(b)) {
-      if (F.role === "top") { cover(F, "steel", C.gun, 1); continue; }
-      cover(F, F.w > 2 ? "container" : "steel", C.red, 2, { tone: (i, j) => 0.88 + hash(i * 3 + j * 7 + F.c) * 0.2 });
-      for (const y of [0.35, 3.5, 7, 10.55]) if (y < F.h) { strip(F, F.a0 - 0.04, F.b0 + y - 0.17, F.a1 + 0.04, F.b0 + y + 0.17, 0.026, "steel", by(C.red, 0.55)); strip(F, F.a0 - 0.04, F.b0 + y + 0.11, F.a1 + 0.04, F.b0 + y + 0.17, 0.04, "steel", by(C.red, 0.95)); strip(F, F.a0 - 0.04, F.b0 + y - 0.17, F.a1 + 0.04, F.b0 + y - 0.11, 0.04, "steel", by(C.red, 0.95)); }
-      if (F.w > 2) { const n = mods(F.w, 2); for (let i = 1; i < n; i++) strip(F, F.a0 + F.w * i / n - 0.05, F.b0, F.a0 + F.w * i / n + 0.05, F.b1, 0.02, "steel", by(C.red, 0.8), { turn: true }); }
-      strip(F, F.a0 - 0.04, F.b1 - 0.14, F.a1 + 0.04, F.b1, 0.04, "steel", by(C.red, 0.8));
-    }
-  }
-
-  /** The surf ridge: a steep sheet-metal roof. Its laps run the way you slide, and lie flat. */
-  function roof(b) {
+  /** The surf ridge: a length of the metal roof that came down in one piece. Its laps run the way you slide, and lie flat. */
+  function fallenRoof(b) {
     thing();
     for (const F of sides(b)) {
       if (Math.abs(F.n[2]) > 0.9) {
-        cover(F, "planks", C.violet, 1, { turn: true });
-        const top = F.poly.reduce((p, q) => (q[1] > p[1] ? q : p)), feet = F.poly.filter((q) => q !== top);
-        for (const q of feet) { const t = Math.max(0, Math.min(1, (0 - q[1]) / (top[1] - q[1]))), a = q[0] + (top[0] - q[0]) * t, s = Math.sign(top[0] - a); brace(F, a + s * 0.12, 0, top[0] - s * 0.02, top[1] - 0.16, 0.24, 0.03, "steel", by(C.violet, 0.75)); }
-        louvre(F, top[0] - 0.45, top[1] - 2.6, top[0] + 0.45, top[1] - 1.7);
+        // the gable: sheeting gone, the truss inside it standing against the dark
+        cover(F, "steel", by(C.beam, 0.32), 1);
+        const top = F.poly.reduce((p, q) => (q[1] > p[1] ? q : p)), feet = F.poly.filter((q) => q !== top).map((q) => { const t = Math.max(0, -q[1] / (top[1] - q[1])); return [q[0] + (top[0] - q[0]) * t, 0]; }).sort((p, q) => p[0] - q[0]), h = top[1], mid = (k, y) => [feet[k][0] + (top[0] - feet[k][0]) * y / h, y];
+        for (const q of feet) { const s = Math.sign(top[0] - q[0]); brace(F, q[0] + s * 0.14, 0, top[0] - s * 0.02, h - 0.18, 0.24, 0.035, "steel", C.beam); }
+        strip(F, feet[0][0] + 0.2, 0.02, feet[1][0] - 0.2, 0.22, 0.03, "rust", C.rust);
+        strip(F, top[0] - 0.07, 0.2, top[0] + 0.07, h - 0.3, 0.024, "steel", C.beam, { turn: true });
+        for (const y of [h * 0.36, h * 0.66]) { const p = mid(0, y), q = mid(1, y); strip(F, p[0] + 0.15, y - 0.06, q[0] - 0.15, y + 0.06, 0.024, "steel", C.beam); brace(F, top[0], y - h * 0.3, p[0] + 0.2, y, 0.1, 0.02, "steel", C.beam); brace(F, top[0], y - h * 0.3, q[0] - 0.2, y, 0.1, 0.02, "steel", C.beam); }
         continue;
       }
       if (F.n[1] < 0.2) continue;
-      cover(F, "roof", C.violet, 2, { tone: (i, j) => 0.88 + hash(i * 3 + j * 5 + (F.n[0] > 0 ? 2 : 9)) * 0.2, turn: true });
-      // laps along the ridge, following its fall: lines between the same share of the way up both ends
-      const P = F.poly, lo = P.filter((p) => p[1] < (F.b0 + F.b1) / 2).sort((p, q) => p[0] - q[0]), hi = P.filter((p) => p[1] >= (F.b0 + F.b1) / 2).sort((p, q) => p[0] - q[0]);
+      cover(F, "roof", C.roof, 2, { tone: (i, j) => 0.88 + rnd(i, j, F.n[0]) * 0.2, turn: true });
+      const P = F.poly, half = (F.b0 + F.b1) / 2, lo = P.filter((p) => p[1] < half).sort((p, q) => p[0] - q[0]), hi = P.filter((p) => p[1] >= half).sort((p, q) => p[0] - q[0]);
       if (lo.length !== 2 || hi.length !== 2) continue;
       const line = (t) => [[lo[0][0] + (hi[0][0] - lo[0][0]) * t, lo[0][1] + (hi[0][1] - lo[0][1]) * t], [lo[1][0] + (hi[1][0] - lo[1][0]) * t, lo[1][1] + (hi[1][1] - lo[1][1]) * t]];
-      for (const t of [0.34, 0.56, 0.78]) { const [p, q] = line(t); brace(F, p[0], p[1], q[0], q[1], 0.05, 0.006, "roof", by(C.violet, 0.6)); }
-      const [p, q] = line(0.985); brace(F, p[0], p[1], q[0], q[1], 0.26, 0.015, "galv", by(C.violet, 1.15));
+      for (const t of [0.34, 0.56, 0.78]) { const [p, q] = line(t); brace(F, p[0], p[1], q[0], q[1], 0.05, 0.005, "steel", by(C.roof, 0.55)); }
+      const [p, q] = line(0.985); brace(F, p[0], p[1], q[0], q[1], 0.28, 0.015, "steel", by(C.roof, 0.9));
+      // two sheets that were replaced with whatever there was
+      for (const [u, t] of F.n[0] > 0 ? [[0.3, 0.45]] : [[0.62, 0.42]]) { const A = line(t), B = line(t + 0.2), at2 = (L, k) => [L[0][0] + (L[1][0] - L[0][0]) * k, L[0][1] + (L[1][1] - L[0][1]) * k]; const Q = [at2(A, u), at2(A, u + 0.07), at2(B, u + 0.07), at2(B, u)]; fix(F, Q, 0.004, "rust", C.rust, FLAT); }
     }
   }
 
-  /** Ride panels: glazed tile between steel rails, flat enough to run a hand along at speed. */
-  function tiled(b) {
+  /** Ride panels: the old corridor's glazed tile. Pieces have come off, but nothing stands out to catch a hand. */
+  function corridor(b) {
     thing();
     for (const F of sides(b)) {
-      if (F.role === "top") { cover(F, "steel", by(C.teal, 0.7), 2); continue; }
-      cover(F, "tiles", C.teal, 1, { tone: (i, j) => 0.9 + hash(Math.floor(i / 2) * 7 + j + F.c) * 0.14 });
+      if (F.role === "top") { cover(F, "slabedge", C.broken, 1); continue; }
+      cover(F, "tiles", C.teal, 1, { tone: (i, j) => 0.93 + rnd(i, j, F.c) * 0.1 });
       if (F.w < 1.5) continue;
-      strip(F, F.a0, F.b1 - 0.12, F.a1, F.b1, 0.012, "steel", by(C.teal, 0.65)); strip(F, F.a0, F.b0, F.a1, F.b0 + 0.16, 0.012, "steel", by(C.teal, 0.5));
-      strip(F, F.a0, F.b0 + 2.0, F.a1, F.b0 + 2.25, 0.004, "tiles", by(C.lamp, 0.9));
-      const n = mods(F.w, 2); for (let i = 1; i < n; i++) strip(F, F.a0 + F.w * i / n - 0.02, F.b0 + 0.16, F.a0 + F.w * i / n + 0.02, F.b1 - 0.12, 0.004, "steel", C.joint);
+      strip(F, F.a0, 2.02, F.a1, 2.22, 0.003, "tiles", C.cream, FLAT); strip(F, F.a0, F.b0, F.a1, F.b0 + 0.2, 0.01, "concrete", by(C.stone, 0.8));
+      for (let i = 0; i < F.w / 2; i++) { const a = F.a0 + 1 + i * 2; if (rnd(i, F.c, 71) > 0.55) for (let k = 0; k < 4; k++) { const w = 0.127 * (2 + Math.floor(rnd(i, k, 72) * 5)), h = 0.141 * (1 + Math.floor(rnd(i, k, 73) * 4)), x = a + (rnd(i, k, 74) - 0.5) * 1.0, y = 0.3 + rnd(i, 1, 75) * 2.8 + k * 0.2; if (y + h < F.b1) strip(F, x, y, x + w, y + h, 0.002 + k * 0.0004, "concrete", by(C.concrete, 0.85), FLAT); } }
+      ragged(F, F.a0, F.a1, F.b1, -1, 0.3, F.c);
     }
   }
 
-  /** Ramps: a worn pour, steel along the edges, a joint every two metres up. */
-  function ramp(b) {
+  /** Slopes: floor slabs lying where they fell, on what they fell on. */
+  function fallenSlab(b) {
     thing();
     for (const F of sides(b)) {
       if (F.role === "top") {
-        cover(F, "ramp", C.green, 1, { tone: (i, j) => 0.88 + hash(i * 3 + Math.floor(j / 2) * 7 + F.c) * 0.17 });
+        cover(F, "concrete", C.ramp, 1, { tone: (i, j) => 0.9 + rnd(i, Math.floor(j / 2), F.c) * 0.14 });
         if (!F.rect) continue;
-        const across = Math.abs(F.n[1]) > 0.999 && F.w > F.h;
-        if (across) for (let a = F.a0 + 2; a < F.a1 - 0.5; a += 2) strip(F, a - 0.012, F.b0, a + 0.012, F.b1, 0.003, "concrete", C.joint);
-        else for (let y = F.b0 + 2; y < F.b1 - 0.5; y += 2) strip(F, F.a0, y - 0.012, F.a1, y + 0.012, 0.003, "concrete", C.joint);
-        for (const a of [F.a0, F.a1 - 0.1]) strip(F, a, F.b0, a + 0.1, F.b1, 0.006, "steel", C.gun, { turn: true });
+        const flat = F.n[1] > 0.999, along = !flat || F.h > F.w;
+        if (along) for (let y = F.b0 + 2; y < F.b1 - 0.5; y += 2) strip(F, F.a0, y - 0.012, F.a1, y + 0.012, 0.002, "concrete", C.crack, FLAT); else for (let a = F.a0 + 2; a < F.a1 - 0.5; a += 2) strip(F, a - 0.012, F.b0, a + 0.012, F.b1, 0.002, "concrete", C.crack, FLAT);
+        ragged(F, F.b0, F.b1, F.a0, 1, 0.42, F.c + 1, true); ragged(F, F.b0, F.b1, F.a1, -1, 0.42, F.c + 3, true);
+        if (F.h > 3) { crack(F, F.a0 + F.w * 0.3, F.b0 + F.h * 0.35, 0.9, 3); crack(F, F.a0 + F.w * 0.7, F.b0 + F.h * 0.7, 3.6, 2.4); }
         continue;
       }
-      if (F.role === "under") { cover(F, "concrete", C.slab, 2); continue; }
-      cover(F, "concrete", by(C.green, 0.8), 1.5);
-      // pour joints every two metres, each as tall as the flank is there
-      for (let a = Math.ceil(F.a0 / 2) * 2; a < F.a1 - 0.3; a += 2) { const L = cut(cut(F.poly, 0, a - 0.012, 1), 0, a + 0.012, -1); if (a > F.a0 + 0.3 && L.length > 2) fix(F, L, 0.003, "concrete", C.joint); }
-      // the pour's edge angle, along the top of each flank
-      let e = null; for (let i = 0; i < F.poly.length; i++) { const p = F.poly[i], q = F.poly[(i + 1) % F.poly.length]; if (Math.abs(p[0] - q[0]) > 0.4 && p[1] + q[1] > (F.b0 + F.b1) * 1.001 - 1e-6 && (!e || p[1] + q[1] > e[0][1] + e[1][1])) e = [p, q]; }
-      if (e && F.h > 0.3) brace(F, e[0][0], e[0][1] - 0.075, e[1][0], e[1][1] - 0.075, 0.15, 0.02, "steel", C.gun);
+      if (F.role === "under") { cover(F, "slabedge", C.broken, 2); continue; }
+      cover(F, "slabedge", by(C.broken, 0.9), 1.2, { tone: (i, j) => 0.85 + rnd(i, j, F.c) * 0.3 });
+      // the slab itself, along the top of the heap it lies on, with its bars showing at the break
+      let e = null; for (let i = 0; i < F.poly.length; i++) { const p = F.poly[i], q = F.poly[(i + 1) % F.poly.length]; if (Math.abs(p[0] - q[0]) > 0.4 && p[1] + q[1] > F.b0 + F.b1 - 1e-6 && (!e || p[1] + q[1] > e[0][1] + e[1][1])) e = [p, q]; }
+      if (!e || F.h < 0.4) continue;
+      const [p, q] = e[0][0] < e[1][0] ? e : [e[1], e[0]], T0 = 0.42, dx = q[0] - p[0], yAt = (a) => p[1] + (q[1] - p[1]) * (a - p[0]) / dx;
+      const band = cut([[p[0], p[1] - T0], [q[0], q[1] - T0], [q[0], q[1]], [p[0], p[1]]], 1, 0.0, 1);
+      if (band.length > 2) fix(F, band, 0.03, "concrete", C.stone);
+      for (let a = p[0] + 0.5, i = 0; a < q[0] - 0.3; a += 0.6, i++) { const y = yAt(a) - T0 * 0.55; if (y > 0.15 && rnd(i, F.c, 81) > 0.5) { strip(F, a, y - 0.02, a + 0.04, y + 0.02, 0.036, "rust", C.bar, FLAT); if (rnd(i, F.c, 82) > 0.6) brace(F, a, y, a + 0.12, y - 0.34, 0.026, 0.038, "rust", C.bar); } }
     }
   }
-  /** Banks: the curve, poured in one piece. Shaded round, so eight flats read as the quarter-pipe they stand for. */
+  /** Banks: the drainage channel's curve, poured in one piece. Shaded round, so eight flats read as the arc they stand for. */
   function banks(list) {
     thing();
-    const B0 = S.ramp ? S.ramp.pos.length / 3 : 0;
-    for (const b of list) for (const F of sides(b)) {
-      if (F.role === "under" || Math.abs(F.n[1]) > 0.9995) { cover(F, "ramp", by(C.rose, 0.9), 1.5); continue; }
-      cover(F, "ramp", C.rose, 1);
-    }
-    const B = S.ramp, sum = new Map(), key = (i) => Math.round(B.pos[i * 3] * 50) + "," + Math.round(B.pos[i * 3 + 1] * 50) + "," + Math.round(B.pos[i * 3 + 2] * 50), n0 = B.nor.slice(B0 * 3);
+    const B0 = S.concrete ? S.concrete.pos.length / 3 : 0;
+    for (const b of list) for (const F of sides(b)) cover(F, "concrete", C.ramp, F.role === "under" || F.n[1] > 0.9995 ? 1.5 : 1);
+    const B = S.concrete, sum = new Map(), key = (i) => Math.round(B.pos[i * 3] * 50) + "," + Math.round(B.pos[i * 3 + 1] * 50) + "," + Math.round(B.pos[i * 3 + 2] * 50), n0 = B.nor.slice(B0 * 3);
     const N = (i) => [n0[(i - B0) * 3], n0[(i - B0) * 3 + 1], n0[(i - B0) * 3 + 2]];
     for (let i = B0; i < B.pos.length / 3; i++) { const k = key(i); if (sum.has(k)) sum.get(k).push(N(i)); else sum.set(k, [N(i)]); }
     for (let i = B0; i < B.pos.length / 3; i++) {
       const n = N(i), s = [0, 0, 0];
       for (const m of sum.get(key(i))) if (dot(m, n) > 0.86) { s[0] += m[0]; s[1] += m[1]; s[2] += m[2]; }
       const u = unit(s); B.nor[i * 3] = u[0]; B.nor[i * 3 + 1] = u[1]; B.nor[i * 3 + 2] = u[2];
+    }
+  }
+
+  /** Crates about 1.25 m a side, stacked to fill the brush: the survivors' stores, some still under tarpaulin. */
+  function crates(b) {
+    thing();
+    const covered = Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]) < 3 && rnd(b.min[0], b.min[2], 91) > 0.72;
+    for (const F of sides(b)) {
+      const top = F.role !== "side", na = mods(F.w, 1.3), nb = mods(F.h, 1.25), sa = F.w / na, sb = F.h / nb, w = 0.11, d = top ? 0.01 : 0.03;
+      if (covered && F.role !== "under") {
+        // sheeted over and roped down, all but a hand's breadth at the bottom
+        cover(F, "planks", C.wood, 1.25);
+        strip(F, F.a0 - (top ? 0 : 0.02), F.b0 + (top ? 0 : 0.22), F.a1 + (top ? 0 : 0.02), F.b1, top ? 0.006 : 0.02, "steel", C.tarp);
+        for (let i = 0; i < 2; i++) { const a = F.a0 + F.w * (0.28 + i * 0.44); strip(F, a - 0.018, F.b0, a + 0.018, F.b1, top ? 0.01 : 0.032, "planks", C.rope); }
+        if (!top) for (let i = 0; i < 5; i++) { const a = F.a0 + F.w * (i + 0.5) / 5; fix(F, [[a - 0.06, F.b0 + 0.24], [a + 0.05, F.b0 + 0.24], [a + 0.02, F.b1 - 0.1]], 0.022, "steel", by(C.tarp, 0.72), FLAT); }
+        continue;
+      }
+      cover(F, "planks", C.wood, 1.25, { tone: (i, j) => 0.86 + rnd(i, j, F.c) * 0.28 });
+      for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) {
+        const x = F.a0 + i * sa, y = F.b0 + j * sb, g = 0.012, x0 = x + g, x1 = x + sa - g, y0 = y + g, y1 = y + sb - g, tone = by(C.batten, 0.88 + rnd(i, j, F.c + 1) * 0.24);
+        if (!F.seen(x + sa / 2, y + sb / 2)) continue;
+        if (i) strip(F, x - g, y, x + g, y + sb, 0.004, "planks", C.void, FLAT); if (j) strip(F, x, y - g, x + sa, y + g, 0.004, "planks", C.void, FLAT);
+        frame(F, x0, y0, x1, y1, w, d, "planks", tone, !top);
+        if (top) continue;
+        const kind = rnd(i, j, F.c * 1.7);
+        if (kind < 0.55) brace(F, x0 + w, kind < 0.28 ? y0 + w : y1 - w, x1 - w, kind < 0.28 ? y1 - w : y0 + w, 0.1, d * 0.8, "planks", by(tone, 0.92));
+        else if (kind < 0.8) strip(F, x0 + w, (y0 + y1) / 2 - 0.05, x1 - w, (y0 + y1) / 2 + 0.05, d * 0.8, "planks", by(tone, 0.92));
+        else { strip(F, x0 + 0.34, y0 + 0.42, x0 + 0.42, y1 - 0.4, 0.003, "planks", C.stencil, FLAT); fix(F, [[x0 + 0.28, y1 - 0.42], [x0 + 0.48, y1 - 0.42], [x0 + 0.38, y1 - 0.28]], 0.003, "planks", C.stencil, FLAT); strip(F, x0 + 0.6, y0 + 0.46, x1 - 0.24, y0 + 0.54, 0.003, "planks", C.stencil, FLAT); }
+        for (const [cx, cy] of [[x0, y0], [x1 - 0.1, y0], [x0, y1 - 0.1], [x1 - 0.1, y1 - 0.1]]) strip(F, cx, cy, cx + 0.1, cy + 0.1, d + 0.004, "rust", C.rust, FLAT);
+      }
     }
   }
 
@@ -589,19 +791,19 @@ export function buildStructures(W) {
     const w = b.max[0] - b.min[0], h = b.max[1] - b.min[1], d = b.max[2] - b.min[2], thin = Math.min(w, d), long = Math.max(w, d);
     switch (b.kind) {
       case "crate": return crates(b);
-      case "block": return long > 13 ? bunker(b) : containers(b, 3, w > d ? "x" : "z", 2, CONTAINERS);
-      case "wall": return h > 15 ? outer(b) : low(b);
-      case "trim": return h > 15 ? pier(b) : h > 5 ? (thin > 2 ? tower(b) : column(b)) : barrier(b);
-      case "core": return w > 8 ? hall(b) : containers(b, 2, "x", 2, CORE_BOXES);
-      case "shaft": return piling(b);
-      case "canopy": return awning(b);
-      case "surf": return roof(b);
-      case "slope": return ramp(b);
-      case "ride": return tiled(b);
-      case "bridge": return deck(b, C.blue, { truss: b.verts.length === 8 && b.min[1] > 11 });
-      case "halo": return deck(b, C.yellow, { top: "steel", rivets: true, truss: true });
-      case "kite": return deck(b, C.orange, { top: "grating", truss: true });
-      default: return cast(b, C.concrete);
+      case "block": return long > 13 ? plant(b) : firstFloor(b);
+      case "wall": return h > 15 ? facade(b) : partition(b);
+      case "trim": return h > 15 || thin > 2 ? pier(b) : h > 5 ? column(b) : balustrade(b);
+      case "core": return liftCore(b);
+      case "shaft": return shaftWall(b);
+      case "canopy": return balcony(b);
+      case "surf": return fallenRoof(b);
+      case "slope": return fallenSlab(b);
+      case "ride": return corridor(b);
+      case "bridge": return gallery(b);
+      case "halo": return ring(b);
+      case "kite": return hanging(b);
+      default: return partition(b);
     }
   }
   /** Turn what was laid `q` quarters and add it to the pile, each thing in this copy's own shade. */
@@ -622,10 +824,13 @@ export function buildStructures(W) {
   // map.js lays the floor, then one quarter turned four ways, then the Core with its ramp turned four ways, then the lid
   const first = W.brushes.findIndex((b) => b.kind === "core"), per = (first - 1) / 4, core = W.brushes.slice(first).filter((b) => b.kind !== "clip");
   begin();
+  noting = true;
   const quarter = W.brushes.slice(1, 1 + per);
   for (const b of quarter) if (b.kind !== "pad" && b.kind !== "floor" && b.kind !== "bank" && b.kind !== "clip") dress(b);
   banks(quarter.filter((b) => b.kind === "bank"));
   dress(core.find((b) => b.kind === "slope"));
+  noting = false;
+  patches = laid;
   for (let q = 0; q < 4; q++) stamp(q);
   begin();
   for (const b of core) if (b.kind === "core") dress(b);

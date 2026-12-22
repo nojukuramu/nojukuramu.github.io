@@ -20,6 +20,9 @@
  * sized by one and centred by the other puts the crosshair above the point
  * the shot goes.
  *
+ * The sun, its two shadow maps and the air are light.js; the high tier's shafts,
+ * mist and bloom are post.js.
+ *
  * Three quality tiers, chosen the way Magic Sandbox's gfx.js does it: "auto"
  * starts at high on computers and medium on phones, and steps down once if
  * the frame rate cannot keep up. Low drops the shadows. */
@@ -33,7 +36,7 @@ import { gunOf, zoomOf, boltOf } from "./weapons.js";
 import { ray, newTrace } from "./brush.js";
 import { LUNGE, PM, HOOK, mantleOf } from "./movement.js";
 import { save } from "./save.js";
-import { clamp, damp } from "./util.js";
+import { clamp, damp, mulberry32 } from "./util.js";
 import { loadModels } from "./models.js";
 import { initFigures, syncFigures, hideFigures, figureQuality, muzzleOf } from "./figures.js";
 import { vScene, vCam, updateViewmodel, vmVisible, vmScoped, muzzleWorld, hookHandWorld } from "./viewmodel.js";
@@ -41,8 +44,11 @@ import { initWorldFx, updateWorldFx } from "./worldfx.js";
 import { groundSurface, GROUND_GLSL, hazardFrames } from "./ground.js";
 import { initWater, updateWater, renderMirror, waterMirror, wetTexture, waterTime, WET_FLOOR, inWater, splash } from "./water.js";
 import { initTorrent, torrentTier } from "./torrent.js";
+import { SUN_DIR, makeSun } from "./light.js";
+import { canPost, makePost } from "./post.js";
 import { arenaMaterial, loadMaterials } from "./materials.js";
 import { buildStructures } from "./structures.js";
+import { initPlants, plantsTier, updatePlants } from "./plants.js";
 import * as screenfx from "./fx.js";
 export { vmFire, vmSwing, vmThrow, vmHitStop, vmJump } from "./viewmodel.js";
 
@@ -52,8 +58,8 @@ const canvas = document.getElementById("gl");
 export const renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 2, powerPreference: "high-performance" });
 renderer.autoClear = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.92;
+renderer.toneMapping = THREE.CustomToneMapping;     // ACES and a grade: light.js
+renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 export const scene = new THREE.Scene();
@@ -66,12 +72,12 @@ export const view = { w: window.innerWidth, h: window.innerHeight };
 /* ---------------------------------------------------------------
    Sky and light
    --------------------------------------------------------------- */
-// a low sun from the south-west, warm; the sky above it a deepening blue
-const SUN_DIR = new THREE.Vector3(-0.45, 0.74, 0.5).normalize();
-const SKY = { top: new THREE.Color(0x1d4f8f), mid: new THREE.Color(0x6fa9d6), horizon: new THREE.Color(0xffd2a6), ground: new THREE.Color(0x6a6f78), sun: new THREE.Color(0xffe0b0), ridge: new THREE.Color(0x5b7597) };
-const FOG = 0xc9c3c0;
-/* Behind the walls: three ranges of hills, each paler than the one before it, and thin cloud lit from the
-   sun's side. All of it is arithmetic on the view direction, so it is one draw and nothing to download. */
+// late afternoon under broken cloud: a washed-out sky, warm where the sun is getting through
+const SKY = { top: new THREE.Color(0x46607c), mid: new THREE.Color(0x93a5b0), horizon: new THREE.Color(0xecc398), ground: new THREE.Color(0x62635f), sun: new THREE.Color(0xffd2a0), ridge: new THREE.Color(0x4c545c) };
+const FOG = 0xc3c0c0;
+/* Over the walls: a dead city in three depths, each fainter than the one before it — towers with their tops
+   sheared off, floors you can see through, a crane or two that never came down straight — under heavy, broken
+   cloud. All of it is arithmetic on the view direction, so it is one draw and nothing to download. */
 function skyMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -83,9 +89,22 @@ function skyMaterial() {
       "float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
       "  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }",
       "float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; } return v; }",
-      // folded sines: sharp crests and round valleys, the way eroded ground stands; whole numbers, so it closes
-      "float hills(float az, float k) { float v = 0.0; vec4 f = vec4(2.0, 5.0, 11.0, 23.0), a = vec4(0.5, 0.42, 0.2, 0.09);",
-      "  for (int i = 0; i < 4; i++) v += a[i] * (1.0 - 2.0 * abs(sin(az * f[i] + k * (float(i) * 1.7 + 1.0)))); return v; }",
+      // one depth of towers. x is round the horizon in plots, h is height: how solid it is there, and how it is lit
+      "vec2 towers(float az, float h, float k) {",
+      "  float n = 34.0 + k * 9.0, x = az / 6.2831853 * n + k * 5.3, id = mod(floor(x), n) + k * 61.0, f = fract(x);",
+      "  float r = hash(vec2(id, 1.7)), r2 = hash(vec2(id, 5.1)), r3 = hash(vec2(id, 9.4));",
+      "  float H = (0.34 - k * 0.075) * (0.32 + 0.68 * r * r) + 0.03, w = 0.2 + 0.25 * r2;",
+      "  f += (r3 - 0.5) * step(0.8, r2) * h * 0.9;",                                  // some have begun to go over
+      "  float u = (f - 0.5) / w, px = max(fwidth(h), 0.0008);",
+      "  H += u * (r3 - 0.5) * 0.05 - hash(vec2(id, floor(u * 5.0))) * 0.028 - hash(vec2(id, floor(u * 13.0) + 40.0)) * 0.005;",   // torn off, not cut off
+      "  if (r > 0.45 && h > H * 0.72) w *= 0.62;",
+      "  float side = smoothstep(0.0, fwidth(x) + 0.004, w - abs(f - 0.5)), body = side * (1.0 - smoothstep(H - px, H + px, h));",
+      "  float fl = floor(h * 210.0 / (1.0 + k * 0.25)), bay = floor(u * 7.0), top = smoothstep(H - 0.09, H, h), gone = step(1.0 - 0.3 * top * step(0.35, r3), hash(vec2(fl + id, bay)));",
+      "  float slab = step(0.72, fract(h * 210.0 / (1.0 + k * 0.25)));",
+      "  return vec2(body * (1.0 - gone * (1.0 - slab) * 0.8), 0.9 + 0.2 * step(0.0, u + r3 - 0.5) - 0.07 * slab); }",
+      "float bar(vec2 p, vec2 a, vec2 b, float w) { vec2 q = p - a, e = b - a; float d = length(q - e * clamp(dot(q, e) / dot(e, e), 0.0, 1.0)), px = max(fwidth(p.y), 0.0006); return 1.0 - smoothstep(w, w + px * 1.5, d); }",
+      "float crane(vec2 p, float lean) { p.x -= p.y * lean; vec2 t = vec2(0.0, 0.25);",
+      "  return max(max(bar(p, vec2(0.0), t + vec2(0.0, 0.03), 0.0036), bar(p, t + vec2(-0.05, 0.004), t + vec2(0.15, -0.012 + lean * 0.12), 0.0026)), max(bar(p, t + vec2(0.0, 0.03), t + vec2(0.11, -0.008), 0.0009), bar(p, t + vec2(-0.045, -0.008), t + vec2(-0.045, 0.004), 0.004))); }",
       "void main() {",
       "  vec3 d = normalize(vDir); float h = d.y;",
       "  float s = max(dot(d, sunDir), 0.0);",
@@ -93,17 +112,24 @@ function skyMaterial() {
       "  c = mix(c, top, smoothstep(0.35, 1.0, h));",
       "  if (h > 0.02) {",
       "    vec2 q = d.xz / (h + 0.18) * vec2(1.1, 1.9) + time * 0.004;",
-      "    float n = fbm(q + fbm(q * 0.7) * 0.8);",
-      "    float cover = smoothstep(0.5, 0.78, n) * smoothstep(0.02, 0.25, h);",
-      "    c = mix(c, mix(vec3(0.92, 0.88, 0.9), sunColor * 1.15, 0.35 + 0.5 * s), cover * 0.8);",
+      "    float w = fbm(q * 0.7) * 0.8, n = fbm(q + w), below = fbm(q + w - sunDir.xz * 0.35);",
+      "    float cover = smoothstep(0.36, 0.62, n) * smoothstep(0.0, 0.2, h);",
+      // a cloud is bright where there is less of it between here and the sun
+      "    vec3 cl = mix(vec3(0.36, 0.39, 0.43), sunColor * vec3(1.05, 1.0, 0.96), clamp((n - below) * 2.4 + 0.42 + 0.35 * s, 0.0, 1.0));",
+      "    c = mix(c, cl, cover * 0.88);",
       "  }",
       "  c += sunColor * (pow(s, 900.0) * 6.0 + pow(s, 40.0) * 0.3 + pow(s, 6.0) * 0.1);",
       "  float az = atan(d.z, d.x);",
-      "  for (int i = 0; i < 3; i++) {",
-      "    float k = float(i);",
-      "    float line = 0.215 - k * 0.055 + hills(az, 1.0 + k * 2.0) * (0.13 - k * 0.025);",
-      "    c = mix(c, mix(mix(horizon, mid, 0.35), ridge, 0.45 + k * 0.26), 1.0 - smoothstep(line - 0.003, line + 0.003, h));",
+      "  vec3 haze = mix(vec3(0.44, 0.49, 0.53), sunColor * 0.92, 0.25 + 0.6 * s * s);",
+      "  if (h > -0.2 && h < 0.42) for (int i = 0; i < 3; i++) {",
+      "    float k = float(i); vec2 t = towers(az, h, k); float far = 0.72 - k * 0.2;",
+      // the ground haze has the feet of all of them
+      "    vec3 wall = mix(ridge * t.y, haze, min(0.96, far + 0.5 * (1.0 - smoothstep(0.0, 0.2, h))));",
+      "    if (i == 1) t.x = max(t.x, max(crane(vec2(az - 2.02, h), 0.16), max(crane(vec2(-az - 0.62, h * 1.25), -0.05), crane(vec2(az + 2.35, h * 1.1), 0.3))));",
+      "    c = mix(c, wall, t.x * smoothstep(-0.2, -0.03, h));",
       "  }",
+      // and below that there is only haze, between them as well as over them
+      "  c = mix(c, haze, 0.96 * (1.0 - smoothstep(-0.06, 0.1, h)));",
       "  c = mix(c, ground, smoothstep(0.0, -0.18, h));",
       "  gl_FragColor = vec4(c, 1.0);",
       "  #include <tonemapping_fragment>",
@@ -115,16 +141,13 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), skyMaterial())
 sky.frustumCulled = false;
 sky.renderOrder = 1;         // drawn after the arena, at the far plane: only the sky you can see is paid for
 scene.add(sky);
-scene.fog = new THREE.Fog(FOG, 50, 420);
+// what turns the air on (light.js draws it); its numbers are for the water's own shaders, which mix it themselves
+scene.fog = new THREE.Fog(FOG, 6, 420);
 // the sky's light, and the warm floor's bounce: what lights the shade under an 18-metre wall
-const hemi = new THREE.HemisphereLight(0xdde4ee, 0xb09a84, 2.5);
+const hemi = new THREE.HemisphereLight(0xc6d0da, 0xad9a84, 2.95);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffdcb0, 3.3);
-sun.position.copy(SUN_DIR).multiplyScalar(160);
-sun.shadow.camera.left = -72; sun.shadow.camera.right = 72; sun.shadow.camera.top = 72; sun.shadow.camera.bottom = -72;
-sun.shadow.camera.near = 20; sun.shadow.camera.far = 340;
-sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
-scene.add(sun); scene.add(sun.target);
+// two shadow maps: a sharp one that follows you and the whole arena's, drawn once (light.js)
+const lamps = makeSun(scene, 5.4);
 // your own shots light the walls around you, for a frame or two
 const muzzleLight = new THREE.PointLight(0xffc477, 0, 9, 2);
 scene.add(muzzleLight);
@@ -148,6 +171,7 @@ function environments() {
    Quality
    --------------------------------------------------------------- */
 const TIERS = { low: { dpr: 0.75, shadow: 0 }, medium: { dpr: 1.25, shadow: 1024 }, high: { dpr: 2, shadow: 2048 } };
+let post = null;
 let tier = "high", wanted = "auto", slowFrames = 0, stepped = false, shadowsOn = null;
 export function setQuality(q) {
   wanted = q || "auto";
@@ -163,16 +187,15 @@ function applyTier() {
   if (want !== shadowsOn) {
     shadowsOn = want;
     renderer.shadowMap.enabled = want;
-    sun.castShadow = want;
     // the shadow switch changes every lit material's shader
     scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
   }
-  if (want && sun.shadow.mapSize.x !== sz) {
-    sun.shadow.mapSize.set(sz, sz);
-    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  }
+  lamps.setSize(sz);
+  // the high tier's shafts, mist and bloom (post.js). Their pictures are freed the moment the tier drops
+  if (tier === "high" && canPost(renderer)) { if (!post) post = makePost(renderer); } else if (post) { post.dispose(); post = null; }
   waterMirror(tier === "high");
   torrentTier(tier === "low", want);
+  plantsTier(tier, want);
   renderer.shadowMap.type = tier === "high" ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
   if (mapGroup) for (const m of mapGroup.children) if (m.userData.mats) m.material = tier === "low" ? m.userData.mats.cheap() : m.userData.mats.full();
   resize();
@@ -182,11 +205,15 @@ function watchFrameRate(dt) {
   slowFrames = dt > 1 / 40 ? slowFrames + 1 : Math.max(0, slowFrames - 0.5);
   if (slowFrames > 90) { stepped = true; tier = tier === "high" ? "medium" : "low"; applyTier(); }
 }
+const bufSize = new THREE.Vector2();
 export function resize() {
   const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
   view.w = w; view.h = h;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TIERS[tier].dpr));
+  // the high tier works on every pixel several times over: past about 1440p, more of them is only slower
+  const most = post ? Math.sqrt(3.7e6 / Math.max(1, w * h)) : 9;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TIERS[tier].dpr, Math.max(1, most)));
   renderer.setSize(w, h, false);
+  if (post) { renderer.getDrawingBufferSize(bufSize); post.setSize(bufSize.x, bufSize.y); }
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -263,7 +290,21 @@ function grounded(mat, plan, detail, wet) {
 /* Every quarter of the map is the same quarter turned, so the outer walls say which one you are looking at:
    a letter and a stripe in its own colour. Paint, not geometry — nothing to collide with, and the hack API's
    map is unchanged. */
-const SECTORS = [["A", 0xff8a3d], ["B", 0x39c6e8], ["C", 0xf2c94c], ["D", 0xff5f7e]];
+const SECTORS = [["A", 0xa8623a], ["B", 0x4f8a8c], ["C", 0xb39a4e], ["D", 0x9a4a42]];
+/* Decades of rain on paint: runs down it, flakes off it. */
+function weather(g, seed) {
+  const rnd = mulberry32(seed * 7919);
+  for (let i = 0; i < 900; i++) { g.globalAlpha = 0.25 + rnd() * 0.75; const r = rnd() * rnd() * 7; g.beginPath(); g.ellipse(rnd() * 256, rnd() * 256, r + 0.6, r * (0.5 + rnd()) + 0.6, rnd() * 3, 0, 7); g.fill(); }
+  for (let i = 0; i < 26; i++) { g.globalAlpha = 0.1 + rnd() * 0.35; g.fillRect(rnd() * 256, rnd() * 120, 1 + rnd() * 5, 60 + rnd() * 190); }
+  g.globalAlpha = 1;
+}
+function stripeTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, 256, 256);
+  g.globalCompositeOperation = "destination-out"; weather(g, 5);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(9, 1); t.anisotropy = 4;
+  return t;
+}
 function letterTexture(ch) {
   const c = document.createElement("canvas"); c.width = c.height = 256;
   const g = c.getContext("2d");
@@ -271,14 +312,16 @@ function letterTexture(ch) {
   g.fillText(ch, 128, 218);
   // a stencil's bridges
   g.globalCompositeOperation = "destination-out"; g.fillRect(122, 0, 12, 256);
+  weather(g, ch.charCodeAt(0));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 function paintSectors() {
   const paint = (o) => new THREE.MeshLambertMaterial(Object.assign({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, o));
+  const worn = stripeTexture();
   SECTORS.forEach(([ch, color], q) => {
     const g = new THREE.Group();
-    const letter = paint({ color, map: letterTexture(ch), opacity: 0.9 }), stripe = paint({ color, opacity: 0.85 });
+    const letter = paint({ color, map: letterTexture(ch), opacity: 0.8 }), stripe = paint({ color, map: worn, opacity: 0.7 });
     const put = (w, h, m, x, y, z, ry) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.set(x, y, z); p.rotation.y = ry; p.receiveShadow = true; g.add(p); };
     // the quarter's two walls, seen from inside
     put(60.4, 0.7, stripe, 30.2, 15.6, 61.98, Math.PI); put(60.4, 0.7, stripe, 61.98, 15.6, 30.2, -Math.PI / 2);
@@ -288,11 +331,11 @@ function paintSectors() {
     scene.add(g);
   });
 }
-/* A line of light round the lip of everything that hangs in the air: from below you see where a platform
-   ends against the sky, from above, where your footing does. */
+/* Safety paint round the lip of everything that hangs in the air, so from above you see where your footing
+   ends. Yellow once; by now there are gaps in it. */
 const inside = (b, p) => [0, 1, 2].every((k) => p[k] >= b.min[k] && p[k] <= b.max[k]) &&
   b.faces.every((f) => { const v = b.verts[f.idx[0]]; return f.n[0] * (p[0] - v[0]) + f.n[1] * (p[1] - v[1]) + f.n[2] * (p[2] - v[2]) <= 0; });
-const LIT = { bridge: 0x7fb4ff, halo: 0xffd873, kite: 0xffa869, canopy: 0x7fe4ff };
+const LIT = { bridge: 0xa98a35, halo: 0xb0903a, kite: 0xa98a35, canopy: 0x9c8440 };
 function paintEdges(W) {
   const pos = [], col = [], c = new THREE.Color();
   for (const b of W.brushes) {
@@ -311,6 +354,7 @@ function paintEdges(W) {
         // half a metre at a time, leaving out what butts against another slab: that is a seam, not a lip
         const N = Math.max(1, Math.round(L * 2)), on = (k) => [0, 1, 2].map((j) => a[j] + d[j] * k / N);
         for (let i0 = 0; i0 < N; i0++) {
+          if (Math.abs(Math.sin(a[0] * 12.9 + a[2] * 78.2 + a[1] + i * 37.7 + i0 * 4.1) * 43758.5) % 1 < 0.22) continue;      // worn away here
           const m = on(i0 + 0.5), out = [0, 1, 2].map((j) => m[j] - n[j] * 0.05 - f.n[j] * 0.05);
           if (W.brushes.some((o2) => o2 !== b && inside(o2, out))) continue;
           const q = [at(on(i0), 0.05), at(on(i0 + 1), 0.05), at(on(i0 + 1), 0.13), at(on(i0), 0.13)];
@@ -322,7 +366,10 @@ function paintEdges(W) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  geo.computeVertexNormals();
+  const lip = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  lip.receiveShadow = true;
+  scene.add(lip);
 }
 
 let mapGroup = null;
@@ -348,6 +395,7 @@ function padTexture() {
 /* The floor and the pads are drawn from their brushes; everything else is a real thing (structures.js) made of
    something (materials.js), standing exactly where its brush does. */
 let plan = null;
+const CLEAR = new Set(["glass", "grating", "mesh", "room"]);
 const outfit = (name, low) => arenaMaterial(name, low, (mat) => grounded(mat, plan));
 export function buildArena() {
   if (mapGroup) return;
@@ -384,8 +432,9 @@ export function buildArena() {
   initWater(scene, { wet, plan, waves: s.detail, sky: SKY, sunDir: SUN_DIR, fog: scene.fog, burst, puff });
   initTorrent(scene, { sky: SKY, sunDir: SUN_DIR, fog: scene.fog, waves: s.detail });
   const { buckets } = buildStructures(W);
-  // the grating is mostly holes: as a shadow it only shimmers
-  for (const k in buckets) add(geometry(buckets[k]), () => outfit(k, false), () => outfit(k, true), k !== "grating");
+  // what you can see through lets the light through too; its frames are in the steel, and those do cast
+  for (const k in buckets) add(geometry(buckets[k]), () => outfit(k, false), () => outfit(k, true), !CLEAR.has(k));
+  initPlants(scene, W, { sunDir: SUN_DIR });
   loadMaterials(renderer);
   const lit = padTexture();
   mapGroup.add(new THREE.Mesh(geometry(pad), new THREE.MeshStandardMaterial({ color: 0x2b3233, emissive: 0x3dff8e, emissiveMap: lit, emissiveIntensity: 1.1, roughness: 0.55, metalness: 0.5 })));
@@ -723,6 +772,20 @@ function boot() {
   on("explosion", (e) => { if (e.y < 2 && inWater(e.x, 0, e.z)) splash(e.x, e.z, 1.5); const d = Math.hypot(e.x - camera.position.x, e.y - camera.position.y, e.z - camera.position.z); shake(clamp(1.15 - d / (e.r * 3.2), 0, 1) * 0.95); });
   on("fired", (a, e) => { if (a === S.me && e.gun === "cannon") shake(0.28); });
 }
+/* The world, onto the screen: the water's mirror first, then the arena, through the high tier's air if it is on.
+   A frame that draws the whole arena's shadows leaves the bodies out: they move, and that map does not. */
+function drawWorld() {
+  if (shadowsOn) {
+    lamps.follow(camera);
+    if (lamps.baking()) hideFigures();
+  }
+  renderMirror(renderer, scene, camera);
+  if (post) { post.render(scene, camera, lamps, clockT); return; }
+  renderer.clear();
+  renderer.render(scene, camera);
+}
+/** Something solid was added to the arena after it was built: draw its shadows in with the rest. */
+export function rebakeShadows() { lamps.bake(); }
 export function frame(alpha, dt) {
   if (!booted) boot();
   watchFrameRate(dt);
@@ -737,11 +800,10 @@ export function frame(alpha, dt) {
   updateWorldFx(dt, alpha);
   updatePads(clockT);
   updateWater(dt);
+  updatePlants(dt, camera);
   sky.position.copy(camera.position);
   sky.material.uniforms.time.value = clockT;
-  renderMirror(renderer, scene, camera);
-  renderer.clear();
-  renderer.render(scene, camera);
+  drawWorld();
   if (vmVisible) {
     renderer.clearDepth();
     renderer.render(vScene, vCam);
@@ -765,9 +827,8 @@ export function idle(t, dt) {
   updateWorldFx(dt, 1);
   updatePads(clockT);
   updateWater(dt);
+  updatePlants(dt, camera);
   sky.position.copy(camera.position);
   sky.material.uniforms.time.value = clockT;
-  renderMirror(renderer, scene, camera);
-  renderer.clear();
-  renderer.render(scene, camera);
+  drawWorld();
 }
