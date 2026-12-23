@@ -1,4 +1,6 @@
 /* orient.js — Force landscape, for phones (Settings, Touch).
+ * Lifted from Hacks (hacks/js/orient.js). Changed: everything turns, the menus included, since nothing here needs an
+ * upright keyboard but a name; Hacks keeps its editor out of the turn.
  *
  * Two layers, because no one of them works everywhere.
  *
@@ -12,8 +14,8 @@
  *
  * Where it does not — iPhone Safari has neither fullscreen nor a lock, and a
  * phone whose own rotation lock is on never turns at all — the game is
- * turned instead: #app (everything except the hacks panel, which stays
- * upright so typing uses an upright keyboard) gets a quarter turn, so a phone
+ * turned instead: #app, with everything in it,
+ * gets a quarter turn, so a phone
  * held upright still plays sideways. Its top is the phone's right-hand edge,
  * the way a phone turned to landscape normally shows it. Everything that
  * reads where a finger is goes through toApp(), so the touch controls follow

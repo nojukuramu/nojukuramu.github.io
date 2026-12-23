@@ -69,7 +69,7 @@ function work(m) {
   s.veil = s.steam + s.fog + s.dust * 0.5 + d * 0.7;
   s.glow = l + s.heat * 0.8 + s.charge + s.repel * 0.6 + s.crystal * 0.5;
   s.phase = s.rigid > 0.32 ? "solid" : s.liquid > 0.42 ? "liquid" : s.glow > 0.7 && s.heat < 0.2 && s.dens < 0.1 ? "light" : "gas";
-  s.bare = f + w + a + e + l + d + neg(m.f) + neg(m.w) + neg(m.a) + neg(m.e) + neg(m.l) + neg(m.d) === 0;
+  s.bare = f + w + a + e + pos(m.l) + pos(m.d) + neg(m.f) + neg(m.w) + neg(m.a) + neg(m.e) + neg(m.l) + neg(m.d) === 0;
   if (s.bare) { s.push = 0.35; s.rigid = 0.2; s.dens = 0.2; s.glow = 0.5; }
   const lab = label(m, s);
   s.name = lab[0]; s.a = lab[1]; s.b = lab[2]; s.key = lab[3];

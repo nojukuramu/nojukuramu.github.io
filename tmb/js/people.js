@@ -157,7 +157,7 @@ export function makeFigure(look, gear, o) {
   const F = { root, bones, look, gear, kind: o.kind || "person", tint, fade, parts: [], hold: { R: null, L: null }, face: null, mood: 0, blink: 2 + Math.random() * 3, scale: (look.tall || 1) * (o.scale || 1) };
   let rest = null; const mat = paint({ local: true, rim: 0.55, tint, fade });
   F.dress = (gr) => {
-    F.gear = gr; for (const m of F.parts) { root.remove(m); m.geometry.dispose(); } F.parts = []; const { g, J } = buildBody(look, gr, F.kind), geo = g.build();
+    F.gear = gr; for (const m of F.parts) { root.remove(m); m.geometry.dispose(); } F.parts = []; const { g, J } = o.make ? o.make(look, gr) : buildBody(look, gr, F.kind), geo = g.build();
     if (!rest) { rest = J; bones.forEach((b, i) => { const p = PARENT[i]; b.position.set(J[i][0] - (p < 0 ? 0 : J[p][0]), J[i][1] - (p < 0 ? 0 : J[p][1]), J[i][2] - (p < 0 ? 0 : J[p][2])); b.userData.rest = b.position.clone(); if (p < 0) root.add(b); else bones[p].add(b); }); F.inv = J.map((j) => new THREE.Matrix4().makeTranslation(-j[0], -j[1], -j[2])); }
     const sk = F.skeleton || (F.skeleton = new THREE.Skeleton(bones, F.inv)), body = new THREE.SkinnedMesh(geo, mat); body.bind(sk, new THREE.Matrix4()); body.castShadow = body.receiveShadow = true; body.frustumCulled = false; root.add(body); F.parts.push(body);
     if (!o.plain) { inkMat = inkMat || ink(0.0042); const line = new THREE.SkinnedMesh(geo, inkMat); line.bind(sk, new THREE.Matrix4()); line.frustumCulled = false; line.visible = !!inkOn(); line.userData.ink = true; root.add(line); F.parts.push(line); }

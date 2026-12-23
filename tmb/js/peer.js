@@ -1,17 +1,10 @@
 /* peer.js — WebRTC data channels over a public signalling rendezvous.
  *
- * Lifted from KaraokeNatin (karaokenatin/js/peer.js), the same transport
- * RouteCast, The Wolf Game and Magic Sandbox's rooms carry, with exactly the
- * changes Magic Sandbox's multiplayer made to it and nothing else:
- *
- *   - the namespace (KN -> HKN) and the peer-id prefixes (kn- -> hkx-,
- *     knc- -> hkxc-), so the apps cannot collide on a shared broker;
- *   - `window.HK_ICE` may replace the ICE list, as RouteCast's `RC_ICE` does,
- *     so tools/mp-e2e.js can run two browsers on one machine with no STUN;
- *   - host() also reports *which* broker refused its id ("id-taken"). The
- *     game's servers are directories that whoever arrives first holds (see
- *     lobby.js), and "this id is already held on the first broker" is the
- *     fastest honest answer to "is somebody holding it?".
+ * Lifted from Hacks (hacks/js/peer.js), which has it from KaraokeNatin by way of Magic Sandbox. The protocol is
+ * unchanged on purpose: every app here speaks it. Only the names differ — TMBN is TMBN, the peer ids begin tmbx- and
+ * tmbxc- so the games cannot meet by accident on a shared broker, and the tests' overrides are TMB_BROKERS and
+ * TMB_ICE. What this game adds goes round it, in net.js: there is no directory and no list of rooms, only a code one
+ * person tells another.
  *
  * There is no backend here. GitHub Pages serves static files, so the only thing
  * missing for peer-to-peer is a "meeting point": somewhere two browsers can
@@ -20,7 +13,7 @@
  * messages keyed by peer id, then gets out of the way. No PeerJS library: the
  * broker protocol is ~40 lines of WebSocket, implemented below.
  *
- * The room code *is* the host's peer id (hkx-<code>), so a guest needs no
+ * The room code *is* the host's peer id (tmbx-<code>), so a guest needs no
  * out-of-band exchange: type the code, find the host.
  *
  * Robustness comes from redundancy at every layer:
@@ -42,19 +35,19 @@
 (function (global) {
   "use strict";
 
-  var HKN = (global.HKN = global.HKN || {});
+  var TMBN = (global.TMBN = global.TMBN || {});
 
   /* ---------------- configuration ---------------- */
 
   // Public PeerJS-protocol brokers. Order matters: first is tried first.
-  // `window.HK_BROKERS` overrides the list — the end-to-end test in tools/
+  // `window.TMB_BROKERS` overrides the list — the end-to-end test in tools/
   // points it at a local stand-in so the suite never depends on a public host.
-  var BROKERS = global.HK_BROKERS || [
+  var BROKERS = global.TMB_BROKERS || [
     { host: "0.peerjs.com", port: 443, path: "/", key: "peerjs" },
     { host: "peerjs.92k.de", port: 443, path: "/", key: "peerjs" }
   ];
 
-  var ICE = global.HK_ICE || {
+  var ICE = global.TMB_ICE || {
     iceServers: [
       { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
       { urls: ["stun:stun.cloudflare.com:3478"] },
@@ -109,7 +102,7 @@
   }
 
   function peerIdFor(code) {
-    return "hkx-" + normalizeCode(code).toLowerCase();
+    return "tmbx-" + normalizeCode(code).toLowerCase();
   }
 
   function hidden() {
@@ -129,7 +122,7 @@
     obj.emit = function (name) {
       var args = [].slice.call(arguments, 1);
       (map[name] || []).slice().forEach(function (fn) {
-        try { fn.apply(null, args); } catch (e) { console.error("[hk] handler", name, e); }
+        try { fn.apply(null, args); } catch (e) { console.error("[tmb] handler", name, e); }
       });
     };
     return obj;
@@ -158,7 +151,7 @@
       if (!force && now - last < 2000) return;
       last = now;
       subs.slice().forEach(function (fn) {
-        try { fn(reason); } catch (e) { console.error("[hk] wake", e); }
+        try { fn(reason); } catch (e) { console.error("[tmb] wake", e); }
       });
     }
 
@@ -497,7 +490,7 @@
     };
 
     if (opts.initiator) {
-      attach(pc.createDataChannel("hk", { ordered: true }));
+      attach(pc.createDataChannel("tmb", { ordered: true }));
     } else {
       pc.ondatachannel = function (ev) { attach(ev.channel); };
     }
@@ -593,7 +586,7 @@
   }
 
   /* ---------------- host side ----------------
-   * Registers `hkx-<code>` on every broker simultaneously, so a guest that can
+   * Registers `tmbx-<code>` on every broker simultaneously, so a guest that can
    * only reach one of them still finds the room. The host is the thing guests
    * are looking *for*, so its own recovery matters most: a laptop that slept
    * has to be back on the brokers before anyone can find it again.
@@ -694,7 +687,7 @@
             });
           })
           .catch(function (e) {
-            console.warn("[hk] answer failed", e);
+            console.warn("[tmb] answer failed", e);
             link.destroy("answer-failed");
           });
       } else if (msg.type === "CANDIDATE") {
@@ -779,7 +772,7 @@
   function join(code, handlers) {
     var self = emitter({});
     var target = peerIdFor(code);
-    var connectionId = "hk_" + rid(10);   // stable across reconnects
+    var connectionId = "tmb_" + rid(10);   // stable across reconnects
     var gen = 0;
     var att = null;          // the one attempt in flight
     var retryTimer = null;
@@ -832,7 +825,7 @@
       var a = {
         gen: myGen,
         cfg: cfg,
-        myId: "hkxc-" + rid(10),
+        myId: "tmbxc-" + rid(10),
         broker: null,
         link: null,
         offer: null,
@@ -858,7 +851,7 @@
 
       a.broker.on("id-taken", function () {
         if (a.gen !== gen) return;
-        a.myId = "hkxc-" + rid(10);   // ours to choose; just pick another
+        a.myId = "tmbxc-" + rid(10);   // ours to choose; just pick another
       });
 
       a.broker.on("message", function (msg) {
@@ -937,10 +930,10 @@
         sdp: a.offer,
         connectionId: connectionId,
         type: "data",
-        label: "hk",
+        label: "tmb",
         reliable: true,
         serialization: "json",
-        browser: "hk"
+        browser: "tmb"
       });
       armTimeout(a);
     }
@@ -1053,7 +1046,7 @@
     return self;
   }
 
-  HKN.net = {
+  TMBN.net = {
     host: host,
     join: join,
     makeCode: makeCode,

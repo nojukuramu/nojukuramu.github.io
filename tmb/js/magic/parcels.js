@@ -58,10 +58,11 @@ export function run(N, c) {
       if (ahead < 0) { dx = fx * ahead + rx * side; dz = fz * ahead + rz * side; dy = 0; }
       if (copies > 1) { const a = (i - (copies - 1) / 2) * 0.15, cs = Math.cos(a), sn = Math.sin(a), x = dx; dx = x * cs - dz * sn; dz = x * sn + dz * cs; }
     }
+    if (i === 0 && N.speed && N.where === "hand" && !N.around && !c.fixed && c.by.shove && !c.cosmetic) recoil(c.by, N, s, dx, dy, dz);
     if (c.lean) { const a = c.lean * 0.45 * (0.6 + 0.8 * Math.random()), cs = Math.cos(a), sn = Math.sin(a), x = dx; dx = x * cs - dz * sn; dz = x * sn + dz * cs; }
     if (N.where === "aim") {
       ox = c.tx; oy = c.ty; oz = c.tz;
-      if (copies > 1) { const a = i * 2.4, r = 1.2 + N.size * 3 * Math.sqrt(i / copies); ox += Math.cos(a) * r; oz += Math.sin(a) * r; }
+      if (copies > 1) { const a = i * 2.4, r = i ? 1.2 + N.size * 3 * Math.sqrt(i / copies) : 0; ox += Math.cos(a) * r; oz += Math.sin(a) * r; }
       if (N.height && N.speed) { dx = c.tx - ox; dy = -1; dz = c.tz - oz; }
     } else if (N.around) { ox += dx * 0.9; oz += dz * 0.9; }
     else if (copies > 1 && !N.speed) { ox += rx * (i - (copies - 1) / 2) * N.size * 2.4; oz += rz * (i - (copies - 1) / 2) * N.size * 2.4; }
@@ -69,6 +70,8 @@ export function run(N, c) {
   }
 }
 
+/* Law 2 has two ends: what you throw throws you, a little. Air, thrown behind, is how wings are pushed along. */
+function recoil(b, N, s, dx, dy, dz) { const j = (N.mass * N.speed + s.push * N.Q * 46) * N.n * 0.75 / (b.mass || 70); if (j < 0.4) return; const k = Math.min(16, j) / (Math.hypot(dx, dy, dz) || 1); b.shove(-dx * k, b.onGround ? 0 : -dy * k, -dz * k, true); }
 function shut(N, mix, q, s, c) {
   // on a blade, the vessel is the blade; on skin or in the air, it is you, or whoever you are looking at if they are yours
   let who = c.by, slot = c.slot === "weapon" ? "weapon" : c.slot && c.slot !== "skin" && c.slot !== "air" ? "armour" : "body";
@@ -205,7 +208,9 @@ function step(p, dt) {
     if (s.pull > 0.05 || s.repel > 0.05) tug(p, b, dt);
     if (!near(p, b)) continue;
     if (N.form === "dome") { guard(p, b, dt); if (slow && b.team === p.team && s.mend > 0.05) touch(b, s, p.q * 0.12, { from: p.by, mult: p.out, mercy: true }); continue; }
-    if (b === p.by && (N.orbit || (!N.mercy && !lasting))) continue;
+    if (b === p.by && (N.orbit || N.speed || (!N.mercy && !lasting))) continue;
+    // the front of a thrown cloud strikes once, whole; after that you are only standing in it
+    if (N.form === "mist" && N.speed && !p.hits.has(b)) { p.hits.set(b, 1); contact(p, b, 0.8); continue; }
     if (b.team === p.team && b.kind !== "thing" && b !== p.by && !lasting && s.mend < 0.05) continue;
     if (lasting) { if (slow && !(p.brushes && b.y > p.y + 0.5)) contact(p, b, 0.16); }
     else if (!p.hits.has(b)) { p.hits.set(b, 1); if (!contact(p, b, 1)) return; }
@@ -264,7 +269,7 @@ const near = (p, b) => {
 
 /** Touch a body with a share of the parcel. False when that was the end of it. */
 function contact(p, b, share) {
-  const sp = Math.hypot(p.vx, p.vy, p.vz), q = p.q * share, s = p.s, one = share === 1;
+  const sp = Math.hypot(p.vx, p.vy, p.vz), q = p.q * share * (p.N.burst && share === 1 ? 0.5 : 1), s = p.s, one = share === 1;
   const ke = p.N.path || p.N.orbit ? 0.5 * p.m * 90 * share : p.hold ? 0 : 0.5 * p.m * sp * sp * (one ? 1 : share);
   let dx = p.vx, dy = p.vy, dz = p.vz;
   if (sp < 1) { dx = b.x - p.x; dy = 0; dz = b.z - p.z; }
@@ -273,6 +278,7 @@ function contact(p, b, share) {
   emit("struck", p, b, share);
   if (s.charge > 0.3) chain(p, b, q);
   if (!one) return true;
+  if (p.form === "mist") return true;
   // what is pointed goes on through, spending as it goes; what is not has arrived
   if (p.form === "lance" || p.form === "edge" || p.form === "figure" && p.N.sharp > 0.6) { p.q *= 0.65; p.m *= 0.65; p.vx *= 0.9; p.vz *= 0.9; if (p.q > 1.5) return true; }
   p.x = b.x * 0.4 + p.x * 0.6; p.z = b.z * 0.4 + p.z * 0.6;

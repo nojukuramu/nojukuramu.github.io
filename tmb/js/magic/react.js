@@ -119,13 +119,14 @@ export function pace(b) { const s = b.st; if (s.frozen > 0 || s.stun > 0 || s.ro
    --------------------------------------------------------------- */
 /**
  * Shut `q` mana of a mixture inside a body, or in a thing it carries (`slot`: "body" | "weapon" | "armour").
- * The same slot takes the new one into the old: they mix, as they would anywhere else, and the longer
- * clock runs on.
+ * More of the same tops it up. Different things are kept apart, three at most, and the oldest makes way: a
+ * body has rooms. (They were mixed once. Strength and then stone skin made lava, which was correct, and awful.)
  */
 export function infuse(b, mix, q, secs, slot, mult) {
   if (!b.virt) b.virt = [];
   q *= mult || 1;
-  const old = b.virt.find((v) => v.slot === slot);
+  const key = substance(mix).key, mine = b.virt.filter((v) => v.slot === slot), old = slot === "weapon" ? mine[0] : mine.find((v) => substance(v.mix).key === key);
+  if (!old && mine.length >= 3) b.virt.splice(b.virt.indexOf(mine[0]), 1);
   if (old) { old.mix = blend(old.mix, old.q, mix, q); old.q = Math.max(old.q, q) + Math.min(old.q, q) * 0.35; old.t = Math.max(old.t, secs); emit("infused", b, old); return old; }
   const v = { mix, q, t: secs, full: secs, slot };
   b.virt.push(v); emit("infused", b, v);

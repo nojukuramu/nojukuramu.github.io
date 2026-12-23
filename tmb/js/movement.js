@@ -41,7 +41,10 @@
  *     sideways climbs the wall beside you, while the lunge and the rope still go where you look
  *     (`look`). The acceleration sees the same wished-for direction either way, so strafing is intact;
  *   - water: past the chest you swim, up and down with your look, and climb out over a ledge;
- *   - the sail: hold jump on the way down and the cloak holds the air (o.glide).
+ *   - the sail: hold jump on the way down and the cloak holds the air (o.glide 1);
+ *   - the wings: a better cloak (o.glide 2), and sprint while sailing, opens it. This is Minecraft's elytra to the
+ *     letter — its per-tick sums, paid out at our tick — so a dive buys speed, pulling up spends it on height, and
+ *     a push from behind (a gust of your own) is a rocket. Crouch, water or the ground folds them.
  *
  * Units are metres and seconds. One Source unit is an inch; where a constant
  * below is Source's, its original value is in the comment.
@@ -138,7 +141,7 @@ export const HOOK = { IDLE: H_IDLE, FLY: H_FLY, ON: H_ON };
 export function newBody(x, y, z, yaw) {
   return {
     x: x || 0, y: y || 0, z: z || 0, vx: 0, vy: 0, vz: 0,
-    yaw: yaw || 0, look: yaw || 0, pitch: 0, swim: false, gliding: false,
+    yaw: yaw || 0, look: yaw || 0, pitch: 0, swim: false, gliding: false, wings: false,
     onGround: false, gnx: 0, gny: 1, gnz: 0, groundKind: "", groundTicks: -1,
     crouched: false, eye: PM.eyeStand, sprinting: false,
     sliding: false, slideCd: 0, slideNudgeCd: 0,
@@ -745,7 +748,8 @@ function categorize(W, p) {
     } else p.onGround = false;
   }
   if (p.onGround && !was) {
-    p.gliding = false;
+    if (p.wings) p.ev.push("wingsend");
+    p.gliding = p.wings = false;
     p.landSpeed = -p.vy;
     if (p.vy < 0) p.vy = 0;
     p.groundTicks = 0;
@@ -767,7 +771,7 @@ function swimTick(W, p, cmd, dt, o, jump, crouch) {
   p.swim = p.y < -PM.swimDeep + (was ? 0.25 : 0) && deep && p.hook !== H_ON;
   if (!p.swim) { if (was) p.ev.push("swimend"); return false; }
   if (!was) { p.ev.push("splash"); p.vy *= 0.35; }
-  p.sliding = false; p.climbing = false; p.crouched = false; p.onGround = false; p.gliding = false; p.lastWall = null; p.climbBudget = PM.climbTime;
+  p.sliding = false; p.climbing = false; p.crouched = false; p.onGround = false; p.gliding = p.wings = false; p.lastWall = null; p.climbBudget = PM.climbTime;
   p.sprinting = !!(cmd.buttons & B.SPRINT) && cmd.fwd > 0.3;
   const w = wish(p, cmd, (p.sprinting ? PM.swimFast : PM.swim) * (o.speedMul || 1) * p.speedScale), k = Math.exp(-PM.swimFriction * dt);
   p.vx *= k; p.vy *= k; p.vz *= k;
@@ -782,12 +786,24 @@ function swimTick(W, p, cmd, dt, o, jump, crouch) {
   return true;
 }
 /* The sail: the fall is held to a drift, and what you lose in height you get in distance. */
-function glideTick(p, w, dt, o, jump) {
+function glideTick(p, w, dt, o, jump, sprint, crouch) {
+  if (p.wings) { if (crouch || !(o.glide > 1) || p.hook === H_ON) { p.wings = false; p.gliding = false; p.ev.push("wingsend"); } else { wingTick(p, dt); return; } }
   const can = o.glide && jump && p.vy < -1.2 && !p.wallSlide && p.lunge === L_IDLE && p.hook !== H_ON;
   if (can && !p.gliding) { p.gliding = true; p.ev.push("glide"); } else if (!can && p.gliding && (!jump || p.vy > 0)) p.gliding = false;
   if (!p.gliding) return;
+  if (o.glide > 1 && sprint) { p.wings = true; const l = lookDir(p.look, 0), s = Math.max(9, hspeed(p)); p.vx = l[0] * s; p.vz = l[2] * s; p.ev.push("wings"); return; }
   if (p.vy < -PM.glideFall) p.vy += (-PM.glideFall - p.vy) * Math.min(1, dt * 7);
   if (w[2] > 0) { const k = Math.min(1, dt * PM.glideTurn * 0.22); p.vx += (w[0] * PM.glideRun - p.vx) * k; p.vz += (w[1] * PM.glideRun - p.vz) * k; }
+}
+/* LivingEntity.travel's fall-flying branch: blocks and twentieths of a second, `k` of a tick at a time. */
+function wingTick(p, dt) {
+  const k = dt * 20, l = lookDir(p.look, p.pitch), flat = Math.cos(p.pitch), sq = flat * flat; let x = p.vx / 20, y = p.vy / 20, z = p.vz / 20; const h = Math.hypot(x, z);
+  y += (-0.08 + sq * 0.06) * k;
+  if (y < 0 && flat > 0.01) { const a = y * -0.1 * sq * k; y += a; x += l[0] * a / flat; z += l[2] * a / flat; }
+  if (p.pitch > 0 && flat > 0.01) { const a = h * Math.sin(p.pitch) * 0.04 * k; y += a * 3.2; x -= l[0] * a / flat; z -= l[2] * a / flat; }
+  if (flat > 0.01) { const t = 1 - Math.pow(0.9, k); x += (l[0] / flat * h - x) * t; z += (l[2] / flat * h - z) * t; }
+  const d = Math.pow(0.99, k); x *= d; z *= d; y *= Math.pow(0.98, k);
+  const s = Math.hypot(x, y, z) * 20, c = s > PM.maxvelocity ? PM.maxvelocity / s : 1; p.vx = x * 20 * c; p.vy = y * 20 * c; p.vz = z * 20 * c;
 }
 
 /* ---------------------------------------------------------------
@@ -837,7 +853,7 @@ export function pmove(W, p, cmd, dt, o) {
   if (p.mantle) { p.yank = null; p.jumpBuf = 0; p.sprinting = false; mantleTick(W, p, dt); return; }
 
   if (W.height && swimTick(W, p, cmd, dt, o, jump, crouch)) return;
-  duck(W, p, crouch);
+  duck(W, p, crouch && !p.wings);
   if (p.onGround && crouchEdge && !p.sliding && p.crouched) startSlide(p, true);
   // crouched onto a steep enough slope: it takes you down
   else if (crouch && !p.sliding && p.crouched && downhill(p) && p.groundTicks > 0) startSlide(p, false);
@@ -849,7 +865,7 @@ export function pmove(W, p, cmd, dt, o) {
   p.yank = null;
 
   const dash = p.lunge === L_DASH;
-  const gk = dash ? 0.3 : p.hook === H_ON ? PM.hookGravity : 1;
+  const gk = p.wings ? 0 : dash ? 0.3 : p.hook === H_ON ? PM.hookGravity : 1;
   if (!p.onGround && !p.climbing) p.vy -= g * gk * rideFall(p) * 0.5 * dt;
 
   // Jump: off the ground, off a wall, or held for a landing one tick away.
@@ -906,11 +922,15 @@ export function pmove(W, p, cmd, dt, o) {
   } else {
     airRide(W, p, crouch, dt);
     if (!p.climbing) {
-      const w = wish(p, cmd, maxSpeed(p, o));
+      const w = wish(p, cmd, maxSpeed(p, o)), pvx = p.vx, pvz = p.vz;
       if (w[2] > 0) airAccelerate(p, w[0], w[1], w[2], PM.airaccelerate, dt);
-      glideTick(p, w, dt, o, jump);
+      if (p.wings) p.vx = pvx, p.vz = pvz;
+      glideTick(p, w, dt, o, jump, !!(btn & B.SPRINT), crouch);
     }
+    const fast = p.wings ? Math.hypot(p.vx, p.vy, p.vz) : 0;
     slideMove(W, p, dt);
+    // flown into something: what you lost all at once is what it cost
+    if (p.wings) { const lost = fast - Math.hypot(p.vx, p.vy, p.vz); if (lost > 8) { p.crash = lost; p.wings = p.gliding = false; p.ev.push("crash"); } }
   }
 
   const wasGround = p.onGround;

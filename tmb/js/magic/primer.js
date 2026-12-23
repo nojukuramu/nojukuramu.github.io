@@ -18,6 +18,7 @@ export const PRIMER = {
   lantern:   { tier: 1, page: write("Lantern", { r: 0.36, sig: "l", signs: [["orbit", 0, 1], ["bind", 180, 2], ["mercy", 90, 0.7], ["mercy", 270, 0.7]] }), lore: "The first thing any mother draws." },
   gust:      { tier: 1, page: write("Gust", { r: 0.5, sig: "a", signs: [["throw", 0, 1], ["mist", 180, 1]] }), lore: "Opens doors. Also closes arguments." },
   quench:    { tier: 1, page: write("Quench", { r: 0.5, sig: "w", signs: [["throw", 0, 1], ["burst", 180, 1]] }), lore: "Carried by every thatcher in the Hearthlands." },
+  tailwind:  { tier: 1, page: write("Tailwind", { r: 0.5, sig: "a", signs: [["throw", 180, 1.2], ["mist", 0, 0.7]] }), lore: "What you throw throws you. Vantry has known this for some time." },
   // bought, found and won
   haste:     { tier: 1, page: write("Runner's Mark", { r: 0.5, sig: "a", signs: [["vessel", 0, 1], ["bind", 180, 1]] }), lore: "Courier guild property. The guild counts them." },
   stoneskin: { tier: 1, page: write("Stone Skin", { r: 0.5, sig: "e", signs: [["vessel", 0, 1], ["bind", 180, 1]] }), lore: "Stonemarch children fall off things until they learn it." },

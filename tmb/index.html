@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>The Magic Blades</title>
+<meta name="description" content="A third-person fantasy sandbox where magic is drawn, not chosen: ring, sigil and sign, read by the laws of one physics, across a continent where every hill has a story.">
+<meta name="theme-color" content="#1b1713">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Magic Blades">
+<link rel="preload" href="assets/fonts/grenze-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/game.css">
+<link rel="stylesheet" href="css/forge.css">
+<link rel="stylesheet" href="css/touch.css">
+<!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. Bumping it is what publishes an update. -->
+<script>window.TMB_VERSION = "1";</script>
+<script type="importmap">{"imports":{"three":"./vendor/build/three.module.min.js"}}</script>
+</head>
+<body class="atTitle">
+<!-- Everything: orient.js turns this a quarter turn when a phone is held upright with Force landscape on -->
+<div id="app">
+  <canvas id="gl"></canvas>
+  <div id="hud" hidden></div>
+  <div id="touch"></div>
+  <div id="forge" hidden></div>
+  <div id="fade" aria-hidden="true"></div>
+  <div id="caption" hidden></div>
+  <div id="menus" hidden></div>
+  <div id="loading" role="status">
+    <svg viewBox="-60 -60 120 120" aria-hidden="true"><circle r="50"/><circle r="54"/><path d="M0-34L30 22H-30Z"/><path d="M0 50V-50M-10-38L0-50L10-38"/></svg>
+    <b>The Magic Blades</b><span id="loadLine">Drawing the ring</span><i id="loadBar"><i></i></i>
+  </div>
+  <div id="update-bar" hidden><span>A newer version is ready.</span><button id="update-go">Reload</button><button id="update-later">Later</button></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

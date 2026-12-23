@@ -1,0 +1,165 @@
+/* The Magic Blades service worker — the shell, cached so it opens at once and plays with no connection.
+   Lifted from Hacks (hacks/sw.js), the house pattern: it never takes over by itself, it answers "skip-waiting", and CACHE
+   carries the same number as TMB_VERSION in index.html. `node tools/validate.js --shell` writes the list below. */
+var CACHE = "tmb-v1";
+var SHELL = [
+  "./", "./index.html",
+  "./assets/fonts/alegreya-500.woff2",
+  "./assets/fonts/alegreya-500i.woff2",
+  "./assets/fonts/alegreya-sans-500.woff2",
+  "./assets/fonts/alegreya-sans-700.woff2",
+  "./assets/fonts/grenze-600.woff2",
+  "./assets/icons/apple-touch.png",
+  "./assets/icons/icon-192.png",
+  "./assets/icons/icon-512.png",
+  "./assets/icons/icon.svg",
+  "./assets/icons/maskable-512.png",
+  "./assets/map.webp",
+  "./assets/sounds/beep.mp3",
+  "./assets/sounds/buy.mp3",
+  "./assets/sounds/chop.mp3",
+  "./assets/sounds/crunch.mp3",
+  "./assets/sounds/debris1.mp3",
+  "./assets/sounds/deny.mp3",
+  "./assets/sounds/draw.mp3",
+  "./assets/sounds/explode.mp3",
+  "./assets/sounds/grab.mp3",
+  "./assets/sounds/hglass1.mp3",
+  "./assets/sounds/hmetal1.mp3",
+  "./assets/sounds/hmetal2.mp3",
+  "./assets/sounds/hmetal3.mp3",
+  "./assets/sounds/hstone1.mp3",
+  "./assets/sounds/hstone2.mp3",
+  "./assets/sounds/hstone3.mp3",
+  "./assets/sounds/hwood1.mp3",
+  "./assets/sounds/hwood2.mp3",
+  "./assets/sounds/punch.mp3",
+  "./assets/sounds/shield_break.mp3",
+  "./assets/sounds/shield_full.mp3",
+  "./assets/sounds/shield_hit.mp3",
+  "./assets/sounds/slice.mp3",
+  "./assets/sounds/slice2.mp3",
+  "./assets/sounds/splash.mp3",
+  "./assets/sounds/step1.mp3",
+  "./assets/sounds/step2.mp3",
+  "./assets/sounds/step3.mp3",
+  "./assets/sounds/step4.mp3",
+  "./assets/sounds/swood1.mp3",
+  "./assets/sounds/swood2.mp3",
+  "./assets/sounds/swood3.mp3",
+  "./assets/sounds/wade1.mp3",
+  "./assets/sounds/wade2.mp3",
+  "./assets/sounds/zap.mp3",
+  "./assets/textures/leaves.webp",
+  "./assets/textures/surfaces.webp",
+  "./assets/textures/surfaces_n.webp",
+  "./css/forge.css",
+  "./css/game.css",
+  "./css/touch.css",
+  "./js/arms.js",
+  "./js/audio.js",
+  "./js/beasts.js",
+  "./js/clock.js",
+  "./js/combat.js",
+  "./js/controls.js",
+  "./js/foes.js",
+  "./js/folk.js",
+  "./js/gfx.js",
+  "./js/hero.js",
+  "./js/input.js",
+  "./js/items.js",
+  "./js/magic/compile.js",
+  "./js/magic/fields.js",
+  "./js/magic/magicfx.js",
+  "./js/magic/parcels.js",
+  "./js/magic/primer.js",
+  "./js/magic/react.js",
+  "./js/magic/recognize.js",
+  "./js/magic/signs.js",
+  "./js/magic/substance.js",
+  "./js/main.js",
+  "./js/mesh.js",
+  "./js/movement.js",
+  "./js/net.js",
+  "./js/orient.js",
+  "./js/paint.js",
+  "./js/peer.js",
+  "./js/people.js",
+  "./js/pose.js",
+  "./js/quests.js",
+  "./js/save.js",
+  "./js/state.js",
+  "./js/story.js",
+  "./js/surfaces.js",
+  "./js/touch.js",
+  "./js/trade.js",
+  "./js/ui/forge.js",
+  "./js/ui/hud.js",
+  "./js/ui/icons.js",
+  "./js/ui/info.js",
+  "./js/ui/map.js",
+  "./js/ui/menus.js",
+  "./js/update.js",
+  "./js/util.js",
+  "./js/world/brush.js",
+  "./js/world/build.js",
+  "./js/world/cities.js",
+  "./js/world/flora.js",
+  "./js/world/geo.js",
+  "./js/world/lore.js",
+  "./js/world/places.js",
+  "./js/world/sky.js",
+  "./js/world/terrain.js",
+  "./js/world/tiles.js",
+  "./js/world/towns.js",
+  "./js/world/vista.js",
+  "./js/world/worker.js",
+  "./manifest.webmanifest",
+  "./vendor/build/three.module.min.js"
+];
+
+self.addEventListener("install", function (e) {
+  /* Deliberately no skipWaiting() here: a new build installs, parks itself
+     in "waiting", and takes over only when the page asks (the player
+     pressed Reload) or every tab of the old build has closed. Swapping code
+     out from under a journey is the failure this avoids.
+     cache: "reload" skips the HTTP cache, so a version's shell is never
+     assembled from files the previous deploy left there. */
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: "reload" }); }));
+  }));
+});
+
+self.addEventListener("message", function (e) {
+  if (e.data === "skip-waiting") self.skipWaiting();
+});
+
+self.addEventListener("activate", function (e) {
+  e.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.map(function (k) { return k === CACHE ? null : caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+
+self.addEventListener("fetch", function (e) {
+  var req = e.request;
+  if (req.method !== "GET") return;
+  var url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  /* Cache first, never refreshed behind the page's back: a version is
+     replaced whole, by the install above, or not at all. */
+  e.respondWith(
+    caches.match(req, { ignoreSearch: true }).then(function (hit) {
+      if (hit) return hit;
+      return fetch(req).then(function (res) {
+        if (res && res.ok && res.type === "basic") {
+          var copy = res.clone();
+          caches.open(CACHE).then(function (c) { c.put(req, copy); });
+        }
+        return res;
+      }).catch(function () {
+        if (req.mode === "navigate") return caches.match("./index.html");
+        return Response.error();
+      });
+    })
+  );
+});

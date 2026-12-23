@@ -1,11 +1,11 @@
 /* ============================================================
-   Hacks — noticing that a new version exists
+   The Magic Blades — noticing that a new version exists
 
-   Lifted from Magic Sandbox (magic_sandbox/js/update.js), which lifted it
-   from RouteCast (routecast/static/js/update.js) — one shape, on purpose, so
+   Lifted from Hacks (hacks/js/update.js), by way of Magic Sandbox
+   and RouteCast (routecast/static/js/update.js) — one shape, on purpose, so
    every service worker in this repository answers the same "skip-waiting".
-   Changes from Magic Sandbox: MS_VERSION becomes HK_VERSION, and the
-   question asked before reloading is about a match in progress.
+   Changes from Hacks: the version's name, and applying an update keeps the
+   journey first, so the question asked is only about co-op.
 
    How an update is noticed
    ------------------------
@@ -18,7 +18,7 @@
    -----------------
    One dismissible bar at the top, and a version line in Settings with a
    manual "Check for updates". A new build never takes over by itself; if a
-   match is in progress, reloading is confirmed first.
+   friend is with you, reloading is confirmed first.
    ============================================================ */
 
 const CHECK_MS = 30 * 60 * 1000;
@@ -30,7 +30,7 @@ let reg = null, ready = false, reloading = false, hadController = false;
 let lastCheckAt = 0, dismissed = false, onState = null, busy = () => false;
 const el = (id) => document.getElementById(id);
 
-export function version() { return window.HK_VERSION || "?"; }
+export function version() { return window.TMB_VERSION || "?"; }
 
 function fire() { if (typeof onState === "function") { try { onState(state()); } catch (e) {} } }
 function render() {
@@ -111,8 +111,8 @@ export function init(registration, isBusy) {
 export function checkNow() { return check(true); }
 
 export function apply() {
-  // Reloading leaves the match you are in; your hacks, binds and settings are kept.
-  if (busy() && !window.confirm("Reloading leaves the match you are in. Your hacks, binds and settings are kept. Update now?")) return;
+  // main.js keeps the journey as it answers; only a friend's company is lost
+  if (busy() && !window.confirm("Your journey is saved, but updating will part you from your friend. Update now?")) return;
   doApply();
 }
 
