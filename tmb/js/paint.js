@@ -51,7 +51,7 @@ C.lights_lambert_pars_fragment = C.lights_lambert_pars_fragment.replace("float d
   #endif`);
 
 const patch = (o) => (sh) => {
-  const cel = o.cel == null ? !!o.local : o.cel > 0.5;
+  const cel = o.cel == null ? !!(o.local || o.map) : o.cel > 0.5, folk = !!(o.local || o.map);
   Object.assign(sh.uniforms, { uTime: U.time, sunDir: U.sunDir, glowCol: U.glowCol, fogFar: U.fogFar, uNight: U.night, uWind: U.wind, uMe: U.me, clip0: U.clip0, clip1: U.clip1, uRain: U.rainy, uTint: o.tint || val(new THREE.Vector4(0, 0, 0, 0)), uFade: o.fade || val(1), uCloudy: U.cloudy, groundTex: U.ground }, TEXU);
   sh.uniforms.fogColor = U.fogColor;
   sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
@@ -97,6 +97,10 @@ const patch = (o) => (sh) => {
       ${o.foot ? `if (vWorld.x > clip0.x && vWorld.z > clip0.y && vWorld.x < clip0.z && vWorld.z < clip0.w) { float up = vWorld.y - texelFetch(groundTex, ivec2(floor(vWorld.xz * 0.5 + 0.5)) & 511, 0).r; float f = up > -1.5 ? smoothstep(0.0, 1.7, up + (vn(vWorld.xz * 1.7 + vWorld.y) - 0.5) * 0.7) : 1.0; float under = smoothstep(0.2, -0.7, wn.y) * 0.25; reflectedLight.directDiffuse *= mix(0.8, 1.0, f); reflectedLight.indirectDiffuse *= mix(0.6, 1.0, f) * (1.0 - under); }` : ""}`)
     .replace("#include <fog_fragment>", "")
     .replace("#include <opaque_fragment>", `
+      ${folk ? `{ // people out of the sun: less of the sky's violet than the land takes, and skin goes to peach, never to grey
+        diffuseColor.rgb = max(diffuseColor.rgb, 0.0); vec3 ind = max(reflectedLight.indirectDiffuse, 0.0), W = vec3(0.33); float am = min(dot(ind, W) / max(dot(diffuseColor.rgb, W), 0.004), 1.0), gr = diffuseColor.g / max(diffuseColor.r, 1e-3), br = diffuseColor.b / max(diffuseColor.r, 1e-3);
+        float skin = smoothstep(0.95, 0.86, gr) * smoothstep(0.24, 0.34, gr) * smoothstep(0.1, 0.18, br) * smoothstep(0.02, 0.1, gr - br) * step(abs(vAux.z), 0.5), day = 1.0 - uNight * 0.55;
+        vec3 warm = diffuseColor.rgb * am * mix(vec3(1.2, 1.12, 1.1), vec3(1.95, 1.36, 1.14), skin); outgoingLight += (warm - ind) * mix(0.6, 1.0, skin) * day; }` : ""}
       vec3 V = normalize(vViewPosition), Nn = normalize(normal); float rim = 1.0 - max(dot(V, Nn), 0.0);
       vec3 L = normalize((viewMatrix * vec4(sunDir, 0.0)).xyz); float toSun = smoothstep(-0.3, 0.7, dot(L, Nn));
       #ifdef CEL

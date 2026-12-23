@@ -66,6 +66,7 @@ var SHELL = [
   "./assets/ui/wood.webp",
   "./css/forge.css",
   "./css/game.css",
+  "./css/skin.css",
   "./css/touch.css",
   "./js/arms.js",
   "./js/audio.js",

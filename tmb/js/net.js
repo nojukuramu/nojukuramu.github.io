@@ -13,7 +13,7 @@
  * should be. */
 import "./peer.js";
 import { S, emit, on } from "./state.js"; import { living, gone } from "./combat.js"; import { suffer, storedIn } from "./magic/react.js"; import * as par from "./magic/parcels.js"; import { bareNode } from "./magic/compile.js"; import { normal, NOTHING, substance } from "./magic/substance.js";
-import * as foes from "./foes.js"; import { hero, stats, outfit, armFigure, shoot, moveTo } from "./hero.js"; import { makeFigure, defaultLook } from "./people.js"; import { pose, SWINGS } from "./pose.js"; import { clean as cleanItem, SLOTS } from "./items.js"; import { LUNGE, HOOK } from "./movement.js";
+import * as foes from "./foes.js"; import { hero, stats, outfit, armFigure, shoot, moveTo } from "./hero.js"; import { makeFigure, cleanLook } from "./people.js"; import { pose, SWINGS } from "./pose.js"; import { clean as cleanItem, SLOTS } from "./items.js"; import { LUNGE, HOOK } from "./movement.js";
 import { showCircle } from "./magic/magicfx.js"; import { scene } from "./gfx.js"; import { clamp, damp, turnTo, wrapA } from "./util.js";
 
 const NET = () => window.TMBN.net, VERSION = () => String(window.TMB_VERSION || "?"), MAX = 3, REACH = 160, GRACE = 20000;
@@ -29,7 +29,6 @@ function send(m, except) { if (!link) return; if (S.net.role === "guest") link.s
 /* ---------------------------------------------------------------
    A friend's body
    --------------------------------------------------------------- */
-function cleanLook(l) { const d = defaultLook(); l = l || {}; return { body: num(l.body, 0, 1, d.body), skin: num(l.skin, 0, 5, 1) | 0, hair: num(l.hair, 0, 7, 0) | 0, hairCol: num(l.hairCol, 0, 9, 2) | 0, eye: num(l.eye, 0, 6, 0) | 0, tall: num(l.tall, 0.85, 1.15, 1) }; }
 function cleanEq(e) { const o = {}; for (const s of SLOTS) { const i = e && cleanItem(e[s]); if (i) { delete i.page; o[s] = i; } } return o; }
 const myGear = () => { const e = {}; for (const s of SLOTS) if (hero.eq[s]) { e[s] = Object.assign({}, hero.eq[s]); delete e[s].page; } return e; };
 const hello = () => ({ t: "hello", v: VERSION(), k: key, name: hero.name, look: hero.look, eq: myGear(), lvl: hero.lvl, s: snap() });

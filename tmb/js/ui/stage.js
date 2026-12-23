@@ -11,7 +11,7 @@ function build() {
 /** Draw `root` as seen from `eye` towards `at` (both in the world) onto a 2D canvas. It goes back where it was after. */
 function shoot(root, c, eye, at, fov) {
   if (!set) build(); const r = gfx.renderer, w = c.width, hh = c.height, id = w + "x" + hh; let t = targets.get(id);
-  if (!t) { t = { rt: new THREE.WebGLRenderTarget(w, hh, { samples: 4 }), px: new Uint8Array(w * hh * 4), im: new ImageData(w, hh) }; t.rt.texture.colorSpace = THREE.SRGBColorSpace; t.rt.isXRRenderTarget = true; /* the one switch that makes three film-develop a target as it does the screen */ targets.set(id, t); }
+  if (!t) { t = { rt: new THREE.WebGLRenderTarget(w, hh, { samples: 4 }), px: new Uint8Array(w * hh * 4), im: new ImageData(w, hh) }; t.rt.texture.colorSpace = THREE.SRGBColorSpace; t.rt.texture.internalFormat = "RGBA8"; /* or its smoothed copy is another format, and will not resolve */ t.rt.isXRRenderTarget = true; /* the one switch that makes three film-develop a target as it does the screen */ targets.set(id, t); }
   const home = root.parent, vis = root.visible, night = U.night ? U.night.value : 0, prev = r.getRenderTarget(), al = r.getClearAlpha(), sh = r.shadowMap.enabled, auto = r.shadowMap.autoUpdate; r.getClearColor(clearWas);
   set.add(root); root.visible = true; if (U.night) U.night.value = 0; cam.fov = fov || 30; cam.aspect = w / hh; cam.position.copy(eye); cam.lookAt(at); cam.updateProjectionMatrix(); key.position.copy(eye).add(V.set(1.6, 2.4, 0)); key.target.position.copy(at); key.target.updateMatrixWorld(); r.shadowMap.autoUpdate = false;
   try { r.setRenderTarget(t.rt); r.setClearColor(0, 0); r.clear(); r.render(set, cam); r.readRenderTargetPixels(t.rt, 0, 0, w, hh, t.px); }
@@ -23,7 +23,7 @@ export function dropTargets() { for (const t of targets.values()) t.rt.dispose()
 /* ---------------- things ---------------- */
 const kept = new Map(), queue = []; let dummy = null, busy = false; const T = 112;
 /* Where on a body each piece is: height looked at, how much of it, and from where. */
-const LOOK = { head: [1.6, 0.62, 0.5], chest: [1.16, 0.95, 0.45], hands: [0.88, 0.62, 1.0], feet: [0.24, 0.72, 0.7], cloak: [0.95, 1.75, 2.75] };
+const LOOK = { head: [1.6, 0.62, 0.5], chest: [1.16, 0.95, 0.45], hands: [0.88, 0.5, 0.9], feet: [0.24, 0.72, 0.7], cloak: [0.95, 1.75, 2.75] };
 function take(item) {
   const c = h("canvas"); c.width = c.height = T; const l = lookOf(item), slot = BASE[item.k].slot;
   if (slot === "weapon" || slot === "second") {
@@ -35,15 +35,15 @@ function take(item) {
     m.traverse((o) => { if (o.material) o.material.dispose(); });
   } else {
     const gear = { [slot]: l }; if (!dummy) { dummy = makeFigure(Object.assign(defaultLook(), { hair: 7 }), gear); } else dummy.dress(gear); dummy.anim = null; pose(dummy, { speed: 0, ground: true, wind: 0 }, 0.4); dummy.root.rotation.y = 0; dummy.root.updateMatrixWorld(true);
-    const [y, w, a] = LOOK[slot], x = slot === "hands" ? 0.26 : 0, at = new THREE.Vector3(x, y, 0), d = w * 1.95; shoot(dummy.root, c, new THREE.Vector3(x + Math.sin(a) * d, y + d * 0.12, -Math.cos(a) * d), at, 30);
+    const [y, w, a] = LOOK[slot], at = new THREE.Vector3(0, y, 0), d = w * 1.95; if (slot === "hands") { dummy.bones[10].getWorldPosition(at); at.lerp(dummy.bones[9].getWorldPosition(new THREE.Vector3()), 0.35); } const x = at.x, z = at.z; shoot(dummy.root, c, new THREE.Vector3(x + Math.sin(a) * d, at.y + d * 0.12, z - Math.cos(a) * d), at, 30);
   }
   return c.toDataURL("image/webp", 0.86);
 }
 const idOf = (i) => i.k + JSON.stringify(lookOf(i));
-function work() { busy = false; const t0 = performance.now(); while (queue.length && performance.now() - t0 < 7) { const [id, item, im] = queue.shift(); if (!im.isConnected) continue; let u = kept.get(id); if (!u) { try { u = take(item); } catch (e) { console.warn("[tmb] no picture of " + item.k, e.message); u = "none"; } if (kept.size > 260) kept.delete(kept.keys().next().value); kept.set(id, u); } if (u !== "none") { im.innerHTML = `<img alt="" src="${u}">`; im.classList.add("in"); } } if (queue.length) next(); }
+function work() { busy = false; const t0 = performance.now(); while (queue.length && performance.now() - t0 < 7) { const [id, item, im] = queue.shift(); if (!im.isConnected) continue; let u = kept.get(id); if (!u) { try { u = take(item); } catch (e) { console.warn("[tmb] no picture of " + item.k, e.message); u = "none"; } if (kept.size > 260) kept.delete(kept.keys().next().value); kept.set(id, u); } const fill = (e) => { if (u !== "none") { e.innerHTML = `<img alt="" src="${u}">`; e.classList.add("got"); } }; fill(im); for (let i = queue.length; i--;) if (queue[i][0] === id) fill(queue.splice(i, 1)[0][2]); } if (queue.length) next(); }
 function next() { if (!busy) { busy = true; requestAnimationFrame(work); } }
 /** The picture of an item: its glyph now, its portrait as soon as there is one. */
-export function thumb(item) { const id = idOf(item), u = kept.get(id), s = h("span", "pic" + (u && u !== "none" ? " in still" : ""), u && u !== "none" ? `<img alt="" src="${u}">` : itemIcon(item.k)); if (!u && gfx.renderer) { queue.push([id, item, s]); next(); } return s; }
+export function thumb(item) { const id = idOf(item), u = kept.get(id), s = h("span", "pic" + (u && u !== "none" ? " got still" : ""), u && u !== "none" ? `<img alt="" src="${u}">` : itemIcon(item.k)); if (!u && gfx.renderer) { queue.push([id, item, s]); next(); } return s; }
 
 /* ---------------- people ---------------- */
 /** Head and shoulders of somebody standing in the world. False if there is nobody to draw. */

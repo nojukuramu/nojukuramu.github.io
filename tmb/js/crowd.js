@@ -131,7 +131,8 @@ export function update(dt, px, pz, me, spare, may) {
   for (const [id, w] of towns) { const p = w.t.p, d = Math.hypot(p.x - px, p.z - pz) - p.r; if (d > 45) continue; if (!w.T) { if (w.t.walks && w.t.walks.nodes && w.t.walks.nodes.length > 7) w.T = town(w.t, w.t.walks); if (!w.T && !w.dud) { w.work = w.work || net(w.t); const r = w.work.next(); if (r.done) { w.work = null; w.T = town(w.t, r.value); if (!w.T) w.dud = true; } } if (!w.T) continue; } here.push(w); void id; }
   if (may && here.length) { const w = here[turn % here.length], hr = hourOf(), most = Math.min(spare, Math.round(room() * SIZE[w.t.p.t] * { morning: 0.95, day: 0.9, evening: 1, night: 0.38 }[hr] * (S.weather.rain > 0.4 ? 0.6 : 1))); quota = most; if (w.next) { const q = w.next, K = KINDS[q.kind], b = person(q.kind, q.n, w, q.lead, q.i); if (!q.lead) q.lead = b; (q.lead.pack = q.lead.pack || []).push(b); q.i++; built = true; if (q.i >= (K.n || 1)) w.next = null; } else if (people.length < most) arrive(w, px, pz); critters(w, px, pz); }
   chat(dt); const cx = -Math.sin(S.view.yaw), cz = -Math.cos(S.view.yaw);
-  for (let i = people.length - 1; i >= 0; i--) { const b = people[i], d = Math.hypot(b.x - px, b.z - pz); if (d > 78 && !b.keep || b.pi === 0 && !b.path && d > 32 && people.length > quota * 1.15) { drop(b); continue; }   // home for the night live(b, dt, d, me, cx, cz); }
+  for (let i = people.length - 1; i >= 0; i--) { const b = people[i], d = Math.hypot(b.x - px, b.z - pz); if (d > 78 && !b.keep || b.pi === 0 && !b.path && d > 32 && people.length > quota * 1.15) { drop(b); continue; }   // home for the night
+    live(b, dt, d, me, cx, cz); }
   flutter(dt, px, pz); haul(dt); return built;
 }
 function live(b, dt, d, me, cx, cz) {

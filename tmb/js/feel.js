@@ -22,7 +22,7 @@ const inkOf = (b, h) => { const v = storedIn(b, "weapon"); return v ? substance(
 
 /* ---------------- rings on the ground, and off a wall ---------------- */
 const rings = []; let rgeo = null;
-export function shock(x, y, z, nx, ny, nz, r, col, secs) { rgeo = rgeo || new THREE.RingGeometry(0.8, 1, 40); const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; const m = new THREE.Mesh(rgeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.6), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.position.set(x + nx * 0.06, y + ny * 0.06, z + nz * 0.06); m.lookAt(x + nx + 1e-4, y + ny, z + nz); m.scale.setScalar(0.1); m.renderOrder = 13; scene.add(m); rings.push({ m, r, t: 0, secs: secs || 0.38 }); }
+export function shock(x, y, z, nx, ny, nz, r, col, secs) { rgeo = rgeo || new THREE.RingGeometry(0.93, 1, 56); const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; const m = new THREE.Mesh(rgeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(1.6), transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.position.set(x + nx * 0.06, y + ny * 0.06, z + nz * 0.06); m.lookAt(x + nx + 1e-4, y + ny, z + nz); m.scale.setScalar(0.1); m.renderOrder = 13; scene.add(m); rings.push({ m, r, t: 0, secs: secs || 0.38 }); }
 
 /* ---------------- dust ---------------- */
 let soil = [0.6, 0.52, 0.4], soilT = -1; function soilAt(x, z) { if (Math.abs(S.time - soilT) > 0.4) { soilT = S.time; const c = ground(x, z, height(x, z), 1).c; soil = [c[0] * 0.55 + 0.25, c[1] * 0.42 + 0.25, c[2] * 0.4 + 0.2].map((v) => Math.pow(v, 1.7)); } return soil; }
@@ -50,5 +50,5 @@ export function update(dt) {
   }
   const live = new Set(); for (const b of S.foes) { live.add(b.id); const f = b.fig, h = f && !f.beast && f.hold && f.hold.R, m = b.move; if (Math.abs(b.x - S.cam.x) + Math.abs(b.z - S.cam.z) > 45) continue; if (h && LEN[h.userData.kind]) { const cut = !!m && !b.dead && !m[0].startsWith("cast") && b.mt > m[2] * 0.92 && b.mt < m[2] + 0.2; if (cut || ribbons.has(b.id)) { const e = edge(h); lay(b.id, e[0], e[1], cut, 0xff9a78, dt); } } if (f.footfall) { if (Math.hypot(b.vx, b.vz) > 4 && b.ground) dust(b.x, b.y, b.z, 0.8, 0.4, 0.12); f.footfall = 0; } }
   for (const k of [...ribbons.keys()]) if (!k.startsWith("me") && !live.has(k)) unlay(k);
-  for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const u = r.t / r.secs; if (u >= 1) { scene.remove(r.m); r.m.material.dispose(); rings.splice(i, 1); continue; } r.m.scale.setScalar(r.r * (1 - (1 - u) ** 3) + 0.01); r.m.material.opacity = 0.75 * (1 - u) ** 1.6; }
+  for (let i = rings.length - 1; i >= 0; i--) { const r = rings[i]; r.t += dt; const u = r.t / r.secs; if (u >= 1) { scene.remove(r.m); r.m.material.dispose(); rings.splice(i, 1); continue; } r.m.scale.setScalar(r.r * (1 - (1 - u) ** 3) + 0.01); r.m.material.opacity = 0.6 * (1 - u) ** 1.8; }
 }

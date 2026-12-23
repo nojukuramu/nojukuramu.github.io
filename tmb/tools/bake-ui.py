@@ -25,7 +25,7 @@ def paper(s):
     base = np.array([.925, .872, .765]) * c * (1 + (f - 1) * .55); age = np.clip(-st * .04 + .02, 0, .15)[..., None]; return base * (1 - age * np.array([.55, 1.05, 1.9]))
 PAPER = paper(S); save(PAPER, "paper", 72)
 def leather(s, tint, src="fabric_leather_02"): a = scan(src, s); a = np.roll(a, s // 4, 1) if src == "fabric_leather_02" else a; g = 1 + (flat(grey(a), 24) - 1) * 1.25; return np.array(tint) * g
-LEATHER = leather(S, [.235, .135, .092], "leather_white"); g2 = 1 + (flat(grey(scan("Metal007", S)), 40) - 1) * .5; LEATHER = LEATHER * (1 + (LEATHER / LEATHER.mean((0, 1)) - 1) * 1.6) * g2; save(LEATHER, "leather", 62)
+LEATHER = leather(S, [.235, .135, .092], "leather_white"); g2 = 1 + (flat(grey(scan("Metal007", S)), 40) - 1) * .5; LEATHER = LEATHER * (1 + (LEATHER / LEATHER.mean((0, 1)) - 1) * 2.8) * g2; save(LEATHER, "leather", 82)
 w = scan("dark_wooden_planks", S); save(np.clip((w * np.array([1.05, .84, .64])) ** 1.12, 0, 1), "wood", 58)
 
 """---- relief ----"""

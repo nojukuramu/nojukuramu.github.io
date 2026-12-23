@@ -42,6 +42,7 @@ const LAND = `{ vec4 q = vSplat; vec2 q2 = vSplat2; float dd = length(vWorld - c
   else {
     float fine = vn(vWorld.xz * 1.9), fray = (fine - 0.5) * 0.5 + (vn(vWorld.xz * 6.3) - 0.5) * 0.24; vec3 rp = vec3(vWorld.x * 0.8 - vWorld.z * 0.6, vWorld.y, vWorld.x * 0.6 + vWorld.z * 0.8) * 0.37, rx = vec3(tdx.x * 0.8 - tdx.z * 0.6, tdx.y, tdx.x * 0.6 + tdx.z * 0.8) * 0.37, ry = vec3(tdy.x * 0.8 - tdy.z * 0.6, tdy.y, tdy.x * 0.6 + tdy.z * 0.8) * 0.37;
     float rock = smoothstep(0.36, 0.58, q.y + fray), road = smoothstep(0.32, 0.6, q.w + fray * 1.3), sand = smoothstep(0.3, 0.7, q.z + fray), soil = smoothstep(0.35, 0.75, q.x + fray), town = smoothstep(0.4, 0.55, q2.x + fray * 0.8), snow = smoothstep(0.3, 0.7, q2.y + fray);
+    rock *= 1.0 - smoothstep(0.62, 0.8, wn.y + fray * 0.3) * 0.85 * (1.0 - snow); // turf holds on where the slope lets it
     if (rock < 0.99) { float two = smoothstep(0.35, 0.65, big); if (two < 0.99) c = lay(0.0, vWorld, tdx, tdy, upN, 0.5); if (two > 0.01) c = mix(c, lay(0.0, rp, rx, ry, upN, 0.35), two); vec3 g = c;
       if (soil > 0.01) c = mix(c, lay(18.0, vWorld, tdx, tdy, upN, 0.6), soil); if (sand > 0.01) c = mix(c, lay(4.0, vWorld, tdx, tdy, upN, 0.6), sand);
       if (road > 0.01) { vec3 r = lay(5.0, vWorld, tdx, tdy, upN, 0.8); float ruts = smoothstep(0.75, 0.95, q.w) * 0.12; c = mix(c, r * (1.0 - ruts * vn(vWorld.xz * 0.7)), smoothstep(0.25, 0.75, road + (dot(r, vec3(0.33)) - dot(g, vec3(0.33))) * 0.35)); }

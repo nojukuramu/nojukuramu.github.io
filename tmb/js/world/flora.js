@@ -18,7 +18,7 @@ import { on } from "../state.js";
 import { groundTex, TEX, away } from "./terrain.js";
 import { box } from "./brush.js";
 import { L, TEXU } from "../surfaces.js";
-import { mulberry, hashStr } from "../util.js";
+import { mulberry, hashStr, TAU } from "../util.js";
 
 const BARK = { oak: 0x6a4b35, round: 0x73543c, birch: 0xe6e0d4, willow: 0x5d5340, pine: 0x5b4032, gold: 0x8a6a4a, dead: 0x4a4048, dark: 0x3a3036 };
 const LEAF = { oak: [0x5fae3c, 0x2f7a35], round: [0x86c24a, 0x3f8f3e], birch: [0xa9cf5a, 0x5da046], willow: [0x7dbb6a, 0x3c7f55], pine: [0x3f8a56, 0x1f5446], gold: [0xffd24a, 0xd98a2e], dead: [0x6b5a72, 0x3c3046], dark: [0x4f6a5a, 0x26383f] };
@@ -75,6 +75,7 @@ function small(kind) {
 
 /* ---------------- standing them up ---------------- */
 const NEAR = {}, HALF = {}, FAR = {}, FAR_COL = {};
+export const leafShadow = () => shadowMat;
 let matFarStone, shadowMat, matTree, matFar, matStone, matSmall;
 export function init() {
   matTree = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true }); matFar = paint({ far: true, rim: 0.2, leaf: true, double: true, pick: true }); matFarStone = paint({ far: true }); matStone = paint({ local: false }); matSmall = paint({ sway: 0.2, double: true, rim: 0.2, leaf: true });
@@ -116,20 +117,42 @@ function uproot(c) { for (const m of c.plants || []) { scene.remove(m); if (m.us
 let world = null; export const setWorld = (w) => { world = w; };
 
 /* ---------------- grass ---------------- */
-let grass = null;
+let grass = null, blooms = null;
+/* A flower stands where a blade would: the same wrapping patch and the same wind, but its own stalk and five petals. They come
+   in drifts, four to seven centimetres across, and shrink away under the camera, where one would fill the screen. */
+const FLOWER = `float drift = vn2(w * 0.16) * 0.65 + vn2(w * 0.55 + 7.0) * 0.35, keep = step(0.62 - mead * 0.12, drift) * step(0.45, g.g) * smoothstep(1.3, 2.8, length(vec3(w.x, g.r + 0.3, w.y) - cameraPosition)) * fade;
+          float up = (0.24 + off.z * 0.2) * smoothstep(0.4, 0.8, g.g) * (1.0 - press * 0.6), size = (0.021 + 0.014 * off.w) * keep * (1.0 + d * 0.012); vec2 tip2 = lean * 0.07 + blow * up * 0.9; float ca = cos(a), sa = sin(a);
+          float hue = fract(floor(vn2(w * 0.05 + 3.0) * 5.0) * 0.37 + step(0.85, off.w) * 0.3); vec3 pet = hue < 0.3 ? vec3(0.9, 0.88, 0.8) : hue < 0.5 ? vec3(0.9, 0.6, 0.1) : hue < 0.75 ? vec3(0.4, 0.36, 0.8) : vec3(0.82, 0.3, 0.42);
+          vec3 q3 = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca); q3.xz += (lean * 0.5) * -q3.y; q3.y += dot(q3.xz, lean) * 0.5;
+          if (color.r < 0.5) { transformed = vec3(w.x, g.r - 0.02, w.y) + vec3(position.x * ca * 0.004, 0.0, position.x * sa * 0.004) * (1.0 + d * 0.1) + vec3(tip2.x, up, tip2.y) * vec3(t * t, t, t * t); vColor = soil * 1.1; }
+          else { transformed = vec3(w.x + tip2.x, g.r - 0.02 + up, w.y + tip2.y) + q3 * size; vColor = color.g < 0.5 ? vec3(0.85, 0.5, 0.06) : pet * color.b; }
+          if (keep < 0.05) transformed = vec3(0.0, -999.0, 0.0);`;
+function flowerGeo(g) {
+  const p = [], c = [], ix = [], v = (x, y, z, r, gg, b) => (p.push(x, y, z), c.push(r, gg, b), p.length / 3 - 1);
+  ix.push(v(-1, 0, 0, 0, 1, 1), v(1, 0, 0, 0, 1, 1), v(0, 1, 0, 0, 1, 1));
+  for (let k = 0; k < 5; k++) { const A = k / 5 * TAU, at = (r, o, y, b) => v(Math.cos(A + o) * r, y, Math.sin(A + o) * r, 1, 1, b), q = at(0.12, 0, 0, 0.62), l = at(0.72, -0.46, 0.2, 0.95), m = at(1, 0, 0.26, 1.12), n = at(0.72, 0.46, 0.2, 0.95); ix.push(q, l, m, q, m, n); }
+  const o = v(0, 0.24, 0, 1, 0, 1), r = [0, 1, 2, 3].map((i) => v(Math.cos(i * 1.571) * 0.26, 0.12, Math.sin(i * 1.571) * 0.26, 1, 0, 1)); for (let i = 0; i < 4; i++) ix.push(o, r[i], r[(i + 1) % 4]);
+  g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute("aux", new THREE.Float32BufferAttribute(new Array(p.length).fill(0), 3)); g.setIndex(ix);
+}
 function makeGrass() {
-  if (grass) { scene.remove(grass); grass.geometry.dispose(); grass.material.dispose(); grass = null; }
+  for (const m of [grass, blooms]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+  grass = blooms = null;
   if (!Q.grass) return;
-  const S2 = Q.grass > 1 ? 118 : Q.grass > 0.5 ? 96 : 72, n = Math.floor(S2 * S2 * 11 * Math.min(1.2, Q.grass)), g = new THREE.InstancedBufferGeometry(), rnd = mulberry(9);
-  // a blade: two segments and a tip
+  grass = patch(Q.grass > 1 ? 118 : Q.grass > 0.5 ? 96 : 72, 11 * Math.min(1.2, Q.grass), false); blooms = patch(Q.grass > 1 ? 72 : 56, 2.2 * Math.min(1.2, Q.grass), true);
+}
+/** One patch, so wide, so many to the square metre. */
+function patch(S2, thick, flower) {
+  const n = Math.floor(S2 * S2 * thick), g = new THREE.InstancedBufferGeometry(), rnd = mulberry(flower ? 23 : 9);
+  if (flower) flowerGeo(g); else { // a blade: two segments and a tip
   g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -0.72, 0.5, 0, 0.72, 0.5, 0, 0, 1, 0], 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(15).fill(1), 3)); g.setAttribute("aux", new THREE.Float32BufferAttribute(new Array(15).fill(0), 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]);
+  g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(15).fill(1), 3)); g.setAttribute("aux", new THREE.Float32BufferAttribute(new Array(15).fill(0), 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]); }
   const off = new Float32Array(n * 4); for (let i = 0; i < n; i++) { off[i * 4] = rnd() * S2; off[i * 4 + 1] = rnd() * S2; off[i * 4 + 2] = rnd(); off[i * 4 + 3] = rnd(); }
   g.setAttribute("off", new THREE.InstancedBufferAttribute(off, 4)); g.instanceCount = n; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   const m = paint({ double: true, rim: 0, lawn: true, cel: 0 }), prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
     prev(sh); sh.uniforms.ground = { value: groundTex }; sh.uniforms.eye = U.eye;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nattribute vec4 off; uniform sampler2D ground; uniform vec3 eye;
+      float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float vn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + 1.0), f.x), f.y); }
       vec4 gt(ivec2 c) { return texelFetch(ground, c & ${TEX - 1}, 0); }
       vec4 lay(vec2 w) { vec2 p = w * 0.5, b = floor(p), f = p - b; ivec2 c = ivec2(b); vec4 a = gt(c), x = gt(c + ivec2(1, 0)), z = gt(c + ivec2(0, 1)); float h = a.r + (x.r - a.r) * f.x + (z.r - a.r) * f.y;
         if (f.x + f.y > 1.0) { float d = gt(c + 1).r; h = d + (z.r - d) * (1.0 - f.x) + (x.r - d) * (1.0 - f.y); } return vec4(h, mix(mix(a.g, x.g, f.x), z.g, f.y * 0.5), a.b, a.a); }`)
@@ -142,8 +165,8 @@ function makeGrass() {
           vec2 bend = (lean * (0.15 + 0.35 * off.z) + blow) * t * t * tall * 1.1 + away / max(md, 0.05) * press * t * 0.45;
           transformed = vec3(w.x, g.r - 0.03, w.y) + vec3(side.x * position.x * wide, t * tall * (1.0 - press * 0.65), side.y * position.x * wide) + vec3(bend.x, -dot(bend, bend) * 0.5, bend.y); if (tall < 0.03) transformed = vec3(0.0, -999.0, 0.0);
           float pk = g.b; vec3 soil = vec3(floor(pk / 4096.0), floor(mod(pk, 4096.0) / 64.0), mod(pk, 64.0)) / 63.0; soil = pow(soil, vec3(2.1)); float mead = sin(w.x * 0.031 + 2.0) * sin(w.y * 0.027) * 0.5 + 0.5, dry = smoothstep(0.55, 0.95, fract(off.z * 7.3 + mead * 0.5)); vec3 tip = soil * mix(vec3(1.45, 1.42, 0.95), vec3(1.95, 1.55, 0.8), dry * 0.7) + vec3(0.015, 0.03, 0.0); vColor = mix(soil * 0.98, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z);
-          if (fract(off.z * 31.7) > 0.975 - mead * 0.035 && g.g > 0.5 && d < ${(S2 * 0.4).toFixed(1)}) { float hue = fract(floor(w.x * 0.045) * 0.37 + floor(w.y * 0.045) * 0.61 + off.w * 0.3); vec3 pet = hue < 0.3 ? vec3(0.95, 0.93, 0.85) : hue < 0.55 ? vec3(0.95, 0.68, 0.12) : hue < 0.8 ? vec3(0.42, 0.34, 0.86) : vec3(0.9, 0.3, 0.42); float bloom = step(0.4, t); vColor = mix(soil * 1.1, pet, bloom); transformed.xz += side * position.x * wide * bloom * (t < 0.9 ? 1.7 : 0.0); transformed.y += tall * 0.12 * t; } }`);
+          ${flower ? FLOWER : ""} }`);
   };
-  m.customProgramCacheKey = () => "grass" + S2;
-  grass = new THREE.Mesh(g, m); grass.frustumCulled = false; grass.receiveShadow = Q.shadow > 1024; scene.add(grass);
+  m.customProgramCacheKey = () => (flower ? "bloom" : "grass") + S2;
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = Q.shadow > 1024; scene.add(o); return o;
 }

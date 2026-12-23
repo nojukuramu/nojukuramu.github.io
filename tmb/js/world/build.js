@@ -18,18 +18,33 @@ import { VISTA } from "./vista.js";
 
 export const STONE = 0x9c948a, DARK = 0x6f6a68, WARM = 0xffcf7a;
 
-/* Geo with the sums written out: a city is a third of a million vertices, all of them only turned and moved. */
+/* Geo for places: a city is a third of a million vertices, all of them only turned and moved, so the sums are written out and
+ * they go straight into the arrays the card will want. Round things are made by Geo itself, on the side, and copied over. */
+const side = new Geo();
 class Quick extends Geo {
+  constructor() { super(); this.count = this.ni = 0; this.cap = this.icap = 0; this.p = this.n = this.c = this.a = new Float32Array(0); this.i = new Uint32Array(0); }
+  get empty() { return !this.ni; }
   at(m) { this.m = m; this.e = m ? m.elements : null; return this; }
+  room() { this.cap = Math.max(1024, this.cap * 2); for (const k of ["p", "n", "c", "a"]) { const o = new Float32Array(this.cap * 3); o.set(this[k]); this[k] = o; } if (this.uv) { const o = new Float32Array(this.cap * 2); o.set(this.uv); this.uv = o; } }
+  more() { this.icap = Math.max(1536, this.icap * 2); const o = new Uint32Array(this.icap); o.set(this.i); this.i = o; }
   v(x, y, z, nx, ny, nz, c) {
     const e = this.e; if (e) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; const A = e[0] * nx + e[4] * ny + e[8] * nz, B = e[1] * nx + e[5] * ny + e[9] * nz; nz = e[2] * nx + e[6] * ny + e[10] * nz; nx = A; ny = B; }
-    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(c[0], c[1], c[2]); this.a.push(this.glow, this.shine, this.lay); if (this.uv) this.uv.push(0, 0); return this.p.length / 3 - 1;
+    if (this.count >= this.cap) this.room(); const k = this.count++, i = k * 3, p = this.p, n = this.n, q = this.c, a = this.a; p[i] = x; p[i + 1] = y; p[i + 2] = z; n[i] = nx; n[i + 1] = ny; n[i + 2] = nz; q[i] = c[0]; q[i + 1] = c[1]; q[i + 2] = c[2]; a[i] = this.glow; a[i + 1] = this.shine; a[i + 2] = this.lay; return k;
   }
+  tri(a, b, c) { if (this.ni + 3 > this.icap) this.more(); const o = this.i; o[this.ni++] = a; o[this.ni++] = b; o[this.ni++] = c; return this; }
   quad(a, b, c, d, col, n) {
     col = tint(col); let x, y, z; if (n) { x = n[0]; y = n[1]; z = n[2]; } else { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2]; x = uy * vz - uz * vy; y = uz * vx - ux * vz; z = ux * vy - uy * vx; const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l; }
-    const i = this.v(a[0], a[1], a[2], x, y, z, col); this.v(b[0], b[1], b[2], x, y, z, col); this.v(c[0], c[1], c[2], x, y, z, col); this.v(d[0], d[1], d[2], x, y, z, col); this.i.push(i, i + 1, i + 2, i, i + 2, i + 3); return this;
+    const i = this.v(a[0], a[1], a[2], x, y, z, col); this.v(b[0], b[1], b[2], x, y, z, col); this.v(c[0], c[1], c[2], x, y, z, col); this.v(d[0], d[1], d[2], x, y, z, col); return this.tri(i, i + 1, i + 2).tri(i, i + 2, i + 3);
   }
-  face(q, col) { col = tint(col); const a = q[0], b = q[1], c = q[2], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l; const k = this.p.length / 3; for (const p of q) this.v(p[0], p[1], p[2], x, y, z, col); for (let i = 1; i < q.length - 1; i++) this.i.push(k, k + i, k + i + 1); return this; }
+  face(q, col) { col = tint(col); const a = q[0], b = q[1], c = q[2], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l; const k = this.count; for (const p of q) this.v(p[0], p[1], p[2], x, y, z, col); for (let i = 1; i < q.length - 1; i++) this.tri(k, k + i, k + i + 1); return this; }
+  /** Let Geo make it, unturned, and take it from there. */
+  take(k, A) {
+    const s = side; s.p.length = s.n.length = s.c.length = s.a.length = s.i.length = 0; s.uv = null; s.m = null; s.glow = this.glow; s.shine = this.shine; s.lay = this.lay; Geo.prototype[k].apply(s, A); const b = this.count, n = s.p.length / 3, lay = this.lay;
+    if (s.uv && !this.uv) this.uv = new Float32Array(this.cap * 2); for (let i = 0; i < n; i++) { const j = i * 3; this.lay = s.a[j + 2]; this.v(s.p[j], s.p[j + 1], s.p[j + 2], s.n[j], s.n[j + 1], s.n[j + 2], [s.c[j], s.c[j + 1], s.c[j + 2]]); if (s.uv) { this.uv[(b + i) * 2] = s.uv[i * 2]; this.uv[(b + i) * 2 + 1] = s.uv[i * 2 + 1]; } } this.lay = lay; for (let i = 0; i < s.i.length; i += 3) this.tri(b + s.i[i], b + s.i[i + 1], b + s.i[i + 2]); return this;
+  }
+  loft(...a) { return this.take("loft", a); } tube(...a) { return this.take("tube", a); } ball(...a) { return this.take("ball", a); } card(...a) { return this.take("card", a); }
+  /** The same shape Geo.build gives, without a copy through plain arrays. */
+  build() { const g = new BufferGeometry(), n = this.count, A = (k, a, s) => g.setAttribute(k, new BufferAttribute(a.slice(0, n * s), s)); A("position", this.p, 3); A("normal", this.n, 3); A("color", this.c, 3); A("aux", this.a, 3); if (this.uv) A("luv", this.uv, 2); g.setIndex(new BufferAttribute(n < 65536 ? Uint16Array.from(this.i.subarray(0, this.ni)) : this.i.slice(0, this.ni), 1)); g.computeBoundingSphere(); return g; }
 }
 const tints = new Map(), tint = (c) => { if (typeof c !== "number") return rgb(c); let v = tints.get(c); if (!v) { if (tints.size > 4000) tints.clear(); tints.set(c, (v = rgb(c))); } return v; };
 const SECTOR = 54;
@@ -60,11 +75,17 @@ export class Site {
   /** A place on the pavement, and a way between two of them. */
   node(x, z) { this.walks.nodes.push([x, this.H(x, z), z]); return this.walks.nodes.length - 1; }
   link(i, j) { if (i >= 0 && j >= 0 && i !== j) this.walks.links.push([i, j]); return this; }
+  /** Take out the ways a wall or a stall has since been put across. */
+  prune() {
+    const C = 8, map = new Map(), key = (i, j) => i * 65536 + j; for (const b of this.solids) for (let i = Math.floor((b.min[0] - 0.3) / C); i <= Math.floor((b.max[0] + 0.3) / C); i++) for (let j = Math.floor((b.min[2] - 0.3) / C); j <= Math.floor((b.max[2] + 0.3) / C); j++) { const k = key(i, j), l = map.get(k); if (l) l.push(b); else map.set(k, [b]); }
+    const hit = (x, y, z) => { const l = map.get(key(Math.floor(x / C), Math.floor(z / C))); if (l) for (const b of l) { if (y < b.min[1] || y > b.max[1]) continue; let k = 0; const p = b.planes; for (; k < b.np; k++) if (p[k * 4] * x + p[k * 4 + 1] * y + p[k * 4 + 2] * z - p[k * 4 + 3] > 0.3) break; if (k === b.np) return true; } return false; }, N = this.walks.nodes;
+    this.walks.links = this.walks.links.filter(([a, b]) => { const A = N[a], B = N[b], n = Math.ceil(Math.hypot(B[0] - A[0], B[2] - A[2]) / 0.5); for (let i = 0; i <= n; i++) { const t = n ? i / n : 0; if (hit(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t + 1.3, A[2] + (B[2] - A[2]) * t)) return false; } return true; });
+  }
   done() {
-    if (!this.big) { this.one.at(null); return this; } this.parts = [];
+    if (!this.big) { this.one.at(null); this.prune(); return this; } this.parts = [];
     for (const g of this.map.values()) { if (g.empty) continue; g.at(null); this.parts.push({ g, x: (g.sx + 0.5) * SECTOR, z: (g.sz + 0.5) * SECTOR, r: SECTOR * 0.95 }); }
-    // for anything that still wants it whole
-    const parts = this.parts; let whole = null; Object.defineProperty(this, "g", { get() { if (whole) return whole; whole = new Geo(); const uv = parts.some((q) => q.g.uv); if (uv) whole.uv = []; const add = (to, from) => { for (let i = 0; i < from.length; i++) to.push(from[i]); }; for (const { g } of parts) { const b = whole.p.length / 3; add(whole.p, g.p); add(whole.n, g.n); add(whole.c, g.c); add(whole.a, g.a); if (uv) add(whole.uv, g.uv || new Array(g.p.length / 3 * 2).fill(0)); for (let i = 0; i < g.i.length; i++) whole.i.push(g.i[i] + b); } return whole; } });
+    this.prune(); // for anything that still wants it whole
+    const parts = this.parts; let whole = null; Object.defineProperty(this, "g", { get() { if (whole) return whole; whole = new Quick(); for (const { g } of parts) { const b = whole.count; if (g.uv && !whole.uv) whole.uv = new Float32Array(whole.cap * 2); while (whole.cap < b + g.count) whole.room(); for (const k of ["p", "n", "c", "a"]) whole[k].set(g[k].subarray(0, g.count * 3), b * 3); if (g.uv) whole.uv.set(g.uv.subarray(0, g.count * 2), b * 2); whole.count += g.count; for (let i = 0; i < g.ni; i += 3) whole.tri(g.i[i] + b, g.i[i + 1] + b, g.i[i + 2] + b); } return whole; } });
     return this;
   }
 }
@@ -92,7 +113,7 @@ export function gable(S, x0, x1, z0, z1, y, h, over, col, layer, wall) {
 }
 /* side: a wall given by its middle, which way it faces (0: +z, 1: +x, 2: -z, 3: -x) */
 export function onWall(S, side, u, y, off, fn) { const g = S.g, m = g.m.clone(), a = side * Math.PI / 2; const keep = g.m; S.g.at(m.multiply(rot(a)).multiply(mov(u, y, off))); fn(g); S.g.at(keep); }
-import { Matrix4 } from "three";
+import { Matrix4, BufferGeometry, BufferAttribute } from "three";
 export const rot = (a) => new Matrix4().makeRotationY(a), mov_ = 0; export const mov = (x, y, z) => new Matrix4().makeTranslation(x, y, z);
 export function window_(S, side, u, y, off, w, h, shut) {
   onWall(S, side, u, y, off, (g) => {
