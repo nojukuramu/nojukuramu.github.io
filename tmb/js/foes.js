@@ -174,6 +174,9 @@ function drawOne(b, dt) {
   if (b.dead) { f.clip = "dead"; f.u = Math.min(0.99, b.deadT * 1.4); } else if (b.gather > 0) { f.clip = "bite"; f.u = 0.4 * (1 - b.gather / 0.32); } else if (b.lunge > 0) { f.clip = "bite"; f.u = Math.min(0.99, 0.45 + (0.55 - b.lunge)); } else if (s.frozen <= 0) { const go = v > 0.5 || b.fly; if (f.clip !== (go ? "run" : "idle")) f.clip = go ? "run" : "idle"; f.u += dt * (b.fly ? 1.6 : go ? 0.5 + v * 0.16 : 0.45); }
   if (s.frozen > 0) T.set(0.55, 0.85, 1.1, 0.55); else if (b.flash > 0) T.set(1.5, 1.4, 1.3, b.flash * 5); else if (b.gather > 0) T.set(1.6, 0.35, 0.2, 0.2); else T.w = 0; if (!b.dead) f.fade.value = Math.min(1, f.fade.value + dt * 2);
 }
+/** What a watcher over the wire cannot see from where it is and what it is doing, in one number; and putting it back. For net.js. */
+export const poseCode = (b) => (b.still ? 1 : 0) | (b.sky > 0 ? 2 : 0) | (b.hid || b.sink ? 4 : 0) | (b.fury > 0 ? 8 : 0) | (b.rising ? 16 : 0) | (b.fear > 0 ? 32 : 0);
+export function setPose(b, n) { if (b.still && !(n & 1)) hosts.wake(b); else b.still = !!(n & 1); b.sky = n & 2 ? 9 : 0; if (b.K.flight) b.fly = n & 2 ? 8 : 0; b.sink = n & 4 ? 1 : 0; b.fury = n & 8 ? 5 : 0; b.rising = !!(n & 16); b.fear = n & 32 ? 5 : 0; }
 /* a guest's copy goes where it was last said to be */
 function glideTo(b, dt) { if (!b.net) return; const n = b.net, k = 1 - Math.exp(-dt * 11); b.vx = (n.x - b.x) * 6; b.vz = (n.z - b.z) * 6; b.x += (n.x - b.x) * k; b.y += (n.y - b.y) * k; b.z += (n.z - b.z) * k; b.want = n.f; b.aggro = b.aggro || {}; b.ground = true; if (b.move) { b.mt += dt; b.face = turnTo(b.face, n.f, dt * 8); if (b.mt > b.move[2] + 0.5) b.move = null; } }
 
