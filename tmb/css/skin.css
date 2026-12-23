@@ -71,3 +71,9 @@ input[type=range] { -webkit-appearance: none; appearance: none; height: 26px; ba
 /* a narrower window: the bars stop where the magic begins */
 @media (min-height: 481px) and (min-width: 721px) and (max-width: 1130px) { #vit { width: max(200px, calc(50% - 235px)); } }
 /* Nothing on this page may move for ever: an endless shimmer keeps the browser compositing over the game, seen or not. Each plays once. */
+/* the living hud: it steps back when nothing is happening, flinches when you do, and breathes in at a discovery */
+#vit, #magic, #purse, #task, #disc, #compassBox, #clock { transition: opacity 0.25s; } #hud.calm #vit, #hud.calm #magic, #hud.calm #purse, #hud.calm #task, #hud.calm #clock { opacity: 0.3; transition: opacity 1.8s; } #hud.calm #disc, #hud.calm #compassBox { opacity: 0.62; transition: opacity 1.8s; }
+#vit.struck { animation: flinch 0.22s; } @keyframes flinch { 25% { transform: translate(-5px, 2px); } 60% { transform: translate(3px, -1px); } }
+.breath { animation: breath 2.2s ease-out 1; } @keyframes breath { 18% { filter: brightness(1.75) saturate(1.2); scale: 1.055; } 45% { scale: 0.99; } }
+#toasts .thing .pic { animation: catch 0.55s cubic-bezier(.2,1.5,.4,1) both; } @keyframes catch { from { transform: translate(-90px, 50px) scale(0.2) rotate(-40deg); opacity: 0; } } #toasts .fine::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, #ffffff66 50%, transparent 65%); animation: glint 0.9s 0.35s both; pointer-events: none; } @keyframes glint { from { transform: translateX(-100%); } to { transform: translateX(100%); } } #toasts .thing { position: relative; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { #vit.struck, .breath, #toasts .thing .pic, #toasts .fine::after { animation: none; } #toasts .fine::after { display: none; } }

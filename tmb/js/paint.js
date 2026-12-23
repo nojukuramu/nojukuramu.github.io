@@ -16,15 +16,23 @@ const val = (v) => ({ value: v });
 export const U = {
   time: val(0), sunDir: val(new THREE.Vector3(0.4, 0.8, 0.3)), sunCol: val(new THREE.Color(1, 1, 1)), shadeCol: val(new THREE.Color(0.5, 0.6, 0.8)),
   fogColor: val(new THREE.Color(0.7, 0.85, 1)), fogFar: val(900), glowCol: val(new THREE.Color(1, 0.8, 0.5)), night: val(0), wind: val(new THREE.Vector3(0.5, 0.2, 1)), rainy: val(0),
-  cloudy: val(new THREE.Vector2(0, 0)), ground: val(null), eye: val(new THREE.Vector3()), me: val(new THREE.Vector3()), clip0: val(new THREE.Vector4(1, 1, -1, -1)), clip1: val(new THREE.Vector4(1, 1, -1, -1)), pixel: val(1)
+  cloudy: val(new THREE.Vector2(0, 0)), mist: val(new THREE.Vector4(0, 10, 0, 0.9)), mistCol: val(new THREE.Color(0.8, 0.85, 0.9)), wet: val(0), gust: val(new THREE.Vector3(1, 0, 0)), ground: val(null), eye: val(new THREE.Vector3()), me: val(new THREE.Vector3()), clip0: val(new THREE.Vector4(1, 1, -1, -1)), clip1: val(new THREE.Vector4(1, 1, -1, -1)), pixel: val(1)
 };
 
-export const AIR = `
+/* Mist that lies low: thick at its floor and thinner going up (uMist: floor, how deep, how thick, never more than this).
+   What a ray goes through is worked out exactly, so it pools in a ravine and you can stand over it on a hill. */
+export const MIST_GLSL = `
+uniform vec4 uMist; uniform vec3 uMistCol;
+float mistK(vec3 ray) { if (uMist.z < 0.00005) return 0.0; float h0 = max(cameraPosition.y - uMist.x, 0.0) / uMist.y, h1 = max(cameraPosition.y + ray.y - uMist.x, 0.0) / uMist.y, x = h1 - h0, a = exp(-h0), b = exp(-h1); return min(1.0 - exp(-uMist.z * length(ray) * (abs(x) < 0.01 ? a : (a - b) / x)), uMist.w); }`;
+/* A gust crossing open country: a long front with a wandering edge, seen in the grass before it gets to you. */
+export const GUST_GLSL = `
+uniform vec3 uGust; float gustAt(vec2 w) { if (uGust.z < 0.01) return 0.0; float p = dot(w, uGust.xy), q = dot(w, vec2(-uGust.y, uGust.x)); return smoothstep(0.3, 1.0, sin(p * 0.075 - uTime * 1.5 + sin(q * 0.05 + uTime * 0.17) * 1.5 + sin(p * 0.017) * 2.0)) * uGust.z; }`;
+export const AIR = `${MIST_GLSL}
 uniform vec3 fogColor, sunDir, glowCol; uniform float fogFar;
 vec3 air(vec3 c, vec3 ray) {
   float d = length(ray), k = 1.0 - exp(-pow(d / fogFar, 1.45) * 1.9); vec3 r = ray / max(d, 1e-3);
   float s = max(dot(r, sunDir), 0.0); k *= 1.0 - 0.35 * smoothstep(0.0, 0.5, r.y);
-  return mix(c, mix(fogColor, glowCol, 0.55 * s * s * s), k);
+  c = mix(c, mix(fogColor, glowCol, 0.55 * s * s * s), k); return mix(c, mix(uMistCol, glowCol, 0.45 * s * s * s), mistK(ray));
 }`;
 /* The film, on every tier: a soft shoulder so white stone and fire keep their colour, then the base grade — shade
    leans to blue-violet and light to honey, the middle is lifted a little, and colour that is shy is brought out more
@@ -52,10 +60,10 @@ C.lights_lambert_pars_fragment = C.lights_lambert_pars_fragment.replace("float d
 
 const patch = (o) => (sh) => {
   const cel = o.cel == null ? !!(o.local || o.map) : o.cel > 0.5, folk = !!(o.local || o.map);
-  Object.assign(sh.uniforms, { uTime: U.time, sunDir: U.sunDir, glowCol: U.glowCol, fogFar: U.fogFar, uNight: U.night, uWind: U.wind, uMe: U.me, clip0: U.clip0, clip1: U.clip1, uRain: U.rainy, uTint: o.tint || val(new THREE.Vector4(0, 0, 0, 0)), uFade: o.fade || val(1), uCloudy: U.cloudy, groundTex: U.ground }, TEXU);
+  Object.assign(sh.uniforms, { uTime: U.time, sunDir: U.sunDir, glowCol: U.glowCol, fogFar: U.fogFar, uNight: U.night, uWind: U.wind, uMe: U.me, clip0: U.clip0, clip1: U.clip1, uRain: U.rainy, uWet: U.wet, uGust: U.gust, uMist: U.mist, uMistCol: U.mistCol, uTint: o.tint || val(new THREE.Vector4(0, 0, 0, 0)), uFade: o.fade || val(1), uCloudy: U.cloudy, groundTex: U.ground }, TEXU);
   sh.uniforms.fogColor = U.fogColor;
   sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
-    attribute vec3 aux; varying vec3 vAux; ${o.leaf ? "attribute vec2 luv; varying vec2 vLuv;" : ""} ${o.pick ? "attribute float cell; varying float vBark;" : ""} ${o.ground ? "attribute vec4 splat; attribute vec2 splat2; varying vec4 vSplat; varying vec2 vSplat2;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime; uniform vec3 uWind, uMe; uniform vec4 clip0;`)
+    attribute vec3 aux; varying vec3 vAux; ${o.leaf ? "attribute vec2 luv; varying vec2 vLuv;" : ""} ${o.pick ? "attribute float cell; varying float vBark;" : ""} ${o.ground ? "attribute vec4 splat; attribute vec2 splat2; varying vec4 vSplat; varying vec2 vSplat2;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime; uniform vec3 uWind, uMe; uniform vec4 clip0; ${o.sway || o.lawn ? GUST_GLSL : ""}`)
     .replace("#include <begin_vertex>", `#include <begin_vertex>
     vAux = aux; vObj = position; ${o.leaf ? "vLuv = luv;" : ""} ${o.pick ? "vLuv += vec2(mod(cell, 4.0) * 0.25, floor(cell * 0.25 + 0.01) * 0.5); if (aux.z > -0.5) vBark = 1.0; else vBark = 0.0;" : ""} ${o.ground ? "vSplat = splat; vSplat2 = splat2;" : ""}
     ${o.sway ? `{ vec3 root = vec3(0.0);
@@ -63,7 +71,7 @@ const patch = (o) => (sh) => {
       root = instanceMatrix[3].xyz;
       #endif
       float w = aux.x, ph = dot(root.xz, vec2(0.13, 0.17)); vAux.x = 0.0;
-      transformed.xz += uWind.xy * w * (0.5 + 0.5 * sin(uTime * 1.3 + ph) + 0.22 * sin(uTime * 4.1 + ph * 3.0 + position.y * 2.0)) * uWind.z * ${o.sway.toFixed(3)};
+      transformed.xz += uWind.xy * w * (0.5 + 0.5 * sin(uTime * 1.3 + ph) + 0.22 * sin(uTime * 4.1 + ph * 3.0 + position.y * 2.0)) * uWind.z * ${o.sway.toFixed(3)}; transformed.xz += uGust.xy * gustAt(root.xz + position.xz) * w * ${(o.sway * 2.2).toFixed(3)};
       transformed.y += sin(uTime * 2.3 + ph * 2.0 + position.x * 3.0) * w * 0.02; }` : ""}
     ${o.far ? `vAux.x = 0.0;
       #ifdef USE_INSTANCING
@@ -78,7 +86,7 @@ const patch = (o) => (sh) => {
   if (cel) sh.fragmentShader = "#define CEL\n" + sh.fragmentShader;
   sh.fragmentShader = sh.fragmentShader.replace("#include <fog_pars_fragment>", `${AIR}
     uniform vec2 uCloudy; ${o.foot ? "uniform highp sampler2D groundTex;" : ""}
-    varying vec3 vAux; ${o.leaf ? "varying vec2 vLuv;" : ""} ${o.pick ? "varying float vBark;" : ""} ${o.ground ? "varying vec4 vSplat; varying vec2 vSplat2;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime, uNight, uRain, uFade; uniform vec4 clip0, clip1, uTint;
+    varying vec3 vAux; ${o.leaf ? "varying vec2 vLuv;" : ""} ${o.pick ? "varying float vBark;" : ""} ${o.ground ? "varying vec4 vSplat; varying vec2 vSplat2;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime, uNight, uRain, uWet, uFade; uniform vec4 clip0, clip1, uTint;
     ${NOISE_GLSL} ${CLOUD_GLSL} ${SURF_GLSL}`)
     .replace("#include <clipping_planes_fragment>", `${o.clip ? `if (vWorld.x > clip${o.clip - 1}.x && vWorld.z > clip${o.clip - 1}.y && vWorld.x < clip${o.clip - 1}.z && vWorld.z < clip${o.clip - 1}.w) discard;` : ""}
       if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;`)
@@ -89,7 +97,8 @@ const patch = (o) => (sh) => {
       ${o.foot ? `if (vAux.z > 0.5) { float la = vAux.z - 1.0; float wall = 1.0 - smoothstep(0.3, 0.6, abs(wn.y)); vec2 wu = vec2(vWorld.x * 0.8 + vWorld.z * 0.6, vWorld.z * 0.8 - vWorld.x * 0.6); float big = vn(wu * 0.21 + vWorld.y * 0.17), run = vn(vec2(dot(wu, vec2(1.0, 0.7)) * 1.9, vWorld.y * 0.22)); diffuseColor.rgb *= 0.86 + 0.28 * big;
         if (abs(la - 8.0) < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.74, 0.68, 0.58), smoothstep(0.56, 0.86, run) * wall * 0.8); else if (la > 9.5 && la < 13.5 && wn.y > 0.25) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.15, 0.05), smoothstep(0.66, 0.92, big * 0.6 + run * 0.5) * 0.5); }` : ""}
       if (vAux.x > 1.0) diffuseColor.rgb = mix(vec3(0.05, 0.08, 0.12) + 0.05 * vn(vWorld.xy * 0.7 + vWorld.zz), diffuseColor.rgb, smoothstep(0.25, 0.7, uNight));
-      ${o.detail || ""}`)
+      ${o.detail || ""}
+      ${folk || o.lawn ? "" : `float pud = 0.0; if (uWet > 0.01) { float flat1 = smoothstep(0.55, 0.95, wn.y); ${o.ground ? "pud = smoothstep(0.94, 0.99, wn.y) * (0.15 + 0.85 * smoothstep(0.3, 0.7, max(vSplat.w, vSplat2.x))) * smoothstep(0.74 - uWet * 0.22, 0.8 - uWet * 0.2, vn(vWorld.xz * 0.42) * 0.72 + vn(vWorld.xz * 1.7) * 0.28);" : o.foot ? "pud = flat1 * 0.3 * smoothstep(0.35, 0.8, vn(vWorld.xz * 0.9));" : ""} diffuseColor.rgb *= 1.0 - uWet * (0.1 + 0.2 * flat1); diffuseColor.rgb *= 1.0 - pud * uWet * 0.45; }`}`)
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
       ${o.leaf ? "if (vAux.z < -0.5) normal = normalize(vNormal);" : ""} ${o.lawn ? "normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);" : "normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz);"}`)
     .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
@@ -113,6 +122,8 @@ const patch = (o) => (sh) => {
         if (vAux.y > 0.295 && vAux.y < 0.345) { // hair: one broken band of light round the head, not a spot
           float up = dot(Nn, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)); float band = up + (vn(vec2(atan(vObj.x, vObj.z) * 9.0, 0.5)) - 0.5) * 0.24; outgoingLight += (diffuseColor.rgb * 0.8 + 0.12) * smoothstep(0.42, 0.47, band) * smoothstep(0.66, 0.6, band) * (0.25 + 0.75 * toSun) * (1.0 - uNight * 0.6) * 0.75;
         } else { float brush = (vn(vWorld.xy * 34.0 + vWorld.z * 21.0) - 0.5) * 0.05; float s1 = smoothstep(0.955, 0.972, sp + brush), s2 = smoothstep(0.82, 0.9, sp + brush) * 0.28, sky = smoothstep(0.15, 0.75, dot(Nn, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz))) * 0.16; outgoingLight += ((s1 * 1.1 + s2) * mix(glowCol, diffuseColor.rgb, 0.35) * (0.3 + lum) + sky * mix(fogColor, diffuseColor.rgb, 0.5) + pow(rim, 0.8) * 0.3 * glowCol) * vAux2; } }
+      ${folk || o.lawn ? "" : `if (pud > 0.02) { // the sky, lying on the road
+        vec3 vr = normalize(cameraPosition - vWorld); float fr = 0.1 + 0.6 * pow(1.0 - max(vr.y, 0.0), 4.0); outgoingLight = mix(outgoingLight * 0.85, mix(fogColor, vec3(0.42, 0.55, 0.75) * (1.0 - uNight * 0.8), 0.45) * 0.7 + glowCol * pow(max(dot(reflect(-vr, vec3(0.0, 1.0, 0.0)), sunDir), 0.0), 60.0) * 1.5 * (1.0 - uNight), clamp(pud * uWet * fr, 0.0, 0.6)); }`}
       float gl = vAux.x > 1.0 ? (vAux.x - 1.0) * smoothstep(0.25, 0.7, uNight) : vAux.x; outgoingLight += diffuseColor.rgb * gl * 2.2;
       outgoingLight = mix(outgoingLight, uTint.rgb, uTint.a);
       outgoingLight = air(outgoingLight, vWorld - cameraPosition);
@@ -145,11 +156,11 @@ export function paint(o) {
 export function ink(width) {
   const m = new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true, fog: false });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.fogFar = U.fogFar; sh.uniforms.fogColor = U.fogColor; sh.uniforms.sunDir = U.sunDir; sh.uniforms.glowCol = U.glowCol; sh.uniforms.uWide = val(width || 0.011); sh.uniforms.uNight = U.night;
+    sh.uniforms.fogFar = U.fogFar; sh.uniforms.fogColor = U.fogColor; sh.uniforms.sunDir = U.sunDir; sh.uniforms.glowCol = U.glowCol; sh.uniforms.uWide = val(width || 0.011); sh.uniforms.uNight = U.night; sh.uniforms.uMist = U.mist; sh.uniforms.uMistCol = U.mistCol;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uWide; varying vec3 vRay;")
       .replace("#include <begin_vertex>", "#include <beginnormal_vertex>\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <begin_vertex>")
       .replace("#include <skinbase_vertex>\n\t#include <skinnormal_vertex>\n\t#include <defaultnormal_vertex>", "")
-      .replace("#include <project_vertex>", `{ vec4 q = modelViewMatrix * vec4(transformed, 1.0); transformed += normalize(objectNormal) * uWide * clamp(-q.z * 0.32, 0.55, 3.2); }\n#include <project_vertex>\nvRay = mvPosition.xyz;`);
+      .replace("#include <project_vertex>", `{ vec4 q = modelViewMatrix * vec4(transformed, 1.0); transformed += normalize(objectNormal) * uWide * clamp(-q.z * 0.32, 0.55, 3.2); }\n#include <project_vertex>\nvRay = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;`);
     // three only skins normals when something asks for them; ask
     sh.vertexShader = sh.vertexShader.replace("#if defined ( USE_ENVMAP ) || defined ( USE_SKINNING )", "#if 0").replace("#include <skinnormal_vertex>", "#ifdef USE_SKINNING\n#include <skinnormal_vertex>\n#endif");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRay; uniform float uNight;" + AIR)
@@ -159,4 +170,4 @@ export function ink(width) {
   return m;
 }
 /** Shared by the hand-written shaders: grass, water, sky, spells. */
-export const airUniforms = () => ({ fogColor: U.fogColor, sunDir: U.sunDir, glowCol: U.glowCol, fogFar: U.fogFar, uTime: U.time, uNight: U.night, sunCol: U.sunCol, shadeCol: U.shadeCol, uWind: U.wind });
+export const airUniforms = () => ({ fogColor: U.fogColor, sunDir: U.sunDir, glowCol: U.glowCol, fogFar: U.fogFar, uTime: U.time, uNight: U.night, sunCol: U.sunCol, shadeCol: U.shadeCol, uWind: U.wind, uMist: U.mist, uMistCol: U.mistCol });

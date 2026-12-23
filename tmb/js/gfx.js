@@ -32,6 +32,7 @@ export const DIALS = [
   { id: "ink", label: "Ink outlines", kind: "flag", at: [0, 1, 1, 1, 1] },
   { id: "motes", label: "Spell particles", kind: "pick", opts: [[0.25, "Few"], [0.5, "Some"], [1, "All"], [1.6, "More"]], at: [0.25, 0.5, 1, 1, 1.6] },
   { id: "lamps", label: "Spell lights", kind: "pick", opts: [[0, "Off"], [2, "Two"], [4, "Four"], [6, "Six"]], at: [0, 0, 2, 4, 6] },
+  { id: "air", label: "Things in the air", kind: "pick", opts: [[0, "Off"], [0.2, "Few"], [0.5, "Some"], [1, "Plenty"], [1.6, "Thick"]], at: [0.2, 0.5, 1, 1, 1.6] },
   { id: "life", label: "Birds and beasts", kind: "pick", opts: [[0.4, "Few"], [0.7, "Some"], [1, "All"]], at: [0.4, 0.7, 1, 1, 1] },
   { id: "clouds", label: "Clouds", kind: "pick", opts: [[0, "Off"], [1, "Plain"], [2, "Towering"], [3, "Mountains"]], at: [0, 1, 2, 2, 3] },
   { id: "fps", label: "Frame cap", kind: "pick", opts: [[30, "30"], [60, "60"], [120, "120"], [0, "None"]], at: [30, 60, 0, 0, 0] }
@@ -44,7 +45,7 @@ export const viewFar = () => VIEW[Q.view];
 
 /* The grade that moves: slope, lift and colour, eased between the hour and the realm by sky.js. It is laid on after the
    film, in the last pass, so it needs that pass; without it the film's own grade stands. */
-export const GRADE = { gain: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(0, 0, 0), sat: 1, con: 0 };
+export const GRADE = { gain: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3(0, 0, 0), sat: 1, con: 0, bloom: 1, rays: 1, edge: new THREE.Vector4(0, 0, 0, 0) };   // edge: a colour for the rim of the picture, and how far it closes in
 const STYLE = [[0, 1, 0], [1, 1, 0], [1.1, 1.16, -0.04], [1.25, 0.92, 0.24]];      // how much of it, extra colour, extra contrast
 
 export let renderer = null, scene = null, camera = null, sun = null, hemi = null;
@@ -143,17 +144,17 @@ function makePost() {
   const mRay = pass({ t: val(main.texture), z: val(main.depthTexture), at: val(new THREE.Vector2()), asp: val(1) }, `uniform sampler2D t, z; uniform vec2 at; uniform float asp;
     void main() { vec2 go = (at - vUv) / 18.0, u = vUv + go * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))); vec3 c = vec3(0.0); float w = 1.0;
       for (int i = 0; i < 18; i++) { vec2 o = (u - at) * vec2(asp, 1.0); if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) c += step(0.99999, texture2D(z, u).r) * min(texture2D(t, u).rgb, vec3(2.5)) * exp(-dot(o, o) * 7.0) * w; w *= 0.94; u += go; } gl_FragColor = vec4(c / 18.0, 1.0); }`);
-  const mEnd = pass({ t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), glow: val(Q.post ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)), z: val(main.depthTexture), px: val(new THREE.Vector2()), nf: val(new THREE.Vector2(0.1, 1000)), fogC: val(new THREE.Color()) }, `
+  const mEnd = pass({ t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), glow: val(Q.post ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), edge: val(GRADE.edge), bk: val(1), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)), z: val(main.depthTexture), px: val(new THREE.Vector2()), nf: val(new THREE.Vector2(0.1, 1000)), fogC: val(new THREE.Color()) }, `
     uniform sampler2D z; uniform vec2 px, nf; uniform vec3 fogC; float far1(vec2 u) { return nf.x * nf.y / (nf.y - texture2D(z, u).r * (nf.y - nf.x)); }
-    uniform sampler2D t, b0, b1, b2, r; uniform float rk, glow, hurt, warp; uniform vec4 veil; uniform vec3 gGain, gLift; uniform vec2 gSC;
+    uniform sampler2D t, b0, b1, b2, r; uniform float rk, glow, hurt, warp, bk; uniform vec4 edge; uniform vec4 veil; uniform vec3 gGain, gLift; uniform vec2 gSC;
     vec3 dab(vec2 u) { return min(texture2D(t, u).rgb, vec3(6.0)); }
     void main() { vec2 q = vUv - 0.5; float e = dot(q, q); vec2 o = q * e * warp; vec3 c = vec3(texture2D(t, vUv - o).r, texture2D(t, vUv).g, texture2D(t, vUv + o).b);
       ${Q.brush ? `{ // a painter's brush: of the four corners round this point take the calmest, and lay its colour down flat
         vec3 bc = c; float bv = 1e9; for (int k = 0; k < 4; k++) { vec2 s = vec2(k < 2 ? -1.0 : 1.0, mod(float(k), 2.0) < 0.5 ? -1.0 : 1.0) * px * ${Q.brush > 1 ? "1.9" : "1.15"}; vec3 m = vec3(0.0), q2 = vec3(0.0); for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec3 d = dab(vUv + s * vec2(float(i), float(j))); m += d; q2 += d * d; } m /= 9.0; vec3 v = q2 / 9.0 - m * m; float w = (v.r + v.g + v.b) / (0.02 + dot(m, m)); if (w < bv) { bv = w; bc = m; } } c = mix(c, bc, ${Q.brush > 1 ? "0.95" : "0.7"} * smoothstep(3.0, 11.0, far1(vUv))); } /* not across a face: its features are smaller than the brush */` : ""}
       ${Q.edges ? `{ // ink where one thing stands in front of another, or a surface turns sharply
         float d0 = far1(vUv); vec2 w = px * 1.1; float a1 = far1(vUv + vec2(w.x, 0.0)), a2 = far1(vUv - vec2(w.x, 0.0)), a3 = far1(vUv + vec2(0.0, w.y)), a4 = far1(vUv - vec2(0.0, w.y)); float lap = abs(a1 + a2 - 2.0 * d0) + abs(a3 + a4 - 2.0 * d0); float k = smoothstep(0.035, 0.11, lap / d0) * smoothstep(0.7, 2.4, lap) * (1.0 - smoothstep(35.0, 140.0, d0)); c = mix(c, c * vec3(0.24, 0.18, 0.26), k * 0.8); }` : ""}
-      if (glow > 0.5) c += texture2D(b0, vUv).rgb * 0.22 + texture2D(b1, vUv).rgb * 0.26 + texture2D(b2, vUv).rgb * 0.3; if (rk > 0.0) c += texture2D(r, vUv).rgb * rk;
-      c *= 1.0 - e * 0.32; c = mix(c, vec3(0.75, 0.04, 0.03), clamp(hurt * e * 2.4, 0.0, 0.75)); c = mix(c, veil.rgb, veil.a);
+      if (glow > 0.5) c += (texture2D(b0, vUv).rgb * 0.22 + texture2D(b1, vUv).rgb * 0.26 + texture2D(b2, vUv).rgb * 0.3) * bk; if (rk > 0.0) c += texture2D(r, vUv).rgb * rk;
+      c *= 1.0 - e * (0.32 + edge.a * 1.05); c += edge.rgb * e * e * edge.a; c = mix(c, vec3(0.75, 0.04, 0.03), clamp(hurt * e * 2.4, 0.0, 0.75)); c = mix(c, veil.rgb, veil.a);
       gl_FragColor = vec4(c, 1.0);
       #include <tonemapping_fragment>
       { vec3 k = gl_FragColor.rgb; k = k * gGain + gLift * (1.0 - k) * (1.0 - k); float l = dot(k, vec3(0.2126, 0.7152, 0.0722)); k = mix(vec3(l), k, gSC.x); k = clamp(k, 0.0, 1.0); vec3 s = pow(k, vec3(0.4545)); s = mix(s, s * s * (3.0 - 2.0 * s), gSC.y); gl_FragColor.rgb = pow(s, vec3(2.2)); }
@@ -168,9 +169,9 @@ function makePost() {
       renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);
       if (Q.post) { mBright.uniforms.t.value = main.texture; mBright.uniforms.px.value.set(1.5 / main.width, 1.5 / main.height); draw(mBright, lv[0]); soften(lv[0], lw[0]); for (let i = 1; i < 3; i++) { mSoft.uniforms.t.value = lv[i - 1].texture; mSoft.uniforms.d.value.set(1 / lv[i - 1].width, 0); draw(mSoft, lv[i]); soften(lv[i], lw[i]); } }
       const E = mEnd.uniforms; E.rk.value = 0; E.px.value.set(1 / main.width, 1 / main.height); E.nf.value.set(camera.near, camera.far);
-      if (ray) { const d = U.sunDir.value; s4.set(d.x, d.y, d.z, 0).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix); const x = s4.x / s4.w * 0.5 + 0.5, y = s4.y / s4.w * 0.5 + 0.5, off = Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) - 0.5, k = s4.w > 0 && d.y > -0.05 ? clamp(1 - off / 0.4, 0, 1) * (1 - U.night.value) : 0; if (k > 0.01) { mRay.uniforms.at.value.set(x, y); draw(mRay, ray); soften(ray, ray2); E.rk.value = k * 0.55; } }
+      if (ray) { const d = U.sunDir.value; s4.set(d.x, d.y, d.z, 0).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix); const x = s4.x / s4.w * 0.5 + 0.5, y = s4.y / s4.w * 0.5 + 0.5, off = Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) - 0.5, k = s4.w > 0 && d.y > -0.05 ? clamp(1 - off / 0.4, 0, 1) * (1 - U.night.value) : 0; if (k > 0.01) { mRay.uniforms.at.value.set(x, y); draw(mRay, ray); soften(ray, ray2); E.rk.value = k * 0.55 * GRADE.rays; } }
       { const [m, st, cn] = STYLE[Q.grade] || STYLE[0]; E.gGain.value.set(1, 1, 1).lerp(GRADE.gain, m); E.gLift.value.copy(GRADE.lift).multiplyScalar(m); E.gSC.value.set((1 + (GRADE.sat - 1) * m) * st, Math.max(0, GRADE.con * m + cn)); }
-      fx = fx || {}; E.hurt.value = fx.hurt || 0; E.warp.value = (fx.warp || 0) * 0.12; E.veil.value.set(...(fx.veil || [0, 0, 0, 0]));
+      fx = fx || {}; E.bk.value = GRADE.bloom; E.hurt.value = fx.hurt || 0; E.warp.value = (fx.warp || 0) * 0.12; E.veil.value.set(...(fx.veil || [0, 0, 0, 0]));
       renderer.setRenderTarget(null); draw(mEnd, null);
     },
     dispose() { main.depthTexture.dispose(); for (const r of all) r.dispose(); }

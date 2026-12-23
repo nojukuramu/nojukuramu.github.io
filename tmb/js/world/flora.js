@@ -10,6 +10,7 @@
  * The grass follows you: one patch of blades that wraps, each asking the ground texture (terrain.js) how high it
  * stands and what colour the soil is, so its feet always match the ground it is in. */
 
+import { bakeTree } from "./shade.js";
 import * as THREE from "three";
 import { Geo, mixc, shade, rgb } from "../mesh.js";
 import { paint, U } from "../paint.js";
@@ -81,7 +82,7 @@ export function init() {
   matTree = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true }); matFar = paint({ far: true, rim: 0.2, leaf: true, double: true, pick: true }); matFarStone = paint({ far: true }); matStone = paint({ local: false }); matSmall = paint({ sway: 0.2, double: true, rim: 0.2, leaf: true });
   // a card's shadow is its leaves, not its square
   shadowMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); shadowMat.onBeforeCompile = (sh) => { sh.uniforms.leafTex = TEXU.leafTex; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 luv; attribute vec3 aux; varying vec3 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvL = vec3(luv, aux.z);"); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vL; uniform sampler2D leafTex;").replace("#include <map_fragment>", "if (vL.z < -0.5 && texture2D(leafTex, vL.xy).a < 0.42) discard;"); };
-  for (const k in BARK) { NEAR[k] = [tree(k, 0, 1), tree(k, 0, 2)]; HALF[k] = [tree(k, 0.5, 1), tree(k, 0.5, 2)]; }
+  for (const k in BARK) { NEAR[k] = [tree(k, 0, 1), tree(k, 0, 2)].map(bakeTree); HALF[k] = [tree(k, 0.5, 1), tree(k, 0.5, 2)].map(bakeTree); }
   FAR.crown = plain(false); FAR.pine = plain(true);
   NEAR.boulder = [stone(1, true), stone(2, true)]; FAR.boulder = stone(4, true); NEAR.rock = [stone(1), stone(3)];
   for (const k of ["bush", "fern", "flower", "reed"]) NEAR[k] = [small(k)];
@@ -160,11 +161,11 @@ function patch(S2, thick, flower) {
         { vec2 w = mod(off.xy - eye.xz, ${S2.toFixed(1)}) - ${(S2 / 2).toFixed(1)} + eye.xz; vec4 g = lay(w); float d = length(w - eye.xz), fade = 1.0 - smoothstep(${(S2 * 0.3).toFixed(1)}, ${(S2 * 0.49).toFixed(1)}, d);
           float clump = sin(w.x * 0.7) * cos(w.y * 0.6) * 0.25 + 0.75; float tall = (0.26 + off.z * 0.42) * clump * smoothstep(off.w * 0.5, off.w * 0.5 + 0.3, g.g) * (0.35 + 0.65 * fade) * step(0.12, g.g) * step(off.w, 0.35 + fade); float wide = 0.026 + 0.016 * off.w + d * 0.0013;
           float a = off.w * 40.0; vec2 side = vec2(cos(a), sin(a)), lean = vec2(-side.y, side.x); float t = position.y;
-          vec2 blow = uWind.xy * uWind.z * (0.35 + 0.4 * sin(uTime * 1.6 + dot(w, vec2(0.18, 0.13))) + 0.12 * sin(uTime * 5.0 + off.z * 30.0));
+          vec2 blow = uWind.xy * uWind.z * (0.35 + 0.4 * sin(uTime * 1.6 + dot(w, vec2(0.18, 0.13))) + 0.12 * sin(uTime * 5.0 + off.z * 30.0)); float gu = gustAt(w); blow += uGust.xy * gu * 1.25;
           vec2 away = w - uMe.xz; float md = length(away); float press = (1.0 - smoothstep(0.25, 1.05, md)) * step(abs(uMe.y - g.r), 1.2);
           vec2 bend = (lean * (0.15 + 0.35 * off.z) + blow) * t * t * tall * 1.1 + away / max(md, 0.05) * press * t * 0.45;
           transformed = vec3(w.x, g.r - 0.03, w.y) + vec3(side.x * position.x * wide, t * tall * (1.0 - press * 0.65), side.y * position.x * wide) + vec3(bend.x, -dot(bend, bend) * 0.5, bend.y); if (tall < 0.03) transformed = vec3(0.0, -999.0, 0.0);
-          float pk = g.b; vec3 soil = vec3(floor(pk / 4096.0), floor(mod(pk, 4096.0) / 64.0), mod(pk, 64.0)) / 63.0; soil = pow(soil, vec3(2.1)); float mead = sin(w.x * 0.031 + 2.0) * sin(w.y * 0.027) * 0.5 + 0.5, dry = smoothstep(0.55, 0.95, fract(off.z * 7.3 + mead * 0.5)); vec3 tip = soil * mix(vec3(1.45, 1.42, 0.95), vec3(1.95, 1.55, 0.8), dry * 0.7) + vec3(0.015, 0.03, 0.0); vColor = mix(soil * 0.98, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z);
+          float pk = g.b; vec3 soil = vec3(floor(pk / 4096.0), floor(mod(pk, 4096.0) / 64.0), mod(pk, 64.0)) / 63.0; soil = pow(soil, vec3(2.1)); float mead = sin(w.x * 0.031 + 2.0) * sin(w.y * 0.027) * 0.5 + 0.5, dry = smoothstep(0.55, 0.95, fract(off.z * 7.3 + mead * 0.5)); vec3 tip = soil * mix(vec3(1.45, 1.42, 0.95), vec3(1.95, 1.55, 0.8), dry * 0.7) + vec3(0.015, 0.03, 0.0); vColor = mix(soil * 0.98, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + gu * t * 0.3);
           ${flower ? FLOWER : ""} }`);
   };
   m.customProgramCacheKey = () => (flower ? "bloom" : "grass") + S2;

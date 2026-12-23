@@ -48,7 +48,7 @@ export class Geo {
     return this;
   }
   /**
-   * A tube through rings: [{ x, y, z, rx, rz, c, b (bones), t (turn), q (squareness 0..1) }, …], bottom to top,
+   * A tube through rings: [{ x, y, z, rx, rz, c, b (bones), t (turn), q (squareness 0..1), rf (its own outline: (cos, sin, a) => [x, z]) }, …], bottom to top,
    * each ring level. Closed at the ends unless `open`. Normals follow the outline, so it shades as a body does.
    */
   loft(rings, seg, o) {
@@ -61,7 +61,7 @@ export class Geo {
         const nx = cs / (R.rx || 1e-4), nz = sn / (R.rz || 1e-4), l = Math.hypot(nx, nz), sgn = o.inside ? -1 : 1;
         const ny = clampSlope(sl) * up, L = Math.hypot(1, ny);
         const col = R.cf ? R.cf(cs, sn) : R.c;
-        this.v(R.x + ex * R.rx, R.y, R.z + ez * R.rz, nx / l / L * sgn, ny / L * sgn, nz / l / L * sgn, rgb(col), R.b);
+        const rf = R.rf ? R.rf(cs, sn, a) : null; this.v(rf ? rf[0] : R.x + ex * R.rx, R.y, rf ? rf[1] : R.z + ez * R.rz, nx / l / L * sgn, ny / L * sgn, nz / l / L * sgn, rgb(col), R.b);
       }
     }
     const w = seg + 1;

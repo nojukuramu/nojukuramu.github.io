@@ -5,9 +5,9 @@
  * Creatures use magic through the same pages and the same interpreter you do. Every blow is shown before it lands.
  *
  * Alone, or as the host of a friend, this machine thinks for all of them; a guest's copies are puppets (net.js). */
-import { S, emit, on } from "./state.js"; import { living, gone, inArc } from "./combat.js"; import { suffer, pace, touch } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import * as par from "./magic/parcels.js"; import { compile, write } from "./magic/compile.js";
+import * as THREE from "three"; import { S, emit, on } from "./state.js"; import { living, gone, inArc } from "./combat.js"; import { suffer, pace, touch } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import * as par from "./magic/parcels.js"; import { compile, write } from "./magic/compile.js";
 import { makeFigure, lookFor } from "./people.js"; import { makeBeast, poseBeast, golemBody, isBeast } from "./beasts.js"; import { pose } from "./pose.js"; import { weaponMesh } from "./arms.js"; import { shoot } from "./hero.js"; import { showCircle, puff } from "./magic/magicfx.js"; import { scene, Q } from "./gfx.js";
-import { newTrace } from "./world/brush.js"; import { height } from "./world/terrain.js"; import { danger, safety, realmAt } from "./world/geo.js"; import { isNight } from "./world/sky.js"; import { clamp, damp, turnTo, wrapA, mulberry, hashStr, pick } from "./util.js"; import { roll, BLADES } from "./items.js";
+import { newTrace } from "./world/brush.js"; import { height } from "./world/terrain.js"; import { danger, safety, realmAt } from "./world/geo.js"; import { isNight } from "./world/sky.js"; import { clamp, damp, smooth, turnTo, wrapA, mulberry, hashStr, pick } from "./util.js"; import { roll, BLADES } from "./items.js";
 
 const page = (n, s) => compile(write(n, s)).root;
 /* Their magic, drawn as yours is. */
@@ -108,9 +108,30 @@ export function update(dt) {
   if (!puppet) people(dt, P);
 }
 const CLIP = { bite: "bite", claw: "claw", swing: ["slashR", "slashL", "thrust"], swing2: "over", slam: "slam", leap: "over", charge: "charge", dive: "bite" };
+/* What it is doing when it is not doing anything, and how it shows what it is about to do. Looks only: nothing here moves a body or decides a blow. */
+const IDLE = ["sitGround", "armsCrossed", "lean", "drink", null, null]; const QE = new THREE.Quaternion(), EU = new THREE.Euler();
+const tip = (f, i, x, y, z) => { const b = f.bones[i]; if (b) b.quaternion.multiply(QE.setFromEuler(EU.set(x, y || 0, z || 0))); };
+function manner(b, st, sp, dt) {
+  const c = b.act_ || (b.act_ = { t: Math.random() * 9, face: b.face, turn: 0, stand: IDLE[Math.floor(Math.random() * IDLE.length)], howl: 0, dip: 0, hx: 0, look: 0, lt: 0, tilt: 0 }); c.t += dt; c.turn = damp(c.turn, clamp(wrapA(b.face - c.face) / Math.max(dt, 0.004) * 0.16, -1.2, 1.2), 7, dt); c.face = b.face; st.turn = c.turn; st.side = sp > 0.4 ? (b.vx * Math.cos(b.face) - b.vz * Math.sin(b.face)) / sp : 0; const T = b.aggro;
+  if (T && T.x != null) { st.lookY = wrapA(Math.atan2(-(T.x - b.x), -(T.z - b.z)) - b.face); st.lookX = Math.atan2((T.y || 0) + 1.4 - b.y - b.h * 0.85, Math.hypot(T.x - b.x, T.z - b.z) + 0.1); st.wary = b.move ? 0 : 0.45; st.tired = 0.3 + (1 - b.hp / b.maxHp) * 0.6; st.limp = b.boss ? 0 : smooth(0.35, 0.12, b.hp / b.maxHp); }
+  else { c.lt -= dt; if (c.lt < 0) { c.lt = 1.5 + Math.random() * 3.5; c.look = Math.random() < 0.35 ? 0 : (Math.random() * 2 - 1) * 1.1; } st.lookY = c.look; if (!b.asleep && !b.quest && b.state === "idle" && sp < 0.15 && b.K && !b.boss) { c.rest = (c.rest || 0) + dt; if (c.rest > 0.9 && c.stand) st.pose = c.stand === "sitGround" && b.site ? c.stand : c.stand === "sitGround" ? null : c.stand; } else c.rest = 0; }
+  if (b.warm > 0) { b.warm -= dt; if (sp < 0.3 && !b.move) st.pose = "point"; } return c;
+}
+/* Four legs and wings have no performer, so this is laid over poseBeast: noses down, howls, hackles, a gather before the spring, and lying along the hill. */
+function creature(b, f, st, c, sp, dt, d) {
+  const q = f.bones.length, m = b.move, wind = m && b.mt < m[2] ? smooth(0, 0.8, b.mt / m[2]) : 0, s = b.stagger, a = f.hitA || 0, legs = q > 11; if (f.mesh || b.dead) return;
+  if (c.howl > 0) { c.howl -= dt; const w = Math.sin(clamp(c.howl / 1.6, 0, 1) * Math.PI) ** 0.5; if (legs) { tip(f, 2, 0.75 * w); tip(f, 3, 0.55 * w + Math.sin(c.t * 24) * 0.02 * w); tip(f, 1, 0.12 * w); } }
+  else if (!b.aggro && legs && sp < 0.3) { const u = (c.t * 0.13) % 1, down = smooth(0.35, 0.42, u) * smooth(0.72, 0.64, u); tip(f, 2, -0.75 * down, (st.lookY || 0) * 0.35 * (1 - down)); tip(f, 3, -0.3 * down + Math.sin(c.t * 17) * 0.05 * down, (st.lookY || 0) * 0.3 * (1 - down)); if (u > 0.9) tip(f, 0, 0, 0, Math.sin(c.t * 38) * 0.05); }
+  if (b.aggro && legs && !m) { tip(f, 2, -0.22 + Math.sin(c.t * 31) * 0.012, clamp(st.lookY || 0, -0.8, 0.8) * 0.5); tip(f, 3, 0.16); }
+  c.dip = damp(c.dip, wind, m ? 12 : 8, dt); if (c.dip > 0.01) { f.root.position.y -= 0.09 * c.dip * f.scale * (b.fly ? 0 : 1); tip(f, 0, 0.1 * c.dip, 0, Math.sin(c.t * 44) * 0.014 * c.dip); }
+  if (s > 0.02) tip(f, 0, 0.3 * s * Math.cos(a), 0.25 * s * Math.sin(a), 0.45 * s * Math.sin(a)); tip(f, 0, 0, 0, clamp(c.turn, -1, 1) * 0.12 * Math.min(1, sp / 4));
+  if (legs && b.ground && d < 45) { const u = 0.55 * f.scale, X = -Math.sin(b.face) * u, Z = -Math.cos(b.face) * u; c.hx = damp(c.hx, clamp(Math.atan2(height(b.x + X, b.z + Z) - height(b.x - X, b.z - Z), u * 2), -0.6, 0.6) * (Math.abs(b.y - height(b.x, b.z)) < 0.4 ? 1 : 0), 7, dt); f.root.rotation.x = c.hx; } else f.root.rotation.x = 0;
+}
+on("noticed", (b) => { if (!b.fig) return; if (b.foe === "wolf" || b.foe === "gaunt") { if (!S.foes.some((q) => q !== b && q.act_ && q.act_.howl > 0)) { (b.act_ || (b.act_ = { t: 0, face: b.face, turn: 0, howl: 0, dip: 0, hx: 0, look: 0, lt: 0 })).howl = 1.3; emit("howl", b); } } else if (b.arm) b.warm = 0.7; });
 export function draw(b, dt) {
   const f = b.fig, d = Math.hypot(b.x - S.cam.x, b.z - S.cam.z); b.flash = Math.max(0, (b.flash || 0) - dt); f.root.visible = d < 170; if (!f.root.visible) return; f.root.position.set(b.x, b.y, b.z); f.root.rotation.y = b.face; if (d > 75 && Math.random() < 0.6) return; const m = b.move, sp = Math.hypot(b.vx, b.vz); let a = null; if (m) { const w = m[2], n = m[0], u = b.mt < w ? b.mt / w * 0.4 : 0.4 + (b.mt - w) / 0.4 * 0.6; let k = n.startsWith("cast") ? "cast" : CLIP[n] || "claw"; if (Array.isArray(k)) k = b.arm === "spear" ? "thrust" : k[Math.floor((b.cd[n] || 0) * 7 + b.lvl) % 2 ? 1 : 0]; if (n === "leap" && !b.arm) k = "slam"; a = { k, t: Math.min(0.99, u) }; }
-  const st = { speed: sp, fwd: -(b.vx * Math.sin(b.face) + b.vz * Math.cos(b.face)) / (sp || 1), ground: b.ground || !!b.fly, vy: b.vy, act: a, frozen: b.st.frozen > 0, stagger: b.stagger, dead: b.dead ? b.deadT : null, fly: b.fly && !b.dead, alert: !!b.aggro, hold: b.arm || null, sit: b.asleep, bow: b.arm === "bow" && m ? Math.min(1, b.mt / m[2]) : null, aim: 0, wind: S.weather.gust }; if (b.arm === "bow") st.act = null; f.beast ? poseBeast(f, st, dt) : pose(f, st, dt);
+  const st = { speed: sp, fwd: -(b.vx * Math.sin(b.face) + b.vz * Math.cos(b.face)) / (sp || 1), ground: b.ground || !!b.fly, vy: b.vy, act: a, frozen: b.st.frozen > 0, stagger: b.stagger, dead: b.dead ? b.deadT : null, fly: b.fly && !b.dead, alert: !!b.aggro, hold: b.arm || null, sit: b.asleep, bow: b.arm === "bow" && m ? Math.min(1, b.mt / m[2]) : null, aim: 0, wind: S.weather.gust }; if (b.arm === "bow") st.act = null; const c = manner(b, st, sp, dt); f.root.rotation.order = "YXZ"; if (f.beast) { poseBeast(f, st, dt); creature(b, f, st, c, sp, dt, d); } else pose(f, st, dt);
+  { const p = b.flash > 0 && !b.dead ? b.flash / 0.12 * 0.07 : 0; f.root.scale.set(f.scale * (1 + p * 0.6), f.scale * (1 - p), f.scale * (1 + p * 0.6)); }
   const s = b.st, T = f.tint.value, warn = m && b.mt < m[2] && b.mt > m[2] * 0.45 ? 0.16 : 0; if (s.frozen > 0) T.set(0.55, 0.85, 1.1, 0.55); else if (b.flash > 0) T.set(1.5, 1.4, 1.3, b.flash * 5); else if (warn) T.set(1.6, 0.35, 0.2, warn); else if (b.elite) T.set(1.0, 0.75, 0.2, 0.1); else T.w = 0; if (!b.dead) f.fade.value = Math.min(1, f.fade.value + dt * 1.5);
 }
 /* a guest's copy goes where it was last said to be */

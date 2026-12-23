@@ -74,3 +74,13 @@ export function init() {
   // the browser lets the pointer go on Escape before any key arrives: that is the menu, unless we did it
   document.addEventListener("pointerlockchange", () => { if (locked()) { quiet = false; return; } letGo(); if (!quiet && playing()) emit("action", "menu"); quiet = false; });
 }
+
+/* ---------------- the same things, in the hands ---------------- */
+let thumbs = false, buzzAt = 0; addEventListener("pointerdown", (e) => { thumbs = e.pointerType === "touch"; }, { passive: true, capture: true });
+/** heavy, light 0..1 for `ms`: a pad's two motors, or a phone's one. Camera shake at nothing means no shaking of any kind. */
+export function rumble(heavy, light, ms) {
+  const k = Math.min(1, save.settings.shake), n = performance.now(); if (k < 0.05 || S.mode !== "play" || n - buzzAt < 45) return; buzzAt = n; const g = !thumbs && navigator.getGamepads && [...navigator.getGamepads()].find((p) => p && p.connected && p.vibrationActuator);
+  try { if (g && g.vibrationActuator.playEffect) g.vibrationActuator.playEffect("dual-rumble", { duration: ms, strongMagnitude: Math.min(1, heavy * k), weakMagnitude: Math.min(1, light * k) }).catch(() => {}); else if (thumbs && navigator.vibrate) navigator.vibrate(Math.round(ms * k * Math.max(0.25, heavy, light * 0.6) * 0.45)); } catch (e) { /* a pad that will not */ }
+}
+on("hurt", (b, v, kind, from, info) => { if (b === S.me && !(info && info.tick)) { const q = Math.min(1, v / b.maxHp * 4); rumble(0.35 + q * 0.65, 0.5, 90 + q * 170); } }); on("hitSome", (n, sw) => rumble(sw > 1.6 ? 0.8 : 0.35, 0.5, sw > 1.6 ? 110 : 55)); on("warded", () => rumble(0.2, 0.8, 70));
+on("move", (e, b) => { if (b !== S.me) return; if (e === "land" && b.landSpeed > 7) rumble(Math.min(1, b.landSpeed * 0.04), 0.2, 80); else if (e === "lunge") rumble(0.6, 0.9, 130); else if (e === "crash") rumble(1, 0.6, 220); else if (e === "wings") rumble(0.3, 0.6, 160); });

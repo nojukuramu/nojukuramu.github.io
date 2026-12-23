@@ -50,8 +50,8 @@ const LAND = `{ vec4 q = vSplat; vec2 q2 = vSplat2; float dd = length(vWorld - c
       if (snow > 0.01) c = mix(c, lay(6.0, vWorld, tdx, tdy, upN, 0.5), snow); }
     if (rock > 0.01) { vec3 cl = lay(3.0, vWorld, tdx, tdy, wn, 1.2) * mix(vec3(1.0), lay(2.0, vWorld * 0.31, tdx * 0.31, tdy * 0.31, wn, 0.8), 0.75); float band = vn(vec2(vWorld.y * 0.34 + big * 2.0, 3.0)) * 0.7 + vn(vec2(vWorld.y * 1.3, 9.0)) * 0.3; cl *= mix(vec3(0.8, 0.84, 0.95), vec3(1.2, 1.06, 0.9), band); cl = mix(cl, vec3(0.5, 0.85, 0.3) * dot(cl, vec3(0.4)), smoothstep(0.45, 0.75, wn.y + fray * 0.5) * 0.55 * (1.0 - q2.y)); c = mix(c, cl, rock); }
   }
-  diffuseColor.rgb *= mix(mix(vec3(1.0), c, 0.4), c, kk) * (0.9 + 0.2 * big); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.86, 0.97, 0.94), vec3(1.16, 1.05, 0.78), smoothstep(0.3, 0.7, patchy)), (1.0 - q.y) * (1.0 - q2.x) * (1.0 - q2.y)); diffuseColor.rgb *= 1.0 - uRain * 0.28;
-  float wet = smoothstep(0.75, 0.15, vWorld.y + (vn(vWorld.xz * 0.6 + uTime * 0.05) - 0.5) * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.56, 0.58), wet); vAux2 = max(wet * step(0.0, vWorld.y) * 0.5, uRain * 0.35 * (1.0 - q.x * 0.5)); }`;
+  diffuseColor.rgb *= mix(mix(vec3(1.0), c, 0.4), c, kk) * (0.9 + 0.2 * big); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.86, 0.97, 0.94), vec3(1.16, 1.05, 0.78), smoothstep(0.3, 0.7, patchy)), (1.0 - q.y) * (1.0 - q2.x) * (1.0 - q2.y));
+  float wet = smoothstep(0.75, 0.15, vWorld.y + (vn(vWorld.xz * 0.6 + uTime * 0.05) - 0.5) * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.56, 0.58), wet); vAux2 = max(wet * step(0.0, vWorld.y) * 0.5, uWet * 0.3 * (1.0 - q.x * 0.5)); }`;
 let nearMat, midMat, farMat, nearIx, midIx;
 const near = new Map(), mid = new Map();
 const nKey = (x, z) => x * 65536 + z;

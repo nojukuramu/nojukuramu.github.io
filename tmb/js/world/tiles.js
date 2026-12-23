@@ -31,11 +31,18 @@ function sheet(x0, z0, size, n, skirt, rich) {
   }
   return { pos, nor, col, spl, spl2, tex, fuel, H, m };
 }
+/** The dark at the foot of trees and boulders, into the ground's own colour (see shade.js). It fades out at the edge of the square, so neighbours that know nothing of each other's trees still meet. */
+function trunks(s, cx, cz) {
+  const l = flora(cx, cz), m = s.m, k = new Float32Array(m * m).fill(1);
+  for (const f of l) { const big = TREES.has(f[0]) ? 3.4 * f[3] : f[0] === "boulder" ? 2.6 * f[3] : f[0] === "bush" ? 1.9 * f[3] : 0; if (!big) continue; const u = (f[1] - cx * CHUNK) / 2 + 1, v = (f[2] - cz * CHUNK) / 2 + 1, r = big / 2; for (let j = Math.max(2, Math.ceil(v - r)); j <= Math.min(m - 3, v + r); j++) for (let i = Math.max(2, Math.ceil(u - r)); i <= Math.min(m - 3, u + r); i++) { const d = Math.hypot(i - u, j - v) / r; if (d < 1) k[j * m + i] *= 1 - 0.34 * (1 - d); } }
+  const n = NEAR_N; for (let j = 2; j < m - 2; j++) for (let i = 2; i < m - 2; i++) { const a = Math.max(0.5, k[j * m + i]); if (a > 0.995) continue; const q = (j * m + i) * 3; s.col[q] *= a; s.col[q + 1] *= a; s.col[q + 2] *= a; if (i <= n && j <= n) { const w = ((j - 1) * n + i - 1) * 4 + 2, e = s.tex[w], b = Math.pow(a, 0.476); s.tex[w] = Math.floor(Math.floor(e / 4096) * b) * 4096 + Math.floor(Math.floor(e / 64) % 64 * b) * 64 + Math.floor(e % 64 * b); } }
+  return l;
+}
 /** One near chunk. `h` is its (n+1)² heights, which the game stands on. */
 export function nearTile(cx, cz) {
   const s = sheet(cx * CHUNK, cz * CHUNK, CHUNK, NEAR_N, 1.2, true), n = NEAR_N + 1, h = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = s.H[(j + 1) * s.m + i + 1];
-  return { pos: s.pos, nor: s.nor, col: s.col, spl: s.spl, spl2: s.spl2, tex: s.tex, fuel: s.fuel, h, flora: flora(cx, cz) };
+  return { pos: s.pos, nor: s.nor, col: s.col, spl: s.spl, spl2: s.spl2, tex: s.tex, fuel: s.fuel, h, flora: trunks(s, cx, cz) };
 }
 export function midTile(tx, tz) {
   const s = sheet(tx * MID, tz * MID, MID, MID_N, 9, false), k = MID / CHUNK, out = [];
