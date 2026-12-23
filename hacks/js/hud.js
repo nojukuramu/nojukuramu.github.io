@@ -23,6 +23,8 @@ import { MODES, TEAMS } from "./modes.js";
 import { icon } from "./icons.js";
 import { $, escHtml } from "./util.js";
 import { worldToScreen, view } from "./render.js";
+import { pic } from "./armory.js";
+import { covering } from "./loader.js";
 import { isEnemy, SHIELD, SHIELD_COLORS, evoOf } from "./game.js";
 
 let hitT = 0, hitHead = false, hitKill = false, hitShield = 0, hurtT = 0, toastT = 0, fpsAcc = 0, fpsN = 0, fpsShow = 0;
@@ -44,13 +46,36 @@ function clock(t) { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + "
 export function scoreLine() {
   const m = S.match;
   if (!m) return "";
-  const sc = m.score, M = MODES[m.mode];
-  if (m.mode === "practice") return "dummies never shoot back";
-  if (M.teams) return TEAMS[0].name + " " + sc.tk[0] + " — " + sc.tk[1] + " " + TEAMS[1].name + " · to " + sc.target;
-  const me = S.me ? sc.k[S.me.id] || 0 : 0;
-  let top = 0;
-  for (const id in sc.k) top = Math.max(top, sc.k[id]);
-  return "You " + me + " · best " + top + " · to " + sc.target;
+  return m.mode === "practice" ? "dummies never shoot" : "to " + m.score.target;
+}
+/* The two numbers that matter: your side and theirs, or you and the best of the rest. */
+function scores(m) {
+  const sc = m.score, M = MODES[m.mode], L = $("scBoxL"), R = $("scBoxR");
+  let l, r, ln, rn, lc = "var(--accent)", rc = "";
+  if (M.teams) {
+    l = sc.tk[0]; r = sc.tk[1]; ln = TEAMS[0].name; rn = TEAMS[1].name;
+    lc = "#" + TEAMS[0].hex.toString(16).padStart(6, "0"); rc = "#" + TEAMS[1].hex.toString(16).padStart(6, "0");
+  } else {
+    l = S.me ? sc.k[S.me.id] || 0 : 0; ln = "You"; r = 0; rn = "Best rival";
+    for (const a of S.actors) if (a !== S.me && (sc.k[a.id] || 0) > r) { r = sc.k[a.id]; rn = a.name; }
+  }
+  set("scL", String(l)); set("scR", String(r)); set("scLn", ln); set("scRn", rn);
+  if (lastHud.scc !== lc + rc) { lastHud.scc = lc + rc; L.style.setProperty("--tc", lc); if (rc) R.style.setProperty("--tc", rc); else R.style.removeProperty("--tc"); }
+  L.hidden = R.hidden = m.mode === "practice";
+}
+/* What is being played and what wins it, once the cover has lifted. */
+let introT = 0;
+function intro(dt, m) {
+  const el = $("matchIntro");
+  if (introT <= 0 || covering()) return;
+  if (el.hidden) {
+    $("introName").textContent = MODES[m.mode].name;
+    $("introGoal").textContent = m.mode === "practice" ? "Dummies never shoot" : "First to " + m.score.target;
+    el.hidden = false; el.classList.remove("fade");
+  }
+  introT -= dt;
+  el.classList.toggle("fade", introT < 0.4);
+  if (introT <= 0) el.hidden = true;
 }
 
 export function update(dt) {
@@ -64,6 +89,8 @@ export function update(dt) {
 
   set("modeName", MODES[m.mode].short);
   set("scoreLine", scoreLine());
+  scores(m);
+  intro(dt, m);
   set("clock", m.settings.time ? clock(m.timeLeft) : "");
   // health
   const hp = Math.max(0, Math.ceil(a.hp));
@@ -91,16 +118,21 @@ export function update(dt) {
   $("speedo").classList.toggle("fast", hs > 9);
   // weapon
   const A = a.arms, g = gunOf(A);
+  let dry = false;
   if (g) {
     set("ammoN", A.reloadT > 0 ? "···" : String(A.ammo[A.cur]));
     set("ammoMag", "/ " + g.mag);
+    dry = A.reloadT <= 0 && A.ammo[A.cur] <= Math.max(1, g.mag * 0.2);
     set("gunName", g.name);
   } else if (utilOut(A)) { set("ammoN", String(A.utilN)); set("ammoMag", "/ " + UTILS[A.util].charges); set("gunName", heldName(A)); }
   else { set("ammoN", ""); set("ammoMag", ""); set("gunName", heldName(A)); }
+  $("ammoN").parentNode.classList.toggle("dry", dry);
+  const ids = [A.slots[0], A.slots[1], A.melee, A.util];
+  if (lastHud.held !== ids[A.cur]) { lastHud.held = ids[A.cur]; $("heldPic").innerHTML = pic(ids[A.cur], ""); }
   const slotsKey = A.slots.join() + A.melee + A.util + A.utilN + A.cur;
   if (lastHud.slots !== slotsKey) {
     lastHud.slots = slotsKey;
-    $("slots").innerHTML = [0, 1, 2, 3].map((i) => '<span class="' + (i === A.cur ? "on" : "") + (i === 3 && !A.utilN ? " out" : "") + '"><b>' + (i + 1) + "</b>" + escHtml(i === 3 ? UTILS[A.util].short + " ×" + A.utilN : slotName(A, i)) + "</span>").join("");
+    $("slots").innerHTML = [0, 1, 2, 3].map((i) => '<span class="' + (i === A.cur ? "on" : "") + (i === 3 && !A.utilN ? " out" : "") + '"><b>' + (i + 1) + "</b>" + pic(ids[i], slotName(A, i), "flat") + "</span>").join("");
   }
   // the utility in your pocket, wherever you are: how many charges, and the cooldown on the next
   const uc = $("utilChip"), cd = utilCooldown(A);
@@ -312,7 +344,7 @@ export function init() {
     row.className = "kf" + (mine ? " mine" : "");
     const w = GUNS[k.weapon] ? GUNS[k.weapon].name : MELEE[k.weapon] ? MELEE[k.weapon].name : UTILS[k.weapon] ? UTILS[k.weapon].name : k.weapon === "fall" ? "fell" : "";
     row.innerHTML = (k.killer && k.killer !== k.victim ? "<b>" + escHtml(k.killer.name) + "</b>" : "") +
-      '<span class="kw">' + escHtml(w) + (k.head ? icon("head") : "") + (k.nut ? icon("nut") : "") + "</span><b>" + escHtml(k.victim ? k.victim.name : "?") + "</b>";
+      '<span class="kw">' + (w && k.weapon !== "fall" ? pic(k.weapon, w, "flat") : escHtml(w)) + (k.head ? icon("head") : "") + (k.nut ? icon("nut") : "") + "</span><b>" + escHtml(k.victim ? k.victim.name : "?") + "</b>";
     feed.prepend(row);
     while (feed.childElementCount > 5) feed.lastChild.remove();
     setTimeout(() => row.remove(), 6000);
@@ -326,9 +358,11 @@ export function init() {
   // the touch layout editor shows the readouts as they will be; outside a match, with stand-in values
   on("touchEditing", () => {
     if (S.match && S.me) return;
-    const fill = { modeName: "FFA", scoreLine: "You 0 · best 0 · to 25", clock: "10:00", hpN: "100", speedN: "0.0", ammoN: "28", ammoMag: "/ 28", gunName: "Kestrel AR" };
+    const fill = { modeName: "FFA", scoreLine: "to 25", scL: "0", scLn: "You", scR: "0", scRn: "Best rival", clock: "10:00", hpN: "100", speedN: "0.0", ammoN: "28", ammoMag: "/ 28", gunName: "Kestrel AR" };
     for (const id in fill) if (!$(id).textContent) $(id).textContent = fill[id];
     lastHud = {};
   });
-  on("matchStart", () => { lastHud = {}; $("killfeed").innerHTML = ""; noteT = 0; medalT = 0; $("killNote").hidden = true; $("medal").hidden = true; });
+  // the pictures may arrive after the HUD is up
+  on("pictures", () => { delete lastHud.held; delete lastHud.slots; });
+  on("matchStart", () => { lastHud = {}; introT = 2.6; $("matchIntro").hidden = true; $("killfeed").innerHTML = ""; noteT = 0; medalT = 0; $("killNote").hidden = true; $("medal").hidden = true; });
 }

@@ -144,6 +144,8 @@ const allJs = jsFiles.map(read).join("\n");
     const orphans = jsFiles.filter((f) => !seen.has(f));
     check("no module in js/ is unused", orphans.length === 0, orphans.join(", "));
     check("the stylesheet is in SHELL", shell.includes("css/game.css"));
+    const styled = [...read("css/game.css").matchAll(/url\(\.\.\/([^)]+)\)/g)].map((m) => m[1]);
+    check("every font and picture the stylesheet asks for exists and is in SHELL (" + styled.length + ")", styled.length > 3 && styled.every((f) => exists(f) && shell.includes(f)), styled.filter((f) => !exists(f) || !shell.includes(f)).join(", "));
     // the models load by URL, not by import, so the walk above cannot see them
     const glbs = fs.readdirSync(path.join(ROOT, "assets/models")).filter((f) => f.endsWith(".glb"));
     const credits = read("assets/models/CREDITS.md");

@@ -129,6 +129,10 @@ const fastForward = (page, seconds) => page.evaluate((s) => { const { game } = w
     check("the title screen is up", await p.isVisible("#scr-title"));
     check("the loading screen lifts once the arena is drawn and the models are in", await soft(until(p, () => document.getElementById("loading").hidden, null, 30000)) &&
       await p.evaluate(async () => (await import("./js/models.js")).modelsProgress() === 1));
+    await p.keyboard.press("ArrowDown");
+    const at0 = await p.evaluate(() => document.activeElement.id);
+    await p.keyboard.press("ArrowDown");
+    check("the arrow keys walk the menu", at0 === "btnMulti" && await p.evaluate(() => document.activeElement.id) === "btnQuickTitle", at0);
     check("the version line says which version", /Version \d/.test(await p.textContent("#verLine")));
     await shot(p, "01-title");
 
@@ -153,7 +157,11 @@ const fastForward = (page, seconds) => page.evaluate((s) => { const { game } = w
     await p.click("#btnLoadout");
     check("eight guns and the grapple, two blades and four utilities to choose from", (await p.$$("#loPrimary .card")).length === 9 && (await p.$$("#loMelee .card")).length === 2 && (await p.$$("#loUtility .card")).length === 4);
     await p.click('#loPrimary .card[data-id="mauler"]');
+    await p.click('[data-lotab="2"]');
+    check("only the slot you are on is listed", await p.isVisible("#loMelee") && !await p.isVisible("#loPrimary"));
     await p.click('#loMelee .card[data-id="lancer"]');
+    check("every weapon shows its own picture", await p.evaluate(() => { const c = [...document.querySelectorAll("#scr-loadout .card, #scr-loadout .lotab")]; return c.length > 20 && c.every((x) => x.querySelector("img.wpic") && x.querySelector("img.wpic").naturalWidth > 0); }));
+    check("the fighter behind the menu holds the one you picked", await soft(until(p, async () => { const f = (await import("./js/figures.js")).figureOf(-1); return !!f && f.kind === "human" && f.held.key === "lancer"; }, null, 5000)));
     check("the choice is kept", await p.evaluate(() => { const l = window.HK_DEBUG.save.data.loadout; return l.primary === "mauler" && l.melee === "lancer"; }));
     await p.click("#scr-loadout [data-back]");
 

@@ -111,7 +111,7 @@ function frame(now) {
     touch.sync();
     hackapi.afterFrame(dt);
   } else {
-    render.idle(now / 1000, dt);
+    render.idle(now / 1000, dt, menus.top());
   }
   loader.afterFrame();
 }

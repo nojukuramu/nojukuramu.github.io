@@ -22,6 +22,8 @@ import * as update from "./update.js";
 import * as orient from "./orient.js";
 import * as gyro from "./gyro.js";
 import { boardHtml } from "./hud.js";
+import { pic } from "./armory.js";
+import * as stage from "./stage.js";
 
 const stack = [];
 let hooks = { escapeGuard: () => false, inRoom: () => false, pause: () => {} };
@@ -37,6 +39,9 @@ function paint() {
   document.body.classList.toggle("menuOpen", stack.length > 0);
   document.body.classList.toggle("atTitle", t === "title");
   $("menus").hidden = !stack.length;
+  $("menus").scrollTop = 0;
+  if (t === "title") renderCard();
+  if (t !== "loadout") stage.hold(0);
 }
 export function show(id) {
   if (stack[stack.length - 1] === id) return;
@@ -62,6 +67,40 @@ export function toTitle() {
 }
 export function leaveTitle() { stack.length = 0; paint(); }
 export function closeAll() { stack.length = 0; paint(); }
+
+/* The arrow keys walk the screen that is up: to the nearest thing that way, wherever it is laid out. */
+const DIRS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+function walk(e) {
+  const d = DIRS[e.key], t = e.target;
+  if (!d || !stack.length || info.isOpen() || document.body.classList.contains("hacking")) return;
+  // a slider and a text box have their own use for the keys along them
+  if (t.tagName === "INPUT" && (t.type === "text" || (t.type === "range" && d[0]))) return;
+  const scr = $("scr-" + top());
+  const all = [...scr.querySelectorAll("button, input, a[href]")].filter((x) => !x.disabled && x.offsetParent && !x.classList.contains("info"));
+  if (!all.length) return;
+  e.preventDefault();
+  const box = (x) => orient.appRect(x.getBoundingClientRect());
+  let best = null, bs = 1e9;
+  if (!scr.contains(document.activeElement) || !all.includes(document.activeElement)) best = all[0];
+  else {
+    const a = box(document.activeElement);
+    for (const x of all) {
+      if (x === document.activeElement) continue;
+      const b = box(x);
+      // the gap between the two boxes that way, and how far out of line they are
+      const gap = d[0] ? (d[0] > 0 ? b.left - a.right : a.left - b.right) : (d[1] > 0 ? b.top - a.bottom : a.top - b.bottom);
+      if (gap < -4) continue;
+      const side = d[0] ? Math.max(0, b.top - a.bottom, a.top - b.bottom) : Math.max(0, b.left - a.right, a.left - b.right);
+      const off = d[0] ? Math.abs(b.top - a.top) : Math.abs(b.left - a.left);
+      const s = gap + side * 4 + off * 0.2;
+      if (s < bs) { bs = s; best = x; }
+    }
+  }
+  if (!best) return;
+  best.focus({ focusVisible: true });
+  best.scrollIntoView({ block: "nearest" });
+  emit("uiOver");
+}
 
 /* ---------------------------------------------------------------
    In a match: pause and resume
@@ -103,24 +142,42 @@ function renderPlay() {
 /* ---------------------------------------------------------------
    Loadout
    --------------------------------------------------------------- */
-function card(kind, id, name, cls, on, stats) {
-  return '<button class="card' + (on ? " on" : "") + '" data-kind="' + kind + '" data-id="' + id + '"><b>' + escHtml(name) + '</b><small>' + escHtml(cls) + "</small>" + (stats ? '<span class="stats">' + stats + "</span>" : "") + "</button>";
+const KINDS = [["primary", "Primary"], ["secondary", "Secondary"], ["melee", "Melee"], ["utility", "Utility"]];
+let kindUp = 0;           // which of the four the list is for
+const itemName = (kind, id) => (kind === "melee" ? MELEE[id] : kind === "utility" ? UTILS[id] : GUNS[id] || GRAPPLE).name;
+const itemWord = (kind, id) => kind === "melee" ? (id === "katana" ? "Fast charge, wide cut" : "Slow charge, long reach") : kind === "utility" ? UTILS[id].cls : GUNS[id] ? GUNS[id].cls : "Instead of a gun";
+function card(kind, id, on) {
+  const name = itemName(kind, id);
+  return '<button class="card' + (on ? " on" : "") + '" data-kind="' + kind + '" data-id="' + id + '">' + pic(id, name) + "<b>" + escHtml(name) + "</b><small>" + escHtml(itemWord(kind, id)) + "</small></button>";
 }
-function gunStats(g) {
-  const bar = (v) => '<i style="--v:' + Math.max(0.05, Math.min(1, v)).toFixed(2) + '"></i>';
-  // a blast counts its splash, not the ball's knock
-  const hit = g.projectile && g.projectile.explode ? g.projectile.explode.dmg : g.dmg * (g.pellets || 1);
-  const dps = hit * g.rpm / 60;
-  return bar(hit / 100) + bar(dps / 250) + bar(1 - g.spread[0] / 7);
+function statsHtml(kind, id) {
+  const bar = (n, v) => "<span>" + n + '<i style="--v:' + Math.max(0.05, Math.min(1, v)).toFixed(2) + '"></i></span>';
+  let bars = "";
+  if (GUNS[id]) {
+    const g = GUNS[id];
+    // a blast counts its splash, not the ball's knock
+    const hit = g.projectile && g.projectile.explode ? g.projectile.explode.dmg : g.dmg * (g.pellets || 1);
+    bars = bar("Damage", hit / 100) + bar("Damage a second", hit * g.rpm / 60 / 250) + bar("Accuracy", 1 - g.spread[0] / 7);
+  } else if (kind === "melee") { const m = MELEE[id]; bars = bar("Lunge damage", m.lungeDmg / 120) + bar("Lunge speed", m.speed / 28) + bar("Reach", m.swingReach / 3.5); }
+  const note = kind === "utility" ? UTILS[id].charges + " charges, " + UTILS[id].cooldown + " s each" : itemWord(kind, id);
+  return "<b>" + escHtml(itemName(kind, id)) + "</b><small>" + escHtml(note) + "</small>" + (bars ? '<div class="bars3">' + bars + "</div>" : "");
 }
 function renderLoadout() {
-  const L = save.data.loadout;
-  const guns = (slot) => SLOT_IDS.map((id) => GUNS[id] ? card(slot, id, GUNS[id].name, GUNS[id].cls, L[slot] === id, gunStats(GUNS[id])) : card(slot, id, GRAPPLE.name, "Instead of a gun", L[slot] === id)).join("");
-  $("loPrimary").innerHTML = guns("primary");
-  $("loSecondary").innerHTML = guns("secondary");
-  $("loMelee").innerHTML = MELEE_IDS.map((id) => card("melee", id, MELEE[id].name, id === "katana" ? "Fast charge, wide cut" : "Slow charge, long reach", L.melee === id)).join("");
-  $("loUtility").innerHTML = UTIL_IDS.map((id) => card("utility", id, UTILS[id].name, UTILS[id].cls + " · " + UTILS[id].charges + " charges, " + UTILS[id].cooldown + " s", L.utility === id)).join("");
+  const L = save.data.loadout, up = KINDS[kindUp][0];
+  $("loTabs").innerHTML = KINDS.map(([k, word], i) => '<button class="lotab' + (i === kindUp ? " on" : "") + '" data-lotab="' + i + '"><small>' + word + "</small>" + pic(L[k], itemName(k, L[k])) + "<b>" + escHtml(itemName(k, L[k])) + "</b></button>").join("");
+  $("loStats").innerHTML = statsHtml(up, L[up]);
+  const list = (el, kind, ids) => { $(el).hidden = kind !== up; $(el).innerHTML = ids.map((id) => card(kind, id, L[kind] === id)).join(""); };
+  list("loPrimary", "primary", SLOT_IDS); list("loSecondary", "secondary", SLOT_IDS);
+  list("loMelee", "melee", MELEE_IDS); list("loUtility", "utility", UTIL_IDS);
+  stage.hold(kindUp);
 }
+function renderCard() {
+  const L = save.data.loadout;
+  $("cardName").textContent = save.data.name;
+  $("cardGuns").innerHTML = pic(L.primary, itemName("primary", L.primary)) + pic(L.secondary, itemName("secondary", L.secondary));
+}
+/* The lists are drawn again after a pick; the keyboard must not lose its place in them. */
+function keepFocus(sel) { const el = $("scr-loadout").querySelector(sel); if (el) el.focus({ preventScroll: true }); }
 function pickLoadout(kind, id) {
   const L = save.data.loadout;
   if ((kind === "primary" || kind === "secondary") && L[kind === "primary" ? "secondary" : "primary"] === id) L[kind === "primary" ? "secondary" : "primary"] = L[kind];
@@ -207,7 +264,11 @@ export function showResults(m) {
   }
   $("resTitle").textContent = title;
   $("resTitle").className = win ? "gold" : "";
-  $("resSub").textContent = sub + (S.topSpeed ? " · your top speed " + S.topSpeed.toFixed(1) + " m/s" : "");
+  $("resSub").textContent = sub;
+  const k = S.me ? m.score.k[S.me.id] || 0 : 0, d = S.me ? m.score.d[S.me.id] || 0 : 0;
+  const place = 1 + S.actors.filter((a) => (m.score.k[a.id] || 0) > k).length;
+  const tile = (v, word) => "<span><b>" + v + "</b><small>" + word + "</small></span>";
+  $("resStats").innerHTML = tile(k, "kills") + tile(d, "deaths") + tile("#" + place, "place") + (S.topSpeed ? tile(S.topSpeed.toFixed(1), "m/s top speed") : "");
   $("resBoard").innerHTML = boardHtml();
   const room = hooks.inRoom();
   $("btnResAgain").hidden = room;
@@ -224,6 +285,14 @@ const click = (id, fn) => $(id).addEventListener("click", (e) => { emit("ui"); f
 
 export function init() {
   hydrateIcons(document);
+  addEventListener("keydown", walk);
+  // a mouse passing over a choice ticks; a finger never passes over one
+  $("menus").addEventListener("pointerover", (e) => {
+    if (e.pointerType !== "mouse") return;
+    const b = e.target.closest("button"), from = e.relatedTarget;
+    if (b && !b.disabled && !(from && b.contains(from))) emit("uiOver");
+  });
+  on("pictures", () => { renderCard(); if (isShown("loadout")) renderLoadout(); });
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-back]");
     if (b) { emit("ui"); back(); }
@@ -242,6 +311,7 @@ export function init() {
   click("btnPlay", () => show("play"));
   click("btnPractice", () => emit("startSolo", { mode: "practice", bots: 0 }));
   click("btnLoadout", () => show("loadout"));
+  click("btnCard", () => show("loadout"));
   click("btnSettings", () => show("settings"));
   click("btnHacksTitle", () => emit("openHacks"));
   $("verLine").textContent = "Version " + update.version();
@@ -259,7 +329,11 @@ export function init() {
   $("spTarget").addEventListener("change", () => save.commit());
   click("btnPlayGo", () => emit("startSolo", Object.assign({}, save.data.solo)));
   // loadout
-  $("scr-loadout").addEventListener("click", (e) => { const c = e.target.closest(".card"); if (c) { emit("ui"); pickLoadout(c.dataset.kind, c.dataset.id); } });
+  $("scr-loadout").addEventListener("click", (e) => { 
+    const c = e.target.closest(".card"), t = e.target.closest(".lotab");
+    if (c) { const { kind, id } = c.dataset; emit("ui"); pickLoadout(kind, id); keepFocus('.card[data-kind="' + kind + '"][data-id="' + id + '"]'); }
+    if (t) { emit("ui"); kindUp = +t.dataset.lotab; renderLoadout(); keepFocus('[data-lotab="' + kindUp + '"]'); }
+  });
   // settings
   $("setTabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) tab(b.dataset.tab); });
   const range = (id, key, d, after) => $(id).addEventListener("input", (e) => { save.settings[key] = +e.target.value; $(id + "N").textContent = (+e.target.value).toFixed(d); if (after) after(); save.commit(); });

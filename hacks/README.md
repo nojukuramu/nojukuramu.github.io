@@ -203,7 +203,7 @@ it is in your hands at once; later, at your next spawn (`js/buy.js`).
 
 Every keyboard and mouse action is rebindable (Settings, Keys), two keys per action, including
 the mouse wheel — bind jump to the wheel and each notch is a fresh press, the way Source players
-hop by hand. Escape always opens the menu.
+hop by hand. Escape always opens the menu, and the arrow keys and Enter work every screen of it.
 
 Aim, crouch, sprint and the scoreboard can each **hold**, **toggle** or be **mixed** — a
 quick tap toggles, a longer press holds — and sprint can be always on. Keys and touch are set
@@ -245,6 +245,7 @@ hand's tremor (`js/gyro.js`). It reads the rotation rate, so it never drifts; iP
 | File | What it is |
 |------|------------|
 | [`js/boot.js`](js/boot.js), [`js/loader.js`](js/loader.js), [`js/progress.js`](js/progress.js) | getting WebGL and the code, and saying so when they do not come; the loading screen; the ledger of files it reads |
+| [`js/stage.js`](js/stage.js), [`js/armory.js`](js/armory.js) | your fighter in the arena behind the menus, and the camera that looks at them; a picture of every weapon, taken from its model |
 | [`js/brush.js`](js/brush.js) | the world as convex brushes, and a box swept through them (Quake III's trace) |
 | [`js/movement.js`](js/movement.js) | Source's movement, plus sprint, slide, climb, wall jump and the lunge |
 | [`js/clock.js`](js/clock.js) | real time in, fixed ticks out |

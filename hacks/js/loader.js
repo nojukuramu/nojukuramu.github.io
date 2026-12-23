@@ -24,6 +24,23 @@ import { status } from "./progress.js";
 
 const $ = (id) => document.getElementById(id);
 
+/* One line each, and true: the screen is up for seconds. */
+const TIPS = [
+  "Hold jump and turn into your strafe. Every hop is a little faster.",
+  "Crouch at a sprint to slide. Slide downhill to keep all of it.",
+  "With your blade out, hold aim to charge a lunge. Let go to launch.",
+  "The faster you are moving, the harder your blade cuts.",
+  "The grapple goes in a gun's slot. Hold fire to reel yourself in.",
+  "Damage you deal grows your shield, up to red.",
+  "Jump into a wall, then keep pushing forward, and you climb it.",
+  "Hacks may read everything, but they only ever move you.",
+  "You can change your guns in the middle of a match.",
+  "Steel grating stops bullets, but not the person watching through it.",
+  "A ledge within reach of your hands is climbed over by itself."
+];
+let tipAt = Math.floor(Math.random() * TIPS.length), tipT = 0;
+function tip() { tipAt = (tipAt + 1) % TIPS.length; tipT = performance.now(); $("loadTip").textContent = TIPS[tipAt]; }
+
 let up = true, skip = 0, drawn = 0, t0 = 0, job = null, dead = false, asking = false;
 
 /** Is the cover up? False from the moment it starts to fade. */
@@ -77,6 +94,8 @@ export function cover(text, opts) {
   opts = opts || {};
   const L = $("loading");
   say(text, "");
+  if (up || performance.now() - tipT > 1500) tip();
+  $("loadPct").textContent = "";
   $("loadTrouble").hidden = true;
   L.classList.remove("stopped");
   L.hidden = false;
@@ -101,6 +120,8 @@ export function afterFrame() {
   if (job.files) {
     s = status();
     $("loadBar").style.width = (s.total ? s.settled / s.total * 100 : 100).toFixed(0) + "%";
+    $("loadPct").textContent = $("loadBar").style.width;
+    if (performance.now() - tipT > 6000) tip();
     if (s.now) say(s.now.verb, s.now.name + " · " + (s.settled + 1) + " of " + s.total);
   }
   const t = performance.now() - t0;

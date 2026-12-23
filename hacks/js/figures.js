@@ -478,10 +478,11 @@ function setColor(f, c) {
   f.visorMat.emissive.setHex(c);
 }
 
-export function syncFigures(alpha, dt) {
+/** `list`: whose bodies to draw. The match's, or the one behind the menus (stage.js). */
+export function syncFigures(alpha, dt, list) {
   const seen = new Set();
   const third = S.hackView && S.hackView.thirdPerson;
-  for (const a of S.actors) {
+  for (const a of list || S.actors) {
     seen.add(a.id);
     let f = figs.get(a.id);
     if (!f) f = makeFigure(a);
