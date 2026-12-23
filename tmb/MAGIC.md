@@ -1,0 +1,178 @@
+# The physics of mana
+
+Written before the interpreter, and the interpreter obeys it. If the game and this page disagree,
+one of them is a bug. `js/magic/substance.js` is sections 2 and 3, `js/magic/compile.js` is sections 4
+to 6, `js/magic/react.js` and `js/magic/parcels.js` are section 7, and `tools/validate.js` draws every
+magic in section 1 and checks that it does what section 1 says.
+
+**There is no list of spells in the game.** Nothing in the code says "fireball".
+
+## 1. Working backwards
+
+Start from the magics everybody expects a fantasy world to have, common and grand, and ask of each one
+the same questions. The questions that keep coming back are the language.
+
+| Magic | Of what | Where | What form | How it moves | How long | When | Then |
+|---|---|---|---|---|---|---|---|
+| Fireball | fire | hand | orb | thrown | till it lands | now | bursts |
+| Ice lance | water, fire *inverted* | hand | lance | thrown hard | till it lands | now | |
+| Lightning | fire = air | where I aim, above | lance | falls | an instant | now | |
+| Gust | air | hand | mist | thrown | a moment | now | |
+| Stone wall | earth | where I aim | wall | held | long | now | |
+| Boulder to spike | earth, *taken* | hand | lance | thrown | till it lands | now | |
+| Lava pool | fire + earth | where I aim | mist (it pools) | held | long | now | |
+| Fog | water + air | me | mist | held | long | now | |
+| Healing | light | me | *in the vessel* | | a while | now | |
+| Stone skin | earth | me | *in the vessel* | | long | now | |
+| Haste | air | me | *in the vessel* | | long | now | |
+| Flame blade | fire | the sword | *in the vessel* | | long | now | |
+| Flame that leaps off a blade | fire | the sword | blade | thrown | till it lands | on each swing | |
+| Thorn ward | fire | the armour | orb | all round | an instant | when I am hurt | |
+| Shadow cloak | dark | me | *in the vessel* | | a while | now | |
+| Lantern | light | me | orb | circles me, held | long | now | |
+| Seeker | any | hand | orb | thrown, seeks | till it lands | now | |
+| Mine | any | where I aim | orb | held | long | when touched | bursts |
+| **Meteor** | fire + earth | where I aim, far above | orb, huge | falls | till it lands | after gathering | bursts into fire |
+| **Water dragon** | water | hand | serpent | along a drawn path | long | after gathering | |
+| **Black hole** | dark | where I aim | orb | held | long | after gathering | bursts |
+| **Storm** | fire = air | where I aim, above | lance, many | falls | | pulsing | |
+| **Pillar of light** | light + fire | where I aim | pillar | held | a while | after gathering | |
+| **Blizzard** | water, fire *inverted*, air | me | mist, wide | held | long | now | |
+| **Last breath** | light | me | *in the vessel* | | | when nearly dead | |
+| **Spell-eater** | any | me | dome | held | long | now | what it stops becomes strength |
+| **Sword of stored fire** | whatever is in the sword | the sword | blade | thrown | | now | the enchantment leaves as a phenomenon |
+
+Seven questions, then: **what, how much, where, what form, how it moves, how long, when** — and an
+eighth, **then what**, which is only the seven asked again. So a magic circle is a sentence that answers
+seven questions, and any answer it leaves out has a plain default. A circle with one sigil and nothing
+else is legal: a pinch of that element, in your hand, that falls on your foot.
+
+## 2. The six elements are not six colours of damage
+
+An element is *what mana turns into*. Each is a small set of physical facts, and every one has an
+opposite, because a quantity can go down as well as up.
+
+| Element | It is | Its fact | Inverted | Inverted fact |
+|---|---|---|---|---|
+| Fire | motion inside things | heat | **Rime** | cold |
+| Water | what flows | mass that wets, flows and carries heat away | **Drought** | dries, withers |
+| Air | what moves | almost no mass, all push | **Stillness** | pulls instead of pushing: suction |
+| Earth | what stays | heavy and hard | **Levity** | takes weight away |
+| Light | order | mends the living, unmakes the hollow, shines | **Fading** | undoes the living |
+| Dark | the pull of absence | draws in, hides, takes | **Dawn** | pushes away, reveals |
+
+## 3. Mixtures are computed, not looked up
+
+A mix is the mana-weighted sum of its elements, and then ordinary physics is asked what that would be:
+
+- **Temperature** `T = 20 + 1200·fire`, less what the water in it soaks up.
+- Hot past 480° with earth in it, the earth **melts**: hard becomes liquid. That is lava.
+- Wet and past 100°, the water **boils**: steam, which scalds a little and hides a lot.
+- Wet and below 0°, it **freezes**: water becomes as hard as stone and lighter. That is ice.
+- Water carried in air is **fog**: hides, puts out small fires.
+- Fire and air in balance are neither: heat with nothing to hold it splits into **charge**. That is
+  lightning. Out of balance they are only a fanned flame, hotter and wider.
+- Water in earth is **mud**: heavy, soft, it holds feet.
+- Light on water or earth is **growth**: roots and vines. Light in earth alone is **crystal**.
+- Light with fire is **sunfire**, dark with fire is **black flame**, dark with water is **blight**,
+  dark in earth is **gravity**.
+- Light and dark are opposites and cancel, and what is left is **null**: it hurts nothing and unmakes
+  other magic.
+
+All of these are regions of one continuous space. Seventy parts fire to thirty of earth is a different
+lava from fifty-fifty, and the names in the page's margin are only labels on the map.
+
+## 4. The laws
+
+1. **Mana pays for everything.** Mass, heat, speed, height, time and number each have a price, and the
+   page adds up the bill in front of you. Nothing is free and nothing is forbidden.
+2. **What is made is real.** It has mass. It falls. It pushes with its momentum, and it cannot be in two
+   places. A launch buys *energy*, so the same throw sends fire like an arrow and stone like a wagon.
+3. **Form is held, not given.** Mana holds the shape; when the hold runs out, what is left is only the
+   stuff, and it does what that stuff does.
+4. **Inside or outside is a wall, not a kind.** The same parcel let out into the world is a phenomenon;
+   shut inside a body or a blade it is a virtue of that thing. Heat outside is fire; inside a body it
+   is strength; inside a sword it is a sword that burns.
+5. **The wall is a door.** *Release* opens it: what is stored inside goes out, less a tenth. *Absorb*
+   shuts it: what strikes you goes in, less three tenths. Nothing converts for free.
+6. **Taking is cheaper than making.** Stone from a boulder, water from a lake, flame from a campfire
+   costs less than half, and the boulder is gone.
+7. **Opposites spend each other.** Hot meets cold, light meets dark: amounts cancel, whatever is over
+   goes on, and the remains (steam, null) go into the world.
+
+## 5. The circle
+
+A circle is a function. It is read **from the centre outwards**, like everything else that grows.
+
+- **The ring** closes the sentence. An open ring is a page of ink; a closed one is a spell. Its *size*
+  is how much mana it pours. How truly it is round is how little it wastes.
+- **Sigils**, in the middle, say *what*. The six are the old alchemists': fire a triangle, water a
+  triangle on its point, air and earth the same with a bar across, light a sun, dark a crescent. More
+  than one is a mixture, weighed by the size you draw them.
+- **Signs**, between the middle and the rim, say the rest. A sign's **size is how much**, and for a sign
+  that has a direction **where it stands is which way**: the top of the page is where you aim. Two
+  throws side by side add; two throws face to face cancel, and what they threw hangs in the air.
+- **Balance.** Signs have weight. A page heavy on one side throws to that side and spills.
+- **Joined circles.** A smaller ring touching the rim of another is *then what*. It runs where the
+  first one ends, and it is a whole sentence of its own, with its own rings touching it.
+- **The figure pen** draws a form freehand: the outline is the form, and its points are how sharp it
+  is. **The path pen** draws a motion freehand: the line is where it flies.
+
+### The signs
+
+| Question | Signs |
+|---|---|
+| How much | **Draw** (denser: more mana in the same form), **Many** (split into several), **Take** (use what is lying near) |
+| Where | *(hand)*, **Afar** (where you aim), **Above** (raised; bigger is higher), **Around** (all round you), **Vessel** (inside: whatever the circle is drawn on) |
+| Form | *(orb)*, **Lance**, **Edge**, **Wall**, **Dome**, **Mist**, **Pillar**, **Serpent**, or a figure |
+| Motion | **Throw**, **Hold** (hangs where it is), **Seek**, **Orbit**, or a path |
+| Time | **Bind** (lasts), **Wait** (delay before it goes on), **Gather** (slow to wake, cheaper and stronger) |
+| Nature | **Invert**, **Mercy** (spares friends and you), **Burst** (all of it at once when it ends) |
+| Door | **Release** (inside to outside), **Absorb** (outside to inside) |
+| When | *(when you cast it)*, **Strike** (when the weapon hits), **Swing**, **Hurt** (when you are hit), **Touch** (when something comes near), **Brink** (when nearly dead), **Pulse** (again and again) |
+
+### What it is drawn on
+
+| On | Holds | Notes |
+|---|---|---|
+| The air | a little | drawn in the moment, or thrown from the grimoire; slower to wake |
+| Skin (three tattoos) | some | always with you, never lost when you die |
+| Gear (weapon, helm, chest, hands, feet, cloak) | by its quality | *Vessel* means that thing; is dropped with it |
+
+Holding is measured in **strain**: every mark costs some, a joined circle costs more, and your Arcana
+lifts the limit.
+
+## 6. The bill
+
+`Q` is the mana in the stuff itself: `Q = 10 · (ring/½)² · sigils · draw`. Everything else is priced on it.
+
+| For | Price |
+|---|---|
+| the stuff | `Q`, and 0.4 `Q` if taken |
+| each throw | 1.5 kJ for 4 mana; speed is `√(2E/m)`, never past 95 m/s |
+| height | what it would cost to lift that mass there |
+| lasting | a tenth of `Q` for each second past the second one |
+| many | each copy is a full copy of a smaller thing: `n` parts of `1.15·Q/n` |
+| seeking, orbit, path | a sixth, a tenth, a tenth more |
+| mercy | a tenth more |
+| gathering | *back*: an eighth off for each second waited, down to a half |
+| an untidy ring, a lopsided page | up to a third more |
+
+Then your own nature: gear and attributes make mana go further outside (Arcana) or inside (Resonance).
+
+## 7. What touching does
+
+There is one rule for contact, and it is used by a spell, a burning tree, an arrow lit at a campfire, a
+slime's body and the rain alike. When stuff with mana `q` touches a thing:
+
+- **Heat** moves until they agree. Living things burn above what they can bear; what is dry and can burn,
+  catches; what burns heats its neighbours.
+- **Wet** quenches, chills faster, and lets **charge** walk from one wet thing to the next.
+- Wet and cold **freezes**: a lake can be walked on, and whatever is frozen shatters easier.
+- **Momentum** is momentum. `Δv = p / m`. A gale moves a crate, and will not move a golem.
+- **Impact** hurts by energy, by how hard the stuff is, and by how sharp the form.
+- **Mending** heals the living and burns the hollow, who have no order to mend.
+- **Pull** pulls. **Hiding** hides. **Null** unmakes.
+- Two magics that meet follow law 7, and push each other by law 2.
+
+Everything a player finds in this game that is not on this page, they invented.

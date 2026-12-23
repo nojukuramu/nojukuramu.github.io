@@ -1,0 +1,75 @@
+/* fields.js — what magic leaves in the ground: fire that spreads through grass, puddles, ice on a lake.
+ *
+ * The world is asked in cells two metres across, and only the cells something has happened to exist.
+ * Each has a heat and a wet and decays back to nothing, so a grass fire costs what is burning and a
+ * quiet continent costs nothing. Pure of drawing: groundfx reads `cells`. */
+
+import { S, emit } from "../state.js";
+import { touch } from "./react.js";
+import { substance } from "./substance.js";
+import { box } from "../world/brush.js";
+
+export const CELL = 2;
+export const cells = new Map();
+let W = null, acc = 0;
+const LIMIT = 320, FIRE = substance({ f: 1 }), key = (cx, cz) => cx * 8192 + cz;
+export function setWorld(w) { W = w; clear(); }
+export function clear() { if (W) for (const c of cells.values()) if (c.ice) W.remove(c.ice); cells.clear(); }
+function cell(x, z, make) {
+  const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), k = key(cx, cz);
+  let c = cells.get(k);
+  if (!c && make && cells.size < LIMIT) cells.set(k, (c = { k, cx, cz, x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, heat: 0, wet: 0, burn: 0, ash: 0, ice: null, iceT: 0, hot: 0, by: null, y: W.height((cx + 0.5) * CELL, (cz + 0.5) * CELL), fuel: -1 }));
+  return c;
+}
+/** Is there something here that burns? Grass, straw, leaves: the world says how much, 0..1. */
+const fuel = (c) => (c.fuel < 0 ? (c.fuel = W.fuel ? W.fuel(c.x, c.z) : 0) : c.fuel);
+
+/** Leave `q` mana of a substance in the ground round a point. */
+export function soak(x, z, r, s, q, by, y) {
+  const n = Math.min(3, Math.ceil(r / CELL)), g = W.height(x, z);
+  if (y != null && y - Math.max(g, 0) > r + 2.5) return;
+  if (s.heat < 0.05 && s.cold < 0.05 && s.wet < 0.1 && !s.molten && s.charge < 0.3) return;
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+    const d = Math.hypot(i, j) * CELL; if (d > r + 0.8) continue;
+    const c = cell(x + i * CELL, z + j * CELL, true); if (!c) return;
+    const f = q * (1 - 0.5 * d / (r + 1)) / Math.max(1, Math.sqrt(r));
+    if (s.wet > 0.1) { c.wet = Math.min(1.5, c.wet + s.wet * f * 0.14); if (c.burn > 0 && c.wet > 0.25) { c.burn = 0; c.ash = 1; emit("hiss", c); } c.hot = 0; }
+    if (s.cold > 0.05) { c.heat -= s.cold * f; if (c.y < -0.05 && c.heat < -1.2) freeze(c, 14 + f); if (c.burn > 0) c.burn = 0; }
+    if (s.heat > 0.05) {
+      if (c.ice) { c.iceT -= s.heat * f * 3; continue; }
+      c.heat += s.heat * f; c.wet = Math.max(0, c.wet - s.heat * f * 0.1);
+      if (s.molten && c.y > -0.05) c.hot = Math.max(c.hot, 6);
+      if (c.heat > 1.4 && c.wet < 0.3 && c.burn <= 0 && c.ash < 0.5 && c.y > 0.05 && fuel(c) > 0.25) { c.burn = 5 + fuel(c) * 5; c.by = by; emit("caught", c); }
+    }
+  }
+}
+function freeze(c, secs) {
+  c.iceT = Math.max(c.iceT, secs);
+  if (c.ice) return;
+  c.ice = box(c.x - 1.001, -0.5, c.z - 1.001, c.x + 1.001, 0.06, c.z + 1.001, { kind: "ice" });
+  W.add(c.ice); emit("iced", c);
+}
+export const hotNear = (x, z, r) => { for (const c of cells.values()) if (c.burn > 0 && Math.hypot(c.x - x, c.z - z) < r) return true; return false; };
+export const wetNear = (x, z) => { const c = cell(x, z); return !!c && c.wet > 0.3; };
+export const at = (x, z) => cell(x, z);
+
+export function update(dt) {
+  acc += dt; if (acc < 0.25) return;
+  const t = acc; acc = 0;
+  const rain = S.weather ? S.weather.rain : 0, wind = S.weather ? S.weather.wind : [0.4, 0.2];
+  for (const c of [...cells.values()]) {
+    c.heat *= Math.exp(-t * 0.5); c.wet = Math.max(0, c.wet - t * 0.03); c.hot = Math.max(0, c.hot - t);
+    if (rain > 0.2) { c.wet = Math.min(1, c.wet + rain * t * 0.12); if (c.burn > 0 && c.wet > 0.45) { c.burn = 0; c.ash = 1; } }
+    if (c.ice) { c.iceT -= t; if (c.iceT <= 0) { W.remove(c.ice); c.ice = null; emit("thawed", c); } }
+    if (c.burn > 0) {
+      c.burn -= t; if (c.burn <= 0) c.ash = 1;
+      // fire walks downwind, through whatever is dry
+      if (Math.random() < t * 0.42) {
+        const a = Math.random() * 6.283, nx = c.x + (Math.cos(a) + wind[0]) * CELL, nz = c.z + (Math.sin(a) + wind[1]) * CELL, n = cell(nx, nz, true);
+        if (n && n.burn <= 0 && n.ash < 0.4 && n.wet < 0.25 && n.y > 0.05 && fuel(n) > 0.3 && Math.random() < fuel(n)) { n.burn = 4 + fuel(n) * 5; n.by = c.by; }
+      }
+    } else if (c.ash > 0) c.ash = Math.max(0, c.ash - t * 0.012);
+    if (c.burn > 0 || c.hot > 0) for (const b of S.bodies) if (!b.dead && Math.abs(b.x - c.x) < 1.3 && Math.abs(b.z - c.z) < 1.3 && b.y - c.y < 0.9) touch(b, FIRE, (c.hot > 0 ? 3.4 : 1.5) * t * 2, { from: c.by && c.by !== b ? c.by : null });
+    if (c.burn <= 0 && !c.ice && c.hot <= 0 && c.ash <= 0 && c.wet < 0.02 && Math.abs(c.heat) < 0.1) cells.delete(c.k);
+  }
+}
