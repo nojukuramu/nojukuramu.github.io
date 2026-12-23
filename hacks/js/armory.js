@@ -4,7 +4,7 @@
  * itself instead of its name. Bloomworks does the same for its buildings
  * (render.js spriteURL); this one is upgraded to use the game's own
  * renderer rather than a second WebGL context, which phones run short of,
- * and to take one picture a frame behind the loading screen.
+ * and to take them a few a frame behind the loading screen.
  *
  * Side on, muzzle to the right, on nothing. `flat` in the markup makes a
  * plain silhouette of one with a CSS filter. */
@@ -62,12 +62,16 @@ function take(id) {
   g.putImageData(im, 0, 0);
   return canvas.toDataURL();
 }
-/** One picture a frame, until they are all taken. */
+/** A few pictures a frame, until they are all taken: as many as fit a slice of it, and always one, so a slow
+    machine, whose frames are long, is not kept waiting a whole frame for each. */
 export function stepArmory() {
-  const t = todo.shift();
-  if (!t) return;
-  try { urls[t.id] = take(t.id); } catch (e) { console.warn("armory:", t.id, e); }
-  t.job.done();       // without a picture its name stands in
+  if (!todo.length) return;
+  const t0 = performance.now();
+  do {
+    const t = todo.shift();
+    try { urls[t.id] = take(t.id); } catch (e) { console.warn("armory:", t.id, e); }
+    t.job.done();       // without a picture its name stands in
+  } while (todo.length && performance.now() - t0 < 60);
   if (!todo.length) emit("pictures");
 }
 /** A weapon's picture as markup, or its name while there is none. */

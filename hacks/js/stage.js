@@ -13,8 +13,8 @@ import { pose } from "./skeleton.js";
 import { damp } from "./util.js";
 
 /* Where they stand, which way they face, and the way the camera looks at them (radians, as every yaw here). */
-const SPOT = { x: 21, y: 0.02, z: 33, yaw: 3.6 };
-const VIEW = 0;
+const SPOT = { x: -24, y: 0.02, z: -30, yaw: 6.7 };
+const VIEW = Math.PI;
 /* dist: metres back. eye, look: heights. at: how far across the picture the fighter is, 0 left to 1 right. */
 const SHOTS = {
   title: { dist: 3.3, eye: 1.1, look: 1.08, at: 0.7 },

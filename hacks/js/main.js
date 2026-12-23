@@ -38,6 +38,7 @@ import * as orient from "./orient.js";
 import * as buy from "./buy.js";
 import * as gyro from "./gyro.js";
 import * as loader from "./loader.js";
+import { stepArmory } from "./armory.js";
 
 if (!cleanName(save.data.name)) { save.data.name = "Player " + Math.floor(100 + Math.random() * 900); save.commit(); }
 
@@ -98,6 +99,7 @@ function frame(now) {
   const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
   last = now;
   if (loader.skipFrame()) return;
+  if (loader.gathering()) { stepArmory(); return; }
   if (S.mode === "play" && S.match) {
     hackapi.beforeTicks();
     // alone, the world waits for you behind the cover; in a room it is other people's match too, and goes on

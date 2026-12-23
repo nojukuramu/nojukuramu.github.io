@@ -112,6 +112,26 @@ export function skipFrame() {
   return false;
 }
 
+/* How far the files are, on the screen. */
+function show(s) {
+  $("loadBar").style.width = (s.total ? s.settled / s.total * 100 : 100).toFixed(0) + "%";
+  $("loadPct").textContent = $("loadBar").style.width;
+  if (performance.now() - tipT > 6000) tip();
+  if (s.now) say(s.now.verb, s.now.name + " · " + (s.settled + 1) + " of " + s.total);
+}
+/**
+ * main.js, each frame: true means files are still coming, so do not draw. The first frame asks for them all;
+ * drawing the arena again for each one, unseen, only kept them waiting. The frame that lifts the cover is
+ * drawn with everything in.
+ */
+export function gathering() {
+  if (!job || !job.files || dead || asking || drawn === 0 || performance.now() - t0 >= job.max) return false;
+  const s = status();
+  if (!s.now) return false;
+  show(s);
+  return true;
+}
+
 /** main.js, after a frame was drawn: lift the cover once what it waits for is in. */
 export function afterFrame() {
   if (!job || dead || asking) return;
@@ -119,10 +139,7 @@ export function afterFrame() {
   let s = null;
   if (job.files) {
     s = status();
-    $("loadBar").style.width = (s.total ? s.settled / s.total * 100 : 100).toFixed(0) + "%";
-    $("loadPct").textContent = $("loadBar").style.width;
-    if (performance.now() - tipT > 6000) tip();
-    if (s.now) say(s.now.verb, s.now.name + " · " + (s.settled + 1) + " of " + s.total);
+    show(s);
   }
   const t = performance.now() - t0;
   if (drawn < 2 || t < job.min || (t < job.max && !(s ? !s.now : job.ready()))) return;
