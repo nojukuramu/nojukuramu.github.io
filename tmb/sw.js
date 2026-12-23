@@ -164,7 +164,7 @@ var SHELL = [
   "./js/movement.js",
   "./js/moves.js",
   "./js/music.js",
-  "./js/nests.js",
+  "./js/nests.js", "./js/caches.js", "./js/strewn.js", "./js/scenes.js",
   "./js/net.js",
   "./js/orient.js",
   "./js/paint.js",

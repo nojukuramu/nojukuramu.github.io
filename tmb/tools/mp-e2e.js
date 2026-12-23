@@ -61,6 +61,10 @@ const until = (page, fn, arg, t) => page.waitForFunction(fn, arg, { timeout: t |
     check("the guest's blow is felt by the host's creature", await until(A.page, () => window.TMB_DEBUG.w.hp < window.TMB_DEBUG.w.maxHp - 4));
     await B.page.evaluate(() => { const D = window.TMB_DEBUG, f = D.S.foes.find((q) => q.nid); f.hurt(9999, "blow", D.S.me, {}); });
     check("and its death is the guest's too", await until(B.page, () => !window.TMB_DEBUG.S.foes.some((q) => q.nid && !q.dead)));
+    await A.page.evaluate(() => { const D = window.TMB_DEBUG, m = D.S.me; D.q = D.foes.spawn("mimic", m.x + 16, m.z + 16, 5); D.h = D.foes.spawnGroup("goblin", 12, m.x + 45, m.z, 5, { mixed: true }); });
+    check("a mimic that is only a chest to the host is only a chest to the guest", await until(B.page, () => window.TMB_DEBUG.S.foes.some((q) => q.foe === "mimic" && q.still && q.name === "Old Chest")));
+    check("a host of twelve comes across whole", await until(B.page, () => window.TMB_DEBUG.S.foes.filter((q) => q.nid && q.host && /oblin/.test(q.name + q.foe)).length >= 12));
+    await A.page.evaluate(() => { const D = window.TMB_DEBUG; D.q.hurt(1, "blow", D.S.me, {}); D.h[0].fury = 5; }); check("and when it wakes, it wakes for both", await until(B.page, () => window.TMB_DEBUG.S.foes.some((q) => q.foe === "mimic" && !q.still && q.name === "Mimic")));
     if (SHOT_DIR) { await A.page.screenshot({ path: path.join(SHOT_DIR, "a.png") }); await B.page.screenshot({ path: path.join(SHOT_DIR, "b.png") }); }
     await A.page.evaluate(() => window.TMB_DEBUG.net.leave()); check("when the host leaves, the guest walks on alone", await until(B.page, () => window.TMB_DEBUG.S.net.role === "solo" && window.TMB_DEBUG.S.me && !window.TMB_DEBUG.S.friends.size)); check("nothing went wrong on the way", !A.errors.length && !B.errors.length, [...A.errors, ...B.errors].slice(0, 4).join(" | "));
   } catch (e) { failures++; console.log("  ! " + e.message); } finally { await browser.close(); srv.close(); b.server.close(); }

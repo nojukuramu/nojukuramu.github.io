@@ -13,14 +13,12 @@ Branch only: none of this round has been merged, and the whole game has not had 
 - **Floating castle** (`world/castle.js`): wind up, walked to the roof, dragon, reward, survivable fall.
 
 - **Shacks** (`world/shacks.js`, `world/shackyard.js`): 56 rooms, 56 outlines and yards; `tools/shack-check.mjs` walks into every one.
+- **Story chests** (`strewn.js` where, `scenes.js` what, `caches.js` opening): 54 scenes and 4 long trails, 92% of land squares; `tools/caches.mjs`.
 
 ## Partly done
 - **Monsters**: every kind has a sculpted body, group fighting, bosses with phases. The builder was stopped while doing
   co-op notes and small fixes; `poseCode` and `setPose` in `foes.js` are written, and nothing in `net.js` calls them yet. No final report, so
   no measured cost of a host of 40 with a swarm of 60 is on record here.
-
-## Not started
-- **Story chests** (`caches.js`): wordless scenes with a chest or bag, all over the map, 45 or more kinds.
 
 ## Then
 1. `node tools/validate.js --shell`, `tools/walk-check.mjs`, `tools/e2e.js` parts 1 and 2 (without `--shots`), `tools/mp-e2e`.
