@@ -19,6 +19,7 @@
  * that lean away from the feet that go through them. */
 
 import * as THREE from "three";
+import { begin } from "./progress.js";
 import { S } from "./state.js";
 import { mulberry32 } from "./util.js";
 import { STREAM } from "./map.js";
@@ -183,11 +184,13 @@ export function initPlants(scene, W, o) {
   o = o || {};
   if (o.sunDir) uniforms.sunAt.value.copy(o.sunDir);
   if (group || typeof document === "undefined") return;
+  const job = begin("loading plants", "plants.webp");
   new THREE.TextureLoader().load("assets/plants/plants.webp", (t) => {
     t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     const t0 = performance.now();
     try { build(scene, W, t, o); buildMs = performance.now() - t0; } catch (e) { console.warn("plants:", e); }
-  }, undefined, () => { /* offline before the first install finished: a bare hall, as it was */ });
+    job.done();
+  }, undefined, () => { job.fail(); /* offline before the first install finished: a bare hall, as it was */ });
 }
 export function plantsTier(t, shadows) { tier = FRACTION[t] ? t : "high"; shadow = !!shadows; apply(); }
 /** What is drawn, for tests: instances, and triangles if every quarter were in view. */

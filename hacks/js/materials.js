@@ -24,6 +24,7 @@
  * flat face, for windows nobody can climb through. */
 
 import * as THREE from "three";
+import { begin } from "./progress.js";
 
 /* tile: metres the photograph covers. flat: its average colour. */
 const KIT = {
@@ -55,8 +56,6 @@ const made = new Map(), tex = new Map();
 let gl = null, asked = 0, settled = 0, loader = null;
 const waiting = [];
 
-/** 0..1 over everything asked for so far; a file that failed counts as settled. */
-export const materialsProgress = () => (asked ? settled / asked : 1);
 function finished() {
   if (settled < asked) return;
   for (const f of waiting.splice(0)) { try { f(); } catch (e) { /* the listener's own trouble */ } }
@@ -67,16 +66,17 @@ function fetchTexture(file, srgb, tile, ready) {
   T = { t: null, lost: false, then: [ready] };
   tex.set(file, T);
   asked++;
+  const job = begin("loading textures", file + ".webp");
   loader = loader || new THREE.TextureLoader();
   loader.load("assets/textures/" + file + ".webp", (t) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(1 / tile, 1 / tile);
     t.anisotropy = gl ? Math.min(8, gl.capabilities.getMaxAnisotropy()) : 4;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    T.t = t; settled++;
+    T.t = t; settled++; job.done();
     for (const f of T.then.splice(0)) f(t);
     finished();
-  }, undefined, () => { T.lost = true; settled++; finished(); });
+  }, undefined, () => { T.lost = true; settled++; job.fail(); finished(); });
 }
 function dress(name, mat, low) {
   const K = KIT[name];

@@ -38,8 +38,7 @@ import * as orient from "./orient.js";
 import * as buy from "./buy.js";
 import * as gyro from "./gyro.js";
 import * as loader from "./loader.js";
-import { modelsProgress } from "./models.js";
-import { materialsProgress } from "./materials.js";
+import { stepArmory } from "./armory.js";
 
 if (!cleanName(save.data.name)) { save.data.name = "Player " + Math.floor(100 + Math.random() * 900); save.commit(); }
 
@@ -100,6 +99,7 @@ function frame(now) {
   const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
   last = now;
   if (loader.skipFrame()) return;
+  if (loader.gathering()) { stepArmory(); return; }
   if (S.mode === "play" && S.match) {
     hackapi.beforeTicks();
     // alone, the world waits for you behind the cover; in a room it is other people's match too, and goes on
@@ -113,13 +113,13 @@ function frame(now) {
     touch.sync();
     hackapi.afterFrame(dt);
   } else {
-    render.idle(now / 1000, dt);
+    render.idle(now / 1000, dt, menus.top());
   }
   loader.afterFrame();
 }
 // The first visit: the cover is in the page from the first paint and lifts once the arena has been drawn
-// and every model has arrived or failed, so nothing on the title pops in. A dead network gives up waiting.
-loader.cover("loading", { progress: () => (modelsProgress() + materialsProgress()) / 2, ready: () => modelsProgress() >= 1 && materialsProgress() >= 1, min: 0, max: 15000 });
+// and every file in progress.js has arrived or failed, so nothing on the title pops in. A dead network gives up waiting.
+loader.cover("building the arena", { files: true, min: 0, max: 15000 });
 requestAnimationFrame(frame);
 
 /* ---------------------------------------------------------------

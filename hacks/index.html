@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Hacks — the movement shooter you are allowed to cheat in</title>
 <meta name="description" content="A Source-style movement shooter where writing cheats is the point: bunny hop, air strafe, surf, wall climb and lunge, then write your own ESP, aimbot and bhop scripts in JavaScript.">
-<meta name="theme-color" content="#0a0e13">
+<meta name="theme-color" content="#12110e">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
@@ -14,9 +14,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Hacks">
+<link rel="preload" href="assets/fonts/big-shoulders-stencil-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/game.css">
 <!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. Bumping it is what publishes an update. -->
-<script>window.HK_VERSION = "17";</script>
+<script>window.HK_VERSION = "19";</script>
 <script type="importmap">{"imports":{"three":"./vendor/build/three.module.min.js"}}</script>
 </head>
 <body class="atTitle">
@@ -39,23 +40,30 @@
   <div id="meleeMul" class="mono" hidden aria-hidden="true"></div>
   <div id="medal" hidden aria-hidden="true"></div>
   <div id="hudTop">
-    <div class="pill"><b id="modeName"></b><span id="scoreLine"></span><span id="clock" class="mono"></span></div>
+    <div class="pill">
+      <span id="scBoxL" class="sc"><b id="scL"></b><small id="scLn"></small></span>
+      <span class="mid"><span id="clock"></span><small><b id="modeName"></b> <span id="scoreLine"></span></small></span>
+      <span id="scBoxR" class="sc"><b id="scR"></b><small id="scRn"></small></span>
+    </div>
     <div id="netLine" hidden></div>
   </div>
   <div id="killfeed"></div>
   <div id="hudBL">
     <div class="hpbox"><b id="hpN">100</b><div class="bars"><div id="shBar" class="shbar"><i id="shF"></i><em id="shEvo"></em></div><div class="bar"><i id="hpF"></i></div></div></div>
-    <div id="speedo" class="mono"><b id="speedN">0.0</b><small>m/s</small></div>
+    <div id="speedo"><b id="speedN">0.0</b><small>m/s</small></div>
   </div>
   <div id="hudBR">
-    <div id="utilChip" title="Utility"><span id="utilIco"></span><b id="utilN" class="mono"></b></div>
     <div id="slots"></div>
-    <div class="ammo"><b id="ammoN" class="mono"></b><small id="ammoMag" class="mono"></small></div>
-    <div id="gunName"></div>
+    <div id="heldRow">
+      <div id="heldPic" aria-hidden="true"></div>
+      <div class="ammo"><b id="ammoN"></b><small id="ammoMag"></small></div>
+    </div>
+    <div id="heldFoot"><span id="gunName"></span><span id="utilChip" title="Utility"><span id="utilIco"></span><b id="utilN"></b></span></div>
   </div>
   <div id="hackChip" hidden><i data-icon="code"></i><span id="hackChipN"></span></div>
   <div id="fps" class="mono" hidden></div>
   <div id="dmgdir" aria-hidden="true"></div>
+  <div id="matchIntro" hidden><b id="introName"></b><span id="introGoal"></span></div>
   <div id="centerMsg" hidden></div>
   <div id="killNote" hidden></div>
   <div id="toast" hidden></div>
@@ -95,22 +103,21 @@
   <div class="title-wrap">
     <h1 class="logo" aria-label="Hacks"><span class="prompt">&gt;</span>HACKS<span class="cursor"></span></h1>
     <p class="tag">A movement shooter you are allowed to cheat in. <button class="info" data-info="about" aria-label="What this is"><i data-icon="info"></i></button></p>
-    <div class="menu-col">
-      <button id="btnMulti" class="btn primary big"><i data-icon="users"></i>Multiplayer</button>
-      <div class="menu-grid">
-        <button id="btnPlay" class="btn"><i data-icon="play"></i>Play vs bots</button>
-        <button id="btnQuickTitle" class="btn"><i data-icon="quick"></i>Quick join</button>
-        <button id="btnPractice" class="btn"><i data-icon="target"></i>Practice</button>
-        <button id="btnHacksTitle" class="btn"><i data-icon="code"></i>Write hacks</button>
-      </div>
-      <div class="trow menu-foot">
-        <button id="btnLoadout" class="btn ghost"><i data-icon="gun"></i>Loadout</button>
-        <button id="btnSettings" class="btn ghost"><i data-icon="gear"></i>Settings</button>
-        <button class="btn ghost" data-info="howto"><i data-icon="help"></i>How to play</button>
-      </div>
+    <nav class="mainmenu">
+      <button id="btnMulti" class="mm">Multiplayer</button>
+      <button id="btnQuickTitle" class="mm">Quick join</button>
+      <button id="btnPlay" class="mm">Play vs bots</button>
+      <button id="btnPractice" class="mm">Practice</button>
+      <button id="btnLoadout" class="mm">Loadout</button>
+      <button id="btnHacksTitle" class="mm">Write hacks</button>
+    </nav>
+    <div class="menu-foot">
+      <button id="btnSettings" class="btn ghost"><i data-icon="gear"></i>Settings</button>
+      <button class="btn ghost" data-info="howto"><i data-icon="help"></i>How to play</button>
     </div>
     <p class="ver muted"><span id="verLine"></span> · <button id="btnCheckUpdate" class="linkbtn">Check for updates</button> · <a class="linkbtn" href="https://buymeacoffee.com/noju" target="_blank" rel="noopener">Buy me a coffee</a></p>
   </div>
+  <button id="btnCard" class="idcard" aria-label="Your loadout"><b id="cardName"></b><span id="cardGuns"></span></button>
 </section>
 
 <section id="scr-play" class="screen" hidden>
@@ -130,10 +137,12 @@
 <section id="scr-loadout" class="screen" hidden>
   <div class="panel wide">
     <h2>Loadout <button class="info" data-info="weapons" aria-label="About the weapons"><i data-icon="info"></i></button></h2>
-    <h3 class="sub">Primary</h3><div id="loPrimary" class="cards"></div>
-    <h3 class="sub">Secondary</h3><div id="loSecondary" class="cards"></div>
-    <h3 class="sub">Melee <button class="info" data-info="lunge" aria-label="About the lunge"><i data-icon="info"></i></button></h3><div id="loMelee" class="cards"></div>
-    <h3 class="sub">Utility <button class="info" data-info="utility" aria-label="About utilities"><i data-icon="info"></i></button></h3><div id="loUtility" class="cards"></div>
+    <div id="loTabs" class="lotabs"></div>
+    <div id="loStats"></div>
+    <div id="loPrimary" class="cards" data-lo="primary"></div>
+    <div id="loSecondary" class="cards" data-lo="secondary"></div>
+    <div id="loMelee" class="cards" data-lo="melee"></div>
+    <div id="loUtility" class="cards" data-lo="utility"></div>
     <p class="muted small">Changes apply at your next spawn. In a match, <kbd>B</kbd> buys. <button class="info" data-info="buy" aria-label="About the buy menu"><i data-icon="info"></i></button></p>
     <div class="stackbtns"><button class="btn primary wide" data-back>Done</button></div>
   </div>
@@ -213,6 +222,7 @@
   <div class="panel wide">
     <h2 id="resTitle"></h2>
     <p id="resSub" class="muted"></p>
+    <div id="resStats" class="tiles"></div>
     <div id="resBoard"></div>
     <div class="stackbtns">
       <button id="btnResAgain" class="btn primary wide"><i data-icon="play"></i>Play again</button>
@@ -304,11 +314,21 @@
   <button id="update-later" class="iconBtn" aria-label="Later"><i data-icon="close"></i></button>
 </div>
 
-<!-- ============ loading (loader.js): up from the first paint, and again for every match ============ -->
-<div id="loading" role="status" aria-live="polite">
+<!-- ============ loading (loader.js, boot.js): up from the first paint, and again for every match ============ -->
+<div id="loading">
   <div class="logo" aria-hidden="true"><span class="prompt">&gt;</span>HACKS<span class="cursor"></span></div>
+  <p id="loadTip"></p>
+  <div class="loadfoot">
+    <p id="loadText" role="status">loading</p>
+    <p id="loadFile" class="mono" aria-hidden="true"></p>
+    <b id="loadPct" aria-hidden="true"></b>
+  </div>
   <div class="lbar"><i id="loadBar"></i></div>
-  <p id="loadText" class="mono">loading</p>
+  <div id="loadTrouble" hidden>
+    <button id="loadRetry" class="btn primary">Try again</button>
+    <button id="loadAnyway" class="btn">Play anyway</button>
+    <button id="loadInfo" class="info" data-info="startfail" aria-label="What went wrong"><i data-icon="info"></i></button>
+  </div>
   <noscript><p>Hacks needs JavaScript. That is rather the point.</p></noscript>
 </div>
 
@@ -357,6 +377,6 @@
 <!-- ============ key capture ============ -->
 <div id="bindCapture" hidden><div class="panel"><b id="bindWhat"></b><p>Press a key or a mouse button, or scroll.</p><small class="muted">Escape cancels · Backspace clears</small></div></div>
 
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/boot.js"></script>
 </body>
 </html>

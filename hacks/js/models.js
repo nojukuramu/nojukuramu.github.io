@@ -23,6 +23,7 @@ import { mulberry32 } from "./util.js";
 import { dress, GEAR_ZONES } from "./gear.js";
 import { gritty } from "./grit.js";
 import { WEAPONS, makeGun } from "./gunsmith.js";
+import { begin } from "./progress.js";
 
 const M = { guns: {}, human: null };
 let started = false, loaded = 0, settled = 0;
@@ -42,12 +43,13 @@ export function loadModels() {
   const done = () => { loaded++; settled++; if (modelsReady()) listeners.forEach((f) => f()); };
   const failed = () => { settled++; };
   // one a turn, so the loading bar moves and the page never hangs
-  const next = (i) => { if (i >= WEAPONS.length) return; gun(WEAPONS[i]); done(); setTimeout(next, 0, i + 1); };
+  const guns = WEAPONS.map((id) => begin("building weapons", id));
+  const next = (i) => { if (i >= WEAPONS.length) return; gun(WEAPONS[i]); guns[i].done(); done(); setTimeout(next, 0, i + 1); };
   setTimeout(next, 0, 0);
+  const body = begin("loading models", "human.glb");
   new GLTFLoader().load("assets/models/human.glb", (g) => {
-    const body = g.scene.getObjectByName("Body");
-    if (body) { dress(g.scene); M.human = g.scene; done(); } else failed();
-  }, undefined, failed /* keep the mannequins */);
+    if (g.scene.getObjectByName("Body")) { dress(g.scene); M.human = g.scene; body.done(); done(); } else { body.fail(); failed(); }
+  }, undefined, () => { body.fail(); failed(); } /* keep the mannequins */);
 }
 
 export const gunTemplate = (id) => gun(id);

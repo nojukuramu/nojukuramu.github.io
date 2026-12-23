@@ -361,7 +361,9 @@ const SFX = {
   shieldUp(lvl) { sample("shield_full", 0.9, 0.8 + 0.1 * lvl); tone(660 * Math.pow(2, lvl / 12), 0, 0.35, "triangle", 0.12, 0.05, { verb: true }); tone(990 * Math.pow(2, lvl / 12), 0, 0.4, "triangle", 0.1, 0.15, { verb: true }); },
   buy() { sample("buy", 0.6, 1.1) || tone(1200, 1500, 0.06, "sine", 0.06); },
   deny() { sample("deny", 0.6) || tone(300, 200, 0.12, "square", 0.05); },
-  ui() { tone(1400, 1400, 0.04, "sine", 0.035); },
+  // a relay closing for a choice, a fainter tick for passing over one
+  ui() { tone(420, 190, 0.05, "square", 0.03); tone(1900, 1500, 0.02, "sine", 0.03); },
+  uiOver() { tone(1500, 1350, 0.018, "sine", 0.014); },
   win() { [0, 4, 7, 12, 16].forEach((s, i) => tone(523 * Math.pow(2, s / 12), 0, 0.4, "triangle", 0.08, i * 0.1, { verb: true })); }
 };
 export function play(name, a, who) {
@@ -625,3 +627,4 @@ on("died", (b) => { if (b === S.me) play("death"); else play("grunt", 0, b); });
 on("medals", (m) => play("kill", m.quick));
 on("matchEnd", (m) => { if (S.me && (m.mode === "tdm" ? m.winner === S.me.team : m.winner === S.me.id)) play("win"); });
 on("ui", () => play("ui"));
+on("uiOver", () => play("uiOver"));

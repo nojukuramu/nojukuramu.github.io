@@ -37,7 +37,9 @@ import { ray, newTrace } from "./brush.js";
 import { LUNGE, PM, HOOK, mantleOf } from "./movement.js";
 import { save } from "./save.js";
 import { clamp, damp, mulberry32 } from "./util.js";
-import { loadModels } from "./models.js";
+import { loadModels, hasHuman } from "./models.js";
+import { initArmory, stepArmory } from "./armory.js";
+import * as stage from "./stage.js";
 import { initFigures, syncFigures, hideFigures, figureQuality, muzzleOf } from "./figures.js";
 import { vScene, vCam, updateViewmodel, vmVisible, vmScoped, muzzleWorld, hookHandWorld, hands6, kickOf } from "./viewmodel.js";
 import * as camfx from "./camfx.js";
@@ -797,6 +799,7 @@ function boot() {
   initFigures(scene);
   environments();
   loadModels();
+  initArmory(renderer, vScene.environment);
   // a round that meets water throws it up, and leaves no hole to see
   const wet = (h) => { if (!h.world || !inWater(h.x, h.y, h.z)) return false; splash(h.x, h.z, 0.45, h.y); emit("splash", { body: h }, 0.4); return true; };
   on("tracer", (a, o, h) => { if (wet(h)) return; if (h.world && h.nx !== undefined) { hole(h.x, h.y, h.z, h.nx, h.ny, h.nz); puff(h.x + h.nx * 0.05, h.y + h.ny * 0.05, h.z + h.nz * 0.05, 0xb9b2a6, 0.35, 0.45); } else if (h.actor) bleed(h, o, 0.3, 0.35, 6); if (h.world && h.nx !== undefined) burst(h.x, h.y, h.z, 7, 0xffd070, 5, h.nx, h.ny, h.nz); });
@@ -844,6 +847,7 @@ export function frame(alpha, dt) {
   clockT += dt;
   if (!mapGroup) buildArena();
   drawnAt = alpha;
+  stepArmory();
   placeCamera(alpha, dt);
   syncFigures(alpha, dt);
   updateViewmodel(dt, camera.aspect, S.cam.zoom || 1);
@@ -865,16 +869,22 @@ export function frame(alpha, dt) {
   // the picture, while it is still in the drawing buffer: a flashbang burns it into your eyes (fx.js)
   screenfx.afterRender(canvas, dt, camera);
 }
-/** Title screen: a slow orbit over the arena. */
-export function idle(t, dt) {
+/** Behind the menus: the fighter in the arena (stage.js), or a slow orbit over it if their body never came. */
+export function idle(t, dt, screen) {
   if (!booted) boot();
   if (!mapGroup) buildArena();
   clockT += dt;
-  const r = 54;            // inside the gutted storeys, under what is left of the roof
-  camera.position.set(Math.sin(t * 0.05) * r, 22, Math.cos(t * 0.05) * r);
-  camera.rotation.set(-0.2, t * 0.05, 0);
-  camera.fov = vfov(90); camera.updateProjectionMatrix();
-  hideFigures();
+  stepArmory();
+  if (hasHuman()) {
+    stage.shoot(camera, screen, t, dt);
+    syncFigures(1, dt, [stage.fighter()]);
+  } else {
+    const r = 54;            // inside the gutted storeys, under what is left of the roof
+    camera.position.set(Math.sin(t * 0.05) * r, 22, Math.cos(t * 0.05) * r);
+    camera.rotation.set(-0.2, t * 0.05, 0);
+    camera.fov = vfov(90); camera.updateProjectionMatrix();
+    hideFigures();
+  }
   for (const R of ropes) { R.line.visible = false; R.head.visible = false; }
   updateEffects(dt);
   updateWorldFx(dt, 1, camera);

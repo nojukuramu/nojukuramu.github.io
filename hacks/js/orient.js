@@ -43,9 +43,13 @@ export function apply() {
   const root = document.documentElement.style;
   root.setProperty("--tw", window.innerHeight + "px");
   root.setProperty("--th", window.innerWidth + "px");
-  if (want === turned) return;
+  const was = turned;
   turned = want;
-  document.body.classList.toggle("turned", turned);
+  // the game's own shape, for the stylesheet: turned, a media query would still see the phone standing up
+  const { w, h } = appSize(), cl = document.body.classList;
+  cl.toggle("short", h <= 560); cl.toggle("tall", h > w && w <= 720); cl.toggle("narrow", w <= 900);
+  if (turned === was) return;
+  cl.toggle("turned", turned);
   emit("turned", turned);
 }
 

@@ -85,7 +85,7 @@ const allJs = jsFiles.map(read).join("\n");
   }
 
   section("Static: every module parses");
-  for (const rel of jsFiles.concat(["sw.js", "tools/validate.js", "tools/e2e.js", "tools/mp-e2e.js", "tools/broker.js"].filter(exists))) {
+  for (const rel of jsFiles.concat(["sw.js", "tools/validate.js", "tools/e2e.js", "tools/boot-e2e.js", "tools/mp-e2e.js", "tools/broker.js"].filter(exists))) {
     try {
       const module = rel.startsWith("js/") && rel !== "js/peer.js";
       execFileSync(process.execPath, (module ? ["--experimental-default-type=module"] : []).concat(["--check", path.join(ROOT, rel)]), { stdio: "pipe" });
@@ -121,7 +121,7 @@ const allJs = jsFiles.map(read).join("\n");
     check("every SHELL entry exists on disk", missing.length === 0, missing.join(", "));
     const seen = new Set();
     // the page's modules, and the hack worker's, which the page starts by URL
-    const queue = ["js/main.js", "js/hackworker.js"];
+    const queue = ["js/boot.js", "js/main.js", "js/hackworker.js"];
     while (queue.length) {
       const rel = queue.shift();
       if (seen.has(rel)) continue;
@@ -133,12 +133,19 @@ const allJs = jsFiles.map(read).join("\n");
       for (const m of src.matchAll(/^import\s+['"](\.[^'"]+)['"]/gm)) queue.push(path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1])));
     }
     seen.add("vendor/build/three.module.min.js");
+    check("the page starts boot.js, which imports main.js once it has a WebGL context", /<script type="module" src="js\/boot\.js">/.test(html) && /await import\("\.\/main\.js"\)/.test(read("js/boot.js")));
+    // boot.js explains why the game cannot run, so it must not need what may have failed
+    const early = new Set(), next = ["js/boot.js"];
+    while (next.length) { const f = next.pop(); if (early.has(f)) continue; early.add(f); for (const m of read(f).matchAll(/^(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]/gm)) next.push(m[1].startsWith(".") ? path.posix.join("js", m[1]) : "vendor/build/three.module.min.js"); }
+    check("boot.js needs nothing of three.js or the game", ![...early].some((f) => f.startsWith("vendor") || f === "js/main.js" || f === "js/render.js"), [...early].join(", "));
     check("hackapi.js starts the worker by URL", /new Worker\(new URL\("\.\/hackworker\.js", import\.meta\.url\), \{ type: "module" \}\)/.test(read("js/hackapi.js")));
     const notShelled = [...seen].filter((f) => !shell.includes(f));
     check("every module reachable from main.js or the hack worker is in SHELL (" + seen.size + ")", notShelled.length === 0, notShelled.join(", "));
     const orphans = jsFiles.filter((f) => !seen.has(f));
     check("no module in js/ is unused", orphans.length === 0, orphans.join(", "));
     check("the stylesheet is in SHELL", shell.includes("css/game.css"));
+    const styled = [...read("css/game.css").matchAll(/url\(\.\.\/([^)]+)\)/g)].map((m) => m[1]);
+    check("every font and picture the stylesheet asks for exists and is in SHELL (" + styled.length + ")", styled.length > 3 && styled.every((f) => exists(f) && shell.includes(f)), styled.filter((f) => !exists(f) || !shell.includes(f)).join(", "));
     // the models load by URL, not by import, so the walk above cannot see them
     const glbs = fs.readdirSync(path.join(ROOT, "assets/models")).filter((f) => f.endsWith(".glb"));
     const credits = read("assets/models/CREDITS.md");

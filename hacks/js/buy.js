@@ -20,6 +20,7 @@ import { save } from "./save.js";
 import { GUNS, MELEE, UTILS, UTIL_IDS, MELEE_IDS, SLOT_IDS, GRAPPLE, cleanLoadout } from "./weapons.js";
 import { buy as buyNow } from "./game.js";
 import { $, escHtml } from "./util.js";
+import { pic } from "./armory.js";
 
 export const BUY_WINDOW = 12;     // seconds into a life when a purchase is in your hands at once
 const CATS = [
@@ -47,13 +48,13 @@ function render() {
   const now = inWindow();
   let rows = "";
   if (cat < 0) {
-    rows = CATS.map((c, i) => '<button class="brow" data-n="' + (i + 1) + '"><kbd>' + (i + 1) + "</kbd><b>" + c.name + "</b><span>" + escHtml(nameOf(c.kind, L[c.kind])) + "</span></button>").join("");
+    rows = CATS.map((c, i) => '<button class="brow" data-n="' + (i + 1) + '"><kbd>' + (i + 1) + "</kbd><b>" + c.name + "</b><span>" + escHtml(nameOf(c.kind, L[c.kind])) + "</span>" + pic(L[c.kind], "") + "</button>").join("");
   } else {
     const c = CATS[cat];
     const other = c.kind === "primary" ? L.secondary : c.kind === "secondary" ? L.primary : null;
     rows = c.ids.map((id, i) => {
       const on = L[c.kind] === id, swap = other === id;
-      return '<button class="brow' + (on ? " on" : "") + '" data-n="' + (i + 1) + '"><kbd>' + (i + 1) + "</kbd><b>" + escHtml(nameOf(c.kind, id)) + "</b><span>" + escHtml(swap ? "swaps with your " + (c.kind === "primary" ? "secondary" : "primary") : clsOf(c.kind, id)) + "</span></button>";
+      return '<button class="brow' + (on ? " on" : "") + '" data-n="' + (i + 1) + '"><kbd>' + (i + 1) + "</kbd><b>" + escHtml(nameOf(c.kind, id)) + "</b><span>" + escHtml(swap ? "swaps with your " + (c.kind === "primary" ? "secondary" : "primary") : clsOf(c.kind, id)) + "</span>" + pic(id, "") + "</button>";
     }).join("");
   }
   $("buyTitle").textContent = cat < 0 ? "Buy" : CATS[cat].name;

@@ -85,3 +85,9 @@ walls is the haze of a dead city, not mountains.
 - Joints, tiles and bays fall on metres; that is how a jump is judged.
 - Wear has a cause. Stains run down from ledges, moss is where it is wet, chips are on corners.
 - Tell it once. One good broken window beats twenty.
+
+## The menus and the HUD
+
+They are painted on the same ruin. Soot, bone and faded hazard yellow; stencilled titles; square corners;
+no glass, no glow, no rounded cards. Yellow is yours and whatever is chosen. Cyan and orange are only ever
+the teams. Show the weapon, not its name (`js/armory.js`), and leave the fighter's side of the screen clear.

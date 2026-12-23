@@ -34,6 +34,26 @@ const TOPICS = {
       "<p>It never moves your aim. Whenever you can fire, the middle of the screen is where the shot goes, and aiming down sights quiets nearly all of it.</p>" +
       "<p>At 0 the view holds still. If moving pictures make you queasy, start there, and turn off <b>Widen the view at speed</b> too.</p>"
   },
+  nogl: {
+    title: "No 3D graphics",
+    body:
+      "<p>The game draws with WebGL, and your browser refused it several times in a row. Nothing in the game can switch it on, but one of these usually does:</p>" +
+      "<p><b>Close the browser completely and open it again.</b> After its graphics crash a few times, Chrome keeps them off until it restarts.</p>" +
+      "<p><b>Turn on graphics acceleration.</b> In Chrome: Settings, System, <b>Use graphics acceleration when available</b>, then relaunch.</p>" +
+      "<p><b>Update your graphics driver</b>, or try another browser. In Chrome, the page <b>chrome://gpu</b> says whether WebGL is on, and why not.</p>"
+  },
+  startfail: {
+    title: "The game did not start",
+    body:
+      "<p>Part of the game's code did not arrive, or stopped with the error shown. Check your connection and try again.</p>" +
+      "<p>If it keeps happening, the browser's console (" + k("F12") + ") has the full error.</p>"
+  },
+  missing: {
+    title: "Missing files",
+    body:
+      "<p>Some pictures or models did not download. <b>Try again</b> fetches them once more.</p>" +
+      "<p><b>Play anyway</b> uses plain stand-ins: flat colours for textures, mannequins for bodies. The game itself plays the same.</p>"
+  },
   howto: {
     title: "How to play",
     body:
