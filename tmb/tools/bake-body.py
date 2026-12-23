@@ -55,6 +55,9 @@ def bone(n):
         if 'Skirt' in n: return [(B['hips'],.45 if q[-1]=='0' else .3),(B['leg'+s],.55 if q[-1]=='0' else .7)]
         if 'Bust' in n or 'Hood' in n or 'String' in n: return [(B['chest'],1)]
         if 'Sleeve' in n: return [(B['fore'+s],1)]
+        for w,b in(('UpperArm','arm'),('LowerArm','fore'),('UpperLeg','leg'),('LowerLeg','shin')):
+            if w in n: return [(B[b+s],1)]
+        assert 'Hair' in n or 'Sec' in n and not ('_L_' in n or '_R_' in n),n # a helper bone nobody has placed must not land on the head
         return [(B['head'],1)]
     m={'Hips':'hips','Spine':'spine','Chest':'chest','UpperChest':'chest','Neck':'neck','Head':'head','Shoulder':'chest','UpperArm':'arm'+s,'LowerArm':'fore'+s,'Hand':'hand'+s,'UpperLeg':'leg'+s,'LowerLeg':'shin'+s,'Foot':'foot'+s,'ToeBase':'foot'+s}
     if q in m: return [(B[m[q]],1)]

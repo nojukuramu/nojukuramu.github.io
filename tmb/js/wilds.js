@@ -1,0 +1,19 @@
+/* wilds.js — where the systems of the wild plug in: gathering, dens, the World Tree, the castle in the sky.
+ *
+ * main.js knows this file and nothing behind it. Each system is a module in LIST that may export any of:
+ *   init(world)          once, before the first step
+ *   update(dt, me)       every step in play (dt 0 while paused is not sent)
+ *   far(dt)              every frame in every mode, for what is seen from miles off
+ *   handy(me)            the nearest thing here to press E on: { d, label, icon?, go() } or null
+ *   marks()              for map and compass: [{ x, z, name, kind }]
+ *   clear()              leaving a world: put everything away
+ * One that will not load is left out, and the rest of the game goes on. Said on the bus, for anybody:
+ *   "gathered" (key, n, x, y, z)   "denFound" (site)   "denCleared" (site, cls)   "wonder" (id, what) */
+import { S, emit } from "./state.js";
+
+const LIST = ["./gather.js", "./nests.js", "./world/tree.js", "./world/castle.js"], on = [];
+const each = (k, ...a) => { for (const m of on) if (m[k]) try { m[k](...a); } catch (e) { if (!m.broken) { m.broken = 1; console.error("[tmb] wilds", m.id, e); } } };
+export async function init(world) { for (const p of LIST) { try { const m = await import(p), w = { id: p, broken: 0 }; for (const k of ["init", "update", "far", "handy", "marks", "clear"]) w[k] = m[k]; on.push(w); } catch (e) { console.warn("[tmb] without", p, e.message); } } each("init", world); }
+export const update = (dt) => { if (S.me && dt) each("update", dt, S.me); }, far = (dt) => each("far", dt), clear = () => each("clear");
+export function handy(me) { let best = null; for (const m of on) if (m.handy) { const h = m.handy(me); if (h && (!best || h.d < best.d)) best = h; } return best && { t: "wild", d: best.d, label: best.label, icon: best.icon, go: best.go }; }
+export const marks = () => on.flatMap((m) => (m.marks ? m.marks() || [] : [])); void emit;

@@ -179,6 +179,7 @@ var SHELL = [
   "./js/ui/stage.js",
   "./js/update.js",
   "./js/util.js",
+  "./js/wilds.js",
   "./js/world/air.js",
   "./js/world/brush.js",
   "./js/world/build.js",

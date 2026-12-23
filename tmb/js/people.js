@@ -120,7 +120,7 @@ export function buildBody(look, gear, kind, plain, SC) {
     const K = SC.k, FM = K === "M" ? "M" : "F", hd = gear.head, covered = hd && (hd.style === "plate" || hd.style === "mail"), hood = hd && !covered, person = kind === "person", gl = H || hollow ? { dye: 11 } : null, tuck = F.style === "robe" ? null : { tag: "tuck", keep: (x, y) => y > 0.2 }, l = [["hands" + K, gl], ["boots" + FM]];
     if (hollow) l.push(["neck" + K, { dye: 11 }]); else l.push(["neck" + K]);
     if (frock) l.push([((look.skin + look.hair * 3 + look.hairCol) % 5 < 2 ? "dress" : "frock") + K], ["trousers" + K, tuck]); else { const top = st === "cloth" && !t ? "shirt" : tight ? "suit" : "blouse"; const h0 = SC.J[0][1], hk = 1 / SC.S[0][1], rim = { tag: "rim", keep: (x, y) => y > h0 + 0.375 * hk || y < h0 + 0.12 * hk }; l.push(top === "shirt" ? [top + K] : ["suit" + K, rim], [(tight ? "suitArm" : top === "shirt" ? "shirtArm" : "blouseArm") + K], [(mleg ? "suitLeg" : "trousers") + K, mleg ? null : tuck]); }
-    if (person && look.hair !== 7) { l.push(["cap" + FM]); const h = "hair" + ["Tousled", "Spiky", "Bob", "Long", "SideTail", "Short", "TwinTails"][look.hair % 7]; if (!covered) l.push([h, hood ? { tag: "hood" + hd.style, keep: (x, y, z) => z < -0.03 && Math.abs(x) < 0.1 && y < (hd.style === "leather" ? 0.13 : 0.17) } : null]); } else if (person) l.push(["cap" + FM]);
+    if (person && look.hair !== 7) { l.push(["cap" + FM]); const h = "hair" + ["Tousled", "Spiky", "Bob", "Long", "SideTail", "Short", "TwinTails"][look.hair % 7]; if (!covered && !(hood && plain && hd.style === "robe")) l.push([h, hood ? { tag: "hood" + hd.style, keep: (x, y, z) => z < -0.03 && Math.abs(x) < 0.1 && y < (hd.style === "leather" ? 0.13 : 0.17) } : null]); } else if (person) l.push(["cap" + FM]);
     return l;
   }
 
@@ -310,7 +310,7 @@ function hair(g, look, tucked, near) {
 }
 
 function helm(g, H, near) {
-  const m = H.style === "plate" || H.style === "mail", t = H.t | 0, tr = t >= 3 ? mixc(H.b, GOLD, 0.5) : H.b, R = near ? 12 : 6, S = near ? 28 : 14; g.set(H.glow || 0, m ? 0.5 : 0.04).on(m ? METAL_L : HIDE_L); const sc = steel(H.a), cf = (v, a) => sc(Math.cos(a), Math.sin(a));
+  const m = H.style === "plate" || H.style === "mail", t = H.t | 0, tr = t >= 3 ? mixc(H.b, GOLD, 0.5) : H.b, R = near ? 12 : 10, S = near ? 28 : 22; g.set(H.glow || 0, m ? 0.5 : 0.04).on(m ? METAL_L : HIDE_L); const sc = steel(H.a), cf = (v, a) => sc(Math.cos(a), Math.sin(a));
   if (m) {
     const mail = H.style === "mail"; if (mail) { shell(g, (v, a) => shade(H.a, Math.floor((v + 1) * 16) % 2 ? 0.45 : 0.7), 0, -0.85, 0.7, 0, TAU, near ? 20 : 7, S, (v, a) => (-Math.sin(a) > 0.66 - Math.max(0, -v - 0.5) * 0.8 && v < 0.5 ? -0.03 : 0.019)); }
     shell(g, cf, 0, mail ? 0.34 : -0.42, 1.56, 0, TAU, R, S, (v, a) => (-Math.sin(a) > 0.6 && v < 0.4 ? -0.025 : 0.029)); shell(g, tr, 0, 0.36, 0.47, 0, TAU, 1, S, () => 0.0345); const arc = (n, r, y0, y1, z, c, rr) => { const p = []; for (let i = 0; i <= n; i++) { const a = Math.PI * i / n; p.push({ p: [Math.cos(a) * r, y0 + Math.sin(a) * y1, z - Math.sin(a) * 0.03], r: rr, c }); } g.tube(p, 6); }; void arc;
