@@ -219,6 +219,7 @@ var SHELL = [
   "./js/world/terrain.js",
   "./js/world/tiles.js",
   "./js/world/towns.js",
+  "./js/world/tree.js",
   "./js/world/vista.js",
   "./js/world/water.js",
   "./js/world/worker.js",

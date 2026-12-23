@@ -112,12 +112,12 @@ class Clay:
         if p["t"] == "rc": r = max(p["ra"], p["rb"]) + m; return np.minimum(p["a"], p["b"]) - r, np.maximum(p["a"], p["b"]) + r
         r = float(np.linalg.norm(p["r"]) if p["t"] == "bx" else p["r"].max()) + m if p["R"] is not None else p["r"] + m; return p["a"] - r, p["a"] + r
     def mesh(s):
-        vx = s.vox; lo = np.min([s._box(p, 0.06)[0] for p in s.prims], 0); hi = np.max([s._box(p, 0.06)[1] for p in s.prims], 0); n = np.ceil((hi - lo) / vx).astype(int) + 1
-        ax = [lo[i] + np.arange(n[i], dtype=F32) * vx for i in range(3)]; D = np.full(n, 0.5, F32)
+        vx = s.vox; pad = max(0.06, vx * 12); lo = np.min([s._box(p, pad)[0] for p in s.prims], 0); hi = np.max([s._box(p, pad)[1] for p in s.prims], 0); n = np.ceil((hi - lo) / vx).astype(int) + 1
+        ax = [lo[i] + np.arange(n[i], dtype=F32) * vx for i in range(3)]; D = np.full(n, max(0.5, vx * 19), F32)   # room round it, or its own shade is guessed wrong at the edge
         def part(p, m):
             a, b = s._box(p, m); i0 = np.maximum(((a - lo) / vx).astype(int), 0); i1 = np.minimum(np.ceil((b - lo) / vx).astype(int) + 1, n); sl = tuple(slice(i0[i], i1[i]) for i in range(3)); return sl, np.stack(np.meshgrid(*[ax[i][sl[i]] for i in range(3)], indexing="ij"), -1)
         for p in s.prims:
-            k = p["k"]; sl, P = part(p, k + 0.05); d, _ = s._d(p, P); o = D[sl]; h = np.maximum(k - np.abs(o - d), 0) / k; D[sl] = np.minimum(o, d) - h * h * h * k / 6
+            k = p["k"]; sl, P = part(p, max(k + 0.05, vx * 11)); d, _ = s._d(p, P); o = D[sl]; h = np.maximum(k - np.abs(o - d), 0) / k; D[sl] = np.minimum(o, d) - h * h * h * k / 6
         for p in s.cuts:
             k = p["k"]; sl, P = part(p, k + 0.04); d, _ = s._d(p, P); o, d = D[sl], -d; h = np.maximum(k - np.abs(o - d), 0) / k; D[sl] = np.maximum(o, d) + h * h * h * k / 6
         kinds = {(p["rel"], p["freq"]) for p in s.prims if p["rel"]}
