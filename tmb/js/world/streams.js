@@ -122,10 +122,12 @@ export function streamDist(x, z) { return near(x, z) ? hitA.u : 1e9; }
 const out = { y: 0, u: 0, w: 0, dx: 0, dz: 0, i: 0, t: 0, st: null };
 /** The stream here, or null past `r` metres from its edge: its level, how far to its edge, which way it runs, how steeply. One object, reused. */
 export function streamAt(x, z, r) { if (!near(x, z) || !(hitA.u < (r || 0))) return null; const st = hitA.st, i = hitA.i, ex = st.x[i + 1] - st.x[i], ez = st.z[i + 1] - st.z[i], l = Math.hypot(ex, ez) || 1; out.st = st; out.i = i; out.t = hitA.t; out.y = level(st, hitA); out.u = hitA.u; out.w = half(st, hitA); out.dx = ex / l; out.dz = ez / l; return out; }
-const bank = (st, h, wob) => { const y = level(st, h), u = h.u + wob; return y + 0.16 - (u > 3.4 ? (u - 3.4) * 0.55 : 0); };
+/* Beside a small step the bank keeps the height of the water above it, so a cascade runs between its sides and not over them. */
+const rim = (st, h) => { const y = level(st, h), i = h.i, a = st.y[i ? i - 1 : 0]; return a - y < 1.6 && a > y ? a : y; };
+const bank = (st, h, wob) => { const y = rim(st, h), u = h.u + wob; return y + 0.16 - (u > 3.4 ? (u - 3.4) * 0.55 : 0); };
 function cut(st, h, wob, n) {
   const y = level(st, h), u = h.u + wob; if (h.u < 0) { const w = half(st, h), q = h.d / w; return y - 0.1 - deep(st, h) * (1 - q * q * q); }
-  const v = Math.max(0, u); return v < 1.6 ? y - 0.1 + v * 0.5 : y + 0.7 + (v - 1.6) * (0.55 + 0.75 * n) + Math.max(0, v - 5) * 1.6;
+  const v = Math.max(0, u), r = y + (rim(st, h) - y) * smooth(0, 0.7, v); return v < 1.6 ? r - 0.1 + v * 0.5 : r + 0.7 + (v - 1.6) * (0.55 + 0.75 * n) + Math.max(0, v - 5) * 1.6;
 }
 /** How the ground gives way to the water: h, or what h becomes at (x, z). Water already there is left alone. */
 export function streamShape(x, z, h) {

@@ -102,14 +102,14 @@ export function railShape(x, z, h) {
   const q = nearest(x, z); if (q.d > REACH || q.kind === 2) return h; if (q.kind === 1) return q.d < BED + 1 ? Math.min(h, q.y - 2.2) : h;
   const L = q.L, e = q.d - BED - lerp(L.wide[q.i], L.wide[q.j], q.t), y = q.y - 0.3; if (e <= 0) return y;
   if (L.cross[q.i]) for (const c of crossings) { const r = Math.hypot(c.x - x, c.z - z); if (r < 40) { const s = lerp(0.36, 1.2, smooth(29, 40, r)); h = clamp(h, y - e * s, y + 0.12 + e * s); } } // a road is let down to it gently
-  const rough = 1 + 0.35 * noise(x / 13, z / 13, 97);
-  return clamp(h, y - e / 1.45 * rough, y + 0.12 + e * 1.3 * rough);
+  const rough = 1 + 0.35 * noise(x / 13, z / 13, 97), up = lerp(1.3, 0.42, Math.min(1, L.wide[q.i] / 9)); // and behind a station it is a slope to walk up
+  return clamp(h, y - e / 1.45 * rough, y + 0.12 + e * up * rough);
 }
 /** And how a tunnel goes under it: for height(), not for surface(), because rail.js lays the hill back over the top. */
 export function railHollow(x, z, h) { const q = nearest(x, z); if (q.d > BORE + 3 || q.kind !== 2) return h; const y = q.y - 0.3; return q.d <= BORE + 0.6 ? y : lerp(y, h, smooth(BORE + 0.6, BORE + 2.6, q.d)); }
 /** Metres to the nearest rail, 1e9 when it is nowhere near: no trees on the track. Told a height, it knows the hillside over
  *  a tunnel from the floor of it, and that nothing up there need look like a railway. */
-export function railDist(x, z, h) { const q = nearest(x, z); if (h !== undefined && q.kind === 2) return h > q.y + 3 ? Math.max(q.d, 5) : q.d < BORE + 1 ? Math.min(q.d, 1) : q.d; const w = q.L ? q.L.wide[q.i] : 0; return w > 1 && q.d > 5 ? Math.max(5, q.d - w * 1.2) : q.d; } // a station wants more room than a track
+export function railDist(x, z, h) { const q = nearest(x, z); if (h !== undefined && q.kind === 1 && h < q.y - 3) return Math.max(q.d, 5); if (h !== undefined && q.kind === 2) return h > q.y + 3 ? Math.max(q.d, 5) : q.d < BORE + 1 ? Math.min(q.d, 1) : q.d; const w = q.L ? q.L.wide[q.i] : 0; return w > 1 && q.d > 5 ? Math.max(5, q.d - w * 1.2) : q.d; } // a station wants more room than a track
 
 const atLine = (L, x, z) => { let b = 0, bd = 1e18; for (let i = 0; i < L.n; i++) { const d = (L.x[i] - x) ** 2 + (L.z[i] - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
 /* Where a road crosses on the level, with gates: the line is brought to the road and not the other way about. */
@@ -135,7 +135,7 @@ export function planRail(land, places) {
   for (const q of stations) { q.y = loop.y[q.i]; for (let k = -9; k <= 9; k++) loop.wide[(q.i + k + loop.n) % loop.n] = 13 * smooth(9, 5.5, Math.abs(k)); } { const e = spur.n - 1; for (let k = 0; k < 9; k++) spur.wide[e - k] = 9 * smooth(9, 6, k); }
   const quiet = (L, i) => pins.some((p) => L === loop && Math.min(Math.abs(p[0] - i), L.n - Math.abs(p[0] - i)) <= p[2] + 1) || spins.some((p) => L === spur && Math.abs(p[0] - i) <= p[2] + 1);
   carry(loop, quiet, over); carry(spur, quiet);
-  { const w = works.filter((q) => q.line === spur && q.kind === 1).pop(); if (w) { let m = w.a + 8, best = -1; for (let i = w.a + 8; i < w.b - 8; i++) { let q = 0; for (let k = -4; k <= 4; k++) q += (spur.g[i + k] < 1 ? 5 : 0) + Math.min(14, spur.y[i + k] - spur.g[i + k]); if (q > best) { best = q; m = i; } } BREAK.from = (m - 4) * spur.ds; BREAK.to = (m + 5) * spur.ds; } } index(loop); index(spur);
+  { const w = works.filter((q) => q.line === spur && q.kind === 1).pop(); if (w) { let m = w.a + 8, best = -1; for (let i = w.a + 8; i < w.b - 4; i++) { let q = 0; for (let k = -4; k <= 4; k++) q += (spur.g[i + k] < 1 ? 20 : 0) + Math.min(14, spur.y[i + k] - spur.g[i + k]); if (q > best) { best = q; m = i; } } BREAK.from = (m - 4) * spur.ds; BREAK.to = (m + 5) * spur.ds; } } index(loop); index(spur);
 }
 /** Where a point s metres along a line is: { x, y, z, hx, hz, slope, kind }, written into o. */
 export function along(L, s, o) {

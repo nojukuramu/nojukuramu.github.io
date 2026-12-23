@@ -245,8 +245,10 @@ function move(p, dt) {
   if (TR.fraction < 1 || TR.startsolid) {
     if (p.form === "mist") { p.vx *= 0.2; p.vz *= 0.2; p.vy = 0; p.hold = true; return; }
     land(p, TR.nx, TR.ny, TR.nz);
-  } else if (p.y < 0.05 && W.height(p.x, p.z) < -0.1 && p.form !== "mist") { emit("splash", p.x, p.z, p.r); land(p, 0, 1, 0); }
+  } else if (p.form !== "mist" && under(p)) { emit("splash", p.x, p.z, p.r); land(p, 0, 1, 0); }
 }
+/** Below the skin of the water, wherever that stands: the sea at 0, a brook at its own height. */
+function under(p) { const g = W.height(p.x, p.z), y = W.water ? W.water(p.x, p.z) : 0; return y != null && p.y < y + 0.05 && g < y - 0.1; }
 function batter(wall, p) { wall.q -= p.q * 0.3; if (p.s.charge > 0.3) wall.q -= p.q * 0.2; if (wall.N.absorb && p.team !== wall.team) swallow(wall, p, p.q * 0.6); }
 function land(p) {
   fields.soak(p.x, p.z, Math.max(1.2, p.r * 1.6), p.s, p.q * 0.6, p.by, p.y);

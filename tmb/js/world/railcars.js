@@ -33,7 +33,7 @@ const TEAL = 0x1f5452, TEAL2 = 0x2b6b66, RED = 0x8a2f28;
 function engine() {
   const g = new Geo(), y = 2.18; g.on(L.metal).set(0, 0.55);
   // the vessel: a throat, a swelling belly, a narrow waist where the firebox takes it
-  barrel(g, [[-4.15, 0.7, BRASS], [-4.1, 0.98, BRASS], [-3.98, 1.02, BRASS], [-3.92, 0.95, TEAL], [-3.4, 0.98, TEAL], [-2.6, 1.02, TEAL2], [-1.4, 1.04, TEAL2], [-0.2, 1.0, TEAL], [0.8, 0.98, TEAL], [1.2, 1.05, TEAL], [1.75, 1.08, TEAL]], 28, y); g.set(0, 0.9);
+  barrel(g, [[-4.15, 0.7, BRASS], [-4.1, 0.98, BRASS], [-3.98, 1.02, BRASS], [-3.92, 0.95, TEAL], [-3.4, 0.98, TEAL], [-2.6, 1.02, TEAL2], [-1.4, 1.04, TEAL2], [-0.2, 1.0, TEAL], [0.8, 0.98, TEAL], [1.2, 1.05, TEAL], [1.75, 1.08, TEAL]], 28, y); disc(g, 1.75, 1.08, y, TEAL, 1, 28); g.set(0, 0.9);
   for (const z of [-3.2, -2.35, -1.5, -0.65, 0.2, 1.05]) barrel(g, [[z - 0.05, 1.0, BRASS], [z - 0.045, 1.065, BRASS], [z + 0.045, 1.065, BRASS], [z + 0.05, 1.0, BRASS]], 28, y);
   // rivets along two lines, because it was somebody's whole winter
   for (const a of [0.55, Math.PI - 0.55]) for (let z = -3.7; z < 1.6; z += 0.21) g.ball(Math.cos(a) * 1.02, y + Math.sin(a) * 1.02, z, 0.022, 0.022, 0.022, BRASS, 5);

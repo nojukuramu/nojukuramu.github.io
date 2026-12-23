@@ -124,7 +124,7 @@ function arrive(c, r) {
   c.mesh = new THREE.Mesh(sheetGeo(r, nearIx), nearMat); c.mesh.receiveShadow = true; c.mesh.matrixAutoUpdate = false; scene.add(c.mesh);
   c.h = r.h; c.fuel = r.fuel; c.flora = r.flora; lastKey = NaN;
   const src = new THREE.DataTexture(r.tex, NEAR_N, NEAR_N, THREE.RGBAFormat, THREE.FloatType), wrap = (v) => ((v * NEAR_N) % TEX + TEX) % TEX;
-  renderer.copyTextureToTexture(new THREE.Vector2(wrap(c.cx), wrap(c.cz)), src, groundTex);
+  renderer.state.activeTexture(renderer.getContext().TEXTURE0); /* r160 forgets to pick the unit, and the heights went nowhere */ renderer.copyTextureToTexture(new THREE.Vector2(wrap(c.cx), wrap(c.cz)), src, groundTex);
   emit("chunk", c); ring();
 }
 function arriveMid(c, r) { if (c.gone) return; c.mesh = new THREE.Mesh(sheetGeo(r, midIx), midMat); c.mesh.receiveShadow = false; c.mesh.matrixAutoUpdate = false; scene.add(c.mesh); c.flora = r.flora; emit("mid", c); midLook(c); midRing(); }

@@ -18,7 +18,7 @@ export function clear() { if (W) for (const c of cells.values()) if (c.ice) W.re
 function cell(x, z, make) {
   const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), k = key(cx, cz);
   let c = cells.get(k);
-  if (!c && make && cells.size < LIMIT) cells.set(k, (c = { k, cx, cz, x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, heat: 0, wet: 0, burn: 0, ash: 0, ice: null, iceT: 0, hot: 0, by: null, y: W.height((cx + 0.5) * CELL, (cz + 0.5) * CELL), fuel: -1 }));
+  if (!c && make && cells.size < LIMIT) cells.set(k, (c = { k, cx, cz, x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, heat: 0, wet: 0, burn: 0, ash: 0, ice: null, iceT: 0, hot: 0, by: null, y: W.height((cx + 0.5) * CELL, (cz + 0.5) * CELL), fuel: -1, w: W.water ? W.water((cx + 0.5) * CELL, (cz + 0.5) * CELL) : null })); // w: how high the water stands here, a brook on a hill too
   return c;
 }
 /** Is there something here that burns? Grass, straw, leaves: the world says how much, 0..1. */
@@ -34,7 +34,7 @@ export function soak(x, z, r, s, q, by, y) {
     const c = cell(x + i * CELL, z + j * CELL, true); if (!c) return;
     const f = q * (1 - 0.5 * d / (r + 1)) / Math.max(1, Math.sqrt(r));
     if (s.wet > 0.1) { c.wet = Math.min(1.5, c.wet + s.wet * f * 0.14); if (c.burn > 0 && c.wet > 0.25) { c.burn = 0; c.ash = 1; emit("hiss", c); } c.hot = 0; }
-    if (s.cold > 0.05) { c.heat -= s.cold * f; if (c.y < -0.05 && c.heat < -1.2) freeze(c, 14 + f); if (c.burn > 0) c.burn = 0; }
+    if (s.cold > 0.05) { c.heat -= s.cold * f; if (deep(c) && c.heat < -1.2) freeze(c, 14 + f); if (c.burn > 0) c.burn = 0; }
     if (s.heat > 0.05) {
       if (c.ice) { c.iceT -= s.heat * f * 3; continue; }
       c.heat += s.heat * f; c.wet = Math.max(0, c.wet - s.heat * f * 0.1);
@@ -46,10 +46,11 @@ export function soak(x, z, r, s, q, by, y) {
 function freeze(c, secs) {
   c.iceT = Math.max(c.iceT, secs);
   if (c.ice) return;
-  c.ice = box(c.x - 1.001, -0.5, c.z - 1.001, c.x + 1.001, 0.06, c.z + 1.001, { kind: "ice" });
+  const top = c.w || 0; c.ice = box(c.x - 1.001, top - 0.5, c.z - 1.001, c.x + 1.001, top + 0.06, c.z + 1.001, { kind: "ice" });
   W.add(c.ice); emit("iced", c);
 }
 export const hotNear = (x, z, r) => { for (const c of cells.values()) if (c.burn > 0 && Math.hypot(c.x - x, c.z - z) < r) return true; return false; };
+const deep = (c) => c.w != null ? c.w > c.y + 0.05 : c.y < -0.05;
 export const wetNear = (x, z) => { const c = cell(x, z); return !!c && c.wet > 0.3; };
 export const at = (x, z) => cell(x, z);
 

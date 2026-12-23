@@ -83,7 +83,7 @@ export function poseBeast(F, st, dt) {
    The sculpted ones
    --------------------------------------------------------------- */
 const COAT = (o) => o.coat || (o.vary ? [0, 1, 2].map(() => 0.88 + Math.random() * 0.22) : [1, 1, 1]);
-function sculpted(own, o, kind) { const F = swarm.figure(own, Object.assign({}, o, { coat: o.col && kind === "wisp" ? tone(o.col) : COAT(o) })); F.biped = !!BIPED[kind]; F.beast = !F.biped; F.spec = QUAD[kind] ? Object.assign({}, QUAD[kind], o.tone) : null; F.kind = kind; return F; }
+function sculpted(own, o, kind) { const F = swarm.figure(own, Object.assign({}, o, { coat: o.col && kind === "wisp" ? tone(o.col) : COAT(o) })); F.biped = !!BIPED[kind]; F.beast = !F.biped; F.spec = QUAD[kind] ? Object.assign({}, QUAD[kind], o.tone) : null; F.kind = kind; F.four = !!(QUAD[kind] || WING[kind] && kind !== "wyvern"); return F; }
 const tone = (c) => { const v = mixc(c, c, 0); return v.map((q) => 0.25 + q * 0.9); };
 /* who stands on people's bones */
 const BIPED = { goblin: 1, hobgoblin: 1, goblinShaman: 1, goblinKing: 1, orc: 1, twinOrc: 1, twinOrcB: 1, ratling: 1, ogre: 1, troll: 1, treant: 1, rootguard: 1, golem: 1, stoneTitan: 1, gargoyle: 1, wraith: 1, harpy: 1, harpyMatron: 1 };

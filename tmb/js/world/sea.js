@@ -31,7 +31,7 @@ float sizeOf(float id, vec2 w) { float r = h21(vec2(id, 4.7)); return (0.5 + 0.6
 vec4 surf(float d, vec2 w, float open, float set) {
   float T = uTime / 7.4 + set, q = 3.1 * log(1.0 + max(d, 0.0) / 24.0) + T, id = floor(q), f = q - id, amp = swell * open;
   float shoal = smoothstep(34.0, 9.0, d), up = 0.5 - f, front = mix(0.46, 0.13, shoal), g = up > 0.0 ? 1.0 - smoothstep(0.0, front, up) : 1.0 - smoothstep(0.0, 0.46, -up); g = mix(g * g * (3.0 - 2.0 * g), g, 0.5);
-  float a = amp * sizeOf(id, w) * (0.16 + 0.84 * smoothstep(80.0, 15.0, d)) * (0.3 + 0.7 * smoothstep(1.0, 11.0, d)), h = a * (g - 0.3);
+  float a = amp * sizeOf(id, w) * (0.16 + 0.84 * smoothstep(80.0, 15.0, d)) * (0.3 + 0.7 * smoothstep(1.0, 11.0, d)), h = a * g - amp * 0.16 * smoothstep(1.0, 11.0, d);
   float roll = smoothstep(17.0, 10.0, d) * smoothstep(-0.5, 2.0, d) * smoothstep(0.1, 0.3, a + amp * 0.12);
   float t0 = T + 0.5, id0 = floor(t0), t = t0 - id0, s0 = sizeOf(id0 - 1.0, w), run = t < 0.26 ? sin(t / 0.26 * 1.5708) : pow(max(cos((t - 0.26) / 0.74 * 1.5708), 0.0), 1.15), reach = 0.62 * amp * s0 / (1.0 + 0.55 * amp * s0), most = reach - 0.05;
   float m = smoothstep(8.0, 0.5, d); h = mix(h, (reach + amp * 0.08) * run - 0.05 - amp * 0.08, m);
@@ -49,7 +49,7 @@ export function makeSea(now) {
       float r = length(position.xz); if (fancy > 0.5 && r < 94.0 && p.x > clip0.x && p.z > clip0.y && p.x < clip0.z && p.z < clip0.w) { vec4 F = fieldOf(p.xz); float o = F.a * fieldK(p.xz) * smoothstep(92.0, 60.0, r); if (o > 0.01) { vOpen = o; vec4 s = surf(F.r, p.xz, o, setOf(p.xz)); p.y += s.x; if (F.r < 5.0) { float b = bed(p.xz); if (b < s.z + 0.12) p.y = max(p.y, b + 0.035); } } }
       vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
     fragmentShader: `varying vec3 vP; varying float vOpen; uniform vec4 clip0; uniform vec3 top, hor, sunCol, shadeCol, me, uWind; uniform float uTime, uNight, fancy, uRain; ${AIR} ${NOISE_GLSL} ${BED} ${SURF}
-      float lace(vec2 p) { p += (vec2(vn(p * 0.7), vn(p * 0.7 + 31.0)) - 0.5) * 1.3; float a = 1.0 - abs(vn(p) * 2.0 - 1.0), b = 1.0 - abs(vn(p * 2.6 + 7.0) * 2.0 - 1.0), c = 1.0 - abs(vn(p * 6.3 + 3.0) * 2.0 - 1.0); return a * 0.42 + b * 0.34 + c * 0.24; }
+      float lace(vec2 p) { p += (vec2(vn(p * 0.7), vn(p * 0.7 + 31.0)) - 0.5) * 0.8; float a = 1.0 - abs(vn(p) * 2.0 - 1.0), b = 1.0 - abs(vn(p * 2.6 + 7.0) * 2.0 - 1.0), c = 1.0 - abs(vn(p * 6.3 + 3.0) * 2.0 - 1.0); return a * 0.42 + b * 0.34 + c * 0.24; }
       void main() { vec3 ray = vP - cameraPosition; float dist = length(ray); vec3 v = -ray / dist; bool near = vP.x > clip0.x && vP.z > clip0.y && vP.x < clip0.z && vP.z < clip0.w; float bd = near ? bed(vP.xz) : -5.0, depth = near ? vP.y * step(0.01, vOpen) - bd : 5.0; if (near && depth < -0.05 && vOpen < 0.01) discard;
         vec2 w = vP.xz; float e = fancy > 0.5 ? 1.0 - smoothstep(60.0, 420.0, dist) * 0.85 : 0.25, o = 0.12, foamy = 0.0, film = 0.0; vec4 F = near ? fieldOf(w) : vec4(60.0, 0.0, 0.0, 0.0); vec2 flow = F.gb * (near ? fieldK(w) : 0.0); float run = length(flow); vec3 n;
         { vec2 q1 = w * 0.33 + uTime * vec2(0.11, 0.07), q2 = w * 0.81 - uTime * vec2(0.09, 0.13); float n0 = vn(q1) + vn(q2) * 0.5, nx = vn(q1 + vec2(o, 0.0)) + vn(q2 + vec2(o * 2.0, 0.0)) * 0.5, nz = vn(q1 + vec2(0.0, o)) + vn(q2 + vec2(0.0, o * 2.0)) * 0.5; n = normalize(vec3((n0 - nx) * e * 1.1, 1.0, (n0 - nz) * e * 1.1)); }

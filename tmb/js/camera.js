@@ -17,6 +17,8 @@ const rig = { over: 0, py: 0, turn: 0, dip: 0, dv: 0, whip: 0, wv: 0, crowd: 0, 
 const hum = (t, a, b, c) => Math.sin(t * a) * 0.5 + Math.sin(t * b + 1.3) * 0.3 + Math.sin(t * c + 4) * 0.2, strength = () => save.settings.shake * (calmer && calmer.matches ? 0.2 : 1);
 export const init = (world) => { W = world; coarse = matchMedia("(pointer: coarse)").matches; calmer = matchMedia("(prefers-reduced-motion: reduce)"); };
 export const locked = () => lockT;
+/** Ride along with a floor that moves (a train), without the lag. */
+export const carry = (x, y, z) => { piv.x += x; piv.y += y; piv.z += z; };
 export const reset = () => { piv.k = 0; lockT = null; };
 /** How big somebody is drawn, against the ordinary. */
 export const sizeOf = (b) => (b && b.fig && b.fig.scale) || 1;

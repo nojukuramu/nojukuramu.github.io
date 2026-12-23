@@ -23,7 +23,7 @@ const SHOTS = {
   glass: { w: (c) => (c.seat.first && c.seat.x > 0 && !c.dark ? 2.4 : 0), secs: 7, make: (c) => { const q = c.seat, f = q.yaw ? 1 : -1; return (u) => [c.car(q.car, 2.2, FLOOR + 1.35, q.z + f * (1.5 - 0.8 * u)), c.car(q.car, 0.9, FLOOR + 1.12, q.z), 42]; } },
   aisle: { in: 1, w: () => 1.5, secs: 7, make: (c) => (u) => [c.car(c.seat.first ? c.seat.car : 1, 0.12, FLOOR + 1.7, 5.0 - 1.6 * u), c.car(c.seat.first ? c.seat.car : 1, -0.05, FLOOR + 1.15, -5), 58] },
   lamp: { in: 1, w: (c) => (c.night || c.dark ? 1.6 : 0.5), secs: 6, make: (c) => (u) => [c.car(c.seat.first ? c.seat.car : 1, -0.5, FLOOR + 1.15, 2.2 - 0.5 * u), c.car(c.seat.first ? c.seat.car : 1, 0.1, 3.35, 0), 50] },
-  cab: { in: 1, w: () => 1.7, secs: 7.5, make: (c) => (u) => [c.car(0, 0.82 - 0.2 * u, 3.02, 4.0 - 0.5 * u), c.car(0, 0.1, 2.75, -6), 60] },
+  cab: { in: 1, w: () => 1.7, secs: 7.5, make: (c) => (u) => [c.car(0, 1.0 - 0.1 * u, 3.04, 4.1 - 0.5 * u), c.car(0, 0.75, 2.6, -6), 60] },
   // ---- on it
   nose: { in: 1, w: (c) => (c.dark ? 3 : 1), secs: 7, make: (c) => (u) => [c.car(0, 1.75, 3.2, -1.2 - 0.6 * u), c.car(0, 0.6, 2.2, -14), 62] },
   sigil: { w: (c) => (c.dark ? 0.6 : 1.5), secs: 6, make: (c) => (u) => [c.car(0, 2.15 - 0.3 * u, 1.5 + 0.3 * u, -8.2), c.car(0, 0, 2.05, -4.2), 48] },
