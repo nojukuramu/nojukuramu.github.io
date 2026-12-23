@@ -8,7 +8,7 @@
  *   - lakes only lap.
  * A small map round you says how far the waterline is, which way the river runs and how open the water is. It is made from
  * the heights terrain.js already holds, once each time the ground round you changes; after that nothing here is moved by the
- * processor. On Potato the sheet is the old flat one. */
+ * processor. On Potato the sheet is the old flat one, and only its foam comes ashore. */
 import * as THREE from "three";
 import { scene, Q } from "../gfx.js";
 import { U, AIR, NOISE_GLSL, airUniforms } from "../paint.js";
@@ -68,7 +68,7 @@ export function makeSea(now) {
         vec3 shallow = vec3(0.30, 0.74, 0.72) * day, deep = vec3(0.05, 0.27, 0.46) * day; float k = smoothstep(0.0, 4.2, depth); vec3 c = mix(shallow, deep, k); if (fancy > 1.5) { float ca = pow(1.0 - abs(vn(w * 1.7 + uTime * 0.35) - vn(w * 1.7 - uTime * 0.3 + 9.0)), 9.0); c += ca * 0.28 * (1.0 - k) * day * vec3(0.9, 1.0, 0.85) * (1.0 - film); }
         c += vec3(0.1, 0.34, 0.28) * roll * day; // the light comes through a wave as it stands up
         c *= mix(vec3(0.8), sunCol, 0.35); c = mix(c, sky, clamp(fr, 0.0, 0.88)); float sp = pow(max(dot(rf, sunDir), 0.0), 220.0); c += sunCol * smoothstep(0.25, 0.8, sp) * 1.9;
-        float foam = 0.0; if (near && vOpen < 0.99) { float sh = depth + (vn(w * 0.9 + uTime * 0.2) - 0.5) * 0.35; foam = smoothstep(0.34, 0.12, sh) + smoothstep(0.07, 0.0, abs(sh - 0.62 - sin(uTime * 0.7) * 0.13)) * 0.55 * smoothstep(0.35, 0.6, vn(w * 1.6)); foam *= 1.0 - vOpen; } foam = max(foam, foamy); c = mix(c, vec3(0.95, 0.99, 1.0) * (day + 0.12) * mix(vec3(0.86), sunCol, 0.3), clamp(foam, 0.0, 1.0) * 0.88);
+        float foam = 0.0; if (near && vOpen < 0.99) { float sh = depth + (vn(w * 0.9 + uTime * 0.2) - 0.5) * 0.35; foam = smoothstep(0.34, 0.12, sh) + smoothstep(0.07, 0.0, abs(sh - 0.62 - sin(uTime * 0.7) * 0.13)) * 0.55 * smoothstep(0.35, 0.6, vn(w * 1.6)); if (fancy < 0.5) { float b = fract(sh * 0.62 + uTime * 0.13 + vn(w * 0.045) * 1.6); foam = max(foam * (0.55 + 0.45 * sin(uTime * 0.82 + vn(w * 0.045) * 10.0)), smoothstep(0.17, 0.0, abs(b - 0.5)) * smoothstep(1.7, 0.5, sh) * smoothstep(0.25, 0.6, vn(w * 1.3 + 4.0)) * 0.95); } /* the flat sheet has no waves to break, so lines of foam walk in to the shore */ foam *= 1.0 - vOpen; } foam = max(foam, foamy); c = mix(c, vec3(0.95, 0.99, 1.0) * (day + 0.12) * mix(vec3(0.86), sunCol, 0.3), clamp(foam, 0.0, 1.0) * 0.88);
         float a = mix(0.5, 0.96, smoothstep(0.0, 2.4, depth)); a = max(a, fr); if (film > 0.0) a = mix(a, 0.16 + fr * 0.7, film); a = max(a, foam * 0.92); a *= smoothstep(-0.05, 0.06, depth); gl_FragColor = vec4(air(c, ray), near ? a : 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
