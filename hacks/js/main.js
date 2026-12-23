@@ -38,8 +38,6 @@ import * as orient from "./orient.js";
 import * as buy from "./buy.js";
 import * as gyro from "./gyro.js";
 import * as loader from "./loader.js";
-import { modelsProgress } from "./models.js";
-import { materialsProgress } from "./materials.js";
 
 if (!cleanName(save.data.name)) { save.data.name = "Player " + Math.floor(100 + Math.random() * 900); save.commit(); }
 
@@ -118,8 +116,8 @@ function frame(now) {
   loader.afterFrame();
 }
 // The first visit: the cover is in the page from the first paint and lifts once the arena has been drawn
-// and every model has arrived or failed, so nothing on the title pops in. A dead network gives up waiting.
-loader.cover("loading", { progress: () => (modelsProgress() + materialsProgress()) / 2, ready: () => modelsProgress() >= 1 && materialsProgress() >= 1, min: 0, max: 15000 });
+// and every file in progress.js has arrived or failed, so nothing on the title pops in. A dead network gives up waiting.
+loader.cover("building the arena", { files: true, min: 0, max: 15000 });
 requestAnimationFrame(frame);
 
 /* ---------------------------------------------------------------

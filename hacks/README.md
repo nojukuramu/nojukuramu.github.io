@@ -244,6 +244,7 @@ hand's tremor (`js/gyro.js`). It reads the rotation rate, so it never drifts; iP
 
 | File | What it is |
 |------|------------|
+| [`js/boot.js`](js/boot.js), [`js/loader.js`](js/loader.js), [`js/progress.js`](js/progress.js) | getting WebGL and the code, and saying so when they do not come; the loading screen; the ledger of files it reads |
 | [`js/brush.js`](js/brush.js) | the world as convex brushes, and a box swept through them (Quake III's trace) |
 | [`js/movement.js`](js/movement.js) | Source's movement, plus sprint, slide, climb, wall jump and the lunge |
 | [`js/clock.js`](js/clock.js) | real time in, fixed ticks out |
@@ -283,6 +284,7 @@ hand's tremor (`js/gyro.js`). It reads the rotation rate, so it never drifts; iP
 ```
 node tools/validate.js    # static and behaviour checks, no dependencies — the sandbox in a stand-in worker, and a match played headless
 node tools/e2e.js         # the game in Chromium: settings, a match, medals, the grapple, the lunge, run-to-stand, auto-run, the scope, the hacks panel, practice, a phone both ways
+node tools/boot-e2e.js    # the loading screen: refused graphics, missing files, code that does not arrive
 node tools/mp-e2e.js      # two browsers over real WebRTC: rooms, a grapple across machines, a hack-fought free for all, bots, hack rules
 ```
 

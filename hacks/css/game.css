@@ -431,6 +431,10 @@ dl.api dt code { color: var(--accent2); word-break: break-word; } dl.api dd { ma
 #loading.gone { opacity: 0; pointer-events: none; }
 #loading .logo { font-size: clamp(34px, 9vw, 56px); }
 #loading p { margin: 0; color: var(--muted); font-size: 13px; letter-spacing: 0.08em; text-align: center; }
+#loading #loadFile { min-height: 1.4em; margin-top: -10px; max-width: min(520px, 90vw); font-size: 12px; letter-spacing: 0; opacity: 0.7; overflow-wrap: anywhere; }
+#loading.stopped .lbar { display: none; }
+#loading.stopped #loadText { color: var(--text, #fff); font-size: 15px; letter-spacing: 0; }
+#loadTrouble { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .lbar { position: relative; width: min(220px, 60vw); height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .lbar i { display: block; height: 100%; width: 0; background: var(--accent); box-shadow: 0 0 10px var(--accent); transition: width .2s; }
 /* nothing to count: a segment runs along the bar instead */
