@@ -47,6 +47,14 @@ roads routed over the slopes and bridged. Six cities, each with its own shape an
 Between them are about 440 smaller places. Every one has its own line or story ([`js/world/lore.js`](js/world/lore.js)), some
 of them parts of longer ones.
 
+### Out in it
+
+- **The railway** runs a loop through Corrin, Dunmark, Vantry, Solenne and Merrow in real time, tunnels and bridges and all. Pay for a window seat or ride the roof. The branch to Mirehold is broken, and there is a reason.
+- **Nests** of nine kinds, ranked E to S like the guild: cleared by paid notice or by walking into one. Hosts, swarms, pairs that fight as one, and dragons.
+- **Gathering and making**: fifty-three materials, each with somewhere it comes from and something it is for. Pot, anvil, needle and inkwell.
+- **The World Tree** has a way in under its roots. **Caer Nod** is a castle, and it is up there somewhere.
+- **Shacks** at the ends of the land, fifty-six of them, and in most squares of the map **something somebody left behind**: a chest or a bag, and round it what happened, with no words. Some want digging up, cutting down or thawing out.
+
 ## Two players
 
 One of you shares a six-letter code, the other types it. No rooms, no list. A public signalling service introduces the two
@@ -57,7 +65,9 @@ browsers and steps aside; after that only your name, look, position and magic pa
 ```
 node tools/validate.js           # magic, movement, balance, the continent; --shell rewrites sw.js's file list
 node tools/e2e.js                # the game in Chromium
-node tools/mp-e2e.js             # two browsers sharing a code
+node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
+node tools/walk-check.mjs         # every gate to every shop, on foot; shack-check.mjs for the shacks
+node tools/caches.mjs build      # where things were left, and that each scene can be built
 ```
 
 `window.TMB_VERSION` in `index.html` and `CACHE` in `sw.js` carry one number; raising both publishes an update.
