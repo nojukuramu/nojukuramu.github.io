@@ -94,6 +94,7 @@ var SHELL = [
   "./js/magic/substance.js",
   "./js/main.js",
   "./js/mesh.js",
+  "./js/mood.js",
   "./js/movement.js",
   "./js/net.js",
   "./js/orient.js",
