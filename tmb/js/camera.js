@@ -30,7 +30,7 @@ on("move", (e, b) => { if (b === S.me && e === "land") rig.dv -= clamp((b.landSp
 on("vista", () => { if (strength() > 0.2 && !lockT && !S.ui) rig.vista = 5; });
 on("wardenWake", (b) => { rig.who = b; rig.intro = 2.8; });
 /* The last of them, or a great one, goes down slowly. Alone only: a friend's clock is not ours to stop. */
-on("slain", (b, from) => { if (from !== S.me || S.net.role !== "solo" || strength() < 0.15 || S.time - rig.beatAt < 7 || calmer && calmer.matches) return; const left = S.foes.some((q) => q !== b && !q.dead && q.aggro === S.me); if (b.boss || b.elite || !left && rig.crowd > 1.4) { rig.beatAt = S.time; S.beat = b.boss ? 1.1 : 0.55; } });
+on("slain", (b, from) => { if (from !== S.me || S.net.role !== "solo" || strength() < 0.15 || S.time - rig.beatAt < 7 || calmer && calmer.matches) return; const left = S.foes.some((q) => q !== b && !q.dead && q.aggro === S.me); if ((b.boss || b.lord) || b.elite || !left && rig.crowd > 1.4) { rig.beatAt = S.time; S.beat = (b.boss || b.lord) ? 1.1 : 0.55; } });
 
 /** Sweep a box back from the shoulder; trunks are let through. Returns how far it got, 0..1. */
 function back(ax, ay, az, bx, by, bz, r) { const skip = []; let f = 1; for (let i = 0; i < 4; i++) { W.trace(ax, ay, az, bx, by, bz, r, r, r, TR); f = TR.startsolid && !TR.brush ? 1 : TR.fraction; if (TR.fraction < 1 && TR.brush && TR.brush.tree) { TR.brush.nonsolid = true; skip.push(TR.brush); } else break; } for (const b of skip) b.nonsolid = false; return f; }

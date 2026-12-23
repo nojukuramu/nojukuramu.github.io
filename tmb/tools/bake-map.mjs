@@ -1,8 +1,8 @@
-/* bake-map.mjs — draws assets/map.webp's pixels from geo.js, so the map in your hand is the land under your feet. Run after
+/* bake-map.mjs — draws assets/map.webp's pixels from geo.js, so the map in your hand is the land under your feet (surface(): the hills as seen, with the tunnels and the hollow roofed). Run after
  * changing the continent:  node tools/bake-map.mjs > /tmp/m.ppm && python3 -c "from PIL import Image;Image.open('/tmp/m.ppm').save('assets/map.webp',quality=82)" */
 import * as g from "../js/world/geo.js";
 const N = 1024, E = 6000, b = Buffer.alloc(N * N * 3), H = new Float32Array((N + 1) * (N + 1));
-for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) H[j * (N + 1) + i] = g.height((i / N * 2 - 1) * E, (j / N * 2 - 1) * E);
+for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) H[j * (N + 1) + i] = g.surface((i / N * 2 - 1) * E, (j / N * 2 - 1) * E);
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   const x = (i / N * 2 - 1) * E, z = (j / N * 2 - 1) * E, h = H[j * (N + 1) + i], hx = H[j * (N + 1) + i + 1], hz = H[(j + 1) * (N + 1) + i], s = E * 2 / N; let c;
   // parchment, inked: the sea in washes, the land in its own colours thinned, hills shaded from the north-west

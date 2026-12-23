@@ -48,9 +48,9 @@ export const dens = up;
 const most = () => Math.round(clamp(12 + 20 * (Q.life || 0.5), 12, 34));
 on("placeUp", (t) => { if (t.p.t !== "nest" || !hero || up.has(t.p.id)) return; raise(t); }); on("placeDown", (t) => { const D = up.get(t.p.id); if (D) lower(D); });
 function raise(t) {
-  const p = t.p, c = classOf(p); p.sub = "Rank " + CLASSES[c] + " den"; const K = DEN[p.den] || DEN.goblin, R = (r) => t.spots.filter((s) => s.role === r), m = papers().dens[p.id], D = { p, t, K, c, lvl: levelOf(p), state: isClear(p) ? "clear" : "quiet", beat: 0, mine: S.net.role !== "guest" && !S.noDens, holes: R("burrow").map((s) => ({ x: s.x, y: s.y, z: s.z, a: s.a || 0, s, shut: false, t: 0 })), posts: R("post"), lair: R("lair"), hoard: R("hoard")[0], signs: R("sign"), horn: R("horn")[0], cages: [], pool: 0, down: 0, total: 0, boss: [], bossUp: false, alarm: 0, caller: null, birds: [], smoke: 0, looted: !!(m && m.l === m.d && m.d), round: 0 };
+  const p = t.p, c = classOf(p), kept = S.day - ((papers().dens[p.id] || {}).q || -99) < 3; p.sub = "Rank " + CLASSES[c] + " den"; const K = DEN[p.den] || DEN.goblin, R = (r) => t.spots.filter((s) => s.role === r), m = papers().dens[p.id], D = { p, t, K, c, lvl: levelOf(p), state: isClear(p) ? "clear" : "quiet", beat: 0, mine: S.net.role !== "guest" && !S.noDens, holes: R("burrow").map((s) => ({ x: s.x, y: s.y, z: s.z, a: s.a || 0, s, shut: false, t: 0 })), posts: R("post"), lair: R("lair"), hoard: R("hoard")[0], signs: R("sign"), horn: R("horn")[0], cages: [], pool: 0, down: 0, total: 0, boss: [], bossUp: false, alarm: 0, caller: null, birds: [], smoke: 0, looted: !!(m && m.l === m.d && m.d), round: 0 };
   up.set(p.id, D); const rnd = mulberry(hashStr(p.id) + S.day);
-  if (D.state !== "clear") { const cg = R("cage"), n = K.captives ? Math.min(cg.length, wanted(p.id) ? Math.max(1, K.captives) : Math.floor(rnd() * (K.captives + 1))) : 0; for (let i = 0; i < n; i++) D.cages.push(captive(cg[i], rnd)); if (D.mine) garrison(D); }
+  if (D.state !== "clear" || wanted(p.id)) { const cg = R("cage"), n = kept && !wanted(p.id) ? 0 : K.captives ? Math.min(cg.length, wanted(p.id) ? Math.max(1, K.captives) : Math.floor(rnd() * (K.captives + 1))) : 0; for (let i = 0; i < n; i++) D.cages.push(captive(cg[i], rnd)); if (D.mine && D.state !== "clear") garrison(D); }
   if (["harpy", "drake", "orc", "undead"].includes(p.den) && D.state !== "clear") for (let i = 0; i < 4; i++) { const f = makeBeast("crow", { scale: 1.3, col: 0x9a70f0 }); scene.add(f.root); D.birds.push({ f, a: i * 1.7, r: 10 + i * 3.4, h: 24 + i * 3 + (p.r || 30) * 0.2 }); }
 }
 const wanted = (id) => hero.guild.jobs.some((j) => j.k === "rescue" && j.at === id && j.n < j.need);
@@ -59,7 +59,7 @@ export function clear() { for (const D of [...up.values()]) lower(D); }
 
 function born(D, k, x, y, z, o) { const b = foes.spawn(k, x, z, Math.max(1, D.lvl + Math.round(Math.random() * 2 - 1) + ((o && o.plus) || 0)), Object.assign({ site: D.p.id, y }, o)); b.den = D.p.id; return b; }
 function garrison(D) {
-  const n = Math.round(SWARM[D.c] * (D.K.swarm || 1)), first = Math.min(D.posts.length * 2, Math.ceil(n * 0.45), most() - 4); D.total = n; D.pool = n - first; const light = S.clock > 7 && S.clock < 19;
+  const w = D.K.swarm || 1, n = Math.round(SWARM[D.c] * (w < 1 && D.c > 2 ? (w + 1) / 2 : w)), /* the big-boned keep fewer about them, but a bad den is a crowd whoever runs it */ first = Math.min(D.posts.length * 2, Math.ceil(n * 0.45), most() - 4); D.total = n; D.pool = n - first; D.first = first; D.down = 0; const light = S.clock > 7 && S.clock < 19;
   for (let i = 0; i < first; i++) { const s = D.posts[i % Math.max(1, D.posts.length)] || D.p, a = Math.random() * TAU, q = i < D.posts.length ? 0 : 1.8, big = i % 5 === 2, k = big ? some(D.K.big) : some(D.K.small), b = born(D, k, s.x + Math.cos(a) * q, (s.y || height(s.x, s.z)) + 0.1, s.z + Math.sin(a) * q); if (s.sleep !== undefined && s.sleep ? !!D.K.day === light || Math.random() < 0.5 : Math.random() < 0.2) b.asleep = true; else if (i % 3 === 0) b.beatAt = i; if (!D.caller && !b.asleep) { D.caller = b; b.horn = true; } }
   if (!D.caller) { const b = S.foes.find((q) => q.den === D.p.id); if (b) { b.asleep = false; D.caller = b; b.horn = true; } }
 }
@@ -68,14 +68,14 @@ function captive(s, rnd) { const f = makeFigure(randomLook ? Object.assign(rando
 
 const alive = (D) => S.foes.filter((b) => b.den === D.p.id && !b.dead), awake = (D) => alive(D).filter((b) => b.aggro && !b.boss_);
 /** Everybody up. */
-function alarm(D, loud) { if (D.state !== "quiet") return; D.state = "alarm"; D.round = 0; for (const b of alive(D)) if (!b.boss_) { b.asleep = false; if (!b.aggro) b.aggro = S.me; b.rest = 0.3 + Math.random(); } if (loud) { const c = D.caller && !D.caller.dead ? D.caller : D.horn || D.p; emit("horn", c.x, (c.y || 0) + 1.6, c.z, D.p.den); emit("howl", { x: c.x, y: c.y || 0, z: c.z }); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; mote(c.x, (c.y || 0) + 2, c.z, Math.cos(a) * 7, 0.4, Math.sin(a) * 7, 0.7, 0.3, 0.9, 0, 5, 0xffd890, 0xff8a3a, 0.7); } } emit("say", D.K.wake); say(D); }
+function alarm(D, loud) { if (D.state !== "quiet") return; D.state = "alarm"; D.round = 0; for (const b of alive(D)) if (!b.boss_) { b.asleep = false; if (!b.aggro) b.aggro = S.me; b.rest = 0.3 + Math.random(); } if (loud) { const c = D.caller && !D.caller.dead ? D.caller : D.horn || D.p; emit("horn", c.x, (c.y || 0) + 1.6, c.z, D.p.den); emit("howl", { x: c.x, y: c.y || 0, z: c.z }); for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; mote(c.x, (c.y || 0) + 2, c.z, Math.cos(a) * 7, 0.4, Math.sin(a) * 7, 0.7, 0.3, 0.9, 0, 5, 0xffd890, 0xff8a3a, 0.7); } } emit("say", loud ? D.K.wake : "No horn. They have noticed all the same."); say(D); }
 function bosses(D) {
   if (D.bossUp) return; D.bossUp = true; D.state = "leader"; const L = D.lair[0] || D.p, list = D.K.boss, tier = list[clamp(Math.floor(D.c / 6 * list.length + (D.c === 5 ? 1 : 0)), 0, list.length - 1)], k = kind(tier), two = D.K.duo && D.c >= D.K.duo || foes.KIND[k].pair, nm = D.K.names[hashStr(D.p.id) % D.K.names.length], n = two ? 2 : 1;
   for (let i = 0; i < n; i++) { const at = D.lair[i] || L, name = two ? nm + (i ? "'s Other Half" : "") : nm, b = born(D, k, at.x + i * 2.4, (at.y || height(at.x, at.z)) + 0.2, at.z, { elite: true, name, plus: 2 }); b.boss_ = true; b.aggro = S.me; b.rest = 1.4; b.tough = 1; b.maxHp = b.hp = Math.round(b.maxHp * (two ? 1.1 : 1.5 + D.c * 0.12)); D.boss.push(b); }
   emit("bossName", two ? nm + " and " + nm.split(" ").pop() + "'s Other Half" : nm, "Rank " + CLASSES[D.c] + (two ? ". There are two of them." : ". It was asleep until you.")); emit("shake", 0.6); for (let i = 0; i < 26; i++) { const a = Math.random() * TAU; mote(L.x, (L.y || 0) + 0.4, L.z, Math.cos(a) * 5, 1 + Math.random() * 3, Math.sin(a) * 5, 1.2, 0.5, 1.6, -1, 3, 0x6a5a48, 0x3a3028, 0.8, true); } say(D);
 }
 function won(D) {
-  D.state = "clear"; D.pool = 0; D.looted = false; for (const b of alive(D)) { b.aggro = null; b.scat = 0.4 + Math.random() * 1.6; } settle(D.p, D.c); say(D);
+  D.state = "clear"; D.pool = 0; D.looted = false; for (const b of alive(D)) { b.aggro = null; b.scat = 0.4 + Math.random() * 1.6; } settle(D.p, D.c); say(D, 1);
 }
 /** Your own share of a den's end. Called on every machine that was there. */
 function settle(p, c) { const l = papers().dens, m = l[p.id] || (l[p.id] = { f: S.day }); m.d = S.day; m.n = (m.n || 0) + 1; delete m.l; giveXp(Math.round((60 + LEVEL[c] * 26) * (1 + c * 0.25))); emit("denCleared", p, c); emit("say", (p.name || "It") + " is quiet."); }
@@ -97,11 +97,11 @@ export function update(dt, me) {
   tell -= dt; const word = tell < 0; if (word) tell = 0.5;
   for (const D of up.values()) {
     const p = D.p, d = Math.hypot(me.x - p.x, me.z - p.z); dress(D, dt, d); if (word && d < (p.r || 30) + 26 && !lit.has(p.id + S.day)) greet(D);
-    for (const q of D.cages) hold(q, dt, d); if (!D.mine) continue; D.beat -= dt;
+    for (const q of D.cages) hold(q, dt, d); { const m = S.net.role !== "guest" && !S.noDens; if (m !== D.mine) { D.mine = m; if (m && D.state !== "clear" && !alive(D).length) { D.state = "quiet"; D.alarm = 0; D.bossUp = false; D.boss = []; garrison(D); } } } if (!D.mine) continue; if (word && S.net.role === "host" && (D.told = (D.told || 0) + 1) % 8 === 0) say(D); D.beat -= dt;
     for (const b of S.foes) if (b.den === p.id && b.scat != null && !b.dead) { b.scat -= dt; if (b.scat < 0) { puff(substance({ a: 1 }), b.x, b.y + 0.6, b.z, 0.5, 2, 10, 1); foes.remove(b); break; } }
     if (D.beat > 0 || D.state === "clear") continue; D.beat = 0.5; const l = alive(D), up_ = l.filter((b) => b.aggro);
     if (D.state === "quiet") {
-      if (!l.length && !D.down && d < 170) { D.caller = null; garrison(D); continue; } // they were put away while nobody was near
+      if (!l.length && d < 170) { if (D.down < D.first) { D.caller = null; garrison(D); } else alarm(D, false); continue; } // put away while nobody was near; or you did it so quietly that only the ones below are left to notice
       // the watch walks the edge, a stretch at a time
       for (const b of l) if (b.beatAt != null && !b.aggro) { b.walk = (b.walk == null ? b.beatAt : b.walk) + 0.012; const a = b.walk * TAU * 0.31, q = (p.r || 30) * 0.58; b.home = [p.x + Math.cos(a) * q, p.z + Math.sin(a) * q]; b.wander = b.home; b.t = 1; }
       for (const b of l) if (b.asleep && Math.hypot(b.x - me.x, b.z - me.z) < 2.6 + Math.hypot(me.vx, me.vz) * 0.55 && (!me.quiet || Math.random() > me.quiet())) { b.asleep = false; b.rest = 0.8; }
@@ -116,8 +116,8 @@ export function update(dt, me) {
   }
 }
 const players = () => S.bodies.filter((b) => b.kind === "player" && !b.dead && !b.ghost), nearestPlayer = (b) => players().sort((a, c) => Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z))[0] || null, victimsNear = (p) => players().some((b) => Math.hypot(b.x - p.x, b.z - p.z) < (p.r || 30) + 75);
-/** Its name, once, and what the guild would say to somebody your size. */
-function greet(D) { const p = D.p; lit.add(p.id + S.day); const l = papers().dens, m = l[p.id] || (l[p.id] = {}); if (!m.f) { m.f = S.day; hero.seen[p.id] = hero.seen[p.id] || S.day; emit("denFound", p, D.c); } if (D.state === "clear") return; const gap = D.lvl - hero.lvl; if (gap >= 6) emit("say", gap >= 14 ? `Rank ${CLASSES[D.c]}, level ${D.lvl}. Turn round.` : `Rank ${CLASSES[D.c]}, level ${D.lvl}. This is well beyond you.`); }
+/** Noted once, and what the guild would say to somebody your size. The name card is the HUD's, which wants to be the first to call the place seen. */
+function greet(D) { const p = D.p; lit.add(p.id + S.day); const l = papers().dens, m = l[p.id] || (l[p.id] = {}); if (!m.f) { m.f = S.day; emit("denFound", p, D.c); } if (D.state === "clear") return; const gap = D.lvl - hero.lvl; if (gap >= 6) emit("say", gap >= 14 ? `Rank ${CLASSES[D.c]}, level ${D.lvl}. Turn round.` : `Rank ${CLASSES[D.c]}, level ${D.lvl}. This is well beyond you.`); }
 /** Smoke, birds, embers: what it looks like from outside. */
 function dress(D, dt, d) {
   D.smoke -= dt; for (const b of D.birds) { b.f.root.visible = d < 330 && D.state !== "clear"; if (!b.f.root.visible) continue; b.a += dt * 7 / b.r; b.f.root.position.set(D.p.x + Math.cos(b.a) * b.r, D.p.y + b.h + Math.sin(b.a * 1.7) * 1.5, D.p.z + Math.sin(b.a) * b.r); b.f.root.rotation.y = -b.a + Math.PI; poseBeast(b.f, { speed: 6, fly: true, ground: true, wind: 0 }, dt); }
@@ -130,7 +130,7 @@ function hold(q, dt, d) {
 }
 
 /* ---------------- what you can do with your hands ---------------- */
-const near = (me, x, y, z, r) => { const d = Math.hypot(me.x - x, me.z - z); return d < r && Math.abs(me.y - y) < 3.2 ? d : 0; };
+const near = (me, x, y, z, r) => { const d = Math.hypot(me.x - x, me.z - z); return d < r && Math.abs(me.y - y) < 3.2 ? Math.max(d, 0.01) : 0; };
 export function handy(me) {
   let best = null; const put = (d, label, go) => { if (d && (!best || d < best.d)) best = { d, label, go }; };
   for (const D of up.values()) {
@@ -141,15 +141,15 @@ export function handy(me) {
     if (D.hoard && !D.looted) put(near(me, D.hoard.x, D.hoard.y, D.hoard.z, 2.8), "Open the hoard", () => { if (D.state !== "clear") return emit("say", "Not while its owner can still object."); loot(D); });
   } return best;
 }
-function free(D, i, mine) { const q = D.cages[i]; if (!q || q.free) return; q.free = true; q.away = Math.atan2(q.s.x - q.x, q.s.z - q.z) + (Math.random() - 0.5) * 0.6; q.x = q.s.x; q.z = q.s.z; for (let k = 0; k < 10; k++) mote(q.x, q.y + 1, q.z, Math.random() * 3 - 1.5, 2, Math.random() * 3 - 1.5, 0.6, 0.12, 0.05, -6, 2, 0x9a7a50, 0x6a4a30, 1, true); if (!mine) return; giveXp(30 + D.lvl * 12); emit("freed", D.p, i); emit("say", ["They had stopped counting days.", "\"You're not one of them. Are you?\"", "\"Tell the guild there were two of us.\"", "They run. They do not look back, which is right."][(i + D.lvl) % 4]); emit("denSay", { id: D.p.id, cage: i }); }
+function free(D, i, mine) { const q = D.cages[i]; if (!q || q.free) return; q.free = true; q.away = Math.atan2(q.s.x - q.x, q.s.z - q.z) + (Math.random() - 0.5) * 0.6; q.x = q.s.x; q.z = q.s.z; for (let k = 0; k < 10; k++) mote(q.x, q.y + 1, q.z, Math.random() * 3 - 1.5, 2, Math.random() * 3 - 1.5, 0.6, 0.12, 0.05, -6, 2, 0x9a7a50, 0x6a4a30, 1, true); if (!mine) { if (S.me && Math.hypot(S.me.x - q.x, S.me.z - q.z) < 90) emit("freed", D.p, i); return; } { const m = papers().dens[D.p.id]; if (m) m.q = S.day; } giveXp(30 + D.lvl * 12); emit("freed", D.p, i); emit("say", ["They had stopped counting days.", "\"You're not one of them. Are you?\"", "\"Tell the guild there were two of us.\"", "They run. They do not look back, which is right."][(i + D.lvl) % 4]); emit("denSay", { id: D.p.id, cage: i }); }
 function loot(D) { D.looted = true; const m = papers().dens[D.p.id]; if (m) m.l = m.d; const c = D.c; giveCoin(40 + D.lvl * 14 + c * c * 60); for (let i = 0; i < 1 + Math.floor(c / 2); i++) give(I.roll(D.lvl + 3, Math.random, 0.7 + c * 0.35)); const l = (YIELD[D.p.den] || []).filter((k) => I.MATS[k]); if (l.length) giveMat(l[0], 1 + c); giveMat("dust", 2 + c * 2); if (c >= 2 && Math.random() < 0.3 + c * 0.12) giveMat("core", 1); puff(substance({ l: 1 }), D.hoard.x, D.hoard.y + 1, D.hoard.z, 0.6, 3, 24, 2); emit("denLooted", D.p, c); }
 
 /* ---------------- with a friend ---------------- */
 const STATE = ["quiet", "alarm", "leader", "clear"];
-function say(D) { if (S.net.role !== "host") return; emit("denSay", { id: D.p.id, st: STATE.indexOf(D.state), c: D.c, sh: D.holes.reduce((a, h, i) => a | (h.shut ? 1 << i : 0), 0), fr: D.cages.reduce((a, q, i) => a | (q.free ? 1 << i : 0), 0) }); }
+function say(D, w) { if (S.net.role !== "host") return; emit("denSay", { id: D.p.id, w: w ? 1 : 0, st: STATE.indexOf(D.state), c: D.c, sh: D.holes.reduce((a, h, i) => a | (h.shut ? 1 << i : 0), 0), fr: D.cages.reduce((a, q, i) => a | (q.free ? 1 << i : 0), 0) }); }
 on("denHeard", (m, from) => {
   const D = up.get(m.id); if (S.net.role === "host") { if (!D) return; if (m.hole != null) shut(D, m.hole, "stone"); if (m.cage != null) { free(D, m.cage, false); say(D); } void from; return; }
-  const p = siteById[m.id]; if (!p || m.st == null) return; const st = STATE[m.st]; if (D) { const was = D.state; D.state = st; D.c = m.c; D.holes.forEach((h, i) => { h.shut = !!(m.sh & (1 << i)); }); D.cages.forEach((q, i) => { if (m.fr & (1 << i)) free(D, i, false); }); if (st === "clear" && was !== "clear") { D.looted = false; if (S.me && Math.hypot(S.me.x - p.x, S.me.z - p.z) < (p.r || 30) + 60) settle(p, m.c); } }
+  const p = siteById[m.id]; if (!p || m.st == null) return; const st = STATE[m.st]; if (D) { const was = D.state; D.state = st; D.c = m.c; D.holes.forEach((h, i) => { h.shut = !!(m.sh & (1 << i)); }); D.cages.forEach((q, i) => { if (m.fr & (1 << i)) free(D, i, false); }); if (st === "clear" && was !== "clear" && m.w) { D.looted = false; if (S.me && Math.hypot(S.me.x - p.x, S.me.z - p.z) < (p.r || 30) + 60) settle(p, m.c); } }
 });
 
 /* ---------------------------------------------------------------

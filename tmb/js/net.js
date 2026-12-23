@@ -103,7 +103,7 @@ function guard(me) { if (me.netGuard) return; me.netGuard = me.hurt; me.hurt = (
 
 /* A den is run by the host; a guest only asks (stop that hole, open that cage) and is told how it stands (nests.js). */
 on("denSay", (m) => { if (link) send(Object.assign({ t: "den" }, m)); });
-const cleanDen = (m) => { const o = { id: text(m.id, 24) }; for (const k of ["st", "c", "sh", "fr", "hole", "cage"]) if (m[k] != null) o[k] = num(m[k], 0, 65535) | 0; if (o.st > 3) o.st = 0; if (o.c > 5) o.c = 5; return o; };
+const cleanDen = (m) => { const o = { id: text(m.id, 24) }; for (const k of ["st", "w", "c", "sh", "fr", "hole", "cage"]) if (m[k] != null) o[k] = num(m[k], 0, 65535) | 0; if (o.st > 3) o.st = 0; if (o.c > 5) o.c = 5; return o; };
 
 /* ---------------------------------------------------------------
    The sky

@@ -38,10 +38,12 @@ export function stock(town, role) {
 }
 export const costOf = (e, town) => (e.item ? Math.round(I.priceOf(e.item) * (e.auction ? 1.1 : 1)) : e.potion ? I.POTIONS[e.potion][2] : e.mat ? Math.round(I.MATS[e.mat][2] * 1.8) : e.good ? goodPrice(e.good, town, true) : e.page ? [0, 90, 280, 760, 2200][PRIMER[e.page].tier] : 0);
 export function buy(e, town) { if (e.item && hero.bag.length >= 48) { emit("say", "Your bag is full."); return false; } if (!pay(costOf(e, town))) return false; if (e.item) { for (const k in hero.flags) if (/^b\d/.test(k) && k !== "b" + S.day) delete hero.flags[k]; (hero.flags["b" + S.day] = hero.flags["b" + S.day] || []).push(e.item.id); give(Object.assign({}, e.item, { id: I.make("sword").id })); } else if (e.potion) hero.potions[e.potion]++; else if (e.mat) giveMat(e.mat, 1); else if (e.good) (hero.goods = hero.goods || {})[e.good] = (hero.goods[e.good] || 0) + 1; else if (e.page) learn(PRIMER[e.page].page, e.page); emit("bought"); return true; }
-export const sellPrice = (i, town) => Math.max(2, Math.round(I.priceOf(i) * (town === "merrow" ? 0.45 : 0.3)));
+/* A shop knows its own makers, and pays half for anybody else's work: enough to be worth the evening, never enough to be a living (tools/materials.mjs has the sum). */
+export const sellPrice = (i, town) => Math.max(2, Math.round(I.priceOf(i) * (town === "merrow" ? 0.45 : 0.3) * (i.by ? 0.5 : 1)));
+export const matPrice = (k) => Math.max(1, Math.round(I.MATS[k][2] * 0.6));
 export function sell(i, town) { const k = hero.bag.findIndex((q) => q.id === i.id); if (k < 0) return; hero.bag.splice(k, 1); giveCoin(sellPrice(i, town)); emit("bought"); }
 export function sellGood(k, town) { if (!(hero.goods && hero.goods[k])) return; hero.goods[k]--; giveCoin(goodPrice(k, town, false)); hero.tradeXp = 0; emit("bought"); }
-export function sellMat(k) { if (!hero.mats[k]) return; hero.mats[k]--; giveCoin(Math.max(1, Math.round(I.MATS[k][2] * 0.6))); emit("bought"); }
+export function sellMat(k, n) { n = Math.min(n || 1, hero.mats[k] || 0); if (n < 1) return; hero.mats[k] -= n; giveCoin(matPrice(k) * n); emit("bought"); }
 
 /* ---------------- iron and ink ---------------- */
 export function upgrade(i, town) {

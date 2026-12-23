@@ -74,7 +74,7 @@ function fly(F, dt, cx, cz) {
     if (b.sit) { for (const q of [-1, 1]) { wings.add(wing(q * 0.17, -q * 0.9, 1.9, 0.05, 0.04), b.c); } } else for (const q of [-1, 1]) { wings.add(wing(q, q * u, 1, 0.03, -0.03), b.c); } }
 }
 /* where crows go when something has died */
-on("slain", (b) => { if (!sets || Q.life < 0.6 || !b.x || S.mood.town > 0.3 || flocks.length > 4 || R() > (b.elite || b.boss ? 1 : 0.22)) return; F0.push({ x: b.x, z: b.z, t: 7 }); }); const F0 = [];
+on("slain", (b) => { if (!sets || Q.life < 0.6 || !b.x || S.mood.town > 0.3 || flocks.length > 4 || R() > (b.elite || (b.boss || b.lord) ? 1 : 0.22)) return; F0.push({ x: b.x, z: b.z, t: 7 }); }); const F0 = [];
 
 /* ---------------- butterflies, dragonflies, moths ---------------- */
 const flies = []; const FC = [0xffd25a, 0xf4f0ff, 0xff9a4a, 0x7ab8ff, 0xf2a8c8, 0xd8ff9a];

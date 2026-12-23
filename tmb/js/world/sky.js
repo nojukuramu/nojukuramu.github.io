@@ -1,4 +1,4 @@
-/* sky.js — the hour, the weather, the dome over it all, and the water that shows it back.
+/* sky.js — the hour, the weather, the dome over it all. (The water that shows it back is sea.js.)
  *
  * A day is 24 minutes. The colours are chosen by eye at nine hours and mixed between; the sun, the shade, the
  * haze and the fog are all read from the same row, so a dusk is dusk everywhere at once. Clouds are drawn on the
@@ -13,9 +13,9 @@
 import * as THREE from "three";
 import { scene, sun, hemi, Q, viewFar, followSun, GRADE } from "../gfx.js";
 import { U, AIR, MIST_GLSL, NOISE_GLSL, airUniforms } from "../paint.js";
-import * as air from "./air.js";
+import * as air from "./air.js"; import { makeSea, updateSea } from "./sea.js";
 import { S, on, emit } from "../state.js";
-import { groundTex, TEX, height } from "./terrain.js";
+import { height } from "./terrain.js";
 import { clamp, damp, smooth } from "../util.js";
 import { realmAt } from "./geo.js";
 
@@ -31,7 +31,7 @@ S.clock = 9; S.day = 1; S.weather = { kind: "clear", rain: 0, cloud: 0.35, wind:
 
 /* halo, streaming cirrus, low lid, torn sky | towards the wound in the sky | aurora, rainbow, how sharp the stars are | lightning a long way off: where, how bright */
 const way = new THREE.Vector4(), eyeDir = new THREE.Vector3(0, 1, 0), more = new THREE.Vector3(0, 0, 1), farF = new THREE.Vector3(1, 0, 0);
-let dome, sea, rainMesh; const sunVec = new THREE.Vector3(), grey = new THREE.Color(0x8f9bab);
+let dome, rainMesh; const sunVec = new THREE.Vector3(), grey = new THREE.Color(0x8f9bab);
 export function init() {
   dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms: Object.assign(airUniforms(), { top: { value: now.top }, hor: { value: now.hor }, cloud: { value: 0.4 }, moon: { value: new THREE.Vector3() }, way: { value: way }, eyeDir: { value: eyeDir }, more: { value: more }, farF: { value: farF }, flash: { value: 0 }, sunUp: { value: 1 } }),
@@ -76,32 +76,9 @@ export function init() {
       }` }));
   const heaps = () => { const m = dome.material, q = Q.clouds; m.defines = { HEAPS: q > 2 ? 3 : q > 1 ? 2 : 0, PUFFS: q > 2 ? 13 : 9, FIELD: q > 1 ? 2 : 1 }; m.needsUpdate = true; }; heaps();
   dome.frustumCulled = false; dome.renderOrder = 5; scene.add(dome);
-  makeSea(); makeRain(); air.init(); on("quality", () => { heaps(); sea.material.uniforms.fancy.value = Q.water; });
+  makeSea(now); makeRain(); air.init(); on("quality", () => { heaps(); });
 }
 
-function makeSea() {
-  // rings that widen: fine water near, coarse far, one mesh that slides along with you
-  const pos = [], ix = [], R = [0, 2, 4, 7, 11, 16, 23, 32, 45, 64, 95, 150, 260, 480, 900, 1800, 4200, 9000], N = 48; for (const r of R) for (let i = 0; i <= N; i++) { const a = i / N * 6.28319; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
-  for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + N + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix);
-  sea = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: Object.assign(airUniforms(), { ground: { value: groundTex }, eye: U.eye, clip0: U.clip0, top: { value: now.top }, hor: { value: now.hor }, fancy: { value: Q.water }, uRain: U.rainy, me: U.me }),
-    vertexShader: `varying vec3 vP; uniform vec3 eye; uniform float uTime; void main() { vec3 p = position + vec3(floor(eye.x), 0.0, floor(eye.z)); p.y = sin(p.x * 0.35 + uTime * 0.9) * 0.02 + cos(p.z * 0.42 + uTime * 0.7) * 0.02; vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-    fragmentShader: `varying vec3 vP; uniform sampler2D ground; uniform vec4 clip0; uniform vec3 top, hor, sunCol, shadeCol, me; uniform float uTime, uNight, fancy, uRain; ${AIR} ${NOISE_GLSL}
-      float bed(vec2 w) { vec2 p = w * 0.5, b = floor(p), f = p - b; ivec2 c = ivec2(b); float a = texelFetch(ground, c & ${TEX - 1}, 0).r, x = texelFetch(ground, (c + ivec2(1, 0)) & ${TEX - 1}, 0).r, z = texelFetch(ground, (c + ivec2(0, 1)) & ${TEX - 1}, 0).r, d = texelFetch(ground, (c + 1) & ${TEX - 1}, 0).r; return mix(mix(a, x, f.x), mix(z, d, f.x), f.y); }
-      void main() { vec3 ray = vP - cameraPosition; float dist = length(ray); vec3 v = -ray / dist; bool near = vP.x > clip0.x && vP.z > clip0.y && vP.x < clip0.z && vP.z < clip0.w; float depth = near ? -bed(vP.xz) : 5.0; if (near && depth < -0.05) discard;
-        vec2 w = vP.xz; float e = fancy > 0.5 ? 1.0 - smoothstep(60.0, 420.0, dist) * 0.85 : 0.25; vec2 q1 = w * 0.33 + uTime * vec2(0.11, 0.07), q2 = w * 0.81 - uTime * vec2(0.09, 0.13); float o = 0.12;
-        float n0 = vn(q1) + vn(q2) * 0.5, nx = vn(q1 + vec2(o, 0.0)) + vn(q2 + vec2(o * 2.0, 0.0)) * 0.5, nz = vn(q1 + vec2(0.0, o)) + vn(q2 + vec2(0.0, o * 2.0)) * 0.5; vec3 n = normalize(vec3((n0 - nx) * e * 1.1, 1.0, (n0 - nz) * e * 1.1));
-        if (uRain > 0.1 && dist < 30.0) { vec2 c = floor(w * 2.0), r = fract(w * 2.0) - 0.5; float t = fract(uTime * 1.3 + h21(c)); n.xz += normalize(r + 1e-3) * sin((length(r) - t * 0.5) * 40.0) * smoothstep(0.08, 0.0, abs(length(r) - t * 0.5)) * 0.35 * (1.0 - t); }
-        float fr = 0.04 + 0.96 * pow(1.0 - max(dot(n, v), 0.0), 4.0); vec3 rf = reflect(-v, n); vec3 sky = mix(hor, top, pow(clamp(rf.y, 0.0, 1.0), 0.6)); float day = 1.0 - uNight * 0.75;
-        vec3 shallow = vec3(0.30, 0.74, 0.72) * day, deep = vec3(0.05, 0.27, 0.46) * day; float k = smoothstep(0.0, 4.2, depth); vec3 c = mix(shallow, deep, k); if (fancy > 1.5) { float ca = pow(1.0 - abs(vn(w * 1.7 + uTime * 0.35) - vn(w * 1.7 - uTime * 0.3 + 9.0)), 9.0); c += ca * 0.28 * (1.0 - k) * day * vec3(0.9, 1.0, 0.85); }
-        c *= mix(vec3(0.8), sunCol, 0.35); c = mix(c, sky, clamp(fr, 0.0, 0.88)); float sp = pow(max(dot(rf, sunDir), 0.0), 220.0); c += sunCol * smoothstep(0.25, 0.8, sp) * 1.9;
-        float foam = 0.0; if (near) { float sh = depth + (vn(w * 0.9 + uTime * 0.2) - 0.5) * 0.35; foam = smoothstep(0.34, 0.12, sh) + smoothstep(0.07, 0.0, abs(sh - 0.62 - sin(uTime * 0.7) * 0.13)) * 0.55 * smoothstep(0.35, 0.6, vn(w * 1.6)); } c = mix(c, vec3(0.95, 0.99, 1.0) * (day + 0.12), clamp(foam, 0.0, 1.0) * 0.85);
-        float a = mix(0.5, 0.96, smoothstep(0.0, 2.4, depth)); a = max(a, fr); a = max(a, foam * 0.9); a *= smoothstep(-0.05, 0.06, depth); gl_FragColor = vec4(air(c, ray), near ? a : 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }` }));
-  sea.frustumCulled = false; sea.renderOrder = 6; scene.add(sea);
-}
 const DROPS = 1400;
 function makeRain() {
   const g = new THREE.BufferGeometry(), p = new Float32Array(DROPS * 6), e = new Float32Array(DROPS * 2); for (let i = 0; i < DROPS; i++) { const x = Math.random() * 30, y = Math.random() * 18, z = Math.random() * 30; p.set([x, y, z, x, y, z], i * 6); e[i * 2 + 1] = 1; }
@@ -141,7 +118,7 @@ export function update(dt, x, y, z, fixed) {
   dome.material.uniforms.cloud.value = Q.clouds ? clamp(w.cloud + w.rain * 0.4, 0, 1) * (1 - way.w * 0.75) : 0; dome.material.uniforms.flash.value = w.flash; rainMesh.visible = w.rain > 0.04; rainMesh.material.uniforms.snow.value = y > 118 ? 1 : 0; rainMesh.geometry.setDrawRange(0, Math.floor(DROPS * clamp(0.25 + w.rain, 0, 1)) * 2);
   followSun(x, y, z, sunVec, Q.shadow > 3000 ? 70 : Q.shadow > 1024 ? 48 : 34); scene.background = null;
   grade(fixed ? 9 : dt, x, z, h, night, w.rain);
-  air.update(dt);
+  air.update(dt); updateSea(dt);
   // a storm shows itself before it arrives: light with no sound, low down, always from the same side
   farF.z = Math.max(0, farF.z - dt * 3.5); if (w.kind === "storm" && w.rain < 0.8 || M.scar > 0.5) { if (Math.random() < dt * 0.22) { const a = Math.atan2(-w.wind[1], -w.wind[0]) + (Math.random() - 0.5) * 0.9; farF.set(Math.cos(a), Math.sin(a), 0.7 + Math.random() * 0.6); if (w.rain > 0.35) emit("thunder", x + farF.x * 380, z + farF.y * 380); } }
   if (w.rain > 0.75 && Math.random() < dt * 0.05) { w.flash = 1; emit("thunder", x + (Math.random() - 0.5) * 400, z + (Math.random() - 0.5) * 400); }

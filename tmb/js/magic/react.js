@@ -44,12 +44,12 @@ export function touch(b, s, q, o) {
     st.burn = 0;
     st.T = Math.max(-120, st.T - s.cold * q * 16 / size);
     st.chill += s.cold * q * (0.07 + 0.12 * clamp(st.wet, 0, 1)) / size;
-    if (st.chill > 1 && st.frozen <= 0) { st.frozen = 2.6 / size * (b.boss ? 0.4 : 1); st.chill = 0; emit("froze", b); }
+    if (st.chill > 1 && st.frozen <= 0) { st.frozen = 2.6 / size * ((b.boss || b.lord) ? 0.4 : 1); st.chill = 0; emit("froze", b); }
   }
   /* wet */
   if (s.wet > 0.02) { st.wet = clamp(st.wet + s.wet * q * 0.09 / size, 0, 1.2); if (st.burn > 0) { st.burn = 0; emit("quenched", b); } st.T += (20 - st.T) * clamp(s.wet * q * 0.05, 0, 1); }
   /* charge walks through what is wet */
-  if (s.charge > 0.04) { hurt(s.charge * q * 3 * k * (1 + 0.6 * clamp(st.wet, 0, 1)), "charge"); st.stun = Math.max(st.stun, Math.min(1.1, s.charge * q * 0.035) / size * (b.boss ? 0.3 : 1)); st.arc = 0.35; }
+  if (s.charge > 0.04) { hurt(s.charge * q * 3 * k * (1 + 0.6 * clamp(st.wet, 0, 1)), "charge"); st.stun = Math.max(st.stun, Math.min(1.1, s.charge * q * 0.035) / size * ((b.boss || b.lord) ? 0.3 : 1)); st.arc = 0.35; }
   /* being hit by something */
   if (o.ke) {
     let v = o.ke / 100 * (0.22 + s.rigid * (0.8 + (o.sharp || 0) * 0.7)) * Math.sqrt(k);
@@ -65,7 +65,7 @@ export function touch(b, s, q, o) {
   if (s.blight > 0.04) { st.rot += s.blight * q * 0.75 * k / size; st.rotBy = from; }
   if (s.drain > 0.03 && !friend) { const v = s.drain * q * 1.7 * k; hurt(v, "dark"); if (from && from.heal && !from.dead) from.heal(v * 0.3); }
   /* holding, lifting, hiding */
-  if (s.growth > 0.15 && !friend) st.root = Math.max(st.root, s.growth * q * 0.12 / size * (b.boss ? 0.3 : 1));
+  if (s.growth > 0.15 && !friend) st.root = Math.max(st.root, s.growth * q * 0.12 / size * ((b.boss || b.lord) ? 0.3 : 1));
   if (s.mud > 0.15 || s.molten) st.mire = Math.max(st.mire, 1.2);
   if (s.lift > 0.05) st.light = Math.max(st.light, s.lift * q * 0.3 / size);
   if (s.veil > 0.25 && !friend) st.blind = Math.max(st.blind, 1.2);

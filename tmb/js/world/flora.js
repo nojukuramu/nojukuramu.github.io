@@ -20,11 +20,13 @@ import { groundTex, TEX, away } from "./terrain.js";
 import { box } from "./brush.js";
 import { L, TEXU } from "../surfaces.js";
 import { mulberry, hashStr, TAU } from "../util.js";
+import { isShape, leafy, merge, loom, solidsOf } from "./shapes.js";
+import { realmAt } from "./geo.js";
 
 const BARK = { oak: 0x6a4b35, round: 0x73543c, birch: 0xe6e0d4, willow: 0x5d5340, pine: 0x5b4032, gold: 0x8a6a4a, dead: 0x4a4048, dark: 0x3a3036 };
 const LEAF = { oak: [0x5fae3c, 0x2f7a35], round: [0x86c24a, 0x3f8f3e], birch: [0xa9cf5a, 0x5da046], willow: [0x7dbb6a, 0x3c7f55], pine: [0x3f8a56, 0x1f5446], gold: [0xffd24a, 0xd98a2e], dead: [0x6b5a72, 0x3c3046], dark: [0x4f6a5a, 0x26383f] };
 
-const CARD = { oak: 0, round: 1, birch: 2, willow: 3, pine: 4, gold: 5, dead: 6, dark: 6, bush: 7 };
+const CARD = { oak: 0, round: 1, birch: 2, willow: 3, pine: 4, gold: 5, dead: 6, dark: 6 };
 /** A cloud of leaves: cards through a ball, lit from the crown's middle, darker underneath and inside. */
 function crown(g, x, y, z, r, sq, hi, lo, n, size, cell, mid, rnd, sway) {
   const lit = (px, py, pz) => { const dx = px - mid[0], dy = (py - mid[1]) * 1.15 + 0.35, dz = pz - mid[2], l = Math.hypot(dx, dy, dz) || 1; return [dx / l, dy / l, dz / l]; };
@@ -63,30 +65,28 @@ function plain(pine) {
   else for (let i = 0; i < 9; i++) { const v = 1 - 2 * (i + 0.5) / 9, a = i * 2.4, k = Math.sqrt(1 - v * v), b = 0.6 + (v * 0.5 + 0.5) * 0.4; g.card(Math.cos(a) * k * 1.6, 5 + v * 1.7, Math.sin(a) * k * 1.6, 1.75, [Math.cos(a) * k, v * 0.5 + 0.1, Math.sin(a) * k], [0.1, 1, 0.1], 0, [b, b, b], lit); }
   return g.build();
 }
-function stone(seed, big) { const g = new Geo().on(L.rock), rnd = mulberry(seed * 991 + 5); g.ball(0, big ? 0.55 : 0.18, 0, big ? 1.1 : 0.55, big ? 0.85 : 0.36, big ? 0.95 : 0.48, 0x9b958f, big ? 7 : 6, 0x6d6a72, 0.22); if (big && seed % 2) g.ball(0.8, 0.25, 0.4, 0.5, 0.42, 0.5, 0x8d8884, 6, 0x6d6a72, 0.2); g.flat(); for (let i = 0; i < g.c.length; i += 9) { const k = 0.92 + rnd() * 0.16, moss = g.n[i + 1] > 0.75 ? 0.35 : 0; for (let v = 0; v < 3; v++) { g.c[i + v * 3] = g.c[i + v * 3] * k * (1 - moss * 0.5); g.c[i + v * 3 + 1] = g.c[i + v * 3 + 1] * k * (1 + moss * 0.1); g.c[i + v * 3 + 2] = g.c[i + v * 3 + 2] * k * (1 - moss * 0.75); } } return g.build(); }
 function small(kind) {
   const g = new Geo(), rnd = mulberry(hashStr(kind));
-  if (kind === "bush") crown(g, 0, 0.42, 0, 0.55, 0.7, 0x86c04c, 0x2f6a34, 15, 0.42, CARD.bush, [0, 0.05, 0], rnd, 0.3);
   if (kind === "fern") for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; g.tube([[0, 0], [0.35, 0.42], [0.75, 0.46], [1.0, 0.24]].map(([u, v], k) => ({ p: [Math.cos(a) * u * 0.9, v, Math.sin(a) * u * 0.9], r: [0.03, 0.13, 0.1, 0.01][k], f: 0.8, c: mixc(0x2f7a3c, 0x7fc255, k / 3) })), 4, { up: [0, 1, 0] }); }
   if (kind === "flower") for (let i = 0; i < 7; i++) { const a = i * 2.4, d = 0.18 + i * 0.07, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.34 + (i % 3) * 0.12, c = [0xff8fb0, 0xfff2b0, 0xb79bff, 0xffffff][i % 4]; g.tube([{ p: [x, 0, z], r: 0.012, c: 0x4f8f3a }, { p: [x * 1.1, h, z * 1.1], r: 0.01, c: 0x6aa84a }], 3); g.set(0.12); for (let k = 0; k < 5; k++) { const b = k / 5 * 6.283, q = 0.085; g.face([[x * 1.1, h, z * 1.1], [x * 1.1 + Math.cos(b) * q, h + 0.03, z * 1.1 + Math.sin(b) * q], [x * 1.1 + Math.cos(b + 0.9) * q, h + 0.03, z * 1.1 + Math.sin(b + 0.9) * q]].reverse(), c); } g.set(0); }
   if (kind === "reed") for (let i = 0; i < 10; i++) { const a = i * 2.4, d = 0.05 + i * 0.05, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 1.1 + (i % 4) * 0.28; g.tube([{ p: [x, -0.6, z], r: 0.022, c: 0x5e7f3a }, { p: [x * 1.5, h, z * 1.5], r: 0.01, c: 0xa8b860 }], 3); if (i % 3 === 0) g.cyl(x * 1.5, h, z * 1.5, 0.035, h + 0.22, 0.03, 0x7a5030, 5); }
-  if (kind !== "bush") for (let i = 0; i < g.p.length / 3; i++) if (kind !== "flower") g.a[i * 3] = Math.max(0, g.p[i * 3 + 1]) * 0.5;
+  for (let i = 0; i < g.p.length / 3; i++) if (kind !== "flower") g.a[i * 3] = Math.max(0, g.p[i * 3 + 1]) * 0.5;
   return g.build();
 }
 
 /* ---------------- standing them up ---------------- */
 const NEAR = {}, HALF = {}, FAR = {}, FAR_COL = {};
 export const leafShadow = () => shadowMat;
-let matFarStone, shadowMat, matTree, matFar, matStone, matSmall;
+let shadowMat, matTree, matFar, matSmall, matFarForm, matHard, matSoft;
 export function init() {
-  matTree = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true }); matFar = paint({ far: true, rim: 0.2, leaf: true, double: true, pick: true }); matFarStone = paint({ far: true }); matStone = paint({ local: false }); matSmall = paint({ sway: 0.2, double: true, rim: 0.2, leaf: true });
+  matTree = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true }); matFar = paint({ far: true, rim: 0.2, leaf: true, double: true, pick: true }); matSmall = paint({ sway: 0.2, double: true, rim: 0.2, leaf: true });
   // a card's shadow is its leaves, not its square
   shadowMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); shadowMat.onBeforeCompile = (sh) => { sh.uniforms.leafTex = TEXU.leafTex; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 luv; attribute vec3 aux; varying vec3 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvL = vec3(luv, aux.z);"); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vL; uniform sampler2D leafTex;").replace("#include <map_fragment>", "if (vL.z < -0.5 && texture2D(leafTex, vL.xy).a < 0.42) discard;"); };
   for (const k in BARK) { NEAR[k] = [tree(k, 0, 1), tree(k, 0, 2)].map(bakeTree); HALF[k] = [tree(k, 0.5, 1), tree(k, 0.5, 2)].map(bakeTree); }
   FAR.crown = plain(false); FAR.pine = plain(true);
-  NEAR.boulder = [stone(1, true), stone(2, true)]; FAR.boulder = stone(4, true); NEAR.rock = [stone(1), stone(3)];
-  for (const k of ["bush", "fern", "flower", "reed"]) NEAR[k] = [small(k)];
-  on("chunk", plant); on("chunkGone", uproot); on("mid", plantFar); on("midGone", uproot); on("chunkLod", look); on("midLod", (c, d) => { for (const m of c.plants || []) m.count = Math.ceil(m.userData.n * (d > 6 ? 0.45 : d > 3 ? 0.7 : 1)); });
+  matFarForm = paint({ leaf: true, double: true, rim: 0.2 }); rooted(matFarForm); matHard = paint({ local: false }); matSoft = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true });
+  for (const k of ["fern", "flower", "reed"]) NEAR[k] = [small(k)];
+  on("chunk", plant); on("chunkGone", uproot); on("mid", plantFar); on("midGone", uproot); on("chunkLod", look); on("midLod", (c, d) => { for (const m of c.plants || []) if (m.userData.form) upTo(m.geometry, (d > 4 ? 4.5 : d > 2 ? 2.4 : d > 1 ? 1.3 : 0) + (Q.detail < 3 ? 1.4 : 0)); else m.count = Math.ceil(m.userData.n * (d > 6 ? 0.45 : d > 3 ? 0.7 : 1)); });
   makeGrass(); on("quality", makeGrass);
 }
 const M = new THREE.Matrix4(), QT = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), SC = new THREE.Vector3(), COL = new THREE.Color();
@@ -95,26 +95,34 @@ function stand(list, geos, mat, shadow) {
   list.forEach((f, i) => { const [, x, z, s, t, tone, h] = f; E.set(0, t, 0); M.compose(V.set(x, h - 0.06, z), QT.setFromEuler(E), SC.set(s, s * (0.9 + tone * 0.25), s)); m.setMatrixAt(i, M); m.setColorAt(i, COL.setRGB(0.88 + tone * 0.22, 0.92 + ((tone * 7) % 1) * 0.14, 0.86 + ((tone * 3) % 1) * 0.2)); });
   m.computeBoundingSphere(); m.userData.n = list.length; scene.add(m); return m;
 }
+/* Landforms (shapes.js): everything of a chunk in one mesh, or two if some of it has leaves; the tallest first, so that the
+   small end of the list is let go by drawing less of it. */
+function rooted(m) { const prev = m.onBeforeCompile; m.onBeforeCompile = (sh) => { prev(sh); sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 root;").replace("#include <begin_vertex>", "#include <begin_vertex>\nif (root.x > clip0.x && root.y > clip0.y && root.x < clip0.z && root.y < clip0.w) transformed *= 0.0;"); }; m.customProgramCacheKey = () => "formfar"; }
+function upTo(g, least) { const l = g.userData.looms, e = g.userData.ends; let n = 0; while (n < l.length && l[n] >= least) n++; g.setDrawRange(0, n ? e[n - 1] : 0); }
+const melt = (l, q, far) => { const g = merge(l, q, realmAt, far); g.userData.looms = l.map(loom); return g; };
+function formMesh(list, mat) { const l = list.slice().sort((a, b) => loom(b) - loom(a)), m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.matrixAutoUpdate = false; m.receiveShadow = true; if (mat === matSoft) m.customDepthMaterial = shadowMat; m.userData = { form: l, made: [], own: true }; scene.add(m); return m; }
+function formLook(m, d) { const q = d <= (Q.detail > 3 ? 1 : 0) && Q.detail > 2 ? 0 : d > 0 && Q.detail < 3 ? 2 : 1, u = m.userData, g = u.made[q] || (u.made[q] = melt(u.form, q)); m.geometry = g; upTo(g, d > 2 ? 0.6 : d > 1 ? 0.35 : 0); m.castShadow = Q.shadow > 0 && d <= 1; m.visible = Q.detail > 2 || d < 2 || m.material === matHard; }
 function plant(c) {
-  c.plants = []; c.solids = [];
+  c.plants = []; c.solids = []; const shapes = c.flora.filter((f) => isShape(f[0])), soft = shapes.filter((f) => leafy(f[0])), hard = shapes.filter((f) => !leafy(f[0])); if (hard.length) c.plants.push(formMesh(hard, matHard)); if (soft.length) c.plants.push(formMesh(soft, matSoft));
+  for (const f of c.flora) solidsOf(f, c.solids);
   const by = {}; for (const f of c.flora) if (NEAR[f[0]]) { const k = f[0] + (NEAR[f[0]].length > 1 && f[5] > 0.5 ? 1 : 0); (by[k] = by[k] || []).push(f); }
-  for (const k in by) { const kind = by[k][0][0], v = k.length > kind.length ? 1 : 0, solid = BARK[kind]; const m = stand(by[k], NEAR[kind][v], solid ? matTree : kind === "boulder" || kind === "rock" ? matStone : matSmall, solid || kind === "boulder"); m.userData.kind = kind; m.userData.v = v; c.plants.push(m); }
+  for (const k in by) { const kind = by[k][0][0], v = k.length > kind.length ? 1 : 0, solid = BARK[kind]; const m = stand(by[k], NEAR[kind][v], solid ? matTree : matSmall, solid); m.userData.kind = kind; m.userData.v = v; c.plants.push(m); }
   look(c, away(c));
   for (const f of c.flora) if (BARK[f[0]]) { const r = (f[0] === "birch" ? 0.2 : 0.34) * f[3]; c.solids.push(box(f[1] - r, f[6] - 1, f[2] - r, f[1] + r, f[6] + 5 * f[3], f[2] + r, { kind: "wood", tree: f })); }
   for (const b of c.solids) world.add(b);
 }
 /** How a chunk's plants are drawn from this many rings off: whole trees and every flower close by, half trees and no small stuff further out, and only near ones cast shadows. */
-function look(c, d) { const whole = Q.detail > 3 ? 1 : Q.detail > 2 ? 1 : 0, small = Q.detail > 3 ? 2 : 1, cast = Q.shadow > 2048 ? 2 : 1; for (const m of c.plants || []) { const k = m.userData.kind; if (BARK[k]) { m.geometry = (d <= whole ? NEAR : HALF)[k][m.userData.v]; m.castShadow = Q.shadow > 0 && d <= cast; } else if (k === "boulder") m.castShadow = Q.shadow > 0 && d <= 1; else m.visible = d <= (k === "rock" ? small + 1 : small); } }
+function look(c, d) { const whole = Q.detail > 3 ? 1 : Q.detail > 2 ? 1 : 0, small = Q.detail > 3 ? 2 : 1, cast = Q.shadow > 2048 ? 2 : 1; for (const m of c.plants || []) { const k = m.userData.kind; if (m.userData.form) formLook(m, d); else if (BARK[k]) { m.geometry = (d <= whole ? NEAR : HALF)[k][m.userData.v]; m.castShadow = Q.shadow > 0 && d <= cast; } else m.visible = d <= small; } }
 const UP = new THREE.Vector3(0, 1, 0);
 function plantFar(c) {
-  c.plants = []; const by = { crown: [], pine: [], boulder: [] }; for (const f of c.flora) by[f[0] === "pine" ? "pine" : f[0] === "boulder" ? "boulder" : "crown"].push(f);
+  c.plants = []; const shapes = c.flora.filter((f) => isShape(f[0])).sort((a, b) => loom(b) - loom(a)); if (shapes.length) { const m = new THREE.Mesh(melt(shapes, 2, true), matFarForm); m.matrixAutoUpdate = false; m.userData = { form: shapes, own: true }; scene.add(m); c.plants.push(m); }
+  const by = { crown: [], pine: [] }; for (const f of c.flora) if (!isShape(f[0])) by[f[0] === "pine" ? "pine" : "crown"].push(f);
   for (const k in by) { const l = by[k]; if (!l.length) continue; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(((l[i][5] * 997) % 1) * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } // shuffled, so a tile seen from far off can drop the tail of the list and thin evenly
-    if (k === "boulder") { c.plants.push(stand(l, FAR.boulder, matFarStone, false)); continue; }
     const g = FAR[k].clone(), cell = new Float32Array(l.length), m = new THREE.InstancedMesh(g, matFar, l.length); m.matrixAutoUpdate = false;
     l.forEach((f, i) => { const [kind, x, z, s, t, tone, h] = f, hi = kind === "birch" ? 1.25 : kind === "willow" ? 0.95 : 1, L = FAR_COL[kind] || (FAR_COL[kind] = rgb(mixc(LEAF[kind][1], LEAF[kind][0], 0.62))), q = 0.86 + tone * 0.26; cell[i] = CARD[kind]; M.compose(V.set(x, h - 0.06, z), QT.setFromAxisAngle(UP, t), SC.set(s * (kind === "birch" ? 0.72 : 1), s * hi, s * (kind === "birch" ? 0.72 : 1))); m.setMatrixAt(i, M); m.setColorAt(i, COL.setRGB(L[0] * q, L[1] * q, L[2] * q)); });
     g.setAttribute("cell", new THREE.InstancedBufferAttribute(cell, 1)); m.computeBoundingSphere(); m.userData.n = l.length; m.userData.own = true; scene.add(m); c.plants.push(m); }
 }
-function uproot(c) { for (const m of c.plants || []) { scene.remove(m); if (m.userData.own) m.geometry.dispose(); m.dispose(); } for (const b of c.solids || []) world.remove(b); c.plants = c.solids = null; }
+function uproot(c) { for (const m of c.plants || []) { scene.remove(m); if (m.userData.made) for (const g of m.userData.made) g && g.dispose(); else if (m.userData.own) m.geometry.dispose(); if (m.dispose) m.dispose(); } for (const b of c.solids || []) world.remove(b); c.plants = c.solids = null; }
 let world = null; export const setWorld = (w) => { world = w; };
 
 /* ---------------- grass ---------------- */

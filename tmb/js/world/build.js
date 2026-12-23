@@ -15,6 +15,7 @@ import { SIGILS } from "../magic/signs.js";
 import { CITY } from "./cities.js";
 import { district, ways, crowd, board } from "./cities.js";
 import { VISTA } from "./vista.js";
+import { buildDen } from "./dens.js"; import { buildShack } from "./shacks.js";
 
 export const STONE = 0x9c948a, DARK = 0x6f6a68, WARM = 0xffcf7a;
 
@@ -257,8 +258,10 @@ const MAKE = {
     S.spot("chest", 2.5, 5.5, 0); if (p.seed % 4 === 0) S.spot("book", -4, 5, 0, { lore: p.id }); const n = 2 + p.seed % 3; for (let i = 0; i < n; i++) S.spot("foe", Math.cos(i * 2.2) * 9, Math.sin(i * 2.2) * 9, i, { foe: "ruin" }); for (let i = 0; i < 3; i++) thing(S, "stone", Math.cos(i * 2.1 + 1) * 8, Math.sin(i * 2.1 + 1) * 8); },
   camp(S, p, rnd) { fire(S, p.x, p.z); const n = 3 + p.seed % 2, c = [0x9a6a48, 0x7a7a58, 0x8a5048, 0x6a6878][p.seed % 4]; for (let i = 0; i < n; i++) { const a = i / n * TAU + p.yaw; tent(S, p.x + Math.cos(a) * 7, p.z + Math.sin(a) * 7, Math.PI / 2 - a + Math.PI, c); } S.go(p.x, p.z, p.yaw); S.spot("chest", 3, -9, 0); for (let i = 0; i < n + 1; i++) S.spot("foe", Math.cos(i * 1.9) * 4, Math.sin(i * 1.9) * 4, i, { foe: "bandit" }); for (let i = 0; i < 4; i++) thing(S, i % 2 ? "crate" : "barrel", Math.cos(i * 1.3 + 0.6) * 10, Math.sin(i * 1.3 + 0.6) * 10); flag(S, 5, 0, 5, 4, 0x7a2a2a); },
   stones(S, p, rnd) { stones(S, p.x, p.z, 7.5, 7, 3.4, rnd, 0x8fd8ff); S.go(p.x, p.z, 0); S.spot("book", 0, 0, 0, { lore: "stones", line: p.line }); S.g.on(L.rubble).cyl(0, -0.3, 0, 0.9, 0.5, 0.75, STONE, 9); thing(S, "stone", 5, 4); thing(S, "stone", -4, 5); },
-  gate(S, p, rnd) { S.go(p.x, p.z, p.yaw); const c = mixc(S.R.wall, STONE, 0.6); for (const s of [-1, 1]) { S.go(p.x, p.z, p.yaw); const [x, z] = S.world(s * 6.4, 0); tower(S, x, z, 2.3, 7.5, S.R.roof, c); S.go(p.x, p.z, p.yaw); S.box(s * 12 - 4, -2.5, -0.8, s * 12 + 4, 4.4, 0.8, c, L.ashlar, true); crenel(S, s * 12 - 4, s * 12 + 4, 4.4, 0.3, 0.8, c); } S.box(-4.6, 5.4, -1, 4.6, 7.4, 1, c, L.ashlar, true, 0, "B"); banner(S, 0, 7, 1.02, 1.5, 2.8, REALMS[p.a].roof, REALMS[p.a].el); banner(S, 0, 7, -1.02, 1.5, 2.8, REALMS[p.b].roof, REALMS[p.b].el, true); S.spot("toll", 2.6, 2.6, 0, { a: p.a, b: p.b }).spot("guard", -3, -2.4, Math.PI); lampPost(S, p.x + Math.cos(p.yaw) * 4 + 1, p.z + 5); fire(S, S.world(9, 5)[0], S.world(9, 5)[1]); }
+  gate(S, p, rnd) { S.go(p.x, p.z, p.yaw); const c = mixc(S.R.wall, STONE, 0.6); for (const s of [-1, 1]) { S.go(p.x, p.z, p.yaw); const [x, z] = S.world(s * 6.4, 0); tower(S, x, z, 2.3, 7.5, S.R.roof, c); S.go(p.x, p.z, p.yaw); S.box(s * 12 - 4, -2.5, -0.8, s * 12 + 4, 4.4, 0.8, c, L.ashlar, true); crenel(S, s * 12 - 4, s * 12 + 4, 4.4, 0.3, 0.8, c); } S.box(-4.6, 5.4, -1, 4.6, 7.4, 1, c, L.ashlar, true, 0, "B"); banner(S, 0, 7, 1.02, 1.5, 2.8, REALMS[p.a].roof, REALMS[p.a].el); banner(S, 0, 7, -1.02, 1.5, 2.8, REALMS[p.b].roof, REALMS[p.b].el, true); S.spot("toll", 2.6, 2.6, 0, { a: p.a, b: p.b }).spot("guard", -3, -2.4, Math.PI); lampPost(S, p.x + Math.cos(p.yaw) * 4 + 1, p.z + 5); fire(S, S.world(9, 5)[0], S.world(9, 5)[1]); },
+  nest: buildDen_, shack: (S, p, rnd) => buildShack(S, p, rnd),
 };
+function buildDen_(S, p, rnd) { return buildDen(S, p, rnd); } // dens.js and this file lean on each other, so it is asked for late
 const NOTHING = () => {}; // put up elsewhere: the World Tree is tree.js
 export function buildPlace(p, H) { const S = new Site(p, H); (CITY[p.form] || (p.t === "vista" ? VISTA : MAKE[p.t] || NOTHING))(S, p, mulberry(p.seed || hashStr(p.id)), H); return S.done(); }
 
