@@ -6,7 +6,7 @@
  * moves, and the shader does the rest of its life. */
 import * as THREE from "three";
 import { S, on } from "../state.js"; import { scene, camera, Q, lamps } from "../gfx.js"; import { U, AIR, NOISE_GLSL, airUniforms } from "../paint.js"; import { L } from "../surfaces.js"; import { paint } from "../paint.js";
-import { Geo, rgb, mixc } from "../mesh.js"; import { parcels, pillarHeight } from "./parcels.js"; import { cells } from "./fields.js"; import { substance } from "./substance.js"; import { SIGILS, SIGNS } from "./signs.js"; import { TAU, clamp, smooth } from "../util.js"; import { lampsNear } from "../world/towns.js"; import { height } from "../world/terrain.js";
+import { Geo, rgb, mixc } from "../mesh.js"; import { parcels, pillarHeight } from "./parcels.js"; import { cells } from "./fields.js"; import { substance } from "./substance.js"; import { SIGILS, SIGNS } from "./signs.js"; import { TAU, clamp, smooth } from "../util.js"; import { lampsNear, smokesNear } from "../world/towns.js"; import { height } from "../world/terrain.js";
 
 /* ---------------- motes ---------------- */
 const MAX = 7000; let motes = null; const pools = [];
@@ -134,9 +134,10 @@ export function update(dt) {
   for (const b of S.bodies) { if (b.dead && !b.st) continue; const st = b.st; if (!st) continue; const near = Math.abs(b.x - S.cam.x) + Math.abs(b.z - S.cam.z) < 90; if (!near) continue; const X = () => b.x + J(b.r || 0.4), Y = () => b.y + R() * (b.h || 1.6), Z = () => b.z + J(b.r || 0.4); if (st.burn > 0 && R() < dt * 34) puff(FIRE, X(), Y(), Z(), 0.12, 0.4, 1, 1); if (st.frozen > 0 && R() < dt * 9) mote(X(), Y(), Z(), 0, -0.2, 0, 0.8, 0.05, 0.02, 1, 2, 0xffffff, 0x8ad4f8, 1, true); if (st.wet > 0.4 && R() < dt * 9) mote(X(), b.y + (b.h || 1.6) * 0.6, Z(), 0, -0.4, 0, 0.5, 0.03, 0.02, 9, 0, 0xffffff, 0x8ad0f0, 0.7, true); if (st.arc > 0 && R() < dt * 20) bolt(X(), Y(), Z(), X(), Y(), Z(), 0xb8a8ff); if (st.rot > 0 && R() < dt * 9) mote(X(), Y(), Z(), 0, 0.5, 0, 0.9, 0.09, 0.2, 0, 3, 0x9ac83a, 0x3a5a14, 0.5, true);
     if (b.virt) for (const v of b.virt) { if (R() > dt * (v.slot === "weapon" ? 26 : 7)) continue; const s = substance(v.mix); if (v.slot === "weapon" && b.tip) { const t = R(); puff(s, b.grip[0] + (b.tip[0] - b.grip[0]) * t, b.grip[1] + (b.tip[1] - b.grip[1]) * t, b.grip[2] + (b.tip[2] - b.grip[2]) * t, 0.03, 0.3, 1, 0.3); if (s.glow > 0.3) glowers.push({ x: b.tip[0], y: b.tip[1], z: b.tip[2], c: s.a, k: 1.2 }); } else mote(X(), b.y + 0.1, Z(), 0, 0.9, 0, 1, 0.05, 0.01, 0, 0, s.a, s.b, 0.7); } }
   for (const t of S.camps || []) if (Math.abs(t.x - S.cam.x) + Math.abs(t.z - S.cam.z) < 110) { if (R() < dt * 30) puff(FIRE, t.x + J(0.2), t.y + 0.2, t.z + J(0.2), 0.15, 0.3, 1, 1); if (R() < dt * 2) mote(t.x, t.y + 1.2, t.z, 0, 1.1, 0, 4, 0.3, 1.6, 0, 3, 0x6a6468, 0x9a9498, 0.25, true); }
+  smokeT -= dt; if (smokeT < 0) { smokeT = 0.5; chimneys.length = 0; smokesNear(S.cam.x, S.cam.z, 120, chimneys); } for (const c of chimneys) if (R() < dt * 0.9 * Q.motes) mote(c.x + J(0.12), c.y, c.z + J(0.12), J(0.1), 0.9 + R() * 0.4, J(0.1), 6 + R() * 3, 0.3, 2.3, -0.02, 3, 0xe4dcd6, 0xf4f0ee, 0.26, true);
   lights(dt, glowers); flush();
 }
-const UPV = new THREE.Vector3(0, 1, 0), FIRE = substance({ f: 1 }), LAVA = substance({ f: 1, e: 1 }); let steady = [];
+const UPV = new THREE.Vector3(0, 1, 0), FIRE = substance({ f: 1 }), LAVA = substance({ f: 1, e: 1 }); let steady = [], chimneys = [], smokeT = 0;
 /* The nearest and brightest get the few real lamps there are: spells first, then the lanterns of whatever town this is. */
 function lights(dt, gl) {
   for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t -= dt; if (f.t <= 0) flashes.splice(i, 1); else gl.push({ x: f.x, y: f.y, z: f.z, c: f.c, k: f.k * f.t * 4 }); } if (!lamps.length) return;

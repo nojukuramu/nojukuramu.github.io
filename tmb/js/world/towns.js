@@ -1,11 +1,15 @@
-/* towns.js — puts places up as you come near and takes them down behind you, one a frame.
+/* towns.js — puts places up as you come near and takes them down behind you, a few pieces a frame.
+ *
+ * A place arrives in parts (build.js, Site.parts), each its own mesh with its own bounds, so the half of a city behind you
+ * is not drawn, and a part too far for the shadow map is not drawn twice. The walls you bump into go up at once; the walls
+ * you see follow over the next moments, nearest first, behind the sketch that stood in for them.
  *
  * From far off a city is its towers: a cheap sketch of every place stands all the time, and hides when the real one
  * has gone up. */
 import * as THREE from "three";
 import { Geo, mixc, shade } from "../mesh.js";
 import { paint, airUniforms, NOISE_GLSL, AIR } from "../paint.js";
-import { scene, viewFar } from "../gfx.js";
+import { scene, viewFar, Q } from "../gfx.js";
 import { places, everywhere, bridges } from "./geo.js";
 import { REALMS } from "./places.js";
 import { buildPlace, buildBridge, sails } from "./build.js";
@@ -14,23 +18,31 @@ import { padsOf } from "./cities.js";
 import { S, emit } from "../state.js";
 import { mulberry, hashStr } from "../util.js";
 let mat, world; export const up = new Map(); const far = new Map(), spinning = [], sailGeo = {};
-export function init(w) { world = w; mat = paint({ rim: 0.12 }); for (const p of places) if (["city", "town", "village", "tower", "shrine"].includes(p.t)) sketch(p); }
+export function init(w) { world = w; mat = paint({ rim: 0.14, foot: true }); for (const p of places) if (["city", "town", "village", "tower", "shrine"].includes(p.t)) sketch(p); }
 function sketch(p) { const g = new Geo(), R = REALMS[p.realm], pads = padsOf(p); if (pads) for (const q of pads) { const y = q.y - p.y; g.cyl(q.x - p.x, y - q.r * (p.form === "sky" ? 1.1 : 0.25), q.z - p.z, q.r * 0.25, y, q.r, p.form === "sky" ? 0x8a8078 : 0x9c948a, 9, { top: p.form === "sky" ? 0x7fae5c : 0xb0a595 }); }
   const at = (x, z) => { if (!pads) return height(p.x + x, p.z + z) - p.y; for (const q of pads) if (Math.hypot(q.x - p.x - x, q.z - p.z - z) < q.r) return q.y - p.y; return -999; }; const rnd = mulberry(hashStr(p.id) + 1), n = { city: 60, town: 26, village: 10, tower: 0, shrine: 0 }[p.t], stone = mixc(R.wall, 0x9c948a, 0.5); for (let i = 0; i < n; i++) { const a = i * 2.4, r = Math.sqrt(i / n) * p.r * 0.75 + 10, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 4 + rnd() * 4, w = 3.5, b0 = at(x, z); if (b0 < -900) continue; g.place(x, b0, z, rnd() * 3).box(-w, -4, -3, w, h, 3, R.wall, 0, "t"); g.quad([-w, h, 3.4], [w, h, 3.4], [w, h + 3.4, 0], [-w, h + 3.4, 0], R.roof).quad([w, h, -3.4], [-w, h, -3.4], [-w, h + 3.4, 0], [w, h + 3.4, 0], R.roof); } g.at(null); const T = (x, z, r, h) => { g.cyl(x, -6, z, r, h, r, stone, 7); g.cyl(x, h, z, r * 1.3, h + r * 2.6, 0.05, R.roof, 7); }; if (p.t === "city" && !pads) { for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; T(Math.cos(a) * p.r * 0.9, Math.sin(a) * p.r * 0.9, 3, 11); } T(0, -60, 5, 26); T(9, -66, 3.5, 20); T(-9, -66, 3.5, 20); } if (p.t === "tower") T(0, 0, 4.6, 20); if (p.t === "shrine") { g.set(0.6); g.box(-0.5, 2, -0.2, 0.5, 8, 0.2, 0xffffff); g.set(0); } const m = new THREE.Mesh(g.build(), mat); m.position.set(p.x, p.y, p.z); m.updateMatrix(); m.matrixAutoUpdate = false; scene.add(m); far.set(p.id, m); }
+const todo = []; let shut = 0;
+function piece(t, q) { const m = new THREE.Mesh(q.g.build(), mat), c = m.geometry.boundingSphere; m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData = { x: c.center.x, z: c.center.z, r: c.radius }; m.castShadow = near2(m); scene.add(m); t.meshes.push(m); }
+/** Is this part close enough to throw a shadow that anybody could see? */
+const near2 = (m) => Math.hypot(m.userData.x - S.cam.x, m.userData.z - S.cam.z) < m.userData.r + (Q.shadow > 3000 ? 95 : Q.shadow > 1024 ? 70 : 48);
 function raise(p, S0) {
-  const m = new THREE.Mesh(S0.g.build(), mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); for (const b of S0.solids) world.add(b); const t = { p, mesh: m, solids: S0.solids, spots: S0.spots, lamps: S0.lamps, things: S0.things, fires: S0.fires, extra: [] };
+  const parts = (S0.parts && S0.parts.length ? S0.parts : [{ g: S0.g }]).filter((q) => q.g && !q.g.empty); for (const b of S0.solids) world.add(b); const t = { p, meshes: [], left: parts.length, solids: S0.solids, spots: S0.spots, lamps: S0.lamps, things: S0.things, fires: S0.fires, walks: S0.walks || [], smokes: S0.smokes || [], extra: [] };
+  if (parts.length > 1 && parts[0].x != null) parts.sort((a, b) => Math.hypot(b.x - S.cam.x, b.z - S.cam.z) - Math.hypot(a.x - S.cam.x, a.z - S.cam.z)); t.parts = parts; todo.push(t);
   for (const s of S0.sails || []) { const g = sailGeo[p.realm] || (sailGeo[p.realm] = sails(REALMS[p.realm])), q = new THREE.Mesh(g, mat); q.position.set(s.x, s.y, s.z); q.rotation.y = s.a; q.castShadow = true; scene.add(q); spinning.push(q); t.extra.push(q); }
   for (const f of S0.falls || []) { const q = new THREE.Mesh(fallGeo(f), fallMat()); q.renderOrder = 7; scene.add(q); t.extra.push(q); }
-  up.set(p.id || p, t); const f = far.get(p.id); if (f) f.visible = false; emit("placeUp", t); return t;
+  up.set(p.id || p, t); emit("placeUp", t); return t;
 }
+/** Put up waiting parts until this frame's share of time is spent. True when there are none left. */
+function lay(all) { const t0 = performance.now(); while (todo.length) { const t = todo[0]; if (t.gone || !t.parts.length) { todo.shift(); if (!t.gone) { const f = far.get(t.p.id); if (f) f.visible = false; } continue; } piece(t, t.parts.pop()); if (!all && performance.now() - t0 > 4) break; } return !todo.length; }
 export function update(x, z, dt, all) {
+  if (!lay(all) && !all) { spin(dt); return false; }
   const R = Math.max(230, Math.min(560, viewFar() * 0.6)); let one = false;
-  for (const [k, t] of up) { const p = t.p, d = p.ax != null ? Math.hypot((p.ax + p.bx) / 2 - x, (p.az + p.bz) / 2 - z) : Math.hypot(p.x - x, p.z - z) - p.r; if (d > R * 1.25 + 40) { scene.remove(t.mesh); t.mesh.geometry.dispose(); for (const q of t.extra) { scene.remove(q); const i = spinning.indexOf(q); if (i >= 0) spinning.splice(i, 1); else q.geometry.dispose(); } for (const b of t.solids) world.remove(b); up.delete(k); const f = far.get(p.id); if (f) f.visible = true; emit("placeDown", t); } }
+  for (const [k, t] of up) { const p = t.p, d = p.ax != null ? Math.hypot((p.ax + p.bx) / 2 - x, (p.az + p.bz) / 2 - z) : Math.hypot(p.x - x, p.z - z) - p.r; if (d > R * 1.25 + 40) { t.gone = true; for (const m of t.meshes) { scene.remove(m); m.geometry.dispose(); } for (const q of t.extra) { scene.remove(q); const i = spinning.indexOf(q); if (i >= 0) spinning.splice(i, 1); else q.geometry.dispose(); } for (const b of t.solids) world.remove(b); up.delete(k); const f = far.get(p.id); if (f) f.visible = true; emit("placeDown", t); } }
   let best = null, bd = R; for (const p of everywhere) { if (up.has(p.id)) continue; const d = Math.hypot(p.x - x, p.z - z) - p.r; if (d < bd) { bd = d; best = p; } } if (best) { raise(best, buildPlace(best, height)); one = true; }
   if (!one) for (const b of bridges) if (!up.has(b) && Math.hypot((b.ax + b.bx) / 2 - x, (b.az + b.bz) / 2 - z) < R) { raise(b, buildBridge(b, height)); one = true; break; }
-  for (const q of spinning) q.rotation.z += dt * 0.5 * (S.weather ? S.weather.gust : 1);
-  if (one && all) update(x, z, 0, true); return !one;
+  spin(dt); if (one && all) return update(x, z, 0, true); return !one && !todo.length;
 }
+function spin(dt) { for (const q of spinning) q.rotation.z += dt * 0.5 * (S.weather ? S.weather.gust : 1); shut -= dt; if (shut < 0) { shut = 0.4; for (const t of up.values()) for (const m of t.meshes) m.castShadow = Q.shadow > 0 && near2(m); } }
 /* Water let go of from a height: a curtain that scrolls and frays. f: { x, y, z, w, h, a } */
 let fmat = null; const fallMat = () => fmat || (fmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: airUniforms(), vertexShader: "varying vec2 vU; varying vec3 vP; void main() { vU = uv; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }", fragmentShader: `varying vec2 vU; varying vec3 vP; uniform float uTime, uNight; ${NOISE_GLSL} ${AIR} void main() { float n = vn(vec2(vU.x * 9.0, vU.y * 5.0 + uTime * 1.9)) * 0.6 + vn(vec2(vU.x * 24.0, vU.y * 13.0 + uTime * 3.1)) * 0.4, e = smoothstep(0.0, 0.18, vU.x) * smoothstep(1.0, 0.82, vU.x), a = smoothstep(0.24 + vU.y * 0.34, 0.75, n + e * 0.32) * e * (1.0 - vU.y * 0.55); gl_FragColor = vec4(air(mix(vec3(0.42, 0.74, 0.9), vec3(1.0), n) * (1.0 - uNight * 0.7), vP - cameraPosition), a * 0.88);
   #include <tonemapping_fragment>
@@ -39,3 +51,5 @@ let fmat = null; const fallMat = () => fmat || (fmat = new THREE.ShaderMaterial(
 function fallGeo(f) { const g = new THREE.BufferGeometry(), p = [], u = [], ix = [], n = 12, c = Math.cos(f.a), s = Math.sin(f.a); for (let i = 0; i <= n; i++) for (const e of [0, 1]) { const t = i / n, w = f.w * (1 + t * 0.7), o = Math.sqrt(t) * 1.6; p.push(f.x + (e - 0.5) * w * c + s * o, f.y - f.h * t, f.z - (e - 0.5) * w * s + c * o); u.push(e, t); if (i && !e) { const k = i * 2; ix.push(k - 2, k - 1, k, k - 1, k + 1, k); } } g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); return g; }
 /** Every lamp near a point, for the light that moves to the nearest ones. */
 export function lampsNear(x, z, r, out) { for (const t of up.values()) for (const l of t.lamps) if (Math.abs(l.x - x) < r && Math.abs(l.z - z) < r) out.push(l); return out; }
+/** Chimneys that are lit, near a point. */
+export function smokesNear(x, z, r, out) { for (const t of up.values()) for (const l of t.smokes) if (Math.abs(l.x - x) < r && Math.abs(l.z - z) < r) out.push(l); return out; }

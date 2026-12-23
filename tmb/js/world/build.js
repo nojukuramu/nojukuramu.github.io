@@ -5,7 +5,7 @@
  * can climb: a roof is a roof in a chase. What a place is for travels with it — where the smith stands, which wall
  * the guild's board hangs on, where the lamps are — and people.js and life.js fill those in. */
 
-import { Geo, shade, mixc } from "../mesh.js";
+import { rgb, Geo, shade, mixc } from "../mesh.js";
 import { L } from "../surfaces.js";
 import { prism } from "./brush.js";
 import { REALMS } from "./places.js";
@@ -13,23 +13,67 @@ import { height, roadLines } from "./geo.js";
 import { mulberry, hashStr, TAU } from "../util.js";
 import { SIGILS } from "../magic/signs.js";
 import { CITY } from "./cities.js";
+import { district, ways, crowd, board } from "./cities.js";
 import { VISTA } from "./vista.js";
 
 export const STONE = 0x9c948a, DARK = 0x6f6a68, WARM = 0xffcf7a;
 
-/** The thing being built: shapes in `g`, brushes in `solids`, and what it is for. */
+/* Geo with the sums written out: a city is a third of a million vertices, all of them only turned and moved. */
+class Quick extends Geo {
+  at(m) { this.m = m; this.e = m ? m.elements : null; return this; }
+  v(x, y, z, nx, ny, nz, c) {
+    const e = this.e; if (e) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; const A = e[0] * nx + e[4] * ny + e[8] * nz, B = e[1] * nx + e[5] * ny + e[9] * nz; nz = e[2] * nx + e[6] * ny + e[10] * nz; nx = A; ny = B; }
+    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.c.push(c[0], c[1], c[2]); this.a.push(this.glow, this.shine, this.lay); if (this.uv) this.uv.push(0, 0); return this.p.length / 3 - 1;
+  }
+  quad(a, b, c, d, col, n) {
+    col = tint(col); let x, y, z; if (n) { x = n[0]; y = n[1]; z = n[2]; } else { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2]; x = uy * vz - uz * vy; y = uz * vx - ux * vz; z = ux * vy - uy * vx; const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l; }
+    const i = this.v(a[0], a[1], a[2], x, y, z, col); this.v(b[0], b[1], b[2], x, y, z, col); this.v(c[0], c[1], c[2], x, y, z, col); this.v(d[0], d[1], d[2], x, y, z, col); this.i.push(i, i + 1, i + 2, i, i + 2, i + 3); return this;
+  }
+  face(q, col) { col = tint(col); const a = q[0], b = q[1], c = q[2], ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l; const k = this.p.length / 3; for (const p of q) this.v(p[0], p[1], p[2], x, y, z, col); for (let i = 1; i < q.length - 1; i++) this.i.push(k, k + i, k + i + 1); return this; }
+}
+const tints = new Map(), tint = (c) => { if (typeof c !== "number") return rgb(c); let v = tints.get(c); if (!v) { if (tints.size > 4000) tints.clear(); tints.set(c, (v = rgb(c))); } return v; };
+const SECTOR = 54;
+/** The thing being built: shapes in `g`, brushes in `solids`, and what it is for. A big place is written in sectors, whichever
+    one it is standing in (`parts`), so that what is behind you need not be drawn; `g` is always the one in hand. */
 export class Site {
-  constructor(p, H) { this.p = p; this.g = new Geo(); this.solids = []; this.spots = []; this.lamps = []; this.things = []; this.H = H || height; this.fires = []; this.R = REALMS[p.realm] || REALMS.hearth; this.x = this.y = this.z = this.a = 0; }
+  constructor(p, H) {
+    this.p = p; this.solids = []; this.spots = []; this.lamps = []; this.things = []; this.smokes = []; this.walks = { nodes: [], links: [] }; this.H = H || height; this.fires = []; this.R = REALMS[p.realm] || REALMS.hearth; this.T = THEME[p.realm] || THEME.hearth; this.x = this.y = this.z = this.a = 0;
+    this.big = p.t === "city" || p.t === "town"; this.map = new Map(); this.one = this.big ? null : new Quick(); this.here(p.x || 0, p.z || 0);
+  }
+  get g() { return this.one; }
+  /** Write in the sector round a point, in the world's own coordinates. */
+  here(x, z) { if (this.big) { const i = Math.floor(x / SECTOR), j = Math.floor(z / SECTOR), k = i * 8192 + j; let q = this.map.get(k); if (!q) { this.map.set(k, (q = new Quick())); q.sx = i; q.sz = j; } q.on(0).set(0); this.one = q; } return this.one.at(null); }
   /** Everything after this is written about here, turned. */
-  go(x, z, a, y) { this.x = x; this.z = z; this.a = a || 0; this.y = y == null ? this.H(x, z) : y; this.g.place(x, this.y, z, this.a); return this; }
+  go(x, z, a, y) { this.x = x; this.z = z; this.a = a || 0; this.y = y == null ? this.H(x, z) : y; this.here(x, z); this.g.place(x, this.y, z, this.a); return this; }
   world(u, v) { const c = Math.cos(this.a), s = Math.sin(this.a); return [this.x + u * c + v * s, this.z - u * s + v * c]; }
-  solid(x0, y0, z0, x1, y1, z1, kind) { this.solids.push(prism([this.world(x0, z0), this.world(x1, z0), this.world(x1, z1), this.world(x0, z1)], "y", this.y + y0, this.y + y1, { kind: kind || "stone" })); return this; }
+  /** A turned box as a brush. Its planes are known, so they are written down rather than found (brush.js would search for bevels it cannot need). */
+  solid(x0, y0, z0, x1, y1, z1, kind) {
+    if (x0 > x1) [x0, x1] = [x1, x0]; if (z0 > z1) [z0, z1] = [z1, z0]; const c = Math.cos(this.a), s = Math.sin(this.a), q = [this.world(x0, z0), this.world(x1, z0), this.world(x1, z1), this.world(x0, z1)], X = q.map((v) => v[0]), Z = q.map((v) => v[1]), Y0 = this.y + y0, Y1 = this.y + y1, min = [Math.min(...X), Y0, Math.min(...Z)], max = [Math.max(...X), Y1, Math.max(...Z)], du = this.x * c - this.z * s, dv = this.x * s + this.z * c;
+    this.solids.push({ kind: kind || "stone", planes: Float64Array.of(c, 0, -s, du + x1, -c, 0, s, -du - x0, s, 0, c, dv + z1, -s, 0, -c, -dv - z0, 0, 1, 0, Y1, 0, -1, 0, -Y0, 1, 0, 0, max[0], -1, 0, 0, -min[0], 0, 0, 1, max[2], 0, 0, -1, -min[2]), np: 10, min, max, verts: [], faces: [] }); return this;
+  }
   /** Two roof slopes as one wedge you can run up. */
   ridge(x0, x1, z0, z1, y0, y1) { const c = Math.cos(this.a), s = Math.sin(this.a), W = (x, y, z) => [this.x + x * c + z * s, this.y + y, this.z - x * s + z * c], m = (z0 + z1) / 2; this.solids.push(makeWedge([W(x0, y0, z0), W(x1, y0, z0), W(x1, y0, z1), W(x0, y0, z1), W(x0, y1, m), W(x1, y1, m)])); return this; }
   box(x0, y0, z0, x1, y1, z1, col, layer, solid, t, skip) { this.g.on(layer || 0).box(x0, y0, z0, x1, y1, z1, col, t, skip); if (solid) this.solid(x0, y0, z0, x1, y1, z1, solid === true ? (layer === L.planks ? "wood" : "stone") : solid); return this; }
-  spot(role, u, v, turn, more) { const [x, z] = this.world(u, v); this.spots.push(Object.assign({ role, x, z, y: this.H(x, z), yaw: this.a + (turn || 0) }, more)); return this; }
+  spot(role, u, v, turn, more) { const [x, z] = this.world(u, v); this.spots.push(Object.assign({ role, x, z, y: Math.abs(this.H(x, z) - this.y) > 3 ? this.y : this.H(x, z), yaw: this.a + (turn || 0) }, more)); return this; }
   lamp(u, y, v, r) { const [x, z] = this.world(u, v); this.lamps.push({ x, y: this.y + y, z, r: r || 9 }); return this; }
+  smoke(u, y, v) { const [x, z] = this.world(u, v); this.smokes.push({ x, y: this.y + y, z }); return this; }
+  /** A place on the pavement, and a way between two of them. */
+  node(x, z) { this.walks.nodes.push([x, this.H(x, z), z]); return this.walks.nodes.length - 1; }
+  link(i, j) { if (i >= 0 && j >= 0 && i !== j) this.walks.links.push([i, j]); return this; }
+  done() {
+    if (!this.big) { this.one.at(null); return this; } this.parts = [];
+    for (const g of this.map.values()) { if (g.empty) continue; g.at(null); this.parts.push({ g, x: (g.sx + 0.5) * SECTOR, z: (g.sz + 0.5) * SECTOR, r: SECTOR * 0.95 }); }
+    // for anything that still wants it whole
+    const parts = this.parts; let whole = null; Object.defineProperty(this, "g", { get() { if (whole) return whole; whole = new Geo(); const uv = parts.some((q) => q.g.uv); if (uv) whole.uv = []; const add = (to, from) => { for (let i = 0; i < from.length; i++) to.push(from[i]); }; for (const { g } of parts) { const b = whole.p.length / 3; add(whole.p, g.p); add(whole.n, g.n); add(whole.c, g.c); add(whole.a, g.a); if (uv) add(whole.uv, g.uv || new Array(g.p.length / 3 * 2).fill(0)); for (let i = 0; i < g.i.length; i++) whole.i.push(g.i[i] + b); } return whole; } });
+    return this;
+  }
 }
+/* What each realm builds with: walls to choose from, how much timber shows, how tall it goes. */
+const THEME = {
+  hearth: { walls: [0xf0e2c4, 0xe8cfa0, 0xe2b98a, 0xd9a58c, 0xf4ead6, 0xc9b48a], ground: 0.45, timber: 1, tall: [2, 4], roof: L.tiles, awn: [0xc8483c, 0xd8a03a, 0x5a9a58] }, tide: { walls: [0xe6ecea, 0xbfd8de, 0xf0cfb4, 0xe8b8a8, 0xf0e2a8, 0xbcd4c0], ground: 0.3, timber: 0.45, tall: [2, 4], roof: L.tiles, awn: [0x3f7fb8, 0xe07a5a, 0x5ab0a0], balcony: 0.4 },
+  gale: { walls: [0xf3efe2, 0xe4e4ee, 0xd4deea, 0xf0e4cc, 0xe8d8d8], ground: 0.35, timber: 0.8, tall: [2, 3], roof: L.slate, awn: [0x6a7fb0, 0xe0b45a, 0x86c8b0], flags: 1 }, stone: { walls: [0xb8ad9c, 0xa89c8c, 0xc4b8a4, 0x9a9290, 0xb0a08a], ground: 1, timber: 0.25, tall: [2, 3], roof: L.slate, awn: [0x5d6672, 0xb8873c, 0x8a4a34], masonry: 1 },
+  lumen: { walls: [0xfaf6ea, 0xf6efe0, 0xfffaf0, 0xf0e6d0], ground: 0.5, timber: 0.15, tall: [3, 4], roof: L.tiles, awn: [0xe0b45a, 0xf4ead2, 0x86a8d8], balcony: 0.25, turret: 0.3 }, dusk: { walls: [0xa9a2a8, 0x8a8290, 0x9a9484, 0x7a7484], ground: 0.2, timber: 1, tall: [1, 3], roof: L.slate, awn: [0x6a4a8a, 0x4a5a6a, 0x8a5a4a], lamps: 0.7 }
+};
 import { makeBrush } from "./brush.js";
 const makeWedge = (v) => makeBrush(v, [[0, 1, 2, 3], [0, 1, 5, 4], [3, 2, 5, 4], [0, 3, 4], [1, 2, 5]], { kind: "wood" });
 
@@ -49,7 +93,7 @@ export function gable(S, x0, x1, z0, z1, y, h, over, col, layer, wall) {
 /* side: a wall given by its middle, which way it faces (0: +z, 1: +x, 2: -z, 3: -x) */
 export function onWall(S, side, u, y, off, fn) { const g = S.g, m = g.m.clone(), a = side * Math.PI / 2; const keep = g.m; S.g.at(m.multiply(rot(a)).multiply(mov(u, y, off))); fn(g); S.g.at(keep); }
 import { Matrix4 } from "three";
-export const rot = (a) => new Matrix4().makeRotationY(a), mov = (x, y, z) => new Matrix4().makeTranslation(x, y, z);
+export const rot = (a) => new Matrix4().makeRotationY(a), mov_ = 0; export const mov = (x, y, z) => new Matrix4().makeTranslation(x, y, z);
 export function window_(S, side, u, y, off, w, h, shut) {
   onWall(S, side, u, y, off, (g) => {
     const wd = S.R.wood2; g.on(0).set(1.75); g.box(-w / 2, 0, -0.04, w / 2, h, 0.03, WARM); g.set(0).on(L.planks);
@@ -86,7 +130,7 @@ export function house(S, x, z, a, w, d, floors, rnd, o) {
   return { y, H };
 }
 /* A shop's trade, hung over the door as a shape. */
-function emblem(g, k, x, y, z, s) { const C = { smith: 0xc9ccd6, inn: 0xe0a64a, ink: 0x8f7cff, shop: 0x6fbf78, guild: 0xd2504a, coach: 0xb98a50, heal: 0xffe28a }[k] || 0xffffff; for (const d of [1, -1]) { const X = x * d, q = (pts) => g.face(d > 0 ? pts : pts.slice().reverse(), C), P = (u, v) => [X, y + v * s, z - u * s]; if (k === "smith") { q([P(-1, 0.5), P(-1, 0.1), P(1, 0.1), P(1, 0.5)].reverse()); q([P(-0.3, 0.1), P(-0.5, -0.8), P(0.5, -0.8), P(0.3, 0.1)].reverse()); } else if (k === "inn") { q([P(-0.6, 0.7), P(-0.5, -0.8), P(0.4, -0.8), P(0.5, 0.7)].reverse()); } else if (k === "ink" || k === "heal") { const o = []; for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, r = i % 2 ? 0.45 : 0.95; o.push(P(Math.cos(a) * r, Math.sin(a) * r)); } for (let i = 0; i < 10; i++) q([P(0, 0), o[(i + 1) % 10], o[i]]); } else q([P(0, 0.95), P(-0.75, 0), P(0, -0.95), P(0.75, 0)]); } }
+export function emblem(g, k, x, y, z, s) { const C = { smith: 0xc9ccd6, inn: 0xe0a64a, ink: 0x8f7cff, shop: 0x6fbf78, guild: 0xd2504a, coach: 0xb98a50, heal: 0xffe28a }[k] || 0xffffff; for (const d of [1, -1]) { const X = x * d, q = (pts) => g.face(d > 0 ? pts : pts.slice().reverse(), C), P = (u, v) => [X, y + v * s, z - u * s]; if (k === "smith") { q([P(-1, 0.5), P(-1, 0.1), P(1, 0.1), P(1, 0.5)].reverse()); q([P(-0.3, 0.1), P(-0.5, -0.8), P(0.5, -0.8), P(0.3, 0.1)].reverse()); } else if (k === "inn") { q([P(-0.6, 0.7), P(-0.5, -0.8), P(0.4, -0.8), P(0.5, 0.7)].reverse()); } else if (k === "ink" || k === "heal") { const o = []; for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, r = i % 2 ? 0.45 : 0.95; o.push(P(Math.cos(a) * r, Math.sin(a) * r)); } for (let i = 0; i < 10; i++) q([P(0, 0), o[(i + 1) % 10], o[i]]); } else q([P(0, 0.95), P(-0.75, 0), P(0, -0.95), P(0.75, 0)]); } }
 export function lantern(S, x, y, z) { const g = S.g; g.on(0).box(x - 0.03, y + 0.36, z - 0.3, x + 0.03, y + 0.41, z + 0.02, 0x2e2a2a).set(2.6).box(x - 0.09, y, z - 0.09, x + 0.09, y + 0.24, z + 0.09, 0xffc060).set(0, 0.5).box(x - 0.12, y + 0.24, z - 0.12, x + 0.12, y + 0.32, z + 0.12, 0x2e2a2a, 0.06).box(x - 0.11, y - 0.05, z - 0.11, x + 0.11, y, z + 0.11, 0x2e2a2a).set(0); }
 export function lampPost(S, x, z) { S.go(x, z, 0); S.g.on(L.planks).cyl(0, -0.3, 0, 0.09, 2.7, 0.06, S.R.wood2, 6).box(-0.04, 2.6, -0.04, 0.04, 2.68, 0.55, S.R.wood2); lantern(S, 0, 2.2, 0.5); S.solid(-0.12, 0, -0.12, 0.12, 2.6, 0.12, "wood").lamp(0, 2.2, 0.5, 10); }
 export function barrel(S, u, v, y) { S.g.on(L.planks).loft([{ x: u, y: y || 0, z: v, rx: 0.27, rz: 0.27, c: 0x8a6038 }, { x: u, y: (y || 0) + 0.42, z: v, rx: 0.34, rz: 0.34, c: 0x9a6c40 }, { x: u, y: (y || 0) + 0.84, z: v, rx: 0.27, rz: 0.27, c: 0x8a6038 }], 9); S.g.on(0).set(0, 0.6); for (const h of [0.18, 0.62]) S.g.loft([{ x: u, y: (y || 0) + h, z: v, rx: 0.325, rz: 0.325, c: 0x5a5a62 }, { x: u, y: (y || 0) + h + 0.07, z: v, rx: 0.33, rz: 0.33, c: 0x5a5a62 }], 9, { open: true }); S.g.set(0); }
@@ -150,7 +194,7 @@ export function keep(S, x, z, a, kind) {
   const t = kind === "church" ? [[0, -d - 2, 3.6, 25]] : [[-w, -d, 3.2, 15], [w, -d, 3.2, 17], [-w, d, 3, 13.5], [w, d, 3, 13.5]]; for (const [u, v, q, hh] of t) { S.go(x, z, a); const [px, pz] = S.world(u, v); tower(S, px, pz, q, hh, r, c); }
   S.go(x, z, a); S.spot(kind === "church" ? "healer" : "lord", 0, d + 4, 0).spot("guard", -3, d + 3.4, 0).spot("guard", 3, d + 3.4, 0);
 }
-function mill(S, x, z, a) { S.go(x, z, a); const c = S.R.wall, g = S.g; g.on(L.rubble).cyl(0, -1.5, 0, 3.3, 1.6, 3.0, STONE, 14); g.on(L.plaster).loft([{ x: 0, y: 1.6, z: 0, rx: 2.9, rz: 2.9, c }, { x: 0, y: 8.4, z: 0, rx: 2.1, rz: 2.1, c }], 14); g.on(L.thatch).loft([{ x: 0, y: 8.2, z: 0, rx: 2.6, rz: 2.6, c: S.R.roof }, { x: 0, y: 10.6, z: 0, rx: 0.1, rz: 0.1, c: S.R.roof }], 14); door(S, 0, 0, 3.05, 1, 2); window_(S, 0, 0, 4.4, 2.6, 0.7, 0.9); S.solid(-2.4, -1.5, -2.4, 2.4, 8.4, 2.4, "wood"); const [hx, hz] = S.world(0, 2.7); S.sails = (S.sails || []).concat({ x: hx, y: S.y + 7.6, z: hz, a: S.a }); }
+export function mill(S, x, z, a) { S.go(x, z, a); const c = S.R.wall, g = S.g; g.on(L.rubble).cyl(0, -1.5, 0, 3.3, 1.6, 3.0, STONE, 14); g.on(L.plaster).loft([{ x: 0, y: 1.6, z: 0, rx: 2.9, rz: 2.9, c }, { x: 0, y: 8.4, z: 0, rx: 2.1, rz: 2.1, c }], 14); g.on(L.thatch).loft([{ x: 0, y: 8.2, z: 0, rx: 2.6, rz: 2.6, c: S.R.roof }, { x: 0, y: 10.6, z: 0, rx: 0.1, rz: 0.1, c: S.R.roof }], 14); door(S, 0, 0, 3.05, 1, 2); window_(S, 0, 0, 4.4, 2.6, 0.7, 0.9); S.solid(-2.4, -1.5, -2.4, 2.4, 8.4, 2.4, "wood"); const [hx, hz] = S.world(0, 2.7); S.sails = (S.sails || []).concat({ x: hx, y: S.y + 7.6, z: hz, a: S.a }); }
 export function sails(R) { const g = new Geo(); g.on(L.planks).cyl(0, -0.2, 0, 0.3, 0.2, 0.3, R.wood2, 8); for (let i = 0; i < 4; i++) { g.at(new Matrix4().makeRotationZ(i * Math.PI / 2)); g.on(L.planks).box(-0.07, 0, 0, 0.07, 5.2, 0.12, R.wood2); g.on(L.linen).quad([0.08, 0.9, 0.05], [1.15, 0.9, 0.18], [1.15, 5.0, 0.18], [0.08, 5.0, 0.05], 0xf2ead6).quad([1.15, 0.9, 0.17], [0.08, 0.9, 0.04], [0.08, 5.0, 0.04], [1.15, 5.0, 0.17], 0xd8cfb8); } return g.at(null).build(); }
 function tent(S, x, z, a, col) { S.go(x, z, a); const g = S.g.on(L.linen), A = [-1.3, -0.1, 1.5], B = [1.3, -0.1, 1.5], C = [0, 1.9, 1.5], D = [-1.3, -0.1, -1.5], E = [1.3, -0.1, -1.5], F = [0, 1.9, -1.5]; g.quad(D, A, C, F, col).quad(B, E, F, C, col).face([E, D, F], shade(col, 0.8)); g.quad(A, D, F, C, shade(col, 0.5)).quad(E, B, C, F, shade(col, 0.5)); g.on(L.planks).cyl(0, 0, 1.52, 0.04, 2.1, 0.03, 0x6a5038, 5); S.solid(-0.9, 0, -1.4, 0.9, 1.1, 1.4, "wood"); }
 export function fire(S, x, z) { S.go(x, z, 0); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; S.g.on(L.rock).ball(Math.cos(a) * 0.62, 0.05, Math.sin(a) * 0.62, 0.18, 0.15, 0.18, DARK, 5); } S.g.on(L.bark); for (let i = 0; i < 4; i++) { const a = i * 1.6; S.g.tube([{ p: [Math.cos(a) * 0.45, 0.02, Math.sin(a) * 0.45], r: 0.07, c: 0x4a3426 }, { p: [-Math.cos(a) * 0.1, 0.42, -Math.sin(a) * 0.1], r: 0.06, c: 0x2e2220 }], 5); } S.fires.push({ x, y: S.y + 0.2, z }); S.lamp(0, 0.8, 0, 10); }
@@ -171,32 +215,17 @@ function shrine(S, p, rnd) {
    --------------------------------------------------------------- */
 /** Where the roads come into a place, as angles about its middle. */
 export function gatesOf(p) { const out = []; for (const r of roadLines) { if (r.a !== p.id && r.b !== p.id) continue; const pts = r.a === p.id ? r.pts : r.pts.slice().reverse(); for (const q of pts) if (Math.hypot(q[0] - p.x, q[1] - p.z) > p.r * 0.93) { const a = Math.atan2(q[1] - p.z, q[0] - p.x); if (!out.some((b) => Math.abs(((a - b + Math.PI * 3) % TAU) - Math.PI) < 0.25)) out.push(a); break; } } return out; }
-export function streets(S, p, rnd, rings, o) {
-  const gates = gatesOf(p), put = [], clear = (x, z, r) => { const a = Math.atan2(z - p.z, x - p.x), d = Math.hypot(x - p.x, z - p.z); if (S.H(x, z) < 1) return false; for (const g of gates) { const e = Math.abs(((a - g + Math.PI * 3) % TAU) - Math.PI); if (Math.sin(Math.min(e, 1.57)) * d < r + 3 && e < 1.5) return false; } return put.every((q) => Math.hypot(q[0] - x, q[1] - z) > q[2] + r); };
-  const take = (x, z, r) => put.push([x, z, r]); (o.keep || []).forEach((k) => take(...k));
-  const special = (o.special || []).slice(); let n = 0;
-  for (const [R, gap, big] of rings) for (let k = 0, m = Math.floor(TAU * R / gap); k < m; k++) {
-    const a = k / m * TAU + R * 0.13, x = p.x + Math.cos(a) * (R + (rnd() - 0.5) * 2.5), z = p.z + Math.sin(a) * (R + (rnd() - 0.5) * 2.5), w = big + rnd() * 2.6, d = big * 0.82 + rnd() * 1.2, r = Math.hypot(w, d) / 2 + 0.5; if (!clear(x, z, r)) continue; take(x, z, r);
-    const face = Math.PI / 2 - a + Math.PI + (rnd() - 0.5) * 0.16, sp = !o.dead && special.length && R < rings[0][0] + 1 ? special.shift() : null; house(S, x, z, face, w, d, o.dead ? 1 : 1 + (rnd() < (o.tall || 0.4) ? 1 : 0) + (rnd() < (o.taller || 0) ? 1 : 0), rnd, { poor: rnd() < (o.poor || 0), dead: o.dead, stone: rnd() < 0.35, sign: sp && sp.sign, lamp: !!sp || rnd() < 0.35 }); n++;
-    if (sp) { S.spot(sp.role, w * 0.1, d / 2 + 1.5, 0); if (sp.role === "smith") { S.box(w * 0.36, 0, d / 2 + 0.9, w * 0.36 + 0.9, 0.62, d / 2 + 1.4, 0x55555e, 0, "metal"); S.g.set(0, 0.8).box(w * 0.36 - 0.2, 0.62, d / 2 + 0.85, w * 0.36 + 1.1, 0.8, d / 2 + 1.45, 0x7c7e8a).set(0); } }
-    else if (!o.dead && rnd() < 0.55) S.spot("villager", (rnd() - 0.5) * 2, d / 2 + 2.2, rnd() * 6);
-    if (rnd() < 0.4) barrel(S, w / 2 - 0.6, d / 2 + 0.5); if (rnd() < 0.3) thing(S, rnd() < 0.5 ? "barrel" : "crate", -w / 2 + 0.6, d / 2 + 1);
-  }
-  return { put, clear, take };
-}
 export const SHOPS = [{ role: "inn", sign: "inn" }, { role: "smith", sign: "smith" }, { role: "ink", sign: "ink" }, { role: "coach", sign: "coach" }];
 export const ring = (n, f) => { for (let i = 0; i < n; i++) f(i / n * TAU, i); };
 
 const MAKE = {
-  city(S, p, rnd) {
-    const gates = gatesOf(p), free = (p.id === "solenne" || p.id === "vantry" ? 0.9 : -1.57); fountain(S, p.x, p.z, S.R.el); const gx = p.x + Math.cos(free) * 62, gz = p.z + Math.sin(free) * 62; keep(S, gx, gz, Math.PI * 1.5 - free, p.id === "solenne" ? "church" : "keep");
-    const ga = free + 2.1; const hx = p.x + Math.cos(ga) * 27, hz = p.z + Math.sin(ga) * 27; guild(S, hx, hz, Math.PI * 1.5 - ga); waystone(S, p.x + Math.cos(free + 0.9) * 12, p.z + Math.sin(free + 0.9) * 12);
-    streets(S, p, rnd, [[31, 11.5, 7.5], [47, 11, 7.5], [64, 11.5, 7.5], [82, 12, 7.6], [100, 12.5, 7.8], [120, 14, 8]], { keep: [[gx, gz, 21], [hx, hz, 12], [p.x, p.z, 17]], special: [...SHOPS, { role: "healer", sign: "heal" }], tall: 0.85, taller: 0.4 });
-    ring(5, (a, i) => stall(S, p.x + Math.cos(a + 0.3) * 15, p.z + Math.sin(a + 0.3) * 15, Math.PI / 2 - a - 0.3 + Math.PI, i === 0 ? "shop" : i < 3 ? "vendor" : null, [0xc8483c, 0x3f7fb8, 0xd8a03a, 0x5a9a58, 0x8a5ab0][i], rnd)); ring(10, (a) => lampPost(S, p.x + Math.cos(a) * 21, p.z + Math.sin(a) * 21)); ring(14, (a) => lampPost(S, p.x + Math.cos(a) * 73, p.z + Math.sin(a) * 73)); cityWall(S, p, p.r * 0.9, 7, gates); ring(16, (a) => { S.go(p.x, p.z, 0); S.spot("villager", Math.cos(a) * (9 + rnd() * 12), Math.sin(a) * (9 + rnd() * 12), rnd() * 6, { walk: true }); });
+  town(S, p, rnd) {
+    const gates = gatesOf(p), a = (gates[0] || 0) + 1.3, gx = p.x + Math.cos(a) * 21, gz = p.z + Math.sin(a) * 21; guild(S, gx, gz, Math.PI * 1.5 - a); well(S, p.x, p.z); waystone(S, p.x + Math.cos(a + 1.5) * 9, p.z + Math.sin(a + 1.5) * 9);
+    district(S, p, rnd, { ways: ways(gates, 6, 2, 4.2), rows: [[24, -1], [38.5, 1], [42.5, -1], [57, 1], [61, -1], [75.5, 1]], streets: [20, 40.5, 59, 78.5], keep: [[gx, gz, 11.5]], jobs: SHOPS.slice(), top: 3, poor: 0.12, gap: (r) => (r > 60 ? 0.22 : 0.05) });
+    for (let i = 0; i < 4; i++) { const b = a + 2.5 + i * 0.42; stall(S, p.x + Math.cos(b) * 14, p.z + Math.sin(b) * 14, Math.PI * 1.5 - b, i ? (i < 3 ? "vendor" : null) : "shop", [0xc8483c, 0x3f7fb8, 0xd8a03a, 0x5a9a58][i], rnd); } ring(7, (b) => lampPost(S, p.x + Math.cos(b + 0.2) * 18.5, p.z + Math.sin(b + 0.2) * 18.5)); board(S, p.x + Math.cos(a - 0.9) * 13, p.z + Math.sin(a - 0.9) * 13, a); if (p.id === "aldermill" || p.id === "windlass") for (let i = 0; i < 3; i++) { const b = a + 2.6 + i * 0.35; if (gates.some((q) => Math.abs(((b - q + Math.PI * 3) % TAU) - Math.PI) < 0.13)) continue; mill(S, p.x + Math.cos(b) * 87, p.z + Math.sin(b) * 87, i); } crowd(S, p.x, p.z, 5, 16, 12, rnd);
   },
-  town(S, p, rnd) { const a = gatesOf(p)[0] + 1.3 || 1; const gx = p.x + Math.cos(a) * 27, gz = p.z + Math.sin(a) * 27; guild(S, gx, gz, Math.PI * 1.5 - a); well(S, p.x, p.z); waystone(S, p.x + Math.cos(a + 1) * 9, p.z + Math.sin(a + 1) * 9); streets(S, p, rnd, [[26, 12, 7.2], [42, 12.5, 7.2], [59, 14, 7], [75, 17, 6.6]], { keep: [[gx, gz, 12], [p.x, p.z, 13]], special: SHOPS, tall: 0.6, taller: 0.1, poor: 0.12 }); stall(S, p.x + Math.cos(a + 2.4) * 12, p.z + Math.sin(a + 2.4) * 12, Math.PI / 2 - a - 2.4 + Math.PI, "shop", 0xc8483c, rnd); ring(7, (b) => lampPost(S, p.x + Math.cos(b) * 17, p.z + Math.sin(b) * 17)); if (p.id === "aldermill" || p.id === "windlass") for (let i = 0; i < 3; i++) { const b = a + 2.6 + i * 0.35; mill(S, p.x + Math.cos(b) * 86, p.z + Math.sin(b) * 86, i); } S.go(p.x, p.z, 0); ring(8, (b) => S.spot("villager", Math.cos(b) * (7 + rnd() * 9), Math.sin(b) * (7 + rnd() * 9), rnd() * 6, { walk: true })); },
-  village(S, p, rnd) { well(S, p.x, p.z); waystone(S, p.x + 7, p.z + 4); streets(S, p, rnd, [[20, 13.5, 6.2], [36, 15, 6]], { keep: [[p.x, p.z, 9], [p.x + 7, p.z + 4, 3]], special: [{ role: "inn", sign: "inn" }, { role: "shop", sign: "shop" }], tall: 0.3, poor: 0.6 }); ring(4, (b) => lampPost(S, p.x + Math.cos(b + 0.5) * 12, p.z + Math.sin(b + 0.5) * 12)); if (p.realm === "hearth" || p.realm === "gale") mill(S, p.x - p.r * 0.86, p.z + 8, 0.8); S.go(p.x, p.z, 0); ring(4, (b) => S.spot("villager", Math.cos(b) * 8, Math.sin(b) * 8, rnd() * 6, { walk: true })); cart(S, p.x - 9, p.z + 3, 1.1); S.go(p.x, p.z, 0); for (let i = 0; i < 4; i++) S.spot("animal", -14 + rnd() * 8, 10 + rnd() * 6, rnd() * 6, { beast: "hen" }); },
-  abandoned(S, p, rnd) { well(S, p.x, p.z); waystone(S, p.x - 6, p.z - 5); streets(S, p, rnd, [[18, 13, 6], [35, 14, 6]], { keep: [[p.x, p.z, 8], [p.x - 6, p.z - 5, 3]], dead: p.id !== "wick" || true, poor: 0.5 }); cart(S, p.x + 8, p.z + 5, 2.1); for (let i = 0; i < 5; i++) { const a = rnd() * TAU; brokenWall(S, p.x + Math.cos(a) * p.r * 0.8, p.z + Math.sin(a) * p.r * 0.8, rnd() * 3, 5, 2, rnd); } S.go(p.x, p.z, 0); ring(7, (a, i) => S.spot("foe", Math.cos(a) * (12 + i * 3), Math.sin(a) * (12 + i * 3), rnd() * 6, { foe: "hollow" })); S.spot("chest", -20, 10, 0); },
+  village(S, p, rnd) { well(S, p.x, p.z); waystone(S, p.x + 7, p.z + 4); district(S, p, rnd, { ways: ways(gatesOf(p), 6, 2, 4.5), rows: [[16, -1], [30, 1], [34.5, -1]], streets: [13, 32.2, 45], jobs: [{ role: "inn", sign: "inn" }, { role: "shop", sign: "shop" }], top: 2, low: 1, poor: 0.6, gap: (r) => (r > 31 ? 0.42 : 0.14), depth: 6.4 }); ring(5, (b) => lampPost(S, p.x + Math.cos(b + 0.5) * 13.5, p.z + Math.sin(b + 0.5) * 13.5)); if (p.realm === "hearth" || p.realm === "gale") mill(S, p.x - p.r * 0.9, p.z + 8, 0.8); cart(S, p.x - 10, p.z + 3, 1.1); board(S, p.x + 2, p.z - 9, 1.2); crowd(S, p.x, p.z, 4, 11, 7, rnd); S.go(p.x, p.z, 0); for (let i = 0; i < 5; i++) S.spot("animal", -10 + rnd() * 6, 7 + rnd() * 5, rnd() * 6, { beast: "hen" }); },
+  abandoned(S, p, rnd) { well(S, p.x, p.z); waystone(S, p.x - 6, p.z - 5); district(S, p, rnd, { ways: ways(gatesOf(p), 6, 2, 4.5), rows: [[20, -1], [34, 1], [38.5, -1]], streets: [], keep: [[p.x - 20, p.z + 10, 3]], dead: true, jobs: [], top: 2, low: 1, poor: 0.5, gap: (r) => (r > 35 ? 0.45 : 0.2), depth: 6.4 }); cart(S, p.x + 8, p.z + 5, 2.1); for (let i = 0; i < 6; i++) { const a = rnd() * TAU; brokenWall(S, p.x + Math.cos(a) * p.r * 0.86, p.z + Math.sin(a) * p.r * 0.86, rnd() * 3, 5, 2, rnd); } S.go(p.x, p.z, 0); ring(7, (a, i) => S.spot("foe", Math.cos(a) * (i % 2 ? 36.2 : 13.5), Math.sin(a) * (i % 2 ? 36.2 : 13.5), rnd() * 6, { foe: "hollow" })); S.spot("chest", -20, 10, 0); },
   shrine(S, p, rnd) { shrine(S, p, rnd); waystone(S, p.x + 30, p.z + 6); },
   scar(S, p, rnd) { stones(S, p.x, p.z, 26, 6, 9, rnd, 0xc9a2ff); S.go(p.x, p.z, 0, p.y + 0.2); S.g.on(L.ashlar).cyl(0, -2, 0, 14, 0.3, 14, 0x6a6070, 24); S.spots.push({ role: "warden", x: p.x, z: p.z, y: p.y + 0.5, yaw: 0, el: "x" }); waystone(S, p.x + 60, p.z + 40); },
   tower(S, p, rnd) { tower(S, p.x, p.z, 4.4, 19, S.R.roof); S.go(p.x, p.z, 0); S.spot("book", 0, 7, 0, { lore: p.id }).spot("chest", 6, 3, 0); fire(S, p.x + 9, p.z + 6); },
@@ -209,7 +238,7 @@ const MAKE = {
   stones(S, p, rnd) { stones(S, p.x, p.z, 7.5, 7, 3.4, rnd, 0x8fd8ff); S.go(p.x, p.z, 0); S.spot("book", 0, 0, 0, { lore: "stones", line: p.line }); S.g.on(L.rubble).cyl(0, -0.3, 0, 0.9, 0.5, 0.75, STONE, 9); thing(S, "stone", 5, 4); thing(S, "stone", -4, 5); },
   gate(S, p, rnd) { S.go(p.x, p.z, p.yaw); const c = mixc(S.R.wall, STONE, 0.6); for (const s of [-1, 1]) { S.go(p.x, p.z, p.yaw); const [x, z] = S.world(s * 6.4, 0); tower(S, x, z, 2.3, 7.5, S.R.roof, c); S.go(p.x, p.z, p.yaw); S.box(s * 12 - 4, -2.5, -0.8, s * 12 + 4, 4.4, 0.8, c, L.ashlar, true); crenel(S, s * 12 - 4, s * 12 + 4, 4.4, 0.3, 0.8, c); } S.box(-4.6, 5.4, -1, 4.6, 7.4, 1, c, L.ashlar, true, 0, "B"); banner(S, 0, 7, 1.02, 1.5, 2.8, REALMS[p.a].roof, REALMS[p.a].el); banner(S, 0, 7, -1.02, 1.5, 2.8, REALMS[p.b].roof, REALMS[p.b].el, true); S.spot("toll", 2.6, 2.6, 0, { a: p.a, b: p.b }).spot("guard", -3, -2.4, Math.PI); lampPost(S, p.x + Math.cos(p.yaw) * 4 + 1, p.z + 5); fire(S, S.world(9, 5)[0], S.world(9, 5)[1]); }
 };
-export function buildPlace(p, H) { const S = new Site(p, H); (CITY[p.form] || (p.t === "vista" ? VISTA : MAKE[p.t]))(S, p, mulberry(p.seed || hashStr(p.id)), H); S.g.at(null); return S; }
+export function buildPlace(p, H) { const S = new Site(p, H); (CITY[p.form] || (p.t === "vista" ? VISTA : MAKE[p.t]))(S, p, mulberry(p.seed || hashStr(p.id)), H); return S.done(); }
 
 /** A bridge: a stone back over the water, wide enough for a cart and an argument. */
 export function buildBridge(b, H) {
@@ -220,5 +249,5 @@ export function buildBridge(b, H) {
     S.solids.push(makeBrush([W(u0, y0 - 1.1, -2.9), W(u1, y1 - 1.1, -2.9), W(u1, y1 - 1.1, 2.9), W(u0, y0 - 1.1, 2.9), W(u0, y0, -2.9), W(u1, y1, -2.9), W(u1, y1, 2.9), W(u0, y0, 2.9)], [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]], { kind: "stone" }));
     const deep = H(...S.world(u0, 0)); if (i && deep < y0 - 2.5 && (y0 - deep < 26 || i % 2 === 0)) S.box(u0 - 1, deep - 3, -2.7, u0 + 1, y0 - 1, 2.7, shade(c, 0.85), L.ashlar, true, 0);
   }
-  S.g.at(null); return S;
+  return S.done();
 }

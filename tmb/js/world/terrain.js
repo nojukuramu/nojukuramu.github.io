@@ -26,32 +26,44 @@ function hire() {
   } catch (e) { failed = true; }
 }
 function ask(job, a, b, done) { const w = { job, a, b, done }; if (failed || !worker) { slow.push(w); return; } const id = jobId++; waiting.set(id, w); worker.postMessage({ id, job, a, b }); }
-const pending = () => waiting.size + slow.length;
+const pending = () => waiting.size + slow.length + come.length;
 
 /* ---------------- shared pieces ---------------- */
 function gridIndex(m) { const ix = m * m > 65535 ? new Uint32Array((m - 1) * (m - 1) * 6) : new Uint16Array((m - 1) * (m - 1) * 6); let k = 0; for (let j = 0; j < m - 1; j++) for (let i = 0; i < m - 1; i++) { const a = j * m + i, b = a + 1, c = a + m, d = c + 1; ix[k++] = a; ix[k++] = c; ix[k++] = b; ix[k++] = b; ix[k++] = c; ix[k++] = d; } return new THREE.BufferAttribute(ix, 1); }
-/* The scans, laid by how much of each the ground says there is. Grass is laid twice, at two sizes and turned, and the
-   two traded by a slow noise, or the eye finds the tile. Cliffs take their beds from the side, never stretched. */
-const LAND = `{ vec4 q = vSplat; vec2 q2 = vSplat2; float dd = length(vWorld - cameraPosition), kk = 1.0 - smoothstep(60.0, 420.0, dd), big = vn(vWorld.xz * 0.045), fray = (vn(vWorld.xz * 1.9) - 0.5) * 0.5; vec3 upN = vec3(0.0, 1.0, 0.0); vec3 c = vec3(1.0), rp = vec3(vWorld.x * 0.8 - vWorld.z * 0.6, vWorld.y, vWorld.x * 0.6 + vWorld.z * 0.8) * 0.37, rx = vec3(tdx.x * 0.8 - tdx.z * 0.6, tdx.y, tdx.x * 0.6 + tdx.z * 0.8) * 0.37, ry = vec3(tdy.x * 0.8 - tdy.z * 0.6, tdy.y, tdy.x * 0.6 + tdy.z * 0.8) * 0.37;
-  float rock = smoothstep(0.3, 0.62, q.y + fray), road = smoothstep(0.35, 0.65, q.w + fray), sand = smoothstep(0.3, 0.7, q.z + fray), soil = smoothstep(0.35, 0.75, q.x + fray), town = smoothstep(0.4, 0.6, q2.x + fray * 0.8), snow = smoothstep(0.3, 0.7, q2.y + fray);
-  if (rock < 0.99) { c = mix(lay(0.0, vWorld, tdx, tdy, upN, 0.5), lay(0.0, rp, rx, ry, upN, 0.35), smoothstep(0.35, 0.65, big));
-    if (soil > 0.01) c = mix(c, lay(18.0, vWorld, tdx, tdy, upN, 0.6), soil); if (sand > 0.01) c = mix(c, lay(4.0, vWorld, tdx, tdy, upN, 0.6), sand); if (road > 0.01) c = mix(c, lay(5.0, vWorld, tdx, tdy, upN, 0.8), road);
-    if (town > 0.01) c = mix(c, lay(7.0, vWorld, tdx, tdy, upN, 1.0), town); if (snow > 0.01) c = mix(c, lay(6.0, vWorld, tdx, tdy, upN, 0.5), snow); }
-  if (rock > 0.01) { vec3 cl = lay(3.0, vWorld, tdx, tdy, wn, 1.0) * mix(vec3(1.0), lay(2.0, vWorld * 0.31, tdx * 0.31, tdy * 0.31, wn, 0.7), 0.7); c = mix(c, cl, rock); }
-  diffuseColor.rgb *= mix(mix(vec3(1.0), c, 0.35), c, kk) * (0.9 + 0.2 * big); diffuseColor.rgb *= 1.0 - uRain * 0.28; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.64, 0.66), smoothstep(0.5, -0.1, vWorld.y)); }`;
+/** The same grid with every other row and column left out, its rim kept: a far tile for a quarter of the triangles. */
+function thinIndex(m) { const at = [0]; for (let i = 1; i < m - 1; i += 2) at.push(i); if (at[at.length - 1] !== m - 2) at.push(m - 2); at.push(m - 1); const ix = []; for (let j = 0; j < at.length - 1; j++) for (let i = 0; i < at.length - 1; i++) { const a = at[j] * m + at[i], b = at[j] * m + at[i + 1], c = at[j + 1] * m + at[i], d = at[j + 1] * m + at[i + 1]; ix.push(a, c, b, b, c, d); } return new THREE.BufferAttribute(new Uint16Array(ix), 1); }
+/* The scans, laid by how much of each the ground says there is, and traded by how high each stands: grass gives way in
+   tufts, cobbles keep their joints, a road is worn at its edges. Grass is laid twice, at two sizes and turned, and the two
+   traded by a slow noise, or the eye finds the tile. Cliffs take their beds from the side, never stretched, in bands of
+   colour. Past a few hundred metres it is one look from overhead: nobody can see the rest, and it is most of the screen. */
+const LAND = `{ vec4 q = vSplat; vec2 q2 = vSplat2; float dd = length(vWorld - cameraPosition), kk = 1.0 - smoothstep(60.0, 420.0, dd), big = vn(vWorld.xz * 0.045); vec3 upN = vec3(0.0, 1.0, 0.0), c = vec3(1.0);
+  float patchy = vn(vWorld.xz * 0.011 + 3.0) * 0.6 + vn(vWorld.xz * 0.031) * 0.4;
+  if (dd > 340.0) { float rock = smoothstep(0.3, 0.6, q.y); c = rock > 0.5 ? lay(3.0, vWorld * 0.6, tdx * 0.6, tdy * 0.6, wn, 0.0) : layFar(q2.y > 0.5 ? 6.0 : q.w > 0.5 ? 5.0 : q.z > 0.5 ? 4.0 : 0.0, vWorld, tdx, tdy); }
+  else {
+    float fine = vn(vWorld.xz * 1.9), fray = (fine - 0.5) * 0.5 + (vn(vWorld.xz * 6.3) - 0.5) * 0.24; vec3 rp = vec3(vWorld.x * 0.8 - vWorld.z * 0.6, vWorld.y, vWorld.x * 0.6 + vWorld.z * 0.8) * 0.37, rx = vec3(tdx.x * 0.8 - tdx.z * 0.6, tdx.y, tdx.x * 0.6 + tdx.z * 0.8) * 0.37, ry = vec3(tdy.x * 0.8 - tdy.z * 0.6, tdy.y, tdy.x * 0.6 + tdy.z * 0.8) * 0.37;
+    float rock = smoothstep(0.36, 0.58, q.y + fray), road = smoothstep(0.32, 0.6, q.w + fray * 1.3), sand = smoothstep(0.3, 0.7, q.z + fray), soil = smoothstep(0.35, 0.75, q.x + fray), town = smoothstep(0.4, 0.55, q2.x + fray * 0.8), snow = smoothstep(0.3, 0.7, q2.y + fray);
+    if (rock < 0.99) { float two = smoothstep(0.35, 0.65, big); if (two < 0.99) c = lay(0.0, vWorld, tdx, tdy, upN, 0.5); if (two > 0.01) c = mix(c, lay(0.0, rp, rx, ry, upN, 0.35), two); vec3 g = c;
+      if (soil > 0.01) c = mix(c, lay(18.0, vWorld, tdx, tdy, upN, 0.6), soil); if (sand > 0.01) c = mix(c, lay(4.0, vWorld, tdx, tdy, upN, 0.6), sand);
+      if (road > 0.01) { vec3 r = lay(5.0, vWorld, tdx, tdy, upN, 0.8); float ruts = smoothstep(0.75, 0.95, q.w) * 0.12; c = mix(c, r * (1.0 - ruts * vn(vWorld.xz * 0.7)), smoothstep(0.25, 0.75, road + (dot(r, vec3(0.33)) - dot(g, vec3(0.33))) * 0.35)); }
+      if (town > 0.01) { float pv = smoothstep(0.56, 0.6, patchy + fray * 0.15); vec3 t = pv < 0.99 ? lay(7.0, vWorld, tdx, tdy, upN, 1.0) : vec3(1.0); if (pv > 0.01) t = mix(t, lay(23.0, vWorld, tdx, tdy, upN, 1.0), pv); float dirt = smoothstep(0.62, 0.9, fine * 0.6 + big * 0.5); c = mix(c, mix(t, t * vec3(0.78, 0.72, 0.6), dirt), town); }
+      if (snow > 0.01) c = mix(c, lay(6.0, vWorld, tdx, tdy, upN, 0.5), snow); }
+    if (rock > 0.01) { vec3 cl = lay(3.0, vWorld, tdx, tdy, wn, 1.2) * mix(vec3(1.0), lay(2.0, vWorld * 0.31, tdx * 0.31, tdy * 0.31, wn, 0.8), 0.75); float band = vn(vec2(vWorld.y * 0.34 + big * 2.0, 3.0)) * 0.7 + vn(vec2(vWorld.y * 1.3, 9.0)) * 0.3; cl *= mix(vec3(0.8, 0.84, 0.95), vec3(1.2, 1.06, 0.9), band); cl = mix(cl, vec3(0.5, 0.85, 0.3) * dot(cl, vec3(0.4)), smoothstep(0.45, 0.75, wn.y + fray * 0.5) * 0.55 * (1.0 - q2.y)); c = mix(c, cl, rock); }
+  }
+  diffuseColor.rgb *= mix(mix(vec3(1.0), c, 0.4), c, kk) * (0.9 + 0.2 * big); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.86, 0.97, 0.94), vec3(1.16, 1.05, 0.78), smoothstep(0.3, 0.7, patchy)), (1.0 - q.y) * (1.0 - q2.x) * (1.0 - q2.y)); diffuseColor.rgb *= 1.0 - uRain * 0.28;
+  float wet = smoothstep(0.75, 0.15, vWorld.y + (vn(vWorld.xz * 0.6 + uTime * 0.05) - 0.5) * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.56, 0.58), wet); vAux2 = max(wet * step(0.0, vWorld.y) * 0.5, uRain * 0.35 * (1.0 - q.x * 0.5)); }`;
 let nearMat, midMat, farMat, nearIx, midIx;
 const near = new Map(), mid = new Map();
 const nKey = (x, z) => x * 65536 + z;
 export const TEX = 512;
 export let groundTex = null;
-let farMesh = null, radius = 3, midR = 3, at = [1e9, 1e9], midAt = [1e9, 1e9];
+let farMesh = null, midThin = null, radius = 3, midR = 3, at = [1e9, 1e9], midAt = [1e9, 1e9];
 
 export function init() {
   hire();
   nearMat = paint({ detail: LAND, ground: true, rim: 0.04 }); midMat = paint({ detail: LAND, ground: true, clip: 1, rim: 0.04 }); farMat = paint({ clip: 2, rim: 0.04 });
-  nearIx = gridIndex(NEAR_N + 3); midIx = gridIndex(MID_N + 3);
+  nearIx = gridIndex(NEAR_N + 3); midIx = gridIndex(MID_N + 3); midThin = thinIndex(MID_N + 3);
   groundTex = new THREE.DataTexture(new Float32Array(TEX * TEX * 4), TEX, TEX, THREE.RGBAFormat, THREE.FloatType);
-  groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping; groundTex.needsUpdate = true; renderer.initTexture(groundTex);
+  groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping; groundTex.needsUpdate = true; U.ground.value = groundTex; renderer.initTexture(groundTex);
   ask("far", 0, 0, (r) => { farMesh = new THREE.Mesh(sheetGeo(r, gridIndex(FAR_N + 3)), farMat); farMesh.position.y = -3; farMesh.frustumCulled = false; farMesh.matrixAutoUpdate = false; farMesh.updateMatrix(); scene.add(farMesh); emit("farReady"); });
   on("quality", resize); resize();
 }
@@ -75,7 +87,11 @@ export function height(x, z) {
 export function fuel(x, z) { const c = near.get(nKey(Math.floor(x / CHUNK), Math.floor(z / CHUNK))); if (!c || !c.fuel) return 0.4; const i = Math.min(NEAR_N - 1, Math.floor((x / CHUNK - Math.floor(x / CHUNK)) * NEAR_N)), j = Math.min(NEAR_N - 1, Math.floor((z / CHUNK - Math.floor(z / CHUNK)) * NEAR_N)); return c.fuel[j * NEAR_N + i] / 255; }
 
 /* ---------------- keeping up with you ---------------- */
+const come = [];
+/** Pieces are unpacked a little at a time, nearest first: a frame is never asked to take in a whole hillside. */
+function unpack(hurry) { const t0 = performance.now(); while (come.length) { const [fn, c, r] = come.shift(); fn(c, r); if (!hurry && performance.now() - t0 > 3) break; } }
 export function update(x, z, hurry) {
+  unpack(hurry);
   // where workers are refused: one piece a frame, here
   if (slow.length) { const n = hurry ? 4 : 1; for (let i = 0; i < n && slow.length; i++) { const w = slow.shift(); w.done(JOBS[w.job](w.a, w.b)); } }
   const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), tx = Math.floor(x / MID), tz = Math.floor(z / MID);
@@ -84,19 +100,23 @@ export function update(x, z, hurry) {
     const want = [];
     for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) if (!near.has(nKey(cx + i, cz + j))) want.push([i * i + j * j, cx + i, cz + j]);
     want.sort((a, b) => a[0] - b[0]);
-    for (const [, i, j] of want) { const c = { cx: i, cz: j, mesh: null, h: null, flora: null }; near.set(nKey(i, j), c); ask("near", i, j, (r) => arrive(c, r)); }
-    ring();
+    for (const [, i, j] of want) { const c = { cx: i, cz: j, mesh: null, h: null, flora: null }; near.set(nKey(i, j), c); ask("near", i, j, (r) => come.push([arrive, c, r])); }
+    for (const c of near.values()) if (c.mesh) emit("chunkLod", c, away(c)); ring();
   }
   if (tx !== midAt[0] || tz !== midAt[1]) {
-    midAt = [tx, tz];
+    midAt = [tx, tz]; for (const c of mid.values()) midLook(c);
     const want = [];
     for (let j = -midR; j <= midR; j++) for (let i = -midR; i <= midR; i++) if (!mid.has(nKey(tx + i, tz + j))) want.push([i * i + j * j, tx + i, tz + j]);
     want.sort((a, b) => a[0] - b[0]);
-    for (const [, i, j] of want) { const c = { cx: i, cz: j, mesh: null }; mid.set(nKey(i, j), c); ask("mid", i, j, (r) => arriveMid(c, r)); }
+    for (const [, i, j] of want) { const c = { cx: i, cz: j, mesh: null }; mid.set(nKey(i, j), c); ask("mid", i, j, (r) => come.push([arriveMid, c, r])); }
     for (const [k, c] of mid) if (Math.max(Math.abs(c.cx - tx), Math.abs(c.cz - tz)) > midR + 1) { drop(c); mid.delete(k); emit("midGone", c); }
     midRing();
   }
 }
+/** Rings away from you: 0 is the chunk you stand on. */
+export const away = (c) => Math.max(Math.abs(c.cx - at[0]), Math.abs(c.cz - at[1]));
+export const awayMid = (c) => Math.max(Math.abs(c.cx - midAt[0]), Math.abs(c.cz - midAt[1]));
+function midLook(c) { if (!c.mesh) return; const thin = awayMid(c) > 2; if (c.thin !== thin) { c.thin = thin; c.mesh.geometry.setIndex(thin ? midThin : midIx); } emit("midLod", c, awayMid(c)); }
 function drop(c) { c.gone = true; if (c.mesh) { scene.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; } }
 function arrive(c, r) {
   if (c.gone) return;
@@ -106,7 +126,7 @@ function arrive(c, r) {
   renderer.copyTextureToTexture(new THREE.Vector2(wrap(c.cx), wrap(c.cz)), src, groundTex);
   emit("chunk", c); ring();
 }
-function arriveMid(c, r) { if (c.gone) return; c.mesh = new THREE.Mesh(sheetGeo(r, midIx), midMat); c.mesh.receiveShadow = false; c.mesh.matrixAutoUpdate = false; scene.add(c.mesh); c.flora = r.flora; emit("mid", c); midRing(); }
+function arriveMid(c, r) { if (c.gone) return; c.mesh = new THREE.Mesh(sheetGeo(r, midIx), midMat); c.mesh.receiveShadow = false; c.mesh.matrixAutoUpdate = false; scene.add(c.mesh); c.flora = r.flora; emit("mid", c); midLook(c); midRing(); }
 /* The square punched out of the next size moves only when all of it is here; only then does what is behind go. */
 function ring() {
   for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) { const c = near.get(nKey(at[0] + i, at[1] + j)); if (!c || !c.mesh) return; }

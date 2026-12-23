@@ -15,6 +15,7 @@ import { clamp } from "./util.js";
 
 /* id, label, choices [value, label], and the value in each preset: Potato, Low, Medium, High, Ultra */
 export const DIALS = [
+  { id: "steady", label: "Steady frame rate", kind: "flag", at: [1, 1, 1, 0, 0] },
   { id: "scale", label: "Render scale", kind: "range", min: 0.35, max: 2, step: 0.05, at: [0.5, 0.75, 1, 1, 1.25] },
   { id: "view", label: "View distance", kind: "pick", opts: [[0, "Near"], [1, "Short"], [2, "Medium"], [3, "Far"], [4, "To the sea"]], at: [0, 1, 2, 3, 4] },
   { id: "detail", label: "Near detail", kind: "pick", opts: [[2, "Low"], [3, "Medium"], [4, "High"], [5, "Highest"]], at: [2, 2, 3, 3, 4] },
@@ -24,13 +25,15 @@ export const DIALS = [
   { id: "grass", label: "Grass", kind: "pick", opts: [[0, "Off"], [0.3, "Sparse"], [0.6, "Medium"], [1, "Thick"], [1.7, "Meadow"]], at: [0, 0.3, 0.6, 1, 1.7] },
   { id: "post", label: "Glow and film", kind: "pick", opts: [[0, "Off"], [1, "Glow"], [2, "Glow and sun rays"]], at: [0, 0, 1, 2, 2] },
   { id: "grade", label: "Colour grade", kind: "pick", opts: [[0, "Plain film"], [1, "Living"], [2, "Storybook"], [3, "Dramatic"]], at: [0, 0, 1, 1, 1] },
+  { id: "edges", label: "Ink edges in the world", kind: "flag", at: [0, 0, 0, 0, 0] },
+  { id: "brush", label: "Painted look", kind: "pick", opts: [[0, "Off"], [1, "Light"], [2, "Heavy"]], at: [0, 0, 0, 0, 0] },
   { id: "aa", label: "Smooth edges", kind: "pick", opts: [[0, "Off"], [2, "2x"], [4, "4x"], [8, "8x"]], at: [0, 0, 2, 4, 4] },
   { id: "water", label: "Water", kind: "pick", opts: [[0, "Plain"], [1, "Waves"], [2, "Waves and depth"]], at: [0, 1, 2, 2, 2] },
   { id: "ink", label: "Ink outlines", kind: "flag", at: [0, 1, 1, 1, 1] },
   { id: "motes", label: "Spell particles", kind: "pick", opts: [[0.25, "Few"], [0.5, "Some"], [1, "All"], [1.6, "More"]], at: [0.25, 0.5, 1, 1, 1.6] },
   { id: "lamps", label: "Spell lights", kind: "pick", opts: [[0, "Off"], [2, "Two"], [4, "Four"], [6, "Six"]], at: [0, 0, 2, 4, 6] },
   { id: "life", label: "Birds and beasts", kind: "pick", opts: [[0.4, "Few"], [0.7, "Some"], [1, "All"]], at: [0.4, 0.7, 1, 1, 1] },
-  { id: "clouds", label: "Clouds", kind: "pick", opts: [[0, "Off"], [1, "Plain"], [2, "Towering"]], at: [0, 1, 1, 2, 2] },
+  { id: "clouds", label: "Clouds", kind: "pick", opts: [[0, "Off"], [1, "Plain"], [2, "Towering"], [3, "Mountains"]], at: [0, 1, 2, 2, 3] },
   { id: "fps", label: "Frame cap", kind: "pick", opts: [[30, "30"], [60, "60"], [120, "120"], [0, "None"]], at: [30, 60, 0, 0, 0] }
 ];
 export const PRESETS = ["Potato", "Low", "Medium", "High", "Ultra"];
@@ -46,7 +49,7 @@ const STYLE = [[0, 1, 0], [1, 1, 0], [1.1, 1.16, -0.04], [1.25, 0.92, 0.24]];   
 
 export let renderer = null, scene = null, camera = null, sun = null, hemi = null;
 export const lamps = [];
-let post = null, W = 0, H = 0;
+let post = null, W = 0, H = 0, ease = 1, beat = 0;
 
 /** Guess once, from what the machine says about itself; the player's own choice outranks it for ever. */
 export function guessPreset() {
@@ -63,7 +66,7 @@ export function init(canvas) {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
   if (!renderer.capabilities.isWebGL2) throw new Error("webgl2");
   renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.0; renderer.info.autoReset = false;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(55, 1, 0.12, 9000);
   sun = new THREE.DirectionalLight(0xffffff, 3); hemi = new THREE.HemisphereLight(0xbfd8ff, 0x9a8a78, 1.6);
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 420;
@@ -72,21 +75,21 @@ export function init(canvas) {
   apply(); addEventListener("resize", size); size();
 }
 export function apply() {
-  const before = JSON.stringify(Q); Object.assign(Q, presetOf(2), save.settings.gfx);
+  const before = JSON.stringify(Q); Object.assign(Q, presetOf(2), save.settings.gfx); if (!Q.steady) ease = 1;
   if (JSON.stringify(Q) === before) return;
   renderer.shadowMap.enabled = Q.shadow > 0; sun.castShadow = Q.shadow > 0;
   if (Q.shadow && sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   while (lamps.length > Q.lamps) { const l = lamps.pop(); scene.remove(l); l.dispose(); }
   while (lamps.length < Q.lamps) { const l = new THREE.PointLight(0xffffff, 0, 16, 1.6); lamps.push(l); scene.add(l); }
   if (post) { post.dispose(); post = null; }
-  if (Q.post || Q.aa || Q.grade) { if (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float")) post = makePost(); }
+  if (Q.post || Q.aa || Q.grade || Q.edges || Q.brush) { if (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float")) post = makePost(); }
   camera.far = Math.max(1200, viewFar() * 3.4); camera.updateProjectionMatrix();
   size(true); emit("quality");
 }
 export function size(force) {
   const app = document.getElementById("app"), w = app.clientWidth || innerWidth, h = app.clientHeight || innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
   if (!force && w === W && h === H) return;
-  W = w; H = h; const k = clamp((dpr > 1.3 ? 1.35 : 1) * Q.scale, 0.3, dpr * 1.5);
+  W = w; H = h; const k = clamp((dpr > 1.3 ? 1.35 : 1) * Q.scale * ease, 0.3, dpr * 1.5);
   renderer.setPixelRatio(k); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
   U.pixel.value = h * k; if (post) post.size(Math.round(w * k), Math.round(h * k));
 }
@@ -104,7 +107,20 @@ export function followSun(x, y, z, dir, r) {
   sun.position.copy(sun.target.position).addScaledVector(dir, 190); sun.target.updateMatrixWorld();
 }
 
+/* Steady frame rate: watch how long frames take, and give up sharpness, a step at a time, rather than smoothness. It
+   climbs back more slowly than it falls, and never flickers between two steps. */
+const EASE = [1, 0.86, 0.74, 0.62, 0.52]; let seen = 0, slowFor = 0, fastFor = 0, mean = 16;
+function steady() {
+  const now = performance.now(), dt = now - seen; seen = now; if (!Q.steady || dt > 400 || dt < 1) return; mean += (dt - mean) * 0.06; const goal = 1000 / Math.min(60, Q.fps || 60), i = EASE.indexOf(ease);
+  if (mean > goal * 1.22) { slowFor += dt; fastFor = 0; } else if (mean < goal * 1.06) { fastFor += dt; slowFor = 0; } else slowFor = fastFor = 0;
+  if (slowFor > 900 && i < EASE.length - 1) { ease = EASE[i + 1]; slowFor = 0; mean = goal * 1.1; size(true); } else if (fastFor > 9000 && i > 0) { ease = EASE[i - 1]; fastFor = 0; size(true); }
+}
+export const sharpness = () => ease;
+
 export function render(fx) {
+  steady();
+  // the sun moves slowly and so do you: on lesser machines its picture of the world is taken every other frame, or third
+  beat++; if (Q.shadow) renderer.shadowMap.needsUpdate = beat % (Q.shadow <= 1024 ? 3 : Q.shadow <= 2048 && Q.steady ? 2 : 1) === 0 || beat < 4;
   renderer.info.reset();
   if (post) post.render(fx); else { renderer.setRenderTarget(null); renderer.render(scene, camera); }
 }
@@ -127,9 +143,15 @@ function makePost() {
   const mRay = pass({ t: val(main.texture), z: val(main.depthTexture), at: val(new THREE.Vector2()), asp: val(1) }, `uniform sampler2D t, z; uniform vec2 at; uniform float asp;
     void main() { vec2 go = (at - vUv) / 18.0, u = vUv + go * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))); vec3 c = vec3(0.0); float w = 1.0;
       for (int i = 0; i < 18; i++) { vec2 o = (u - at) * vec2(asp, 1.0); if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) c += step(0.99999, texture2D(z, u).r) * min(texture2D(t, u).rgb, vec3(2.5)) * exp(-dot(o, o) * 7.0) * w; w *= 0.94; u += go; } gl_FragColor = vec4(c / 18.0, 1.0); }`);
-  const mEnd = pass({ t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), glow: val(Q.post ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)) }, `
+  const mEnd = pass({ t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), glow: val(Q.post ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)), z: val(main.depthTexture), px: val(new THREE.Vector2()), nf: val(new THREE.Vector2(0.1, 1000)), fogC: val(new THREE.Color()) }, `
+    uniform sampler2D z; uniform vec2 px, nf; uniform vec3 fogC; float far1(vec2 u) { return nf.x * nf.y / (nf.y - texture2D(z, u).r * (nf.y - nf.x)); }
     uniform sampler2D t, b0, b1, b2, r; uniform float rk, glow, hurt, warp; uniform vec4 veil; uniform vec3 gGain, gLift; uniform vec2 gSC;
+    vec3 dab(vec2 u) { return min(texture2D(t, u).rgb, vec3(6.0)); }
     void main() { vec2 q = vUv - 0.5; float e = dot(q, q); vec2 o = q * e * warp; vec3 c = vec3(texture2D(t, vUv - o).r, texture2D(t, vUv).g, texture2D(t, vUv + o).b);
+      ${Q.brush ? `{ // a painter's brush: of the four corners round this point take the calmest, and lay its colour down flat
+        vec3 bc = c; float bv = 1e9; for (int k = 0; k < 4; k++) { vec2 s = vec2(k < 2 ? -1.0 : 1.0, mod(float(k), 2.0) < 0.5 ? -1.0 : 1.0) * px * ${Q.brush > 1 ? "1.9" : "1.15"}; vec3 m = vec3(0.0), q2 = vec3(0.0); for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec3 d = dab(vUv + s * vec2(float(i), float(j))); m += d; q2 += d * d; } m /= 9.0; vec3 v = q2 / 9.0 - m * m; float w = (v.r + v.g + v.b) / (0.02 + dot(m, m)); if (w < bv) { bv = w; bc = m; } } c = mix(c, bc, ${Q.brush > 1 ? "0.95" : "0.7"}); }` : ""}
+      ${Q.edges ? `{ // ink where one thing stands in front of another, or a surface turns sharply
+        float d0 = far1(vUv); vec2 w = px * 1.1; float a1 = far1(vUv + vec2(w.x, 0.0)), a2 = far1(vUv - vec2(w.x, 0.0)), a3 = far1(vUv + vec2(0.0, w.y)), a4 = far1(vUv - vec2(0.0, w.y)); float lap = abs(a1 + a2 - 2.0 * d0) + abs(a3 + a4 - 2.0 * d0); float k = smoothstep(0.035, 0.11, lap / d0) * (1.0 - smoothstep(35.0, 140.0, d0)); c = mix(c, c * vec3(0.24, 0.18, 0.26), k * 0.8); }` : ""}
       if (glow > 0.5) c += texture2D(b0, vUv).rgb * 0.22 + texture2D(b1, vUv).rgb * 0.26 + texture2D(b2, vUv).rgb * 0.3; if (rk > 0.0) c += texture2D(r, vUv).rgb * rk;
       c *= 1.0 - e * 0.32; c = mix(c, vec3(0.75, 0.04, 0.03), clamp(hurt * e * 2.4, 0.0, 0.75)); c = mix(c, veil.rgb, veil.a);
       gl_FragColor = vec4(c, 1.0);
@@ -145,7 +167,7 @@ function makePost() {
     render(fx) {
       renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);
       if (Q.post) { mBright.uniforms.t.value = main.texture; mBright.uniforms.px.value.set(1.5 / main.width, 1.5 / main.height); draw(mBright, lv[0]); soften(lv[0], lw[0]); for (let i = 1; i < 3; i++) { mSoft.uniforms.t.value = lv[i - 1].texture; mSoft.uniforms.d.value.set(1 / lv[i - 1].width, 0); draw(mSoft, lv[i]); soften(lv[i], lw[i]); } }
-      const E = mEnd.uniforms; E.rk.value = 0;
+      const E = mEnd.uniforms; E.rk.value = 0; E.px.value.set(1 / main.width, 1 / main.height); E.nf.value.set(camera.near, camera.far);
       if (ray) { const d = U.sunDir.value; s4.set(d.x, d.y, d.z, 0).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix); const x = s4.x / s4.w * 0.5 + 0.5, y = s4.y / s4.w * 0.5 + 0.5, off = Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) - 0.5, k = s4.w > 0 && d.y > -0.05 ? clamp(1 - off / 0.4, 0, 1) * (1 - U.night.value) : 0; if (k > 0.01) { mRay.uniforms.at.value.set(x, y); draw(mRay, ray); soften(ray, ray2); E.rk.value = k * 0.55; } }
       { const [m, st, cn] = STYLE[Q.grade] || STYLE[0]; E.gGain.value.set(1, 1, 1).lerp(GRADE.gain, m); E.gLift.value.copy(GRADE.lift).multiplyScalar(m); E.gSC.value.set((1 + (GRADE.sat - 1) * m) * st, Math.max(0, GRADE.con * m + cn)); }
       fx = fx || {}; E.hurt.value = fx.hurt || 0; E.warp.value = (fx.warp || 0) * 0.12; E.veil.value.set(...(fx.veil || [0, 0, 0, 0]));

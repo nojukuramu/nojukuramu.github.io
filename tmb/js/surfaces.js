@@ -1,14 +1,15 @@
 /* surfaces.js — the scans everything is dressed in, and the shader that lays them on.
  *
- * Twenty surfaces in one array texture and their relief in another (assets/textures, baked by
+ * Two dozen surfaces in one array texture and their relief in another (assets/textures, baked by
  * tools/bake-textures.py from CC0 scans). Nothing in the game has texture coordinates except leaves: a surface is
- * laid on from the three axes by where the point is, so a wall built in code, a boulder and a sleeve all take
+ * laid on by where the point is: from the three axes on anything rounded, and square to the wall or down the slope of
+ * the roof on anything built, so tiles run the way rain does and bricks lie level whichever way a house is turned. So a wall built in code, a boulder and a sleeve all take
  * stone, moss or linen without being unwrapped. A scan is kept as a ratio about its own average, so the vertex
  * colour still says what colour a thing is, and one tile scan roofs six realms. */
 import * as THREE from "three";
-export const LAYERS = ["grass", "soil", "rock", "cliff", "sand", "road", "snow", "cobble", "plaster", "planks", "rubble", "ashlar", "tiles", "slate", "bark", "pinebark", "linen", "thatch", "leafy", "smooth"];
+export const LAYERS = ["grass", "soil", "rock", "cliff", "sand", "road", "snow", "cobble", "plaster", "planks", "rubble", "ashlar", "tiles", "slate", "bark", "pinebark", "linen", "thatch", "leafy", "smooth", "leather", "metal", "fur", "paving"];
 /** Repeats per metre. */
-const SCALE = [0.34, 0.4, 0.2, 0.13, 0.4, 0.36, 0.25, 0.42, 0.35, 0.55, 0.42, 0.42, 0.62, 0.5, 0.55, 0.6, 2.2, 0.8, 0.36, 0.7];
+const SCALE = [0.34, 0.4, 0.2, 0.13, 0.4, 0.36, 0.25, 0.42, 0.35, 0.55, 0.42, 0.42, 0.62, 0.5, 0.55, 0.6, 2.2, 0.8, 0.36, 0.7, 3.2, 2.6, 4.2, 0.36];
 /** A surface's number for Geo.on(): 0 is bare paint. */
 export const L = Object.fromEntries(LAYERS.map((n, i) => [n, i + 1])); L.none = 0; L.leaf = -1;
 const val = (v) => ({ value: v }), blank = () => { const t = new THREE.DataArrayTexture(new Uint8Array(4 * LAYERS.length).fill(128), 1, 1, LAYERS.length); t.needsUpdate = true; return t; };
@@ -29,11 +30,22 @@ export async function load(size, relief) {
 export const SURF_GLSL = `
 precision highp sampler2DArray; uniform sampler2DArray surf, surfN; uniform sampler2D leafTex; uniform float surfK[${LAYERS.length}], relief; vec3 bump = vec3(0.0);
 vec3 ratio(vec3 t) { t *= 2.0; return t * t * (0.62 + 0.38 * t); }
-/* one layer, laid on from the axis or two that face it; adds its relief to bump, in world space */
+/* one layer; adds its relief to bump, in world space */
 vec3 lay(float l, vec3 p, vec3 dx, vec3 dy, vec3 n, float k) {
-  float s = surfK[int(l)]; p *= s; dx *= s; dy *= s; vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z; vec3 c = vec3(0.0);
-  if (w.x > 0.06) { vec2 u = vec2(p.z, -p.y); c += textureGrad(surf, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).rgb * w.x; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).xy * 2.0 - 1.0; bump += vec3(0.0, b.y, b.x) * w.x * k; } }
-  if (w.y > 0.06) { vec2 u = p.xz; c += textureGrad(surf, vec3(u, l), dx.xz, dy.xz).rgb * w.y; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), dx.xz, dy.xz).xy * 2.0 - 1.0; bump += vec3(b.x, 0.0, -b.y) * w.y * k; } }
-  if (w.z > 0.06) { vec2 u = vec2(p.x, -p.y); c += textureGrad(surf, vec3(u, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).rgb * w.z; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).xy * 2.0 - 1.0; bump += vec3(b.x, b.y, 0.0) * w.z * k; } }
-  return ratio(c / (step(0.06, w.x) * w.x + step(0.06, w.y) * w.y + step(0.06, w.z) * w.z));
-}`;
+  float s = surfK[int(l)]; p *= s; dx *= s; dy *= s;
+  float nh = length(n.xz); bool built = (l > 7.5 && l < 13.5) || (l > 16.5 && l < 17.5);
+  if (built && nh > 0.3) {
+    // square to the wall, down the roof. The turn is taken to the nearest sixteenth and the slope to the nearest eighth:
+    // a flat wall never sees the difference, and a round tower gets facets instead of a smear
+    float a = floor(atan(n.z, n.x) * 2.5465 + 0.5) / 2.5465, c = cos(a), sn = sin(a), ny = nh > 0.94 ? 0.0 : floor(n.y * 8.0 + 0.5) / 8.0, h = sqrt(1.0 - ny * ny); vec3 T = vec3(-sn, 0.0, c), B = vec3(c * ny, -h, sn * ny);
+    vec2 u = vec2(dot(p, T), dot(p, B)), ux = vec2(dot(dx, T), dot(dx, B)), uy = vec2(dot(dy, T), dot(dy, B)); if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), ux, uy).xy * 2.0 - 1.0; bump += (T * b.x - B * b.y) * k; }
+    return ratio(textureGrad(surf, vec3(u, l), ux, uy).rgb);
+  }
+  vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z; vec3 c = vec3(0.0); float cut = 0.12, t = 0.0;
+  if (w.x > cut) { vec2 u = vec2(p.z, -p.y); t += w.x; c += textureGrad(surf, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).rgb * w.x; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).xy * 2.0 - 1.0; bump += vec3(0.0, b.y, b.x) * w.x * k; } }
+  if (w.y > cut) { vec2 u = p.xz; t += w.y; c += textureGrad(surf, vec3(u, l), dx.xz, dy.xz).rgb * w.y; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), dx.xz, dy.xz).xy * 2.0 - 1.0; bump += vec3(b.x, 0.0, -b.y) * w.y * k; } }
+  if (w.z > cut) { vec2 u = vec2(p.x, -p.y); t += w.z; c += textureGrad(surf, vec3(u, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).rgb * w.z; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).xy * 2.0 - 1.0; bump += vec3(b.x, b.y, 0.0) * w.z * k; } }
+  return ratio(c / max(t, 0.01));
+}
+/* the same from overhead with no relief: one look-up, for ground far off */
+vec3 layFar(float l, vec3 p, vec3 dx, vec3 dy) { float s = surfK[int(l)]; return ratio(textureGrad(surf, vec3(p.xz * s, l), dx.xz * s, dy.xz * s).rgb); }`;

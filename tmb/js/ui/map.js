@@ -1,8 +1,8 @@
 /* map.js — the continent on one sheet, drawn from the land itself (geo.js) or from assets/map.webp if it has been baked.
  * Worked out in strips, coarse first, so the map opens at once and sharpens while you look at it. */
 import { height, ground, places, sites, roadLines, HALF } from "../world/geo.js"; import { hero, me } from "../hero.js"; import { S } from "../state.js"; import { marks } from "../quests.js"; import { REALMS } from "../world/places.js"; import { clamp } from "../util.js";
-export const EXTENT = HALF * 1.06; const N = 640; let base = null, passes = null, baked = false;
-export function ensure() { if (base) return; base = document.createElement("canvas"); base.width = base.height = N; const x = base.getContext("2d"); x.fillStyle = "#37506a"; x.fillRect(0, 0, N, N); const im = new Image(); im.onload = () => { baked = true; passes = null; x.drawImage(im, 0, 0, N, N); }; im.onerror = () => {}; im.src = "assets/map.webp"; passes = { s: 16, y: 0 }; }
+export const EXTENT = HALF * 1.06; const N = 640; let base = null, passes = null, baked = false, fine = null;
+export function ensure() { if (base) return; base = document.createElement("canvas"); base.width = base.height = N; const x = base.getContext("2d"); x.fillStyle = "#37506a"; x.fillRect(0, 0, N, N); const im = new Image(); im.onload = () => { baked = true; fine = im; passes = null; x.drawImage(im, 0, 0, N, N); }; im.onerror = () => {}; im.src = "assets/map.webp"; passes = { s: 16, y: 0 }; }
 /** Draw a little more of the land: at most `ms` of work. */
 export function work(ms) {
   if (!passes || baked) return false; const x = base.getContext("2d"), end = performance.now() + ms, W = (i) => (i / N * 2 - 1) * EXTENT, k = EXTENT * 2 / N;
@@ -12,7 +12,7 @@ export function work(ms) {
 const KIND = { main: "#a5382b", guild: "#2f6a4a", favour: "#8a5a14", grave: "#2a2019" };
 /** view: { x, z (middle, metres), s (pixels a metre) }. Returns the pins drawn, for picking. */
 export function draw(c, view, o) {
-  const dpr = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== w * dpr | 0) { c.width = w * dpr | 0; c.height = h * dpr | 0; } const x = c.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = "#38526b"; x.fillRect(0, 0, w, h); const X = (v) => w / 2 + (v - view.x) * view.s, Z = (v) => h / 2 + (v - view.z) * view.s, pins = []; x.imageSmoothingQuality = "high"; const sz = EXTENT * 2 * view.s; x.drawImage(base, X(-EXTENT), Z(-EXTENT), sz, sz);
+  const dpr = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== w * dpr | 0) { c.width = w * dpr | 0; c.height = h * dpr | 0; } const x = c.getContext("2d"); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.fillStyle = "#38526b"; x.fillRect(0, 0, w, h); const X = (v) => w / 2 + (v - view.x) * view.s, Z = (v) => h / 2 + (v - view.z) * view.s, pins = []; x.imageSmoothingQuality = "high"; const sz = EXTENT * 2 * view.s; x.drawImage(fine || base, X(-EXTENT), Z(-EXTENT), sz, sz);
   x.lineCap = "round"; x.strokeStyle = "#5a452b"; x.globalAlpha = 0.75; x.lineWidth = clamp(view.s * 9, 1, 4); x.setLineDash([6, 5]); for (const r of roadLines) { x.beginPath(); r.pts.forEach((p, i) => (i ? x.lineTo(X(p[0]), Z(p[1])) : x.moveTo(X(p[0]), Z(p[1])))); x.stroke(); } x.setLineDash([]); x.globalAlpha = 1;
   const text = (t, px, py, f, col) => { x.font = f; x.textAlign = "center"; x.lineWidth = 3.5; x.strokeStyle = "#f3e9d0d0"; x.strokeText(t, px, py); x.fillStyle = col || "#2a2019"; x.fillText(t, px, py); };
   if (view.s < 0.13) for (const k in REALMS) text(REALMS[k].name, X(REALMS[k].x), Z(REALMS[k].z) - 26, "600 22px 'Grenze Gotisch'", "#6b2a1f");
@@ -22,4 +22,14 @@ export function draw(c, view, o) {
   for (const m of marks()) { const px = X(m.x), py = Z(m.z); dot(px, py - 13, 6.5, KIND[m.kind] || "#a5382b"); x.fillStyle = KIND[m.kind] || "#a5382b"; x.beginPath(); x.moveTo(px - 4, py - 9); x.lineTo(px + 4, py - 9); x.lineTo(px, py); x.fill(); pins.push({ x: px, y: py - 10, p: { name: m.name, line: "", x: m.x, z: m.z, mark: 1 } }); }
   for (const f of S.friends.values()) if (f && f.x != null) { dot(X(f.x), Z(f.z), 5, "#3f9a5a"); text(f.name || "Friend", X(f.x), Z(f.z) - 9, "700 13px 'Alegreya Sans'", "#2f6a3a"); }
   if (me) { x.save(); x.translate(X(me.x), Z(me.z)); x.rotate(-S.view.yaw); x.fillStyle = "#c8402c"; x.strokeStyle = "#fff6df"; x.lineWidth = 2; x.beginPath(); x.moveTo(0, -11); x.lineTo(7, 8); x.lineTo(0, 4); x.lineTo(-7, 8); x.closePath(); x.fill(); x.stroke(); x.restore(); } void o; return pins;
+}
+/** The little round one: the land about you, turned so that up is the way you are looking. */
+const R = 460; export function disc(c, yaw) {
+  ensure(); if (!me) return; const x = c.getContext("2d"), w = c.width, h2 = w / 2, k = h2 / R; x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = "#38526b"; x.fillRect(0, 0, w, w); x.save(); x.beginPath(); x.arc(h2, h2, h2, 0, 7); x.clip(); x.translate(h2, h2); x.rotate(yaw); x.scale(k, k); x.translate(-me.x, -me.z);
+  x.imageSmoothingQuality = "high"; const src = fine || base, m = src.width / (EXTENT * 2), r0 = R * 1.02; x.drawImage(src, (me.x + EXTENT - r0) * m, (me.z + EXTENT - r0) * m, r0 * 2 * m, r0 * 2 * m, me.x - r0, me.z - r0, r0 * 2, r0 * 2);
+  x.lineCap = "round"; x.lineJoin = "round"; for (const [st, lw] of [["#4a3520b0", 15], ["#e2cb98", 9]]) { x.strokeStyle = st; x.lineWidth = lw; for (const r of roadLines) { let on = false; x.beginPath(); for (const p of r.pts) { const by = Math.abs(p[0] - me.x) < R * 1.7 && Math.abs(p[1] - me.z) < R * 1.7; if (by) on ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]); on = by; } x.stroke(); } }
+  const dot = (px, pz, r, col) => { x.beginPath(); x.arc(px, pz, r / k, 0, 7); x.fillStyle = col; x.fill(); x.lineWidth = 2 / k; x.strokeStyle = "#1b1713"; x.stroke(); }, near = (p) => Math.hypot(p.x - me.x, p.z - me.z) < R;
+  for (const p of places) if (near(p)) { x.fillStyle = "#f0cf8630"; x.beginPath(); x.arc(p.x, p.z, p.r, 0, 7); x.fill(); dot(p.x, p.z, 7, hero.stones[p.id] ? "#5fb0f0" : "#f0e2bc"); } for (const p of sites) if (hero.seen[p.id] && near(p)) dot(p.x, p.z, 4, "#c9b58c"); for (const b of S.foes) if (!b.dead && !b.asleep && near(b)) dot(b.x, b.z, 4, "#e0523c"); for (const f of S.friends.values()) if (f && f.x != null && near(f)) dot(f.x, f.z, 6, "#5fd07a");
+  for (const q of marks()) { let dx = q.x - me.x, dz = q.z - me.z; const d = Math.hypot(dx, dz), l = R * 0.86; if (d > l) { dx *= l / d; dz *= l / d; } dot(me.x + dx, me.z + dz, 8, { main: "#ffd257", guild: "#6fd09a", favour: "#f0a050", grave: "#d8c8ff" }[q.kind] || "#ffd257"); }
+  x.restore(); x.save(); x.translate(h2, h2); x.fillStyle = "#fff6df"; x.strokeStyle = "#1b1713"; x.lineWidth = 3; x.beginPath(); x.moveTo(0, -15); x.lineTo(10, 11); x.lineTo(0, 5); x.lineTo(-10, 11); x.closePath(); x.stroke(); x.fill(); x.restore();
 }
