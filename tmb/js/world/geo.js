@@ -12,7 +12,9 @@
 
 import { clamp, lerp, smooth, noise, fbm, ridge, hash2, mulberry } from "../util.js";
 import { REALMS, REALM_IDS, PLACES, ROADS, RIVERS, RANGES, LAKE_AT, SCAR_R, FARM_NAMES, RUIN_NAMES, CAMP_NAMES } from "./places.js";
-import { VIGNETTES, RUIN_LINES, CAMP_LINES, FARM_LINES, CIRCLE_LINES, RAVINES, RAVINE_LINES, PEAKS, PEAK_LINES, LAKES } from "./lore.js";
+import { VIGNETTES, RUIN_LINES, CAMP_LINES, FARM_LINES, CIRCLE_LINES, RAVINES, RAVINE_LINES, PEAKS, PEAK_LINES, LAKES, DENS, DEN_AT, DEN_WORD, FALLS } from "./lore.js";
+import { CELL, DEAL, HIGH, SHORE, TIGHT, SIZE, TITLES, OWNERS, bend, tint, stand } from "./forms.js";
+import * as rail from "./railroute.js";
 
 export const HALF = 6000, CHUNK = 64;
 const SEED = 90210;
@@ -21,14 +23,15 @@ const R = REALM_IDS.map((id) => REALMS[id]);
 /* ---------------------------------------------------------------
    Realms: whose land, and how much of each at a border
    --------------------------------------------------------------- */
-const weights = new Float64Array(R.length);
+const weights = new Float64Array(R.length); let wtX = NaN, wtZ = NaN, wtAt = 0;
 function realmWeights(x, z) {
+  if (x === wtX && z === wtZ) return wtAt; wtX = x; wtZ = z; // the ground asks straight after the height does
   const wx = x + noise(x / 620, z / 620, 5) * 230 + noise(x / 170, z / 170, 6) * 45, wz = z + noise(x / 620, z / 620, 7) * 230 + noise(x / 170, z / 170, 8) * 45;
   let min = Infinity, at = 0, t = 0;
   for (let i = 0; i < R.length; i++) { const d = Math.hypot(wx - R[i].x, wz - R[i].z) - (i === 6 ? -1050 : 0); weights[i] = d; if (d < min) { min = d; at = i; } }
   for (let i = 0; i < R.length; i++) { const w = Math.exp(-(weights[i] - min) / 120); weights[i] = w; t += w; }
   for (let i = 0; i < R.length; i++) weights[i] /= t;
-  return at;
+  return (wtAt = at);
 }
 export const realmAt = (x, z) => REALM_IDS[realmWeights(x, z)];
 
@@ -55,11 +58,35 @@ function nearest(ix, x, z) {
 const ranges = lineIndex(900); for (const r of RANGES) { const p = curve(r.pts, 90, 80, 120); r.line = p; for (let i = 1; i < p.length; i++) addSeg(ranges, p[i - 1], p[i], r); }
 /* Hills cut into steps with steep faces: a terrace every few metres of rise, sharper where the realm is rockier. */
 function mesa(h, step, k) { const u = h / step, f = Math.floor(u), t = u - f; return lerp(h, (f + smooth(0.62, 0.9, t)) * step, k); }
+const WT_AT = [2060, 1120];
 /** How deep a ravine is here. They follow the zero of a slow noise, so they wind and fork and end, as cracks do. */
 export function ravine(x, z) {
   const wx = x + noise(x / 90, z / 90, 81) * 16, wz = z + noise(x / 90, z / 90, 82) * 16, m = smooth(0.02, 0.34, noise(x / 700, z / 700, 83)); if (m <= 0) return 0;
   const v = Math.abs(noise(wx / 520, wz / 520, 84)); if (v > 0.075) return 0;
-  return m * smooth(0.07, 0.028, v) * (34 + 16 * noise(x / 260, z / 260, 85));
+  const o = smooth(560, 900, Math.hypot(x - WT_AT[0], z - WT_AT[1])); if (o <= 0) return 0; // none dares cut the World Tree's hill
+  return m * o * smooth(0.07, 0.028, v) * (34 + 16 * noise(x / 260, z / 260, 85));
+}
+
+/* ---------------------------------------------------------------
+   The World Tree's hill, and what is under it
+   --------------------------------------------------------------- */
+/* The hill is part of the raw land, so roads and rivers know about it. Inside is a pit nearly as deep as the hill is high,
+   since nothing here can be lower than height(): tree.js lays the roof over it, and the roots, and the trunk. `lane` is the
+   way in, a trench from the mouth on the hillside to the pit's floor, [x, y, z] every eight metres. `mouth.yaw` faces in. */
+const WT = PLACES.find((p) => p.id === "worldtree"), PIT = { x: WT.x, z: WT.z, r: 78, floor: 4 }, WT_Y = 102, WT_A = 0.62, LANE_W = 4.5;
+const lane = []; { const at = (t) => { const r = 440 - 372 * t, a = WT_A + 0.36 * Math.sin(t * 5.2) * (1 - t * 0.55); return [WT.x + Math.cos(a) * r, WT.z + Math.sin(a) * r]; }; let last = at(0), run = 0; lane.push([last[0], 0, last[1]]); for (let i = 1; i <= 2000; i++) { const p = at(i / 2000); run += Math.hypot(p[0] - last[0], p[1] - last[1]); last = p; if (run >= 8) { run = 0; lane.push([p[0], 0, p[1]]); } } }
+export const WORLD_TREE = { x: WT.x, z: WT.z, y: WT_Y, pit: PIT, mouth: { x: lane[0][0], z: lane[0][2], y: 0, yaw: Math.atan2(-(lane[2][0] - lane[0][0]), -(lane[2][2] - lane[0][2])) }, lane };
+/** The swell of the hill: seven roots under the turf. */
+function swell(x, z, h) {
+  const dx = x - WT.x, dz = z - WT.z, d = Math.hypot(dx, dz); if (d > 760) return h; const a = Math.atan2(dz, dx) + noise(x / 210, z / 210, 87) * 0.35, root = Math.pow(Math.max(0, Math.cos(a * 7)), 2) * 13 * smooth(170, 280, d) * smooth(740, 420, d);
+  return lerp(h, WT_Y - 7 * smooth(110, 210, d), Math.pow(smooth(760, 160, d), 0.9)) + root;
+}
+/** How low the hollow and the way into it bring the ground. */
+function hollow(x, z, h) {
+  const dx = x - WT.x, dz = z - WT.z, d = Math.hypot(dx, dz); if (d > 460) return h;
+  if (d < PIT.r + 5) h = lerp(PIT.floor - 5.6 * smooth(20, 14, d), h, smooth(PIT.r - 1, PIT.r + 4, d));
+  let bd = 1e9, fl = 0; for (let i = 1; i < lane.length; i++) { const p = lane[i - 1], q = lane[i], ex = q[0] - p[0], ez = q[2] - p[2], t = clamp(((x - p[0]) * ex + (z - p[2]) * ez) / (ex * ex + ez * ez), 0, 1), e = Math.hypot(x - p[0] - ex * t, z - p[2] - ez * t); if (e < bd) { bd = e; fl = p[1] + (q[1] - p[1]) * t; } }
+  return bd < LANE_W + 7 && d > PIT.r - 14 ? Math.min(h, lerp(fl, h, smooth(LANE_W, LANE_W + 5 + noise(x / 9, z / 9, 88) * 1.5, bd))) : h;
 }
 
 /* ---------------------------------------------------------------
@@ -80,9 +107,12 @@ function raw(x, z, fine) {
   // the Scar: a bowl with a lip, struck, not worn
   const sd = Math.hypot(x - 850, z + 350) + noise(x / 60, z / 60, 51) * 14;
   if (sd < SCAR_R * 1.7) { const k = sd / SCAR_R; h = lerp(h, k < 1 ? -4 + 48 * k * k * k + (k < 0.24 ? (0.24 - k) * 60 : 0) + 7 : 51 * Math.exp(-(k - 1) * 3.2) + 6, smooth(1.7, 1.05, k)); }
+  h = swell(x, z, h);
   if (fine) h += noise(x / 23, z / 23, 12) * 0.55 + noise(x / 9, z / 9, 13) * 0.12;
   return lerp(-26, h, land);
 }
+
+{ const top = raw(lane[0][0], lane[0][2], false), n = lane.length - 1; lane.forEach((c, i) => { const t = i / n; c[1] = lerp(top - 0.3 - 7 * smooth(0, 3.5, i), PIT.floor, t); }); WORLD_TREE.mouth.y = lane[0][1]; }
 
 const rivers = lineIndex(150), roads = lineIndex(26);
 /** A line through its points, bent a little by noise and evenly cut. */
@@ -103,7 +133,11 @@ export const riverLines = RIVERS.map((r, i) => ({ name: r.name, w: r.w, pts: cur
 for (const r of riverLines) for (let i = 1; i < r.pts.length; i++) addSeg(rivers, r.pts[i - 1], r.pts[i], r);
 
 function withRiver(x, z, h) {
-  for (const L of LAKE_AT) { const d = Math.hypot(x - L[1], z - L[2]); if (d < L[3] * 2.3) { const e = d / (L[3] * (1 + noise(x / 60, z / 60, 72) * 0.22)); h = Math.min(h, lerp(-5.5, Math.max(h, 1.1), smooth(0.7, 1 + Math.min(1.1, Math.max(h, 0) / 70), e))); } }
+  for (const L of LAKE_AT) {
+    const dx = x - L[1], dz = z - L[2], R2 = L[3] * 2.3; if (dx > R2 || dx < -R2 || dz > R2 || dz < -R2) continue; const d = Math.hypot(dx, dz); if (d > R2) continue;
+    const e = d / (L[3] * (1 + noise(x / 60, z / 60, 72) * 0.22)); h = Math.min(h, lerp(-5.5, Math.max(h, 1.1), smooth(0.7, 1 + Math.min(1.1, Math.max(h, 0) / 70), e)));
+    if (L[3] > 95) { const q = Math.hypot(dx - L[3] * 0.26, dz + L[3] * 0.2), r = L[3] * 0.17; if (q < r * 1.9) h = Math.max(h, 3.4 - 9 * smooth(r * 0.55, r * 1.85, q + noise(x / 11, z / 11, 90) * 4)); } // an island in every lake worth rowing on
+  }
   const n = nearest(rivers, x, z);
   if (n.d > 149) return h;
   const w = n.tag.w * (1 + noise(x / 70, z / 70, 71) * 0.3), bank = 26 + clamp(h, 0, 70) * 1.35;
@@ -170,6 +204,13 @@ for (const p of places) p.gates = roadLines.filter((r) => r.a === p.id || r.b ==
 export const roadDist = (x, z) => nearest(roads, x, z).d;
 export const riverDist = (x, z) => { const n = nearest(rivers, x, z); return n.d - (n.tag ? n.tag.w : 0); };
 
+/** The land without the railway and without the landforms, for planning the one round the other. */
+export function landHeight(x, z) {
+  let h = withRiver(x, z, raw(x, z, false)); const deep = ravine(x, z); if (deep > 0 && h > 1) h = Math.max(h - deep, Math.min(h, -1.6));
+  for (const p of places) { if (p.t === "tree") continue; const R = REACH(p), d = Math.hypot(x - p.x, z - p.z); if (d < R) h = lerp(h, p.y + (p.form ? FORM[p.form](p, d, Math.atan2(z - p.z, x - p.x), x, z) : 0), smooth(R, HOLD(p), d)); } return h;
+}
+if (rail.planRail) rail.planRail(landHeight, places);
+
 /* ---------------------------------------------------------------
    What is scattered: farms, ruins, camps, stones, and gates on the borders
    --------------------------------------------------------------- */
@@ -179,6 +220,10 @@ export const sites = [];
   // the stories, shuffled once; a realm deals its own first and then from the common pile, and starts again only when both are out
   const pile = (r) => { if (!deck[r] || !deck[r].length) { deck[r] = VIGNETTES.map((v, i) => i).filter((i) => VIGNETTES[i].in === r); for (let i = deck[r].length - 1; i > 0; i--) { const j = Math.floor(deal() * (i + 1)); [deck[r][i], deck[r][j]] = [deck[r][j], deck[r][i]]; } deck[r].sort((a, b) => !!VIGNETTES[a].chain - !!VIGNETTES[b].chain); } return deck[r]; };
   const cut = {}, line = (t, l) => { if (!cut[t]) { cut[t] = l.map((v) => [deal(), v]).sort((a, b) => a[0] - b[0]).map((v) => v[1]); } return cut[t].length ? cut[t].pop() : ""; };
+  const denCut = {}, denFor = (realm, lvl, R) => {
+    const l = DEN_AT[realm].filter((k) => DENS[k][0] <= lvl / 8 + 0.6), k = l.length ? l[Math.floor(R() * l.length)] : "slime", D = DENS[k], c = denCut[k] || (denCut[k] = { n: 0, at: Math.floor(R() * 8) }), i = c.n++;
+    return { k, cls: clamp(Math.max(D[0], Math.round((lvl - 3) / 8 + R() * 1.5 - 0.5)), 0, 5), name: `The ${D[1][(i + c.at) % D[1].length]} ${DEN_WORD[k]}`, line: D[2][(i + c.at) % D[2].length] };
+  };
   const spent = new Set(), story = (r) => { for (const k of [r, ""]) { const d = pile(k); while (d.length) { const i = d.pop(); if (!spent.has(i)) { spent.add(i); return i; } } } const left = VIGNETTES.findIndex((v, i) => !spent.has(i)); if (left >= 0) { spent.add(left); return left; } let i; do { i = pile("").pop(); } while (VIGNETTES[i].chain); return i; };
   // a gate wherever a road crosses from one realm to another
   let g = 0;
@@ -195,18 +240,21 @@ export const sites = [];
   for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) {
     const rnd = mulberry(Math.floor(hash2(i, j, SEED) * 1e9)), x = (i + 0.15 + rnd() * 0.7) * S, z = (j + 0.15 + rnd() * 0.7) * S;
     const h = withRiver(x, z, raw(x, z, false)), realm = realmAt(x, z), roll = rnd(), rd = roadDist(x, z);
-    if (h < 2.5 || used.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + (p.form ? 190 : 105))) continue;
+    if (h < 2.5 || used.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + (p.t === "tree" ? 300 : p.form ? 190 : 105))) continue;
     const slope = Math.hypot(raw(x + 20, z, false) - raw(x - 20, z, false), raw(x, z + 20, false) - raw(x, z - 20, false)) / 40;
     const id = "s" + (i + m) + "_" + (j + m), name = (l) => l[Math.floor(rnd() * l.length)];
-    let s = null;
+    let s = null; if (rail.railDist(x, z) < 45) continue;
+    const lair = mulberry(Math.floor(hash2(i, j, SEED + 31) * 1e9)), lvl = danger(x, z);
     const easy = slope < 0.26 && rd > 24 && realm !== "scar" && ravine(x, z) < 1 && ravine(x + 25, z) < 1 && ravine(x - 25, z) < 1;
-    if (!easy || roll > 0.72) { const i2 = story(realm), v = VIGNETTES[i2]; s = { t: "vista", name: v.name, line: v.text, at: v.at, story: i2, r: 7 }; }
+    const den = lair() < (realm === "scar" ? 0.5 : 0.21) && slope < 0.42 && h < 210 && rd > 45 && !places.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 260) ? denFor(realm, lvl, lair) : null;
+    if (den) s = { t: "nest", den: den.k, cls: den.cls, name: den.name, line: den.line, r: 26 + Math.round(den.cls * 3 + lair() * 5) };
+    else if (!easy || roll > 0.72) { const i2 = story(realm), v = VIGNETTES[i2]; s = { t: "vista", name: v.name, line: v.text, at: v.at, story: i2, r: 7 }; }
     else if (roll < 0.24 && realm !== "dusk" && h < 90) s = { t: "farm", name: name(FARM_NAMES) + (rnd() < 0.5 ? " Farm" : " Holding"), r: 34 };
     else if (roll < 0.42) s = { t: "ruin", name: name(RUIN_NAMES), r: 26 };
     else if (roll < 0.6) s = { t: "camp", name: name(CAMP_NAMES) + " Camp", r: 22 };
     else s = { t: "stones", name: "Standing Stones", r: 16, line: "" };
     if (!s) continue;
-    if (s.t !== "vista") s.line = line(s.t, { farm: FARM_LINES, ruin: RUIN_LINES, camp: CAMP_LINES, stones: CIRCLE_LINES }[s.t]);
+    if (s.t !== "vista" && s.t !== "nest") s.line = line(s.t, { farm: FARM_LINES, ruin: RUIN_LINES, camp: CAMP_LINES, stones: CIRCLE_LINES }[s.t]);
     Object.assign(s, { id, x, z, y: h - (s.t === "vista" ? ravine(x, z) : 0), realm, seed: Math.floor(rnd() * 1e9), yaw: rnd() * 6.283 });
     sites.push(s); used.push(s);
   }
@@ -228,21 +276,51 @@ export const lands = LAKE_AT.map(([id, x, z, r]) => ({ id: "l_" + x, t: "lake", 
 RANGES.forEach((q, i) => { let best = null, bh = -1; for (const p of q.line) { const h = raw(p[0], p[1], false); if (h > bh) { bh = h; best = p; } } lands.push({ id: "p_" + i, t: "peak", name: PEAKS[i % PEAKS.length], line: PEAK_LINES[i % PEAK_LINES.length] + " (" + q.name + ")", x: best[0], z: best[1], r: 90 }); });
 { let n = 0; for (let j = -13; j <= 13; j++) for (let i = -13; i <= 13; i++) { const x = i * 410 + 60, z = j * 410 - 40; if (ravine(x, z) > 14 && raw(x, z, false) > 12 && !lands.some((l) => l.t === "ravine" && Math.hypot(l.x - x, l.z - z) < 900)) { lands.push({ id: "r_" + n, t: "ravine", name: RAVINES[n % RAVINES.length], line: RAVINE_LINES[n % RAVINE_LINES.length], x, z, r: 85 }); n++; } } }
 const flat = new Map(), FB = 256;
-for (const p of everywhere) { const r = Math.max(p.r * 1.85, REACH(p)) + 20; for (let i = Math.floor((p.x - r) / FB); i <= Math.floor((p.x + r) / FB); i++) for (let j = Math.floor((p.z - r) / FB); j <= Math.floor((p.z + r) / FB); j++) { const k = i * 4096 + j; let l = flat.get(k); if (!l) flat.set(k, (l = [])); l.push(p); } }
+function put(p) { const r = Math.max(p.r * 1.85, REACH(p)) + 20; for (let i = Math.floor((p.x - r) / FB); i <= Math.floor((p.x + r) / FB); i++) for (let j = Math.floor((p.z - r) / FB); j <= Math.floor((p.z + r) / FB); j++) { const k = i * 4096 + j; let l = flat.get(k); if (!l) flat.set(k, (l = [])); l.push(p); } }
+for (const p of everywhere) put(p);
 export const nearPlaces = (x, z) => flat.get(Math.floor(x / FB) * 4096 + Math.floor(z / FB)) || [];
+
+/* ---------------------------------------------------------------
+   Landforms: something in every square of the map (forms.js)
+   --------------------------------------------------------------- */
+const forms = new Map(), plain = (x, z) => withRiver(x, z, raw(x, z, false));
+const draw = (deal, R) => { let t = 0; for (const k in deal) t += deal[k]; t *= R(); for (const k in deal) if ((t -= deal[k]) < 0) return k; };
+/** Nothing of ours within r of here: no town, no site, no road, no track. */
+function clear(x, z, r) {
+  for (const p of nearPlaces(x, z)) if (Math.hypot(p.x - x, p.z - z) < (p.t === "tree" ? 470 : p.form ? REACH(p) : p.t === "vista" ? 9 : p.r * 1.45 + 4) + r) return false;
+  for (let i = 0; i < 9; i++) { const u = x + (i ? Math.cos(i * 0.785) * r : 0), v = z + (i ? Math.sin(i * 0.785) * r : 0); if (roadDist(u, v) < 7 || r > 24 && rail.railDist(u, v) < 45 || rail.railDist(u, v) < 9) return false; } return true;
+}
+function formOf(i, j) {
+  const key = i * 4096 + j; let f = forms.get(key); if (f !== undefined) return f; f = null; const R = mulberry(Math.floor(hash2(i, j, SEED + 57) * 1e9));
+  for (let n = 0; n < 7 && !f; n++) {
+    const m = n < 5 ? 34 : 18, x = (i + 0.5) * CELL + (R() - 0.5) * (CELL - m * 2), z = (j + 0.5) * CELL + (R() - 0.5) * (CELL - m * 2), y = plain(x, z), a = R() * 6.283, q = R(), realm = realmAt(x, z), k = draw(n > 4 ? TIGHT : y > 105 ? HIGH : y < 3.4 ? SHORE : DEAL[realm], R), S = SIZE[k], room = Math.min(x - i * CELL, (i + 1) * CELL - x, z - j * CELL, (j + 1) * CELL - z), r = Math.min(room, S[0] + (S[1] - S[0]) * q);
+    if (y < S[3] || y > 230 || r < S[0] * 0.8 || !clear(x, z, r)) continue;
+    let lo = y, hi = y, torn = false; for (let b = 0; b < 8; b++) { const u = x + Math.cos(b * 0.785) * r, v = z + Math.sin(b * 0.785) * r, h = plain(u, v); lo = Math.min(lo, h); hi = Math.max(hi, h); torn = torn || ravine(u, v) > 1.5; } if (hi - lo > S[2] || lo < S[3] * 0.5 || torn || ravine(x, z) > 1.5) continue;
+    f = { k, x, z, r, a, q, y, realm, s: Math.floor(R() * 1e9), list: null };
+  }
+  forms.set(key, f); return f;
+}
+/** The landform this point is in, or null. */
+export function formAt(x, z) { const f = formOf(Math.floor(x / CELL), Math.floor(z / CELL)); return f && Math.hypot(x - f.x, z - f.z) < f.r ? f : null; }
+/** Metres to the edge of the nearest one. */
+export function featNear(x, z) { let d = 1e9; const i = Math.floor(x / CELL), j = Math.floor(z / CELL); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const f = formOf(i + u, j + v); if (f) d = Math.min(d, Math.max(0, Math.hypot(x - f.x, z - f.z) - f.r)); } return d; }
+const fits = (x, z) => roadDist(x, z) > 4.5 && rail.railDist(x, z) > 7;
 
 /* ---------------------------------------------------------------
    The answer
    --------------------------------------------------------------- */
-export function height(x, z) {
+export function height(x, z) { return hollow(x, z, surface(x, z)); }
+/** The same with the World Tree's hollow roofed over: what is seen of it from outside. */
+export function surface(x, z) {
   let h = raw(x, z, true); const deep = ravine(x, z);
   const l = flat.get(Math.floor(x / FB) * 4096 + Math.floor(z / FB));
   let level = 0, y = 0;
-  if (l) for (const p of l) { if (p.t === "vista") continue; const d = Math.hypot(x - p.x, z - p.z); if (d > REACH(p)) continue; const k = smooth(REACH(p), HOLD(p), d); if (k > level) { level = k; y = p.y + noise(x / 31, z / 31, 14) * (p.t === "city" ? 0.1 : 0.35) + (p.form ? FORM[p.form](p, d, Math.atan2(z - p.z, x - p.x), x, z) : 0); } }
+  if (l) for (const p of l) { if (p.t === "vista" || p.t === "tree" || p.t === "fall") continue; const d = Math.hypot(x - p.x, z - p.z); if (d > REACH(p)) continue; const k = smooth(REACH(p), HOLD(p), d); if (k > level) { level = k; y = p.y + noise(x / 31, z / 31, 14) * (p.t === "city" ? 0.1 : 0.35) + (p.form ? FORM[p.form](p, d, Math.atan2(z - p.z, x - p.x), x, z) : 0); } }
   const rd = nearest(roads, x, z).d;
   if (rd < 15 && level < 1) h = lerp(raw(x, z, false) - 0.12, h, smooth(3, 15, rd));
   h = withRiver(x, z, h) ; if (deep > 0 && h > 1) h = Math.max(h - deep, Math.min(h, -1.6 + noise(x / 14, z / 14, 86) * 1.2));
-  return level > 0 ? lerp(h, y, level) : h;
+  if (level > 0) h = lerp(h, y, level); else { const f = formAt(x, z); if (f) h = bend(f, x, z, h); }
+  return rail.railShape(x, z, h);
 }
 
 const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -272,19 +350,27 @@ export function ground(x, z, h, ny) {
   const l = flat.get(Math.floor(x / FB) * 4096 + Math.floor(z / FB));
   let town = 0;
   if (l) for (const p of l) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r * 1.25) { const k = smooth(p.r * 1.25, p.r, d); tree *= 1 - k; if (p.t === "city" || p.t === "town" || p.t === "village" || p.t === "abandoned" || p.t === "shrine") { const u = smooth(p.r * 1.04, p.r * 0.9, d) * (p.t === "city" ? 0.95 : p.t === "town" ? 0.6 : 0.25) * (0.7 + 0.3 * n2 + (p.t === "city" ? 0.2 : 0)); town = Math.max(town, clamp(u, 0, 1)); c = mix3(c, p.t === "city" ? [0.7, 0.67, 0.62] : [0.62, 0.53, 0.38], clamp(u * (p.t === "city" ? 2 : 1), 0, 1) * (p.t === "city" ? 0.97 : 0.85)); g *= 1 - clamp(u * 1.3, 0, 1); } if (p.form === "canals" || p.form === "sky" || p.form === "stilts") { town = 0; } if (p.t === "camp") { const u = smooth(p.r * 0.7, p.r * 0.3, d); c = mix3(c, soil, u * 0.8); g *= 1 - u; } } }
-  return { realm: REALM_IDS[at], c, grass: clamp(g, 0, 1), tree: clamp(tree, 0, 1), fuel: fuel * clamp(g + tree * 0.5, 0, 1), town, road, rock: steep, sand: shore, snow };
+  const o = { realm: REALM_IDS[at], c, grass: clamp(g, 0, 1), tree: clamp(tree, 0, 1), fuel: 0, town, road, rock: steep, sand: shore, snow };
+  const f = town < 0.05 && formAt(x, z); if (f) tint(f, x, z, h, o);
+  const wx = x - WT.x, wz = z - WT.z, wd = wx * wx + wz * wz; // the World Tree drinks what falls near it, and nothing grows on the stairs
+  if (wd < 220900) { o.tree *= smooth(130, 260, Math.sqrt(wd)); if (h < surface(x, z) - 1.5) { o.tree = o.grass = 0; o.rock = Math.max(o.rock, 0.3); o.c = mix3(o.c, [0.3, 0.25, 0.22], 0.6); } }
+  const rl = rail.railDist(x, z); if (rl < 9) { o.tree = 0; const k = smooth(4.2, 2.8, rl); o.grass *= 1 - k; o.c = mix3(o.c, [0.5, 0.47, 0.44], k); o.road = Math.max(o.road, k * 0.8); o.rock *= 1 - k; }
+  o.fuel = o.fuel || fuel * clamp(o.grass + o.tree * 0.5, 0, 1); return o;
 }
 /** What stands on a chunk of 64 m: [kind, x, z, size, turn, tone]. The same list near and far. */
-export function flora(cx, cz) {
+export function flora(cx, cz, big) {
   const rnd = mulberry(Math.floor(hash2(cx, cz, SEED + 3) * 1e9)), out = [], x0 = cx * CHUNK, z0 = cz * CHUNK, n = 8, step = CHUNK / n;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = x0 + (i + rnd()) * step, z = z0 + (j + rnd()) * step, a = rnd(), b = rnd(), s = rnd(), h = height(x, z);
+    const x = x0 + (i + rnd()) * step, z = z0 + (j + rnd()) * step, a = rnd(), b = rnd(), s = rnd(); if (big && a > 0.806 && (a < 0.865 || a > 0.87 && s <= 0.55)) continue; let h = big ? 0 : height(x, z), hx, hz;
+    if (big) { hx = height(x + 1, z); hz = height(x, z + 1); h = height(x, z); hx -= h; hz -= h; }
     if (h < 0.7) { if (h > -0.9 && a < 0.3) out.push(["reed", x, z, 0.7 + s * 0.6, b * 6.28, s, h]); continue; }
-    const hx = height(x + 1, z) - h, hz = height(x, z + 1) - h, ny = 1 / Math.hypot(hx, 1, hz), g = ground(x, z, h, ny), kinds = REALMS[g.realm].trees;
+    if (!big) { hx = height(x + 1, z) - h; hz = height(x, z + 1) - h; } const ny = 1 / Math.hypot(hx, 1, hz), g = ground(x, z, h, ny), kinds = REALMS[g.realm].trees;
     if (a < g.tree * 0.8 + g.grass * 0.006) out.push([g.realm !== "dusk" && h > 105 ? "pine" : kinds[Math.floor(b * kinds.length)], x, z, 0.75 + s * 0.65, b * 40, s, h]);
     else if (a > 0.985 - g.rock * 0.12 && g.town < 0.2 && g.road < 0.1) out.push([s > 0.55 ? "boulder" : "rock", x, z, 0.6 + s * 0.9, b * 6.28, s, h]);
     else if (a > 0.86 && g.grass > 0.5) out.push([b < 0.45 ? "bush" : g.tree > 0.3 ? "fern" : "flower", x, z, 0.7 + s * 0.6, b * 40, s, h]);
+    else if (a > 0.8 && a < 0.836 && g.town < 0.2 && g.road < 0.1 && g.rock < 0.5) out.push([g.tree > 0.25 ? (b < 0.4 ? "stump" : b < 0.7 ? "fungi" : "log") : g.sand > 0.4 ? "bone" : b < 0.5 ? "fungi" : "pebbles", x, z, (g.tree > 0.25 && b >= 0.7 ? 0.45 : 0.7) + s * 0.4, b * 40, s, h]);
   }
+  for (let i = Math.floor(x0 / CELL); i <= Math.floor((x0 + CHUNK - 0.01) / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor((z0 + CHUNK - 0.01) / CELL); j++) { const f = formOf(i, j); if (f) for (const p of stand(f, surface, fits)) if (p[1] >= x0 && p[1] < x0 + CHUNK && p[2] >= z0 && p[2] < z0 + CHUNK) out.push(p); }
   return out;
 }
 /** How dangerous it is here: a level. Rises away from towns and from the Hearthlands. */
@@ -300,3 +386,7 @@ export function safety(x, z) {
   for (const p of nearPlaces(x, z)) if (p.t === "city" || p.t === "town" || p.t === "village" || p.t === "gate" || p.t === "farm") s = Math.max(s, smooth(p.r * 1.6 + 18, p.r * 1.1, Math.hypot(x - p.x, z - p.z)));
   return s;
 }
+
+/* The best of the landforms have names, one to a square kilometre or so; and where the ravines are deepest, water goes over the edge. */
+{ const seen = {}; let n = 0; for (let j = -6; j < 6; j++) for (let i = -6; i < 6; i++) { let best = null; for (let q = 0; q < 6; q++) { const f = formOf(i * 7 + (q * 3 + j + 12) % 7, j * 7 + (q * 5 + i + 12) % 7); if (f && TITLES[f.k] && (!best || (seen[f.k] || 0) < (seen[best.k] || 0))) best = f; } if (!best || (seen[best.k] || 0) >= 4) continue; const c = seen[best.k] = (seen[best.k] || 0) + 1, T = TITLES[best.k]; lands.push({ id: "f_" + n, t: "form", form: best.k, name: OWNERS[(n * 7 + c) % OWNERS.length] + " " + T[0], line: T[1], x: best.x, z: best.z, r: best.r }); n++; } }
+export const falls = []; { let n = 0; for (const l of lands) if (l.t === "ravine" && n < FALLS.length) { let best = null, bd = 9; for (let k = 0; k < 240; k++) { const a = k * 2.4, d = 10 + k * 0.7, x = l.x + Math.cos(a) * d, z = l.z + Math.sin(a) * d, h = surface(x, z); if (h < 6 || roadDist(x, z) < 24 || rail.railDist(x, z) < 30) continue; for (let b = 0; b < 8; b++) { const c = b * 0.785, e = h - surface(x + Math.cos(c) * 9, z + Math.sin(c) * 9); if (e > bd) { bd = e; best = { x, z, y: h, a: c, h: e }; } } } if (best) { const s = { id: "w_" + n, t: "fall", name: FALLS[n][0], line: FALLS[n][1], x: best.x, z: best.z, y: best.y, r: 9, realm: realmAt(best.x, best.z), seed: 77 + n, a: best.a, drop: best.h }; n++; falls.push(s); sites.push(s); siteById[s.id] = s; everywhere.push(s); put(s); } } }

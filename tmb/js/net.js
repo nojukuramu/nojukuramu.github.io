@@ -101,6 +101,10 @@ function herded(m) {
 /** On a guest, a creature's copy cannot hurt you: the host sends what really landed. Burning you do yourself. */
 function guard(me) { if (me.netGuard) return; me.netGuard = me.hurt; me.hurt = (v, k, from, info) => (S.net.role === "guest" && from && from.kind === "foe" && !from.mine && !honest && !(info && info.tick) ? 0 : me.netGuard(v, k, from, info)); }
 
+/* A den is run by the host; a guest only asks (stop that hole, open that cage) and is told how it stands (nests.js). */
+on("denSay", (m) => { if (link) send(Object.assign({ t: "den" }, m)); });
+const cleanDen = (m) => { const o = { id: text(m.id, 24) }; for (const k of ["st", "c", "sh", "fr", "hole", "cage"]) if (m[k] != null) o[k] = num(m[k], 0, 65535) | 0; if (o.st > 3) o.st = 0; if (o.c > 5) o.c = 5; return o; };
+
 /* ---------------------------------------------------------------
    The sky
    --------------------------------------------------------------- */
@@ -121,7 +125,7 @@ export function host() {
     }
     if (!f || f.link !== l) return; if (m.t === "bye") { byLink.delete(l.id); part(f.pid); send({ t: "gone", i: f.pid }); setTimeout(() => h.kick(l.id), 200); return; }
     if (["s", "g", "cast", "arrow"].includes(m.t)) { if (m.t === "s") f.last = m.s; send(Object.assign({}, m, { i: f.pid }), f.pid); return hear(f, m); }
-    if (m.t === "claim") { const b = foeBy(m.n); if (!b || b.dead) return; (b.hitBy = b.hitBy || new Set()).add(f.pid); const s = arr(m.s, 4); if (!m.m) { b.st.burn = Math.max(b.st.burn, num(s[0], 0, 12)); b.st.frozen = Math.max(b.st.frozen, num(s[1], 0, 4)); b.st.stun = Math.max(b.st.stun, num(s[2], 0, 2)); b.st.root = Math.max(b.st.root, num(s[3], 0, 6)); } honest = true; try { b.hurt(num(m.v, 0, 1e6), text(m.k, 8), f, { crit: !!m.x, tick: !!m.i, magic: !!m.m }); } finally { honest = false; } } else if (m.t === "need") f.known && f.known.delete(m.n); else if (m.t === "wake") { const b = foeBy(m.n); if (b && b.asleep) { foes.wake(b.el); b.aggro = f; } }
+    if (m.t === "den") return emit("denHeard", cleanDen(m), f); if (m.t === "claim") { const b = foeBy(m.n); if (!b || b.dead) return; (b.hitBy = b.hitBy || new Set()).add(f.pid); const s = arr(m.s, 4); if (!m.m) { b.st.burn = Math.max(b.st.burn, num(s[0], 0, 12)); b.st.frozen = Math.max(b.st.frozen, num(s[1], 0, 4)); b.st.stun = Math.max(b.st.stun, num(s[2], 0, 2)); b.st.root = Math.max(b.st.root, num(s[3], 0, 6)); } honest = true; try { b.hurt(num(m.v, 0, 1e6), text(m.k, 8), f, { crit: !!m.x, tick: !!m.i, magic: !!m.m }); } finally { honest = false; } } else if (m.t === "need") f.known && f.known.delete(m.n); else if (m.t === "wake") { const b = foeBy(m.n); if (b && b.asleep) { foes.wake(b.el); b.aggro = f; } }
   });
   h.on("guest-close", (l) => { const id = byLink.get(l.id), f = friends.get(id); if (!f || f.link !== l) return; f.away = true; f.link = null; changed(); f.timer = setTimeout(() => { if (friends.get(id) === f && f.away) { part(id); send({ t: "gone", i: id }); } }, GRACE); });
   h.on("code-taken", () => { if (link !== h || friends.size) return; leave(true); host(); emit("say", "That code was in use. The new one is " + code + "."); }); changed(); return code;
@@ -136,7 +140,7 @@ export function join(c) {
     g.on("message", (m) => {
       if (link !== g || !m || typeof m !== "object") return; if (m.t === "deny") { const why = { version: "You have different versions. Update both, then try again.", full: "They already have three friends with them.", away: "They have not opened their journey yet." }[m.why] || "They could not take you."; if (in_) goSolo(why); else fail(why); return; }
       if (m.t === "welcome") { clearTimeout(wait); const first = !in_; in_ = true; myId = num(m.me, 2, 1e6, 2); if (first) foes.clearAll(); S.net.role = "guest"; state = "open"; for (const id of [...friends.keys()]) part(id, true); for (const b of S.foes.slice()) if (!b.mine) foes.remove(b); sky(m.w, true); for (const q of arr(m.who, 4)) if (q && q.id !== myId) befriend(num(q.id, 1, 1e6), q.h || {}); changed(); if (first) { emit("say", "You are walking with " + [...friends.values()].map((f) => f.name).join(" and ") + "."); resolve(status()); } return; } if (!in_) return;
-      if (m.t === "friend") { befriend(num(m.i, 1, 1e6), m.h || {}); return; } if (m.t === "gone") return part(m.i); if (m.t === "bye") return goSolo("Your host has gone. You are where you were."); if (m.t === "sky") return sky(m.w); if (m.t === "foes") return herded(m);
+      if (m.t === "friend") { befriend(num(m.i, 1, 1e6), m.h || {}); return; } if (m.t === "gone") return part(m.i); if (m.t === "bye") return goSolo("Your host has gone. You are where you were."); if (m.t === "sky") return sky(m.w); if (m.t === "den") return emit("denHeard", cleanDen(m)); if (m.t === "foes") return herded(m);
       if (m.t === "hurt" && S.me) { honest = true; try { S.me.hurt(num(m.v, 0, 1e6), text(m.k, 8), foeBy(m.n), { magic: !!m.m }); } finally { honest = false; } return; } if (m.t === "shove" && S.me) { const d = arr(m.d, 3); return S.me.shove(num(d[0], -20, 20), num(d[1], -20, 20), num(d[2], -20, 20)); }
       if (m.t === "slain") { const b = foeBy(m.n); if (!b || b.dead) return; b.hp = 0; b.dead = true; b.deadT = 0; if (m.mine) b.die(S.me); else b.move = null; return; } if (m.t === "fcast") { const b = foeBy(m.n), N = cleanNode(m.N, 0); if (b && N) { N.when = null; par.run(N, cleanCtx(m.c, b)); } return; } if (m.t === "farrow") { const b = foeBy(m.n); if (b) fly(b, [b.x, b.y + 1.35, b.z], arr(m.p, 3).map(P), 42); return; }
       const f = friends.get(m.i == null ? 1 : m.i); if (f) hear(f, m);

@@ -61,6 +61,8 @@ export const PLACES = [
   { id: "b_l", t: "shrine", el: "l", name: "The Unlit Altar", x: 4180, z: -1960, r: 46, line: "The Dawn Blade gives no light at all. The Vigil would rather you did not mention it." },
   { id: "b_d", t: "shrine", el: "d", name: "The Mouth", x: -3020, z: 3180, r: 46, line: "The Dusk Blade. The hollow stand round it in rows, and face it, and do not move." },
   { id: "scar", t: "scar", name: "The Scar", x: 850, z: -350, r: 90, line: "Where the sky was let in." },
+  // seen from everywhere: geo.js raises the hill and hollows it out, tree.js grows the rest
+  { id: "worldtree", t: "tree", name: "The World Tree", sub: "The One That Was Here First", x: 2060, z: 1120, r: 170, line: "Every map of Aurel is drawn with it in the middle. The land is not that shape. The tree insists." },
   // odds and ends
   { id: "t_ashgrove", t: "tower", name: "Ashgrove Tower", x: -2380, z: 1780, r: 26, line: "A scholar lived here until the argument." },
   { id: "t_gull", t: "tower", name: "The Gull Light", x: 4180, z: 1960, r: 26, line: "It still turns. There is no longer a mechanism." },

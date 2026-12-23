@@ -3,14 +3,14 @@
  * Asked for by terrain.js and answered in a worker (worker.js), so walking never waits for a hill to be
  * worked out; where workers are refused, terrain.js calls these itself, a piece at a time. Pure. */
 
-import { height, ground, flora, CHUNK, HALF } from "./geo.js";
+import { height, surface, ground, flora, CHUNK, HALF } from "./geo.js";
 
 export const NEAR_N = 32, MID = 256, MID_N = 32;
 
 /** A square of ground: (n+1)² vertices and a skirt round the edge, hung down to hide the seam with the next size. */
 function sheet(x0, z0, size, n, skirt, rich) {
   const m = n + 3, step = size / n, H = new Float32Array(m * m);
-  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) H[j * m + i] = height(x0 + (i - 1) * step, z0 + (j - 1) * step);
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) H[j * m + i] = (rich ? height : surface)(x0 + (i - 1) * step, z0 + (j - 1) * step);
   const pos = new Float32Array(m * m * 3), nor = new Float32Array(m * m * 3), col = new Float32Array(m * m * 3), spl = new Uint8Array(m * m * 4), spl2 = new Uint8Array(m * m * 2), tex = rich ? new Float32Array(n * n * 4) : null, fuel = rich ? new Uint8Array(n * n) : null;
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
     const ci = Math.max(1, Math.min(m - 2, i)), cj = Math.max(1, Math.min(m - 2, j)), k = j * m + i, c = cj * m + ci, x = x0 + (ci - 1) * step, z = z0 + (cj - 1) * step, h = H[c];
@@ -46,11 +46,13 @@ export function nearTile(cx, cz) {
 }
 export function midTile(tx, tz) {
   const s = sheet(tx * MID, tz * MID, MID, MID_N, 9, false), k = MID / CHUNK, out = [];
-  for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) for (const f of flora(tx * k + i, tz * k + j)) if (TREES.has(f[0]) || f[0] === "boulder") out.push(f);
+  for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) for (const f of flora(tx * k + i, tz * k + j, true)) if (TREES.has(f[0]) || BIG.has(f[0])) out.push(f);
   return { pos: s.pos, nor: s.nor, col: s.col, spl: s.spl, spl2: s.spl2, flora: out };
 }
 export const FAR_N = 150;
 export function farTile() { const s = sheet(-HALF * 1.06, -HALF * 1.06, HALF * 2.12, FAR_N, 0, false); return { pos: s.pos, nor: s.nor, col: s.col, spl: s.spl, spl2: s.spl2 }; }
+/** Landform pieces big enough to see from the next hill. */
+export const BIG = new Set(["boulder", "hoodoo", "arch", "column", "crystal", "shroom", "snag", "log", "hedge", "wall", "slab", "rib", "skull", "cane", "cairn", "rubble"]);
 export const TREES = new Set(["oak", "round", "birch", "willow", "pine", "gold", "dead", "dark"]);
 
 export const JOBS = { near: nearTile, mid: midTile, far: farTile };

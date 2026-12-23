@@ -259,7 +259,8 @@ const MAKE = {
   stones(S, p, rnd) { stones(S, p.x, p.z, 7.5, 7, 3.4, rnd, 0x8fd8ff); S.go(p.x, p.z, 0); S.spot("book", 0, 0, 0, { lore: "stones", line: p.line }); S.g.on(L.rubble).cyl(0, -0.3, 0, 0.9, 0.5, 0.75, STONE, 9); thing(S, "stone", 5, 4); thing(S, "stone", -4, 5); },
   gate(S, p, rnd) { S.go(p.x, p.z, p.yaw); const c = mixc(S.R.wall, STONE, 0.6); for (const s of [-1, 1]) { S.go(p.x, p.z, p.yaw); const [x, z] = S.world(s * 6.4, 0); tower(S, x, z, 2.3, 7.5, S.R.roof, c); S.go(p.x, p.z, p.yaw); S.box(s * 12 - 4, -2.5, -0.8, s * 12 + 4, 4.4, 0.8, c, L.ashlar, true); crenel(S, s * 12 - 4, s * 12 + 4, 4.4, 0.3, 0.8, c); } S.box(-4.6, 5.4, -1, 4.6, 7.4, 1, c, L.ashlar, true, 0, "B"); banner(S, 0, 7, 1.02, 1.5, 2.8, REALMS[p.a].roof, REALMS[p.a].el); banner(S, 0, 7, -1.02, 1.5, 2.8, REALMS[p.b].roof, REALMS[p.b].el, true); S.spot("toll", 2.6, 2.6, 0, { a: p.a, b: p.b }).spot("guard", -3, -2.4, Math.PI); lampPost(S, p.x + Math.cos(p.yaw) * 4 + 1, p.z + 5); fire(S, S.world(9, 5)[0], S.world(9, 5)[1]); }
 };
-export function buildPlace(p, H) { const S = new Site(p, H); (CITY[p.form] || (p.t === "vista" ? VISTA : MAKE[p.t]))(S, p, mulberry(p.seed || hashStr(p.id)), H); return S.done(); }
+const NOTHING = () => {}; // put up elsewhere: the World Tree is tree.js
+export function buildPlace(p, H) { const S = new Site(p, H); (CITY[p.form] || (p.t === "vista" ? VISTA : MAKE[p.t] || NOTHING))(S, p, mulberry(p.seed || hashStr(p.id)), H); return S.done(); }
 
 /** A bridge: a stone back over the water, wide enough for a cart and an argument. */
 export function buildBridge(b, H) {
