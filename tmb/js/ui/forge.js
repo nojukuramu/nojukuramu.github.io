@@ -32,7 +32,9 @@ function read(p, strokes) {
 }
 /** A ring at once, if that is what one stroke is. */
 function asRing(s, min) { const r = ringOf(s, min); if (!r) return null; if (r.closed) return { k: "ring", x: r.x, y: r.y, r: clamp(r.r, 0.05, 1.1), q: r.q }; return r.r > 0.3 && r.gap < 1.3 ? "open" : null; }
-const far = (g, s) => { const b = bounds(g); return Math.max(b.x0 - s[0], s[0] - b.x1, b.y0 - s[1], s[1] - b.y1) > b.size * 0.45 + 0.05; };
+/* Is this stroke the start of another mark? When it begins well away from the last one; or anywhere outside it, if the last
+   was a single closed shape, which is finished whatever the clock says: people draw a triangle and an arrow in one breath. */
+const far = (g, s) => { const b = bounds(g), o = Math.max(b.x0 - s[0], s[0] - b.x1, b.y0 - s[1], s[1] - b.y1), q = g[0], shut = g.length === 1 && q.length > 3 && dist(q[0], q[q.length - 1]) < b.size * 0.25; return o > (shut ? 0.03 : b.size * 0.45 + 0.05); };
 
 function put(m, strokes) { settle.set(m, { t: now(), strokes }); page.marks.push(m); }
 function flush() {
@@ -64,7 +66,7 @@ const box = (m) => { if (m.k === "ring") return { x: m.x, y: m.y, s: m.r }; if (
 const deep = { f: "#c4400f", w: "#1769b5", a: "#1c8a68", e: "#8a6220", l: "#b5860a", d: "#6236b8" };
 function frame() {
   raf = 0; if (!shown) return; raf = requestAnimationFrame(frame); if (!cv.isConnected || !page) return; const t = now(), x = cx, r = cv.clientWidth, d = Math.min(devicePixelRatio || 1, 2), W = Math.round(r * d); if (W && cv.width !== W) cv.width = cv.height = W;
-  if (pend.length && !ink && t - pendT > IDLE) flush();
+  if (pend.length && !ink && t - pendT > IDLE) { flush(); if (!page) return; }   // the lesson ends the moment its last mark is read
   const w = cv.width * 0.0105; x.clearRect(0, 0, cv.width, cv.width); x.lineCap = x.lineJoin = "round";
   // the page's own faint geometry: where you aim is up
   x.strokeStyle = "rgba(120,84,40,.16)"; x.lineWidth = w * 0.25; line(x, [[0, -1], [0, 1]]); line(x, [[-1, 0], [1, 0]]); x.beginPath(); x.arc(X(0), X(0), K() * 0.5, 0, TAU); x.stroke(); line(x, [[-0.03, -0.96], [0, -1.01], [0.03, -0.96]]);

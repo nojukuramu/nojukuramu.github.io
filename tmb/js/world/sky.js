@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { scene, sun, hemi, Q, viewFar, followSun, GRADE } from "../gfx.js";
 import { U, AIR, NOISE_GLSL, airUniforms } from "../paint.js";
 import { S, on, emit } from "../state.js";
-import { groundTex, TEX } from "./terrain.js";
+import { groundTex, TEX, height } from "./terrain.js";
 import { clamp, damp, smooth } from "../util.js";
 import { realmAt } from "./geo.js";
 
@@ -36,7 +36,7 @@ export function init() {
         if (uNight > 0.05 && d.y > 0.0) { vec3 q = floor(d * 170.0), r = fract(d * 170.0) - 0.5; float n = h21(q.xy + q.z * 17.3); float st = step(0.9965, n) * smoothstep(0.32, 0.0, length(r)); float mw = smoothstep(0.35, 0.0, abs(dot(d, normalize(vec3(0.6, 0.25, -0.75))) + (vn(d.xz * 6.0) - 0.5) * 0.15)); c += (vec3(0.9, 0.95, 1.0) * st * (0.6 + 0.6 * sin(uTime * 2.0 + n * 900.0)) * 2.2 + vec3(0.2, 0.24, 0.42) * mw * (0.4 + 0.7 * vn(d.xz * 14.0))) * uNight * smoothstep(0.0, 0.25, y); }
         vec3 lit = mix(sunCol * 1.0, vec3(1.0), 0.45) * mix(1.12, 0.34, uNight), dim = mix(shadeCol, hor, 0.45) * mix(1.0, 0.75, uNight);
         if (cloud > 0.01 && d.y > 0.02) { vec2 p = d.xz / (d.y + 0.16) * 0.95 + uTime * vec2(0.0035, 0.0018); float n = f4(p * 1.4), t = 0.72 - cloud * 0.42; float a = smoothstep(t, t + 0.13, n); if (a > 0.01) { float n2 = f4((p + sunDir.xz * 0.12) * 1.4); float sh = smoothstep(-0.12, 0.14, n - n2 + 0.04); vec3 cc = mix(dim, lit, sh * (1.0 - cloud * 0.5)); cc += glowCol * pow(s, 8.0) * 0.5 * sunUp; c = mix(c, cc, a * smoothstep(0.02, 0.2, d.y) * 0.94); } }
-        if (heap > 1.5 && d.y > -0.02 && d.y < 0.42) { float az = atan(d.z, d.x); vec2 p = vec2(az * 3.2 + uTime * 0.0016, d.y * 5.2); float base = 0.25 + 0.62 * vn(vec2(az * 1.35 + 3.0, 1.7)) * vn(vec2(az * 0.6, 8.1)) * 1.9; float puff = f4(p * vec2(2.0, 2.4) + 11.0) + 0.3 * f4(p * 6.0); float hgt = d.y / 0.42; float a = smoothstep(0.0, 0.07, base * (0.45 + puff * 0.75) - hgt - 0.1); float n2 = f4((p + vec2(0.05, 0.16)) * vec2(2.0, 2.4) + 11.0) + 0.3 * f4((p + vec2(0.05, 0.12)) * 6.0); float sh = smoothstep(-0.16, 0.2, puff - n2 + hgt * 0.25); vec3 cc = mix(mix(dim, hor, 0.35), lit, sh); c = mix(c, cc, a * smoothstep(-0.02, 0.07, d.y) * (0.92 - cloud * 0.3)); }
+        if (heap > 1.5 && d.y > -0.02 && d.y < 0.42) { float az = abs(atan(d.z, d.x)); vec2 p = vec2(az * 3.2 + uTime * 0.0016, d.y * 5.2); float base = 0.25 + 0.62 * vn(vec2(az * 1.35 + 3.0, 1.7)) * vn(vec2(az * 0.6, 8.1)) * 1.9; float puff = f4(p * vec2(2.0, 2.4) + 11.0) + 0.3 * f4(p * 6.0); float hgt = d.y / 0.42; float a = smoothstep(0.0, 0.07, base * (0.45 + puff * 0.75) - hgt - 0.1); float n2 = f4((p + vec2(0.05, 0.16)) * vec2(2.0, 2.4) + 11.0) + 0.3 * f4((p + vec2(0.05, 0.12)) * 6.0); float sh = smoothstep(-0.16, 0.2, puff - n2 + hgt * 0.25); vec3 cc = mix(mix(dim, hor, 0.35), lit, sh); c = mix(c, cc, a * smoothstep(-0.02, 0.07, d.y) * (0.92 - cloud * 0.3)); }
         c = mix(c, mix(hor, glowCol, 0.55 * s * s * s), smoothstep(0.09, -0.02, d.y)); c += flash * vec3(0.5, 0.55, 0.8);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
@@ -96,7 +96,7 @@ export function update(dt, x, y, z, fixed) {
   sunVec.set(az * 0.92, Math.max(0.2, e) * 0.95, 0.42).normalize(); U.sunDir.value.copy(sunVec); dome.material.uniforms.moon.value.set(0.45 * 0.92, 0.665, 0.42).normalize(); dome.material.uniforms.sunUp.value = 1 - smooth(0.2, 0.55, night);
   const dip = 1 - 0.85 * smooth(0.25, 0.5, night) * (1 - smooth(0.5, 0.75, night));
   sun.color.copy(now.sun); sun.intensity = now.k * (1 - m * 0.62) * dip; hemi.color.copy(now.shade).lerp(now.hor, 0.25); hemi.groundColor.copy(now.shade).lerp(GROUND, 0.55); hemi.intensity = now.s * 1.25 * (1 + m * 0.12) + w.flash * 3;
-  U.night.value = night; U.sunCol.value.copy(now.sun).multiplyScalar(0.35 + now.k * 0.2); U.shadeCol.value.copy(now.shade); U.fogColor.value.copy(now.hor); U.glowCol.value.copy(now.glow); U.fogFar.value = viewFar() * (1.35 - 0.75 * w.rain - 0.35 * tint.dusk) * (Q.view === 4 ? 1.2 : 1);
+  U.night.value = night; U.sunCol.value.copy(now.sun).multiplyScalar(0.35 + now.k * 0.2); U.shadeCol.value.copy(now.shade); U.fogColor.value.copy(now.hor); U.glowCol.value.copy(now.glow); U.fogFar.value = Math.max(viewFar(), S.mode !== "play" ? 2400 : 0, Math.min(2600, (y - Math.max(0, height(x, z)) - 14) * 14)) * (1.35 - 0.75 * w.rain - 0.35 * tint.dusk) * (Q.view === 4 ? 1.2 : 1);
   U.wind.value.set(w.wind[0], w.wind[1], w.gust); U.rainy.value = w.rain; U.time.value = S.time;
   dome.material.uniforms.cloud.value = Q.clouds ? clamp(w.cloud + w.rain * 0.4 + tint.dusk * 0.3, 0, 1) : 0; dome.material.uniforms.flash.value = w.flash; rainMesh.visible = w.rain > 0.04; rainMesh.material.uniforms.snow.value = y > 118 ? 1 : 0;
   followSun(x, y, z, sunVec, Q.shadow > 3000 ? 70 : Q.shadow > 1024 ? 48 : 34); scene.background = null;

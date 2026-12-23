@@ -26,7 +26,7 @@ export const validCode = (c) => typeof c === "string" && c.length > 0 && c.lengt
 /* x, y: the centre as a fraction of the screen; s: the diameter in CSS pixels. */
 export const TOUCH = [
   { id: "fire", icon: "sword", x: 0.885, y: 0.72, s: 86, look: true }, { id: "aim", icon: "launch", x: 0.79, y: 0.86, s: 62, look: true }, { id: "jump", icon: "jump", x: 0.955, y: 0.5, s: 62 },
-  { id: "crouch", icon: "slide", x: 0.7, y: 0.9, s: 52 }, { id: "cast", icon: "spark", x: 0.79, y: 0.6, s: 66, look: true }, { id: "sprint", icon: "run", x: 0.27, y: 0.88, s: 48 }, { id: "hook", icon: "hook", x: 0.885, y: 0.45, s: 48, look: true },
-  { id: "potion", icon: "flask", x: 0.71, y: 0.72, s: 46 }, { id: "swap", icon: "swap", x: 0.62, y: 0.93, s: 42 }, { id: "draw", icon: "ring", x: 0.7, y: 0.52, s: 46 }, { id: "lock", icon: "eye", x: 0.955, y: 0.33, s: 42 }
+  { id: "crouch", icon: "slide", x: 0.722, y: 0.915, s: 50 }, { id: "cast", icon: "spark", x: 0.79, y: 0.6, s: 66, look: true }, { id: "sprint", icon: "run", x: 0.27, y: 0.88, s: 48 }, { id: "hook", icon: "hook", x: 0.885, y: 0.45, s: 48, look: true },
+  { id: "potion", icon: "flask", x: 0.71, y: 0.72, s: 46 }, { id: "swap", icon: "swap", x: 0.625, y: 0.65, s: 42 }, { id: "draw", icon: "ring", x: 0.7, y: 0.52, s: 46 }, { id: "lock", icon: "eye", x: 0.955, y: 0.33, s: 42 }
 ];
 export const PORTRAIT = { fire: [0.83, 0.74], aim: [0.62, 0.86], jump: [0.9, 0.6], crouch: [0.46, 0.91], cast: [0.62, 0.7], sprint: [0.42, 0.79], hook: [0.72, 0.6], potion: [0.5, 0.68], swap: [0.9, 0.88], draw: [0.55, 0.58], lock: [0.9, 0.5] };
