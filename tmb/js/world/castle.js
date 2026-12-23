@@ -114,6 +114,7 @@ function garrison(me) {
 }
 /* What her body does is foes.js's business; this is the roof's side of it: she takes the air at two thirds and one third, calls what hatched, and the flagstones burn in rings. */
 function duel(dt, me) {
+  if (!boss && S.net.role === "guest") { const b = S.foes.find((q) => q.site === "castle_boss" && q.nid && q.lord && !q.dead); if (b) { boss = b; b.vaurn = b.castle = 1; bossT = 0; phase = 0; emit("bossName", "Vaurn, Who Kept the Cradle", "She was set to watch a child sleep. Nobody told her he had grown up."); } }
   if (!boss) return; if (boss.dead || !S.foes.includes(boss)) { if (!boss.dead) boss = null; return; } bossT += dt; const f = boss.hp / boss.maxHp;
   if (Math.hypot(boss.x - P.x, boss.z - P.z + 42) > 40 && !(boss.fly > 2)) { boss.x = P.x; boss.z = P.z - 46; boss.y = P.y + KEEP_Y + 1; boss.vx = boss.vz = 0; }
   if (phase < 2 && f < [0.66, 0.33][phase]) { phase++; fire = 9; emit("say", phase === 1 ? "She goes up. The roof does not feel safer." : "She is humming. It is six notes long, and she has the fifth one wrong."); if (S.net.role !== "guest") for (let i = 0; i < 1 + phase; i++) { const a = i * 2.1; foes.spawn(have("drake", "wyvern"), P.x + Math.cos(a) * 15, P.z - 42 + Math.sin(a) * 13, LVL - 8, { y: P.y + KEEP_Y + 4, site: "castle_boss" }).castle = 1; } }

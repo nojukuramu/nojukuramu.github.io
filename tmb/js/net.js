@@ -111,8 +111,8 @@ const cleanDen = (m) => { const o = { id: text(m.id, 24) }; for (const k of ["st
 /* ---------------------------------------------------------------
    The sky
    --------------------------------------------------------------- */
-const world = () => { const w = S.weather; return { c: r2(S.clock), d: S.day, k: w.kind, r: [r2(w.rain), r2(w.want), r2(w.cloud), r2(w.wantCloud), r2(w.wind[0]), r2(w.wind[1])] }; };
-function sky(m, now) { if (!m) return; const c = num(m.c, 0, 24, S.clock), w = S.weather, r = arr(m.r, 6); if (now || Math.abs(c - S.clock) > 0.04) S.clock = c; S.day = num(m.d, 1, 1e6, S.day); w.kind = text(m.k, 10); if (now) { w.rain = num(r[0], 0, 1); w.cloud = num(r[2], 0, 1); } w.want = num(r[1], 0, 1); w.wantCloud = num(r[3], 0, 1); w.wind = [num(r[4], -2, 2), num(r[5], -2, 2)]; }
+const world = () => { const w = S.weather; return { c: Math.round(S.clock * 1e4) / 1e4, d: S.day, k: w.kind, r: [r2(w.rain), r2(w.want), r2(w.cloud), r2(w.wantCloud), r2(w.wind[0]), r2(w.wind[1])] }; };
+function sky(m, now) { if (!m) return; const c = num(m.c, 0, 24, S.clock), w = S.weather, r = arr(m.r, 6); if (now || Math.abs(c - S.clock) > 0.0008) S.clock = c; /* trains and the castle go by it: a hundredth of an hour is twelve metres of track */ S.day = num(m.d, 1, 1e6, S.day); w.kind = text(m.k, 10); if (now) { w.rain = num(r[0], 0, 1); w.cloud = num(r[2], 0, 1); } w.want = num(r[1], 0, 1); w.wantCloud = num(r[3], 0, 1); w.wind = [num(r[4], -2, 2), num(r[5], -2, 2)]; }
 
 /* ---------------------------------------------------------------
    Finding each other
@@ -161,6 +161,6 @@ const due = (k, every, dt) => { clocks[k] = (clocks[k] || 0) + dt; if (clocks[k]
 export function update(dt) {
   if (S.me) guard(S.me); if (!link) return; for (const f of friends.values()) walkOn(f, dt); if (state !== "open" || !S.me) return;
   if (due("me", 1 / 15, dt)) send({ t: "s", s: snap(), i: S.net.role === "host" ? 1 : undefined }); if (gearT > 0 && (gearT -= dt) <= 0) { gearT = 0; send({ t: "g", eq: myGear(), l: hero.lvl, i: S.net.role === "host" ? 1 : undefined }); }
-  if (S.net.role === "host") { if (due("foes", 0.1, dt)) herd(); if (due("sky", 4, dt)) send({ t: "sky", w: world() }); } else if (due("far", 2, dt)) for (const b of S.foes.slice()) if (b.mine && Math.hypot(b.x - S.me.x, b.z - S.me.z) > 200) foes.remove(b);
+  if (S.net.role === "host") { if (due("foes", 0.1, dt)) herd(); if (due("sky", 1.5, dt)) send({ t: "sky", w: world() }); } else if (due("far", 2, dt)) for (const b of S.foes.slice()) if (b.mine && Math.hypot(b.x - S.me.x, b.z - S.me.z) > 200) foes.remove(b);
 }
 export function init() { addEventListener("pagehide", () => { if (link) send({ t: "bye" }); }); void stats; void damp; }

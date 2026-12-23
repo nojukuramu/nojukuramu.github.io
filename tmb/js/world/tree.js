@@ -191,8 +191,9 @@ function wake_(me) {
 }
 /* Its body is foes.js's business. The tree's side: each time it bites deep the light goes, and roots come up under whoever is standing there, because in the dark the tree cannot tell who is who. */
 function duel(dt, me) {
+  if (!boss && S.net.role === "guest") { const b = S.foes.find((q) => q.site === "tree_boss" && q.nid && q.lord && !q.dead); if (b && Math.hypot(me.x - X, me.z - Z) < PR + 30) { boss = b; b.gnaw = 1; phase = 0; left = 0; emit("bossName", "Hollowtooth, the Gnawer", "It is not evil. It is hungry, and this is the only thing that has ever been enough."); } }
   if (!boss) return; if (boss.dead || !S.foes.includes(boss)) { if (!boss.dead) boss = null; dusk = 0; return; } const f = boss.hp / boss.maxHp, dx = boss.x - X, dz = boss.z - Z, r = Math.hypot(dx, dz); if (r > 66) { boss.x = X + dx / r * 66; boss.z = Z + dz / r * 66; }
-  if (Math.hypot(me.x - X, me.z - Z) > PR + 30 || me.dead) { left += dt; if (left > 6) { foes.remove(boss); boss = null; left = 0; dusk = 0; return; } } else { left = 0; if (!boss.aggro) boss.aggro = me; }
+  if (Math.hypot(me.x - X, me.z - Z) > PR + 30 || me.dead) { left += dt; if (left > 6) { if (S.net.role !== "guest") foes.remove(boss); boss = null; left = 0; dusk = 0; return; } } else { left = 0; if (!boss.aggro) boss.aggro = me; }
   if (phase < 3 && f < [0.7, 0.4, 0.15][phase]) { phase++; dusk = 11 + phase * 2; emit("shake", 0.7); emit("say", ["It has the taproot in its teeth. The light is going.", "The tree is singing. It is six notes, and it is not singing to you.", "Nearly out. Nearly. Hold on."][phase - 1]); }
   if (dusk > 0) { dusk -= dt; strikeT -= dt; if (strikeT < 0 && phase) { strikeT = 1.9 - phase * 0.3; for (let i = 0; i < phase; i++) { const a = Math.random() * TAU, q = i ? 4 + Math.random() * 7 : 0; strikes.push({ x: me.x + (me.vx || 0) * 0.5 + Math.cos(a) * q, z: me.z + (me.vz || 0) * 0.5 + Math.sin(a) * q, t: 1.05 }); const s = strikes[strikes.length - 1]; shock(s.x, FLOOR + 0.12, s.z, 0, 1, 0, 2.6, 0xffc850, 1.05); } } }
 }
