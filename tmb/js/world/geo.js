@@ -263,6 +263,16 @@ export const sites = [];
     sites.push(s); used.push(s);
   }
 }
+/* The worst of the dens. Chance alone left the top of the guild's list with nowhere to go, so the most dangerous land is given
+   what it deserves: four of rank S and ten of rank A, far apart, each a kind that realm really has. */
+{
+  const nests = sites.filter((s) => s.t === "nest").map((s) => [danger(s.x, s.z) + s.cls, s]).sort((a, b) => b[0] - a[0]).map((q) => q[1]), done = [];
+  const raise = (den, cls, gap) => { const s = nests.find((q) => !done.includes(q) && DEN_AT[q.realm].includes(den) && !done.some((d) => d.cls === cls && Math.hypot(d.x - q.x, d.z - q.z) < gap)); if (!s) return; if (s.den !== den) { const D = DENS[den], i = s.seed % D[1].length, free = D[1].map((n, k) => (k + i) % D[1].length).find((k) => !sites.some((q) => q.name === `The ${D[1][k]} ${DEN_WORD[den]}`)); s.den = den; s.name = `The ${D[1][free == null ? i : free]} ${DEN_WORD[den]}`; s.line = D[2][(s.seed >> 4) % D[2].length]; } s.r = Math.min(46, s.r + (cls - s.cls) * 3); s.cls = cls; done.push(s); };
+  for (const k of ["drake", "slime", "undead", "orc"]) raise(k, 5, 1500);
+  for (const k of ["troll", "drake", "spider", "orc", "harpy", "troll", "hornet", "undead", "goblin", "drake"]) raise(k, 4, 700);
+  for (const k of ["troll", "troll", "drake"]) raise(k, 3, 500);
+  { const by = new Set(); for (const s of nests) { const D = DENS[s.den], w = " " + DEN_WORD[s.den]; if (by.has(s.name)) { const f = D[1].find((n) => !nests.some((q) => q.name === "The " + n + w)); if (f) s.name = "The " + f + w; } by.add(s.name); } } // no two dens answer to one name
+}
 /* Shacks, in the loneliest places there are: how far every square of the coarse map is from a road, a town or anybody's
    doing (two sweeps over the grid), and in each realm the farthest first, never two within shouting distance. */
 {
