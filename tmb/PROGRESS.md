@@ -12,13 +12,12 @@ Branch only: none of this round has been merged, and the whole game has not had 
 - **World Tree** (`world/tree.js`): walked in, up the great root, out; updraft to the first bough; boss, reward, way home.
 - **Floating castle** (`world/castle.js`): wind up, walked to the roof, dragon, reward, survivable fall.
 
+- **Shacks** (`world/shacks.js`, `world/shackyard.js`): 56 rooms, 56 outlines and yards; `tools/shack-check.mjs` walks into every one.
+
 ## Partly done
 - **Monsters**: every kind has a sculpted body, group fighting, bosses with phases. The builder was stopped while doing
   co-op notes and small fixes; `poseCode` and `setPose` in `foes.js` are written, and nothing in `net.js` calls them yet. No final report, so
   no measured cost of a host of 40 with a swarm of 60 is on record here.
-- **Shacks** (`world/shacks.js`): all 56 build (about 3,000 triangles each). Pictures of the first four realms were looked at.
-  To do: look at lumen, dusk and scar; the outsides are too alike (vary shape, size, porches, extensions, rot);
-  walk through the doors; The Unposted Watch and the shut or sunken ones need checking; stand them on real ground.
 
 ## Not started
 - **Story chests** (`caches.js`): wordless scenes with a chest or bag, all over the map, 45 or more kinds.

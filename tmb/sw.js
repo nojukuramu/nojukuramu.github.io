@@ -211,7 +211,7 @@ var SHELL = [
   "./js/world/railtimes.js",
   "./js/world/railworks.js",
   "./js/world/sea.js",
-  "./js/world/shacks.js",
+  "./js/world/shacks.js", "./js/world/shackyard.js",
   "./js/world/shade.js",
   "./js/world/shapes.js",
   "./js/world/sky.js",
