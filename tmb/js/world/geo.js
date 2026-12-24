@@ -204,6 +204,14 @@ function route(a, b) {
 export const roadLines = ROADS.map(([a, b]) => ({ a, b, pts: route(placeById[a], placeById[b]) }));
 for (const r of roadLines) for (let i = 1; i < r.pts.length; i++) addSeg(roads, r.pts[i - 1], r.pts[i], r);
 for (const p of places) p.gates = roadLines.filter((r) => r.a === p.id || r.b === p.id).map((r) => { const q = (r.a === p.id ? r.pts : r.pts.slice().reverse()).find((u) => Math.hypot(u[0] - p.x, u[1] - p.z) > p.r * 0.97) || [p.x + 1, p.z]; return Math.atan2(q[1] - p.z, q[0] - p.x); }).filter((a, i, l) => l.findIndex((b) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.25) === i);
+/* What an academy has paved or built over, in the school's own frame (academies.js: u right, v towards its gate): [u0, v0, u1, v1, half width]. No grass there. */
+const PAVED = {
+  ring: [[0, 0, 0, 0, 22], [0, 20, 0, 76, 3.2], [0, -20, 0, -33, 3.2], [0, -46, 0, -46, 16.5], [-41, -46, -41, -46, 13], [41, -46, 41, -46, 13], [-19.5, 57, -19.5, 57, 10], [19.5, 57, 19.5, 57, 10], [-14, 57, 14, 57, 1.8], [-30, -33, -22, -20, 1.6], [30, -33, 22, -20, 1.6], [-26, -44, 26, -44, 2.4], ...[0.72, 1.18, 1.64, -1.64, -1.18, -0.72].flatMap((a) => { const s = Math.sin(a), c = Math.cos(a); return [[s * 57, c * 57, s * 57, c * 57, 5.4], [s * 21, c * 21, s * 56, c * 56, 1.5]]; })],
+  edge: [[-9, 12, 9, 12, 17], [0, 27, 0, 73, 3.8], [-14, -4, -8, -30, 2.4], [14, -4, 8, -30, 2.4], [-8, -42, 8, -42, 13.5], [33, -34, 33, -34, 6.5], [-30, -1, -30, 25, 3], [31, 0, 31, 22, 3.4], [16, -28, 28, -33, 1.8], [-36.5, -42, -36.5, -26, 8.5], [-28, -34, -16, -34, 2], [36, -51.5, 36, -51.5, 10], [-36, 38, -36, 38, 10], [-28, 38, 0, 40, 1.8]],
+  work: [[0, 4, 0, 4, 25], [0, 27, 0, 76, 3.8], [0, -20, 0, -34, 3.4], [-9, -44, 9, -44, 14], [36, -30, 36, -30, 10], [-37, -26, -37, -26, 10], [22, 22, 36, 11, 3.2], [20, -12, 30, -24, 2], [-20, -10, -30, -20, 2], [20, 18, 27, 40, 2], [27, 40, 27, 40, 4], [-16, 20, -27, 41, 2], [-27, 41, -27, 41, 4], [-58, -2, -58, 14, 9], [59, -3, 59, 11, 9], [-50, 6, -24, 5, 2.4], [52, 4, 24, 4, 2.4], [-24, 57.5, -24, 57.5, 10], [24, 57.5, 24, 57.5, 10], [-18, 57.5, 18, 57.5, 1.8]]
+};
+for (const p of places) if (p.t === "academy") { const g = p.gates[0] || 0, c = Math.sin(g), s = Math.cos(g); p.paved = PAVED[p.school].map(([a, b, d, e, w]) => [p.x + a * c + b * s, p.z - a * s + b * c, p.x + d * c + e * s, p.z - d * s + e * c, w]); }
+const pavedAt = (p, x, z) => { let k = 0; for (const [a, b, c, d, w] of p.paved) { const u = c - a, v = d - b, t = clamp(((x - a) * u + (z - b) * v) / (u * u + v * v || 1), 0, 1), e = Math.hypot(x - a - u * t, z - b - v * t); if (e < w + 0.9) k = Math.max(k, smooth(w + 0.9, w - 0.5, e)); } return k; };
 export const roadDist = (x, z) => nearest(roads, x, z).d;
 export const riverDist = (x, z) => { const n = nearest(rivers, x, z); return n.d - (n.tag ? n.tag.w : 0); };
 
@@ -219,8 +227,12 @@ streams.planStreams(landHeight, places, { coarse, N, G, riverDist, roadDist, rai
    What is scattered: farms, ruins, camps, stones, and gates on the borders
    --------------------------------------------------------------- */
 export const sites = [];
+/* The academies were built after everything else had been dealt out. So that what was dealt lies where it lay (a hero's map and
+   opened chests go by it), the dealing does not look at them or at their roads; what they stand on is cleared at the end. */
+const later = (id) => placeById[id] && placeById[id].t === "academy", settled = places.filter((p) => p.t !== "academy"), oldRoads = roadLines.filter((q) => !later(q.a) && !later(q.b)), old = lineIndex(26), oldDist = (x, z) => nearest(old, x, z).d;
+for (const q of oldRoads) for (let i = 1; i < q.pts.length; i++) addSeg(old, q.pts[i - 1], q.pts[i], q);
 {
-  const S = 390, m = Math.floor(HALF / S), used = [...places], deck = {}, deal = mulberry(SEED + 9);
+  const S = 390, m = Math.floor(HALF / S), used = [...settled], deck = {}, deal = mulberry(SEED + 9);
   // the stories, shuffled once; a realm deals its own first and then from the common pile, and starts again only when both are out
   const pile = (r) => { if (!deck[r] || !deck[r].length) { deck[r] = VIGNETTES.map((v, i) => i).filter((i) => VIGNETTES[i].in === r); for (let i = deck[r].length - 1; i > 0; i--) { const j = Math.floor(deal() * (i + 1)); [deck[r][i], deck[r][j]] = [deck[r][j], deck[r][i]]; } deck[r].sort((a, b) => !!VIGNETTES[a].chain - !!VIGNETTES[b].chain); } return deck[r]; };
   const cut = {}, line = (t, l) => { if (!cut[t]) { cut[t] = l.map((v) => [deal(), v]).sort((a, b) => a[0] - b[0]).map((v) => v[1]); } return cut[t].length ? cut[t].pop() : ""; };
@@ -231,7 +243,7 @@ export const sites = [];
   const spent = new Set(), story = (r) => { for (const k of [r, ""]) { const d = pile(k); while (d.length) { const i = d.pop(); if (!spent.has(i)) { spent.add(i); return i; } } } const left = VIGNETTES.findIndex((v, i) => !spent.has(i)); if (left >= 0) { spent.add(left); return left; } let i; do { i = pile("").pop(); } while (VIGNETTES[i].chain); return i; };
   // a gate wherever a road crosses from one realm to another
   let g = 0;
-  for (const r of roadLines) for (let i = 2; i < r.pts.length - 2; i++) {
+  for (const r of oldRoads) for (let i = 2; i < r.pts.length - 2; i++) {
     const a = r.pts[i - 1], b = r.pts[i], ra = realmAt(a[0], a[1]), rb = realmAt(b[0], b[1]);
     if (ra === rb || ra === "scar" || rb === "scar") continue;
     const x = b[0], z = b[1];
@@ -243,14 +255,14 @@ export const sites = [];
   }
   for (let j = -m; j <= m; j++) for (let i = -m; i <= m; i++) {
     const rnd = mulberry(Math.floor(hash2(i, j, SEED) * 1e9)), x = (i + 0.15 + rnd() * 0.7) * S, z = (j + 0.15 + rnd() * 0.7) * S;
-    const h = withRiver(x, z, raw(x, z, false)), realm = realmAt(x, z), roll = rnd(), rd = roadDist(x, z);
+    const h = withRiver(x, z, raw(x, z, false)), realm = realmAt(x, z), roll = rnd(), rd = oldDist(x, z);
     if (h < 2.5 || used.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + (p.t === "tree" ? 300 : p.form ? 190 : 105))) continue;
     const slope = Math.hypot(raw(x + 20, z, false) - raw(x - 20, z, false), raw(x, z + 20, false) - raw(x, z - 20, false)) / 40;
     const id = "s" + (i + m) + "_" + (j + m), name = (l) => l[Math.floor(rnd() * l.length)];
     let s = null; if (rail.railDist(x, z) < 45 || streams.streamDist(x, z) < 38) continue;
     const lair = mulberry(Math.floor(hash2(i, j, SEED + 31) * 1e9)), lvl = danger(x, z);
     const easy = slope < 0.26 && rd > 24 && realm !== "scar" && ravine(x, z) < 1 && ravine(x + 25, z) < 1 && ravine(x - 25, z) < 1;
-    const den = lair() < (realm === "scar" ? 0.5 : 0.21) && slope < 0.42 && h < 210 && rd > 45 && !places.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 260) ? denFor(realm, lvl, lair) : null;
+    const den = lair() < (realm === "scar" ? 0.5 : 0.21) && slope < 0.42 && h < 210 && rd > 45 && !settled.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 260) ? denFor(realm, lvl, lair) : null;
     if (den) s = { t: "nest", den: den.k, cls: den.cls, name: den.name, line: den.line, r: 26 + Math.round(den.cls * 3 + lair() * 5) };
     else if (!easy || roll > 0.72) { const i2 = story(realm), v = VIGNETTES[i2]; s = { t: "vista", name: v.name, line: v.text, at: v.at, story: i2, r: 7 }; }
     else if (roll < 0.24 && realm !== "dusk" && h < 90) s = { t: "farm", name: name(FARM_NAMES) + (rnd() < 0.5 ? " Farm" : " Holding"), r: 34 };
@@ -277,12 +289,13 @@ export const sites = [];
    doing (two sweeps over the grid), and in each realm the farthest first, never two within shouting distance. */
 {
   const far = new Float32Array(N * N).fill(1e6), at = (x, z) => Math.round((z + HALF) / G) * N + Math.round((x + HALF) / G), rnd = mulberry(SEED + 77), got = [];
-  for (const r of roadLines) for (const p of r.pts) far[at(p[0], p[1])] = 0; for (const p of [...places, ...sites]) { far[at(p.x, p.z)] = -p.r; }
+  for (const r of oldRoads) for (const p of r.pts) far[at(p[0], p[1])] = 0; for (const p of [...settled, ...sites]) { far[at(p.x, p.z)] = -p.r; }
   for (const way of [1, -1]) for (let a = 0; a < N * N; a++) { const k = way > 0 ? a : N * N - 1 - a, i = k % N, j = (k / N) | 0; for (const [u, v, l] of [[-1, 0, G], [0, -1, G], [-1, -1, G * 1.414], [1, -1, G * 1.414]]) { const p = i + u * way, q = j + v * way; if (p >= 0 && q >= 0 && p < N && q < N) far[k] = Math.min(far[k], far[q * N + p] + l); } }
   const by = {}; for (let j = 2; j < N - 2; j++) for (let i = 2; i < N - 2; i++) { const k = j * N + i, h = coarse[k]; if (far[k] < 110 || h < 4 || h > 190 || Math.max(Math.abs(coarse[k + 1] - h), Math.abs(coarse[k - 1] - h), Math.abs(coarse[k + N] - h), Math.abs(coarse[k - N] - h)) > 30) continue; const x = i * G - HALF + rnd() * 24 - 12, z = j * G - HALF + rnd() * 24 - 12, e = realmAt(x, z); (by[e] = by[e] || []).push([far[k], x, z]); }
   for (const e of REALM_IDS) { let n = 0; for (const [, x, z] of (by[e] || []).sort((a, b) => b[0] - a[0])) { if (n >= SHACKS[e].length) break; if (got.some((s) => Math.hypot(s.x - x, s.z - z) < 330) || rail.railDist(x, z) < 60 || streams.streamDist(x, z) < 30 || riverDist(x, z) < 40 || Math.hypot(x - WT.x, z - WT.z) < 560) continue; const h = withRiver(x, z, raw(x, z, false)); if (h < 3 || ravine(x, z) > 0.5 || Math.hypot(raw(x + 9, z, false) - raw(x - 9, z, false), raw(x, z + 9, false) - raw(x, z - 9, false)) > 8) continue; const [name, line] = SHACKS[e][n]; got.push({ id: "k_" + e + n, t: "shack", story: n, name, line, x, z, y: h, r: 9, a: rnd() * TAU, yaw: 0, realm: e, seed: Math.floor(rnd() * 1e9) }); n++; } }
   for (const s of got) { s.yaw = s.a; sites.push(s); }
 }
+for (let i = sites.length - 1; i >= 0; i--) { const s = sites[i]; if (places.some((p) => p.t === "academy" && Math.hypot(p.x - s.x, p.z - s.z) < p.r + s.r + 14) || s.t !== "vista" && s.t !== "gate" && roadDist(s.x, s.z) < 6 && oldDist(s.x, s.z) > 6) sites.splice(i, 1); }
 export const siteById = Object.fromEntries(sites.map((s) => [s.id, s]));
 export const everywhere = [...places, ...sites];
 /* bridges: where a road goes over water */
@@ -339,7 +352,7 @@ export function surface(x, z) {
   let h = raw(x, z, true); const deep = ravine(x, z);
   const l = flat.get(Math.floor(x / FB) * 4096 + Math.floor(z / FB));
   let level = 0, y = 0;
-  if (l) for (const p of l) { if (p.t === "vista" || p.t === "tree") continue; const d = Math.hypot(x - p.x, z - p.z); if (d > REACH(p)) continue; const k = smooth(REACH(p), HOLD(p), d); if (k > level) { level = k; y = p.y + noise(x / 31, z / 31, 14) * (p.t === "city" ? 0.1 : 0.35) + (p.form ? FORM[p.form](p, d, Math.atan2(z - p.z, x - p.x), x, z) : 0); } }
+  if (l) for (const p of l) { if (p.t === "vista" || p.t === "tree") continue; const d = Math.hypot(x - p.x, z - p.z); if (d > REACH(p)) continue; const k = smooth(REACH(p), HOLD(p), d); if (k > level) { level = k; y = p.y + noise(x / 31, z / 31, 14) * (p.t === "city" ? 0.1 : p.t === "academy" ? 0.05 : 0.35) + (p.form ? FORM[p.form](p, d, Math.atan2(z - p.z, x - p.x), x, z) : 0); } }
   const rd = nearest(roads, x, z).d;
   if (rd < 15 && level < 1) h = lerp(raw(x, z, false) - 0.12, h, smooth(3, 15, rd));
   h = withRiver(x, z, h) ; if (deep > 0 && h > 1) h = Math.max(h - deep, Math.min(h, -1.6 + noise(x / 14, z / 14, 86) * 1.2));
@@ -376,9 +389,10 @@ export function ground(x, z, h, ny) {
   if (sd < SCAR_R * 1.5) { const k = smooth(SCAR_R * 1.5, SCAR_R * 0.9, sd); c = mix3(c, [0.33, 0.27, 0.36], k); g *= 1 - k * 0.92; tree *= 1 - k; }
   const l = flat.get(Math.floor(x / FB) * 4096 + Math.floor(z / FB));
   let town = 0;
-  if (l) for (const p of l) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r * 1.25) { const k = smooth(p.r * 1.25, p.r, d); tree *= 1 - k; if (p.t === "city" || p.t === "town" || p.t === "village" || p.t === "abandoned" || p.t === "shrine") { const u = smooth(p.r * 1.04, p.r * 0.9, d) * (p.t === "city" ? 0.95 : p.t === "town" ? 0.6 : 0.25) * (0.7 + 0.3 * n2 + (p.t === "city" ? 0.2 : 0)); town = Math.max(town, clamp(u, 0, 1)); c = mix3(c, p.t === "city" ? [0.7, 0.67, 0.62] : [0.62, 0.53, 0.38], clamp(u * (p.t === "city" ? 2 : 1), 0, 1) * (p.t === "city" ? 0.97 : 0.85)); g *= 1 - clamp(u * 1.3, 0, 1); } if (p.form === "canals" || p.form === "sky" || p.form === "stilts") { town = 0; } if (p.t === "shack" && d < 7.5) town = Math.max(town, 0.25); /* no boulder through the floor */ if (p.t === "camp") { const u = smooth(p.r * 0.7, p.r * 0.3, d); c = mix3(c, soil, u * 0.8); g *= 1 - u; } } }
+  if (l) for (const p of l) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r * 1.25) { const k = smooth(p.r * 1.25, p.r, d); tree *= 1 - k; if (p.t === "city" || p.t === "town" || p.t === "village" || p.t === "abandoned" || p.t === "shrine" || p.t === "academy") { const u = smooth(p.r * 1.04, p.r * 0.9, d) * (p.t === "city" ? 0.95 : p.t === "town" ? 0.6 : p.t === "academy" ? 0.34 : 0.25) * (0.7 + 0.3 * n2 + (p.t === "city" ? 0.2 : 0)); town = Math.max(town, clamp(u, 0, 1)); c = mix3(c, p.t === "city" ? [0.7, 0.67, 0.62] : [0.62, 0.53, 0.38], clamp(u * (p.t === "city" ? 2 : 1), 0, 1) * (p.t === "city" ? 0.97 : 0.85)); g *= 1 - clamp(u * 1.3, 0, 1); } if (p.form === "canals" || p.form === "sky" || p.form === "stilts") { town = 0; } if (p.t === "shack" && d < 7.5) town = Math.max(town, 0.25); /* no boulder through the floor */ if (p.t === "camp") { const u = smooth(p.r * 0.7, p.r * 0.3, d); c = mix3(c, soil, u * 0.8); g *= 1 - u; } } }
   const o = { realm: REALM_IDS[at], c, grass: clamp(g, 0, 1), tree: clamp(tree, 0, 1), fuel: 0, town, road, rock: steep, sand: shore, snow };
   const f = town < 0.05 && formAt(x, z); if (f) tint(f, x, z, h, o);
+  if (l) for (const p of l) if (p.paved && Math.hypot(x - p.x, z - p.z) < p.r * 1.1) { const k = pavedAt(p, x, z); if (k > 0) { o.grass *= 1 - k; o.tree *= 1 - k; o.fuel = k > 0.5 ? 0.001 : 0; o.town = Math.max(o.town, k * 0.95); o.c = mix3(o.c, [0.7, 0.67, 0.61], k * 0.9); } }
   const wx = x - WT.x, wz = z - WT.z, wd = wx * wx + wz * wz; // the World Tree drinks what falls near it, and nothing grows on the stairs
   if (wd < 220900) { o.tree *= smooth(130, 260, Math.sqrt(wd)); if ((wd < 7000 || inLane(x, z)) && h < surface(x, z) - 1.5) { o.under = true; o.tree = o.grass = 0; o.rock = Math.max(o.rock, 0.3); o.c = mix3(o.c, [0.3, 0.25, 0.22], 0.6); } }
   const rl = rail.railDist(x, z, h); if (rl < 9) { o.tree = 0; const k = smooth(4.2, 2.8, rl); o.grass *= 1 - k; o.c = mix3(o.c, [0.5, 0.47, 0.44], k); o.road = Math.max(o.road, k * 0.8); o.rock *= 1 - k; }
@@ -418,7 +432,7 @@ export function danger(x, z) {
 /** Is anybody keeping the peace here? 1 in a town, 0 in the wild. */
 export function safety(x, z) {
   let s = 0;
-  for (const p of nearPlaces(x, z)) if (p.t === "city" || p.t === "town" || p.t === "village" || p.t === "gate" || p.t === "farm") s = Math.max(s, smooth(p.r * 1.6 + 18, p.r * 1.1, Math.hypot(x - p.x, z - p.z)));
+  for (const p of nearPlaces(x, z)) if (p.t === "city" || p.t === "town" || p.t === "village" || p.t === "gate" || p.t === "farm" || p.t === "academy") s = Math.max(s, smooth(p.r * 1.6 + 18, p.r * 1.1, Math.hypot(x - p.x, z - p.z)));
   return s;
 }
 

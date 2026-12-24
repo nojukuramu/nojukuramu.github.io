@@ -19,7 +19,7 @@ import { clamp } from "../util.js";
 export const parcels = [];
 let W = null, nextId = 1;
 const TR = newTrace(), LIMIT = 90;
-/** W: { trace, height(x,z), add(brush), remove(brush) } */
+/** W: { trace, height(x,z), add(brush), remove(brush), water?(x,z), clime?(x,z), leans?(mix) } */
 export function setWorld(w) { W = w; fields.setWorld(w); nature.setWorld(w); }
 export function clear() { for (const p of parcels) if (p.brushes) for (const b of p.brushes) W.remove(b); parcels.length = 0; }
 
@@ -40,7 +40,7 @@ export function run(N, c) {
     if (!v) { if (N.bare) { emit("fizzle", from, "Nothing is stored inside."); return; } }
     else {
       const left = clamp(v.t / v.full, 0.25, 1), got = v.q * (0.6 + 0.4 * left) * 0.9;
-      mix = N.bare ? v.mix : blend(N.mix, q, v.mix, got); q = N.bare ? got * 1.6 : q + got * 1.6;
+      mix = N.bare ? v.mix : blend(N.mix, q, v.mix, got); q = N.bare ? got : q + got;
       s = substance(mix); from.virt.splice(from.virt.indexOf(v), 1); emit("faded", from, v);
     }
   }
@@ -98,7 +98,7 @@ export function canTake(N, b) {
   if (s.liquid > 0.4 || s.frozen) return fields.waterNear(b.x, b.z, 9) || (S.weather && S.weather.rain > 0.3) || nature.clime(b.x, b.z) < -2; // a lake, a puddle, the rain, the snow
   if (s.heat > 0.3 && !s.molten) return fields.hotNear(b.x, b.z, 9) || S.things.some((t) => !t.dead && (t.st.burn > 0 || t.fire) && Math.hypot(t.x - b.x, t.z - b.z) < 9);
   if (s.rigid > 0.4 || s.molten) return S.things.some((t) => !t.dead && t.stuff === "stone" && Math.hypot(t.x - b.x, t.z - b.z) < 9);
-  return true;
+  return W.leans ? W.leans(N.mix) : true; // air, light and dark lie about too, but only where they do: a height, noon, the night
 }
 
 function spawn(N, s, mix, q, x, y, z, dx, dy, dz, c, phase) {

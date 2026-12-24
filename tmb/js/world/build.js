@@ -15,7 +15,7 @@ import { SIGILS } from "../magic/signs.js";
 import { CITY } from "./cities.js";
 import { district, ways, crowd, board } from "./cities.js";
 import { VISTA } from "./vista.js";
-import { buildDen } from "./dens.js"; import { buildShack } from "./shacks.js";
+import { buildDen } from "./dens.js"; import { buildShack } from "./shacks.js"; import { SCHOOL } from "./academies.js";
 
 export const STONE = 0x9c948a, DARK = 0x6f6a68, WARM = 0xffcf7a;
 
@@ -54,7 +54,7 @@ const SECTOR = 54;
 export class Site {
   constructor(p, H) {
     this.p = p; this.solids = []; this.spots = []; this.lamps = []; this.things = []; this.smokes = []; this.walks = { nodes: [], links: [] }; this.H = H || height; this.fires = []; this.R = REALMS[p.realm] || REALMS.hearth; this.T = THEME[p.realm] || THEME.hearth; this.x = this.y = this.z = this.a = 0;
-    this.big = p.t === "city" || p.t === "town"; this.map = new Map(); this.one = this.big ? null : new Quick(); this.here(p.x || 0, p.z || 0);
+    this.big = p.t === "city" || p.t === "town" || p.t === "academy"; this.map = new Map(); this.one = this.big ? null : new Quick(); this.here(p.x || 0, p.z || 0);
   }
   get g() { return this.one; }
   /** Write in the sector round a point, in the world's own coordinates. */
@@ -251,6 +251,7 @@ const MAKE = {
   shrine(S, p, rnd) { shrine(S, p, rnd); waystone(S, p.x + 30, p.z + 6); },
   scar(S, p, rnd) { stones(S, p.x, p.z, 26, 6, 9, rnd, 0xc9a2ff); S.go(p.x, p.z, 0, p.y + 0.2); S.g.on(L.ashlar).cyl(0, -2, 0, 14, 0.3, 14, 0x6a6070, 24); S.spots.push({ role: "warden", x: p.x, z: p.z, y: p.y + 0.5, yaw: 0, el: "x" }); waystone(S, p.x + 60, p.z + 40); },
   tower(S, p, rnd) { tower(S, p.x, p.z, 4.4, 19, S.R.roof); S.go(p.x, p.z, 0); S.spot("book", 0, 7, 0, { lore: p.id }).spot("chest", 6, 3, 0); fire(S, p.x + 9, p.z + 6); },
+  academy(S, p, rnd) { SCHOOL[p.school](S, p, rnd); },
   farm(S, p, rnd) { house(S, p.x, p.z, p.yaw, 7.5, 6, 1 + (rnd() < 0.4), rnd, { poor: rnd() < 0.6, lamp: true }); S.spot("villager", 0, 6, 0); S.spot("dog", 3, 6, 0); const c = Math.cos(p.yaw), s = Math.sin(p.yaw), at = (u, v) => [p.x + u * c + v * s, p.z - u * s + v * c]; const b = at(-13, -2); house(S, b[0], b[1], p.yaw + 1.57, 8, 6, 1, rnd, { poor: true, stone: true });
     for (let r = 0; r < 7; r++) for (let k = 0; k < 9; k++) { const q = at(-8 + k * 2.1, 13 + r * 1.9), h = S.H(q[0], q[1]); if (h < 1) continue; S.go(q[0], q[1], p.yaw, h); const gold = p.seed % 2; for (let i = 0; i < 4; i++) S.g.on(0).tube([{ p: [i * 0.42 - 0.6, -0.1, (i % 2) * 0.3], r: 0.05, c: gold ? 0xb8923a : 0x4f8a38 }, { p: [i * 0.42 - 0.55, 0.62, (i % 2) * 0.3 + 0.05], r: 0.09, c: gold ? 0xf0cc62 : 0x86c050 }, { p: [i * 0.42 - 0.5, 0.95, (i % 2) * 0.3 + 0.1], r: 0.02, c: gold ? 0xffe08a : 0xa8d868 }], 4); }
     fence(S, [at(-10, 11), at(11, 11), at(11, 27), at(-10, 27), at(-10, 13.5)]); cart(S, ...at(6, 6), p.yaw + 0.5); S.go(p.x, p.z, p.yaw); for (let i = 0; i < 3; i++) S.spot("animal", 12 + rnd() * 7, -6 + rnd() * 9, rnd() * 6, { beast: rnd() < 0.5 ? "cow" : "hen" }); thing(S, "barrel", 4.6, 2); thing(S, "crate", -4.8, 3); thing(S, "hay", 9, 3); },

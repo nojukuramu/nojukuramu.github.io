@@ -17,6 +17,9 @@ document says.
 - **Outside or inside.** The same fire thrown is a fireball; shut in your arms it is strength; shut in a sword it is a sword
   that burns. *Release* and *Absorb* turn one into the other.
 - **Mixtures are computed.** Fire and earth past 480° melt. Water and inverted fire freeze. Fire and air in balance are lightning.
+- **It goes on being matter.** What you made has its own temperature. Rain crusts lava, a hot place melts an ice wall, water thrown on the snow arrives as ice, and lightning goes through the whole puddle ([`js/magic/nature.js`](js/magic/nature.js)).
+- **Two spells that touch are poured together**, whoever cast them, by the same sum as on the page.
+- **The land leans.** Water is cheap by a lake and dark is cheap at night; casting draws a place down for a couple of minutes ([`js/magic/ley.js`](js/magic/ley.js)).
 - **Everything is real.** It has mass, falls, pushes, burns grass, freezes lakes you can walk on, and throws you when you throw it.
 - **The figure and path pens** make any outline a form, and any line a flight.
 - Inscribe circles on weapons, armour and skin, and have them run on a strike, a swing, a wound, or your last breath.
@@ -43,6 +46,17 @@ roads routed over the slopes and bridged. Six cities, each with its own shape an
 | Dunmark | cut into a bowl of cliffs | upgrades past +7, reforging |
 | Solenne | a white city in a lake | re-tempering, recovering what you lost |
 | Mirehold | stilts under dead trees | night-ink tattoos, forged papers, forbidden pages |
+
+And three academies, each with a library you can walk into and read, classes going on, and a different idea of what magic is for
+([`js/world/academies.js`](js/world/academies.js) builds them, [`js/world/academia.js`](js/world/academia.js) is what they know, [`js/scholars.js`](js/scholars.js) is what goes on there):
+
+| | What it studies | Where |
+|---|---|---|
+| The Unbroken Ring | magic itself | the high country by the Mirror lake |
+| The Whetted School | swords and magic | the foothills above Hob's Anvil |
+| The Workaday Institute | ovens, drains, lamps, trains | between Corrin and Tansy Green |
+
+The books are true: what they say about circles is what the game does.
 
 Between them are about 440 smaller places. Every one has its own line or story ([`js/world/lore.js`](js/world/lore.js)), some
 of them parts of longer ones.

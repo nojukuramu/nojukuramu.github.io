@@ -56,6 +56,6 @@ export function rub(slot) { if (SKIN.includes(slot)) delete hero.skin[slot]; els
 
 /* ---------------- getting about ---------------- */
 export const fare = (a, b, how) => Math.round((how === "ship" ? 55 : 12) + Math.hypot(a.x - b.x, a.z - b.z) * (how === "ship" ? 0.02 : how === "stone" ? 0.012 : 0.03));
-export const coachTo = (from) => places.filter((p) => p.id !== from && ["city", "town", "village"].includes(p.t) && hero.seen[p.id]).sort((a, b) => fare(placeById[from], a) - fare(placeById[from], b)); export const shipTo = (from) => ["merrow", "vantry", "solenne"].filter((k) => k !== from).map((k) => placeById[k]);
+export const coachTo = (from) => places.filter((p) => p.id !== from && ["city", "town", "village", "academy"].includes(p.t) && hero.seen[p.id]).sort((a, b) => fare(placeById[from], a) - fare(placeById[from], b)); export const shipTo = (from) => ["merrow", "vantry", "solenne"].filter((k) => k !== from).map((k) => placeById[k]);
 export const tollOf = (r) => Math.round(REALMS[r].toll * (1 + hero.lvl * 0.03)), permitted = (r) => !REALMS[r].toll || (hero.permits[r] || 0) >= S.day; export function payToll(r) { if (!pay(tollOf(r))) return false; hero.permits[r] = S.day + 5; delete hero.fines[r]; return true; }
 void equip;

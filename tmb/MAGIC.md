@@ -188,7 +188,7 @@ Scar. What crosses a line becomes the other thing, with all that means.
 
 - Lava under rain or on snow crusts into **stone**. Stone struck with fire over and over **melts**, and a wall of it runs.
 - An ice wall in a hot place, or beside a fire, slumps into **water**. Water thrown on the high snow arrives as **ice**.
-- Rain wears a fire down, feeds water, and turns hanging dust to **mud**. Wind carries off clouds and fog.
+- Rain wears a fire down, feeds water, and washes hanging dust down into fog or **mud**. Wind carries off clouds and fog.
 
 **Two magics that touch are poured together.** Opposites spend each other first (law 7) and leave steam, or null. If
 nothing cancelled, the mixture is worked out by the same sum as on the page: fire thrown into a cloud of air is lightning,

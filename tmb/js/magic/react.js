@@ -48,6 +48,7 @@ export function touch(b, s, q, o) {
   }
   /* wet */
   if (s.wet > 0.02) { st.wet = clamp(st.wet + s.wet * q * 0.09 / size, 0, 1.2); if (st.burn > 0) { st.burn = 0; emit("quenched", b); } st.T += (20 - st.T) * clamp(s.wet * q * 0.05, 0, 1); }
+  if (s.dry > 0.1) st.wet = Math.max(0, st.wet - s.dry * q * 0.12 / size);
   /* charge walks through what is wet */
   if (s.charge > 0.04) { hurt(s.charge * q * 3 * k * (1 + 0.6 * clamp(st.wet, 0, 1)), "charge"); st.stun = Math.max(st.stun, Math.min(1.1, s.charge * q * 0.035) / size * ((b.boss || b.lord) ? 0.3 : 1)); st.arc = 0.35; }
   /* being hit by something */

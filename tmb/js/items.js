@@ -137,6 +137,8 @@ export function derive(h) {
     airHold: Math.round((6 + L * 0.22 + P.arcane * 0.07) * 10) / 10, skinHold: Math.round((5.5 + L * 0.2 + P.grace * 0.06) * 10) / 10 };
   /* sets, and whatever you have had to eat */
   const add = (m) => { for (const k in m) if (typeof o[k] === "number") o[k] = PLUS[k] ? o[k] + m[k] : o[k] * (1 + m[k]); }; for (const k in worn) { if (worn[k] > 1) add(SETS[k].two[1]); if (worn[k] > 3) add(SETS[k].four[1]); } for (const b of h.boons || []) add(b.m); for (const k of ["maxHp", "maxMana"]) o[k] = Math.round(o[k]); for (const k of ["airHold", "skinHold"]) o[k] = Math.round(o[k] * 10) / 10;
+  // fellow of an academy: scholars.js says so when the last book of a library is read
+  const f = h.flags || {}; if (f.fellow_ring) o.manaRegen *= 1.1; if (f.fellow_edge) { o.airHold = Math.round(o.airHold * 11) / 10; o.skinHold = Math.round(o.skinHold * 11) / 10; } if (f.fellow_work) o.castTime *= 0.917;
   return o;
 }
 /** The share of a blow armour lets through, against something of that level. */

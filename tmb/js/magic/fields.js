@@ -29,12 +29,13 @@ const fuel = (c) => (c.fuel < 0 ? (c.fuel = W.fuel ? W.fuel(c.x, c.z) : 0) : c.f
 export function soak(x, z, r, s, q, by, y) {
   const n = Math.min(3, Math.ceil(r / CELL)), g = W.height(x, z);
   if (y != null && y - Math.max(g, 0) > r + 2.5) return;
-  if (s.heat < 0.05 && s.cold < 0.05 && s.wet < 0.1 && !s.molten && s.charge < 0.3) return;
+  if (s.heat < 0.05 && s.cold < 0.05 && s.wet < 0.1 && s.dry < 0.1 && !s.molten && s.charge < 0.3) return;
   for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
     const d = Math.hypot(i, j) * CELL; if (d > r + 0.8) continue;
     const c = cell(x + i * CELL, z + j * CELL, true); if (!c) return;
     const f = q * (1 - 0.5 * d / (r + 1)) / Math.max(1, Math.sqrt(r));
     if (s.wet > 0.1) { c.slick = 0; c.wet = Math.min(1.5, c.wet + s.wet * f * 0.14); if (c.burn > 0 && c.wet > 0.25) { c.burn = 0; c.ash = 1; emit("hiss", c); } c.hot = 0; }
+    if (s.dry > 0.1) c.wet = Math.max(0, c.wet - s.dry * f * 0.16);
     if (s.cold > 0.05) { c.heat -= s.cold * f; if (deep(c) && c.heat < -1.2) freeze(c, 14 + f); else if (c.wet > 0.15 && c.slick <= 0) glaze(c, 9 + f); if (c.burn > 0) c.burn = 0; }
     if (s.heat > 0.05) {
       if (c.slick > 0) { c.slick = 0; c.wet = 0.6; }

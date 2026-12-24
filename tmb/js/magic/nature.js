@@ -34,7 +34,7 @@ export function weather(p, dt) {
   const m = matter(s.mix); if (m < 0.15) return;
   const rain = rainOn(), air = clime(p.x, p.z), hot = s.T > air; let warm = p.warm || 0;
   // mana keeps a thing at its own heat fairly well; hard weather gets in
-  const rate = 4.5 * (1 + (hot ? 8 * rain + Math.max(0, -air) / 2.5 : Math.max(0, air - 30) / 3)) * (1 + Math.hypot(p.vx, p.vy, p.vz) / 12) * m / clamp(Math.cbrt(p.q / 10), 0.6, 3), d = air - s.T;
+  const rate = 4.5 * (1 + (hot ? 8 * rain + Math.max(0, -air) / 2.5 : Math.max(0, air - 30) / 3)) * (1 + Math.hypot(p.vx, p.vy, p.vz) / 12) * m / clamp(Math.cbrt(p.q / 10), 0.6, 3), d = air - s.T + Math.round(warm / 10) * 10 - warm; // substance() counts in tens; this must not
   warm += clamp(d, -rate * t, rate * t);
   if (s.T < 500 && !s.molten && s.heat < 0.3) { const c = fields.at(p.x, p.z); if (c && (c.burn > 0 || c.hot > 0) && p.y - c.y < p.r + 1.6) warm += 150 * t / Math.max(0.6, Math.cbrt(p.q / 10)); }
   p.warm = clamp(warm, -1300, 1300);
