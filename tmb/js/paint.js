@@ -64,6 +64,23 @@ C.lights_lambert_pars_fragment = C.lights_lambert_pars_fragment.replace("float d
   reflectedLight.directDiffuse += directLight.color * vec3( 0.3, 0.1, 0.05 ) * smoothstep( -0.2, 0.0, nl ) * ( 1.0 - smoothstep( 0.0, 0.2, nl ) ) * 0.35 * BRDF_Lambert( material.diffuseColor );
   #endif`);
 
+/* The edge of a shadow is worked out from sixteen looks at the sun's picture. Most of the land is nowhere near an edge, so six are taken first, and if they
+   agree that is the answer. With plain paint it is four looks and no more. */
+{ const k = "shadowmap_pars_fragment", a = C[k].indexOf("#elif defined( SHADOWMAP_TYPE_PCF_SOFT )"), b = C[k].indexOf("#elif defined( SHADOWMAP_TYPE_VSM )"); if (a > 0 && b > a) C[k] = (C[k].slice(0, a) + `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+      ivec2 last = ivec2( shadowMapSize ) - 1;
+      #define SUN(i, j) step( shadowCoord.z, unpackRGBAToDepth( texelFetch( shadowMap, clamp( b + ivec2( i, j ), ivec2( 0 ), last ), 0 ) ) )
+      #ifdef SIMPLE
+      vec2 g = shadowCoord.xy * shadowMapSize - 0.5, f = fract( g ); ivec2 b = ivec2( floor( g ) );
+      shadow = mix( mix( SUN(0, 0), SUN(1, 0), f.x ), mix( SUN(0, 1), SUN(1, 1), f.x ), f.y );
+      #else
+      vec2 g = shadowCoord.xy * shadowMapSize + 0.5, f = fract( g ); ivec2 b = ivec2( floor( g ) ) - 1;
+      float s00 = SUN(-1, -1), s30 = SUN(2, -1), s03 = SUN(-1, 2), s33 = SUN(2, 2), s11 = SUN(0, 0), s22 = SUN(1, 1), all6 = s00 + s30 + s03 + s33 + s11 + s22;
+      if ( all6 < 0.5 ) shadow = 0.0; else if ( all6 > 5.5 ) shadow = 1.0; else {
+        float r0 = mix( s00, s30, f.x ) + SUN(0, -1) + SUN(1, -1), r1 = mix( SUN(-1, 0), SUN(2, 0), f.x ) + s11 + SUN(1, 0), r2 = mix( SUN(-1, 1), SUN(2, 1), f.x ) + SUN(0, 1) + s22, r3 = mix( s03, s33, f.x ) + SUN(0, 2) + SUN(1, 2);
+        shadow = ( mix( r0, r3, f.y ) + r1 + r2 ) / 9.0; }
+      #endif
+    ` + C[k].slice(b)); else console.warn("[tmb] shadows as they come"); }
+
 const patch = (o) => (sh) => {
   const cel = o.cel == null ? !!(o.local || o.map) : o.cel > 0.5, folk = !!(o.local || o.map);
   Object.assign(sh.uniforms, { uTime: U.time, sunDir: U.sunDir, glowCol: U.glowCol, fogFar: U.fogFar, uNight: U.night, uWind: U.wind, uMe: U.me, clip0: U.clip0, clip1: U.clip1, uRain: U.rainy, uWet: U.wet, uGust: U.gust, uLawnA: U.lawnA, uMist: U.mist, uMistCol: U.mistCol, uTint: o.tint || val(new THREE.Vector4(0, 0, 0, 0)), uFade: o.fade || val(1), uCloudy: U.cloudy, groundTex: U.ground, uNoise: U.noise, uGradeA: U.gradeA, uGradeB: U.gradeB }, TEXU);
@@ -91,11 +108,11 @@ const patch = (o) => (sh) => {
     .replace("#include <fog_pars_vertex>", "");
   if (cel) sh.fragmentShader = "#define CEL\n" + sh.fragmentShader; if (TUNE.simple) sh.fragmentShader = "#define SIMPLE\n" + sh.fragmentShader;
   sh.fragmentShader = sh.fragmentShader.replace("#include <fog_pars_fragment>", `${AIR}
-    uniform vec2 uCloudy; ${o.foot ? "uniform highp sampler2D groundTex;" : ""} ${o.lawn ? "uniform float uLawnA;" : ""}
+    uniform vec2 uCloudy; ${o.foot ? "uniform highp sampler2D groundTex;" : ""} ${o.lawn ? "uniform float uLawnA; varying float vShade;" : ""}
     varying vec3 vAux; ${o.leaf ? "varying vec2 vLuv;" : ""} ${o.pick ? "varying float vBark;" : ""} ${o.ground ? "varying vec4 vSplat; varying vec2 vSplat2;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime, uNight, uRain, uWet, uFade; uniform vec4 clip0, clip1, uTint;
     ${NOISE_TEX} ${CLOUD_GLSL} ${SURF_GLSL}`)
     .replace("#include <clipping_planes_fragment>", `${o.clip ? `if (vWorld.x > clip${o.clip - 1}.x && vWorld.z > clip${o.clip - 1}.y && vWorld.x < clip${o.clip - 1}.z && vWorld.z < clip${o.clip - 1}.w) discard;` : ""}
-      if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;`)
+      ${o.fade ? "if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;" : "" /* only where something does fade: a phone's card cannot throw hidden work away early in a shader with a discard in it, used or not */}`)
     .replace("#include <color_fragment>", `#include <color_fragment>
       float vAux2 = vAux.y; vec3 wn = normalize(vNormal * mat3(viewMatrix)) * (gl_FrontFacing ? 1.0 : -1.0), tp = ${o.local ? "vObj" : "vWorld"}, tdx = dFdx(tp), tdy = dFdy(tp);
       ${o.pick ? "if (vBark > 0.5) diffuseColor.rgb = vec3(0.13, 0.075, 0.045);" : ""}
@@ -111,7 +128,7 @@ const patch = (o) => (sh) => {
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
       ${o.leaf ? "if (vAux.z < -0.5) normal = normalize(vNormal);" : ""} ${o.lawn ? "normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);" : "normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz);"}`)
     .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
-      { float cs = cloudShade(vWorld.xz + vWorld.y * vec2(-0.5)); reflectedLight.directDiffuse *= 1.0 - cs; }
+      { float cs = ${o.lawn ? "vShade" : "cloudShade(vWorld.xz + vWorld.y * vec2(-0.5))"}; reflectedLight.directDiffuse *= 1.0 - cs; }
       ${o.foot ? `if (vWorld.x > clip0.x && vWorld.z > clip0.y && vWorld.x < clip0.z && vWorld.z < clip0.w) { float up = vWorld.y - texelFetch(groundTex, ivec2(floor(vWorld.xz * 0.5 + 0.5)) & 511, 0).r; float f = up > -1.5 ? smoothstep(0.0, 1.7, up + (vn(vWorld.xz * 1.7 + vWorld.y) - 0.5) * 0.7) : 1.0; float under = smoothstep(0.2, -0.7, wn.y) * 0.25; reflectedLight.directDiffuse *= mix(0.8, 1.0, f); reflectedLight.indirectDiffuse *= mix(0.6, 1.0, f) * (1.0 - under); }` : ""}`)
     .replace("#include <fog_fragment>", "")
     .replace("#include <opaque_fragment>", `
@@ -168,7 +185,7 @@ export function paint(o) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: o.double ? THREE.DoubleSide : THREE.FrontSide, fog: false, map: o.map || null, alphaTest: o.map ? 0.5 : 0 });
   if (o.offset) { m.polygonOffset = true; m.polygonOffsetFactor = o.offset; m.polygonOffsetUnits = o.offset; }
   m.onBeforeCompile = patch(o);
-  m.customProgramCacheKey = () => "p" + [o.sway || 0, o.far ? 1 : 0, o.clip || 0, o.rim == null ? "" : o.rim, o.detail ? o.detail.length : 0, o.leaf ? 1 : 0, o.ground ? 1 : 0, o.local ? 1 : 0, o.map ? 1 : 0, o.cel == null ? "" : o.cel, o.foot ? 1 : 0, o.lawn ? 1 : 0, o.pick ? 1 : 0, TUNE.simple ? "s" : ""].join("_");
+  m.customProgramCacheKey = () => "p" + [o.sway || 0, o.far ? 1 : 0, o.clip || 0, o.rim == null ? "" : o.rim, o.detail ? o.detail.length : 0, o.leaf ? 1 : 0, o.ground ? 1 : 0, o.local ? 1 : 0, o.map ? 1 : 0, o.cel == null ? "" : o.cel, o.foot ? 1 : 0, o.lawn ? 1 : 0, o.pick ? 1 : 0, o.fade ? 1 : 0, TUNE.simple ? "s" : ""].join("_");
   made.add(m); m.addEventListener("dispose", () => made.delete(m));
   return m;
 }

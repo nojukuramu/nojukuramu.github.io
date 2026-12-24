@@ -12,7 +12,7 @@ html, body { height: 100%; background: var(--night); overflow: hidden; font: 500
 /* Sizes are asked of the game and not of the window: held upright, the whole game is turned on its side, and a media query would still see a tall phone. */
 #app { position: fixed; inset: 0; overflow: hidden; container: app / size; }
 body.turned #app { inset: auto; top: 0; left: 0; width: var(--tw); height: var(--th); transform: rotate(90deg) translateY(-100%); transform-origin: 0 0; }
-#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #12101f; touch-action: none; }
 button, input, select { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; text-align: inherit; }
 svg.ic { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; vertical-align: -0.28em; flex: none; }
@@ -26,6 +26,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; text-align: ce
 #loading b { font: 600 44px/1 var(--title); color: var(--goldlit); margin-top: 8px; }
 #loading span { font: italic 500 17px var(--lore); color: #c9b58c; }
 #loadBar { width: 210px; height: 2px; background: #5a4a36; } #loadBar i { display: block; height: 100%; width: 0; background: var(--goldlit); transition: width 0.3s; }
+#trouble { position: absolute; inset: 0; z-index: 96; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; background: var(--night); font-size: 18px; } #trouble b { font: 600 26px/1.2 var(--title); color: var(--goldlit); } #trouble button { min-height: 44px; padding: 0 22px; border-radius: 6px; background: var(--goldlit); color: #2a1a0c; font-weight: 700; }
 #fade { position: absolute; inset: 0; background: #0b0908; opacity: 0; pointer-events: none; z-index: 20; }
 #caption { position: absolute; z-index: 22; left: 0; right: 0; bottom: 0; padding: 60px max(24px, var(--sl)) calc(34px + var(--sb)); text-align: center; background: linear-gradient(transparent, #0b0908cc 60%); }
 #caption p { max-width: 38em; margin: auto; font: 500 clamp(18px, 2.7vw, 28px)/1.4 var(--lore); text-shadow: 0 1px 6px #000; animation: rise 0.9s both; } #caption b { color: var(--goldlit); font-weight: 500; }

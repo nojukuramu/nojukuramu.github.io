@@ -34,20 +34,21 @@ vec3 ratio(vec3 t) { t *= 2.0; return t * t * (0.62 + 0.38 * t); }
 vec3 lay(float l, vec3 p, vec3 dx, vec3 dy, vec3 n, float k) {
   float s = surfK[int(l)]; p *= s; dx *= s; dy *= s;
   float nh = length(n.xz); bool built = (l > 7.5 && l < 13.5) || (l > 16.5 && l < 17.5);
+  bool near = relief > 0.5 && max(dot(dx, dx), dot(dy, dy)) < 0.0012; // from far off the bumps have blurred to flat, and are not worth asking for
   if (built && nh > 0.3) {
     // square to the wall, down the roof. The turn is taken to the nearest sixteenth and the slope to the nearest eighth:
     // a flat wall never sees the difference, and a round tower gets facets instead of a smear
     float a = floor(atan(n.z, n.x) * 2.5465 + 0.5) / 2.5465, c = cos(a), sn = sin(a), ny = nh > 0.94 ? 0.0 : floor(n.y * 8.0 + 0.5) / 8.0, h = sqrt(1.0 - ny * ny); vec3 T = vec3(-sn, 0.0, c), B = vec3(c * ny, -h, sn * ny);
-    vec2 u = vec2(dot(p, T), dot(p, B)), ux = vec2(dot(dx, T), dot(dx, B)), uy = vec2(dot(dy, T), dot(dy, B)); if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), ux, uy).xy * 2.0 - 1.0; bump += (T * b.x - B * b.y) * k; }
+    vec2 u = vec2(dot(p, T), dot(p, B)), ux = vec2(dot(dx, T), dot(dx, B)), uy = vec2(dot(dy, T), dot(dy, B)); if (near) { vec2 b = textureGrad(surfN, vec3(u, l), ux, uy).xy * 2.0 - 1.0; bump += (T * b.x - B * b.y) * k; }
     return ratio(textureGrad(surf, vec3(u, l), ux, uy).rgb);
   }
   #ifdef SIMPLE
   { vec3 q = abs(n); if (q.y > max(q.x, q.z) * 0.9) return ratio(textureGrad(surf, vec3(p.xz, l), dx.xz, dy.xz).rgb); if (q.x > q.z) return ratio(textureGrad(surf, vec3(p.z, -p.y, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).rgb); return ratio(textureGrad(surf, vec3(p.x, -p.y, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).rgb); }
   #endif
   vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z; vec3 c = vec3(0.0); float cut = 0.12, t = 0.0;
-  if (w.x > cut) { vec2 u = vec2(p.z, -p.y); t += w.x; c += textureGrad(surf, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).rgb * w.x; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).xy * 2.0 - 1.0; bump += vec3(0.0, b.y, b.x) * w.x * k; } }
-  if (w.y > cut) { vec2 u = p.xz; t += w.y; c += textureGrad(surf, vec3(u, l), dx.xz, dy.xz).rgb * w.y; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), dx.xz, dy.xz).xy * 2.0 - 1.0; bump += vec3(b.x, 0.0, -b.y) * w.y * k; } }
-  if (w.z > cut) { vec2 u = vec2(p.x, -p.y); t += w.z; c += textureGrad(surf, vec3(u, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).rgb * w.z; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).xy * 2.0 - 1.0; bump += vec3(b.x, b.y, 0.0) * w.z * k; } }
+  if (w.x > cut) { vec2 u = vec2(p.z, -p.y); t += w.x; c += textureGrad(surf, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).rgb * w.x; if (near) { vec2 b = textureGrad(surfN, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).xy * 2.0 - 1.0; bump += vec3(0.0, b.y, b.x) * w.x * k; } }
+  if (w.y > cut) { vec2 u = p.xz; t += w.y; c += textureGrad(surf, vec3(u, l), dx.xz, dy.xz).rgb * w.y; if (near) { vec2 b = textureGrad(surfN, vec3(u, l), dx.xz, dy.xz).xy * 2.0 - 1.0; bump += vec3(b.x, 0.0, -b.y) * w.y * k; } }
+  if (w.z > cut) { vec2 u = vec2(p.x, -p.y); t += w.z; c += textureGrad(surf, vec3(u, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).rgb * w.z; if (near) { vec2 b = textureGrad(surfN, vec3(u, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).xy * 2.0 - 1.0; bump += vec3(b.x, b.y, 0.0) * w.z * k; } }
   return ratio(c / max(t, 0.01));
 }
 /* the same from overhead with no relief: one look-up, for ground far off */

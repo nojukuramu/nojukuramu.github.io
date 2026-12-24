@@ -15,12 +15,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Magic Blades">
 <link rel="preload" href="assets/fonts/grenze-600.woff2" as="font" type="font/woff2" crossorigin>
+<style>html, body { background: #12101f; color: #f6eeda; }</style> <!-- dark from the first moment, before any of the sheets are here -->
 <link rel="stylesheet" href="css/game.css">
 <link rel="stylesheet" href="css/skin.css">
 <link rel="stylesheet" href="css/forge.css">
 <link rel="stylesheet" href="css/touch.css">
 <!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. Bumping it is what publishes an update. -->
-<script>window.TMB_VERSION = "3"; addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.tmbInstall = e; dispatchEvent(new Event("tmb-offer")); }); // js/install.js makes the offer</script>
+<script>window.TMB_VERSION = "4"; addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.tmbInstall = e; dispatchEvent(new Event("tmb-offer")); }); // js/install.js makes the offer</script>
 <script type="importmap">{"imports":{"three":"./vendor/build/three.module.min.js"}}</script>
 </head>
 <body class="atTitle">

@@ -140,6 +140,7 @@ function arrive(c, r) {
   c.mesh = new THREE.Mesh(sheetGeo(r, nearIx), nearMat); c.mesh.receiveShadow = true; c.mesh.matrixAutoUpdate = false; c.mesh.renderOrder = 1; /* after all that stands on it: most of it is behind something */ scene.add(c.mesh);
   c.h = r.h; c.fuel = r.fuel; c.flora = r.flora; lastKey = NaN;
   const src = new THREE.DataTexture(r.tex, NEAR_N, NEAR_N, THREE.RGBAFormat, THREE.FloatType), wrap = (v) => ((v * NEAR_N) % TEX + TEX) % TEX;
+  { const D = groundTex.image.data, x0 = wrap(c.cx), z0 = wrap(c.cz); for (let j = 0; j < NEAR_N; j++) D.set(r.tex.subarray(j * NEAR_N * 4, (j + 1) * NEAR_N * 4), ((z0 + j) * TEX + x0) * 4); } // and kept here too: a phone may take the card's memory away, and this is what is sent again
   renderer.state.activeTexture(renderer.getContext().TEXTURE0); /* r160 forgets to pick the unit, and the heights went nowhere */ renderer.copyTextureToTexture(new THREE.Vector2(wrap(c.cx), wrap(c.cz)), src, groundTex);
   emit("chunk", c); ring();
 }

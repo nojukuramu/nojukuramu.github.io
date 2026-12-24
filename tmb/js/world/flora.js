@@ -13,10 +13,10 @@
 import { bakeTree } from "./shade.js";
 import * as THREE from "three";
 import { Geo, mixc, shade, rgb } from "../mesh.js";
-import { paint, U } from "../paint.js";
+import { paint, U, CLOUD_GLSL } from "../paint.js";
 import { scene, Q } from "../gfx.js";
 import { on } from "../state.js";
-import { groundTex, TEX, away } from "./terrain.js";
+import { groundTex, TEX, away, height } from "./terrain.js";
 import { box } from "./brush.js";
 import { L, TEXU } from "../surfaces.js";
 import { mulberry, hashStr, TAU } from "../util.js";
@@ -60,10 +60,12 @@ function tree(kind, lod, seed) {
 /* The far tree: cards in grey, told by the instance which leaf to be. */
 function plain(pine) {
   const g = new Geo(), rnd = mulberry(pine ? 5 : 6); g.uv = []; const lit = (x, y, z) => { const l = Math.hypot(x, y - 3.6, z) || 1; return [x / l, (y - 3.6) / l, z / l]; }, up = (x, y, z) => { const l = Math.hypot(x, z, 1.1) || 1; return [x / l, 0.62, z / l]; };
-  g.on(0).cyl(0, -0.5, 0, pine ? 0.3 : 0.38, pine ? 3 : 4.6, pine ? 0.2 : 0.2, 0xffffff, 3, { open: true });
+  // first the lightest of all, for hills on the horizon: half the cards, each half as big again
+  const n = pine ? 6 : 5; for (let i = 0; i < n; i++) { if (pine) { const t = (i >> 1) / 2, a = i * 1.571 + (i >> 1) * 0.8, c = Math.cos(a), s = Math.sin(a), r = 3 * (1 - t * 0.72), v = 0.68 + t * 0.32; g.card(c * r * 0.3, 2.6 + t * 6, s * r * 0.3, r * 1.12, [c * 0.8, 0.6, s * 0.8], [c, -0.85, s], 0, [v, v, v], up); } else { const v = 1 - 2 * (i + 0.5) / n, a = i * 2.4, k = Math.sqrt(1 - v * v), b = 0.6 + (v * 0.5 + 0.5) * 0.4; g.card(Math.cos(a) * k * 1.25, 5 + v * 1.35, Math.sin(a) * k * 1.25, 2.3, [Math.cos(a) * k, v * 0.5 + 0.1, Math.sin(a) * k], [0.1, 1, 0.1], 0, [b, b, b], lit); } }
+  const light = g.i.length; g.on(0).cyl(0, -0.5, 0, pine ? 0.3 : 0.38, pine ? 3 : 4.6, pine ? 0.2 : 0.2, 0xffffff, 3, { open: true }); const trunk = g.i.length;
   if (pine) for (let i = 0; i < 4; i++) { const t = i / 3, y = 2 + t * 7.2, r = 3 * (1 - t * 0.78); for (let k = 0; k < 3; k++) { const a = k / 3 * 6.283 + i, c = Math.cos(a), s = Math.sin(a), v = 0.62 + t * 0.35 + rnd() * 0.15; g.card(c * r * 0.42, y, s * r * 0.42, r * 0.95, [c * 0.7, 0.75, s * 0.7], [c, -0.85, s], 0, [v, v, v], up); } }
   else for (let i = 0; i < 9; i++) { const v = 1 - 2 * (i + 0.5) / 9, a = i * 2.4, k = Math.sqrt(1 - v * v), b = 0.6 + (v * 0.5 + 0.5) * 0.4; g.card(Math.cos(a) * k * 1.6, 5 + v * 1.7, Math.sin(a) * k * 1.6, 1.75, [Math.cos(a) * k, v * 0.5 + 0.1, Math.sin(a) * k], [0.1, 1, 0.1], 0, [b, b, b], lit); }
-  return g.build();
+  const all = g.i.length, o = g.build(); o.userData.far = [0, trunk]; o.userData.near = [light, all - light]; return o;
 }
 function small(kind) {
   const g = new Geo(), rnd = mulberry(hashStr(kind));
@@ -86,7 +88,7 @@ export function init() {
   FAR.crown = plain(false); FAR.pine = plain(true);
   matFarForm = paint({ leaf: true, double: true, rim: 0.2 }); rooted(matFarForm); matHard = paint({ local: false }); matSoft = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true });
   for (const k of ["fern", "flower", "reed"]) NEAR[k] = [small(k)];
-  on("chunk", plant); on("chunkGone", uproot); on("mid", plantFar); on("midGone", uproot); on("chunkLod", look); on("midLod", (c, d) => { for (const m of c.plants || []) if (m.userData.form) upTo(m.geometry, (d > 4 ? 4.5 : d > 2 ? 2.4 : d > 1 ? 1.3 : 0) + (Q.detail < 3 ? 1.4 : 0)); else m.count = Math.ceil(m.userData.n * (d > 6 ? 0.45 : d > 3 ? 0.7 : 1)); });
+  on("chunk", plant); on("chunkGone", uproot); on("mid", plantFar); on("midGone", uproot); on("chunkLod", look); on("midLod", (c, d) => { for (const m of c.plants || []) if (m.userData.form) upTo(m.geometry, (d > 4 ? 4.5 : d > 2 ? 2.4 : d > 1 ? 1.3 : 0) + (Q.detail < 3 ? 1.4 : 0)); else { m.count = Math.ceil(m.userData.n * (d > 6 ? 0.45 : d > 3 ? 0.7 : 1)); m.geometry.setDrawRange(...m.geometry.userData[d > (Q.detail < 3 ? 1 : Q.detail < 4 ? 2 : 3) ? "far" : "near"]); } });
   makeGrass(); on("quality", makeGrass);
 }
 const M = new THREE.Matrix4(), QT = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), SC = new THREE.Vector3(), COL = new THREE.Color();
@@ -118,7 +120,7 @@ function plantFar(c) {
   c.plants = []; const shapes = c.flora.filter((f) => isShape(f[0])).sort((a, b) => loom(b) - loom(a)); if (shapes.length) { const m = new THREE.Mesh(melt(shapes, 2, true), matFarForm); m.matrixAutoUpdate = false; m.userData = { form: shapes, own: true }; scene.add(m); c.plants.push(m); }
   const by = { crown: [], pine: [] }; for (const f of c.flora) if (!isShape(f[0])) by[f[0] === "pine" ? "pine" : "crown"].push(f);
   for (const k in by) { const l = by[k]; if (!l.length) continue; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(((l[i][5] * 997) % 1) * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } // shuffled, so a tile seen from far off can drop the tail of the list and thin evenly
-    const g = FAR[k].clone(), cell = new Float32Array(l.length), m = new THREE.InstancedMesh(g, matFar, l.length); m.matrixAutoUpdate = false;
+    const g = FAR[k].clone(); g.setDrawRange(...g.userData.near); const cell = new Float32Array(l.length), m = new THREE.InstancedMesh(g, matFar, l.length); m.matrixAutoUpdate = false;
     l.forEach((f, i) => { const [kind, x, z, s, t, tone, h] = f, hi = kind === "birch" ? 1.25 : kind === "willow" ? 0.95 : 1, L = FAR_COL[kind] || (FAR_COL[kind] = rgb(mixc(LEAF[kind][1], LEAF[kind][0], 0.62))), q = 0.86 + tone * 0.26; cell[i] = CARD[kind]; M.compose(V.set(x, h - 0.06, z), QT.setFromAxisAngle(UP, t), SC.set(s * (kind === "birch" ? 0.72 : 1), s * hi, s * (kind === "birch" ? 0.72 : 1))); m.setMatrixAt(i, M); m.setColorAt(i, COL.setRGB(L[0] * q, L[1] * q, L[2] * q)); });
     g.setAttribute("cell", new THREE.InstancedBufferAttribute(cell, 1)); m.computeBoundingSphere(); m.userData.n = l.length; m.userData.own = true; scene.add(m); c.plants.push(m); }
 }
@@ -144,30 +146,33 @@ function flowerGeo(g) {
   g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute("aux", new THREE.Float32BufferAttribute(new Array(p.length).fill(0), 3)); g.setIndex(ix);
 }
 function makeGrass() {
-  for (const m of [grass, blooms]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+  for (const P of [grass, blooms]) if (P) { for (const o of [...P.tiles.values(), ...P.free]) { scene.remove(o); o.geometry.dispose(); } P.g.dispose(); P.m.dispose(); }
   grass = blooms = null;
   if (!Q.grass) return;
   if (Q.grass < 0.2) { grass = patch(44, 3.6, false); blooms = patch(44, 0.35, true); return; } // a few broad blades close by: a field is not a carpet even here
   grass = patch(Q.grass > 1 ? 118 : Q.grass > 0.5 ? 96 : 72, 11 * Math.min(1.2, Q.grass), false); blooms = patch(Q.grass > 1 ? 72 : 56, 2.2 * Math.min(1.2, Q.grass), true);
 }
-/** One patch, so wide, so many to the square metre. */
+/** One patch, so wide, so many to the square metre. It is laid in tiles that all share one scattering of blades, turned and flipped so nobody sees it
+ *  repeat. A tile behind you is never sent to the card at all, one far off is sent only the blades that would have shown (they are kept in the order
+ *  they thin out), each as one triangle: what Ghost of Tsushima does with a compute shader, done with the little a browser has. */
 function patch(S2, thick, flower) {
-  const n = Math.floor(S2 * S2 * thick), g = new THREE.InstancedBufferGeometry(), rnd = mulberry(flower ? 23 : 9);
+  const tiles = Math.max(2, Math.round(S2 / 14)), T = S2 / tiles, n = Math.floor(T * T * thick), g = new THREE.InstancedBufferGeometry(), rnd = mulberry(flower ? 23 : 9);
   if (flower) flowerGeo(g); else { // a blade: two segments and a tip
   g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -0.72, 0.5, 0, 0.72, 0.5, 0, 0, 1, 0], 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(15).fill(1), 3)); g.setAttribute("aux", new THREE.Float32BufferAttribute(new Array(15).fill(0), 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]); }
-  const off = new Float32Array(n * 4); for (let i = 0; i < n; i++) { off[i * 4] = rnd() * S2; off[i * 4 + 1] = rnd() * S2; off[i * 4 + 2] = rnd(); off[i * 4 + 3] = rnd(); }
-  g.setAttribute("off", new THREE.InstancedBufferAttribute(off, 4)); g.instanceCount = n; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+  g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(15).fill(1), 3)); g.setAttribute("aux", new THREE.Float32BufferAttribute(new Array(15).fill(0), 3)); g.setIndex([0, 1, 4, 0, 1, 2, 1, 3, 2, 2, 3, 4]); } // far off it is the first triangle alone
+  const off = new Float32Array(n * 4); for (let i = 0; i < n; i++) { off[i * 4] = rnd() * T; off[i * 4 + 1] = rnd() * T; off[i * 4 + 2] = rnd(); off[i * 4 + 3] = (i + rnd()) / n; }
+  g.setAttribute("off", new THREE.InstancedBufferAttribute(off, 4));
   const m = paint({ double: true, rim: 0, lawn: true, cel: 0 }), prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
     prev(sh); sh.uniforms.ground = { value: groundTex }; sh.uniforms.eye = U.eye; sh.uniforms.uFwd = U.fwd;
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nattribute vec4 off; uniform highp sampler2D ground; /* highp: three packed colours in one number. Left unsaid, a phone reads it at half precision, and the grass is black, or shines */ uniform vec3 eye; uniform vec3 uFwd;
+    sh.vertexShader = sh.vertexShader.replace("void main() {", `uniform vec2 uCloudy; uniform highp sampler2D uNoise; float vn3(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return textureLod(uNoise, (i + f + 0.5) * 0.00390625, 0.0).r; } /* out of the same card as the ground asks: worked out afresh the numbers differ, and blades stood dark in the sun */ ${CLOUD_GLSL.replace(/\bvn\(/g, "vn3(")}
+void main() {`).replace("#include <common>", `#include <common>\nattribute vec4 off; varying float vShade; uniform highp sampler2D ground; /* highp: three packed colours in one number. Left unsaid, a phone reads it at half precision, and the grass is black, or shines */ uniform vec3 eye; uniform vec3 uFwd;
       float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float vn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + 1.0), f.x), f.y); }
       vec4 gt(ivec2 c) { return texelFetch(ground, c & ${TEX - 1}, 0); }
       vec4 lay(vec2 w) { vec2 p = w * 0.5, b = floor(p), f = p - b; ivec2 c = ivec2(b); vec4 a = gt(c), x = gt(c + ivec2(1, 0)), z = gt(c + ivec2(0, 1)); float h = a.r + (x.r - a.r) * f.x + (z.r - a.r) * f.y;
         if (f.x + f.y > 1.0) { float d = gt(c + 1).r; h = d + (z.r - d) * (1.0 - f.x) + (x.r - d) * (1.0 - f.y); } return vec4(h, mix(mix(a.g, x.g, f.x), z.g, f.y * 0.5), a.b, a.a); }`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        { vec2 w = mod(off.xy - eye.xz, ${S2.toFixed(1)}) - ${(S2 / 2).toFixed(1)} + eye.xz; vec2 ew = w - eye.xz + uFwd.xy * 7.0; if (dot(ew, uFwd.xy) < uFwd.z * length(ew)) transformed = vec3(0.0, -999.0, 0.0); /* not in sight: ask no more about it */ else { vec4 g = lay(w); float d = length(w - eye.xz), fade = 1.0 - smoothstep(${(S2 * 0.3).toFixed(1)}, ${(S2 * 0.49).toFixed(1)}, d);
+        vec2 tile = vec2(modelMatrix[3].x, modelMatrix[3].z); vShade = 0.0; { vec2 ti = floor(tile / ${T.toFixed(4)} + 0.5), o2 = off.xy; if (mod(ti.x, 2.0) > 0.5) o2.x = ${T.toFixed(4)} - o2.x; if (mod(ti.y, 2.0) > 0.5) o2.y = ${T.toFixed(4)} - o2.y; if (mod(ti.x + ti.y * 2.0, 3.0) > 1.5) o2 = o2.yx; vec2 w = tile + o2; vec2 ew = w - eye.xz + uFwd.xy * 7.0; if (dot(ew, uFwd.xy) < uFwd.z * length(ew)) transformed = vec3(0.0, -999.0, 0.0); /* not in sight: ask no more about it */ else { vec4 g = lay(w); float d = length(w - eye.xz), fade = 1.0 - smoothstep(${(S2 * 0.3).toFixed(1)}, ${(S2 * 0.49).toFixed(1)}, d);
           float clump = sin(w.x * 0.7) * cos(w.y * 0.6) * 0.25 + 0.75; float tall = (0.26 + off.z * 0.42) * clump * smoothstep(off.w * 0.5, off.w * 0.5 + 0.3, g.g) * (0.35 + 0.65 * fade) * step(0.12, g.g) * step(off.w, 0.35 + fade); float wide = 0.026 + 0.016 * off.w + d * 0.0013; ${S2 < 50 ? 'wide *= 1.9;' : ''}
           float a = off.w * 40.0; vec2 side = vec2(cos(a), sin(a)), lean = vec2(-side.y, side.x); float t = position.y;
           vec2 blow = uWind.xy * uWind.z * (0.35 + 0.4 * sin(uTime * 1.6 + dot(w, vec2(0.18, 0.13))) + 0.12 * sin(uTime * 5.0 + off.z * 30.0)); float gu = gustAt(w); blow += uGust.xy * gu * 1.25;
@@ -175,8 +180,23 @@ function patch(S2, thick, flower) {
           vec2 bend = (lean * (0.15 + 0.35 * off.z) + blow) * t * t * tall * 1.1 + away / max(md, 0.05) * press * t * 0.45;
           transformed = vec3(w.x, g.r - 0.03, w.y) + vec3(side.x * position.x * wide, t * tall * (1.0 - press * 0.65), side.y * position.x * wide) + vec3(bend.x, -dot(bend, bend) * 0.5, bend.y); if (tall < 0.03) transformed = vec3(0.0, -999.0, 0.0);
           float pk = g.b; vec3 soil = vec3(floor(pk / 4096.0), floor(mod(pk, 4096.0) / 64.0), mod(pk, 64.0)) / 63.0; soil = pow(clamp(soil, 0.0, 1.0), vec3(2.1)); float mead = sin(w.x * 0.031 + 2.0) * sin(w.y * 0.027) * 0.5 + 0.5, dry = smoothstep(0.55, 0.95, fract(off.z * 7.3 + mead * 0.5)); vec3 tip = soil * mix(vec3(1.45, 1.42, 0.95), vec3(1.95, 1.55, 0.8), dry * 0.7) + vec3(0.015, 0.03, 0.0); vColor = mix(soil * 0.98, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + gu * t * 0.3);
-          ${flower ? FLOWER : ""} } }`);
+          ${flower ? FLOWER : ""} vShade = cloudShade(w - 0.5 * g.r); } } transformed.xz -= tile;`);
   };
   m.customProgramCacheKey = () => (flower ? "bloom" : "grass") + S2;
-  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = Q.shadow > 1024; scene.add(o); return o;
+  return { g, m, S2, T, n, flower, tiles: new Map(), free: [] };
+}
+function lawnMesh(P) { const g = new THREE.InstancedBufferGeometry(); for (const k in P.g.attributes) g.setAttribute(k, P.g.attributes[k]); g.setIndex(P.g.index); const o = new THREE.Mesh(g, P.m); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), P.T); o.receiveShadow = Q.shadow > 1024; scene.add(o); return o; }
+/** Every frame: which tiles are in reach of the eye, and how much of each. ease 0..1: less, when the machine is short of breath. */
+export function lawn(x, z, ease) {
+  for (const P of [grass, blooms]) if (P) {
+    const { T, S2 } = P, R = S2 * 0.49, i0 = Math.floor((x - R) / T), i1 = Math.floor((x + R) / T), j0 = Math.floor((z - R) / T), j1 = Math.floor((z + R) / T);
+    for (const [k, o] of P.tiles) if (o.ti < i0 || o.ti > i1 || o.tj < j0 || o.tj > j1) { P.tiles.delete(k); o.visible = false; P.free.push(o); }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const k = i * 65536 + j; let o = P.tiles.get(k);
+      if (!o) { o = P.free.pop() || lawnMesh(P); o.ti = i; o.tj = j; o.due = 0; o.matrix.makeTranslation(i * T, 0, j * T); o.matrixWorld.copy(o.matrix); P.tiles.set(k, o); }
+      if (--o.due < 0) { o.due = 90 + (i * 7 + j * 3 & 31); let lo = 1e9, hi = -1e9; for (let a = 0; a <= 2; a++) for (let b = 0; b <= 2; b++) { const h = height((i + a / 2) * T, (j + b / 2) * T); lo = Math.min(lo, h); hi = Math.max(hi, h); } const c = (hi - lo) / 2 + 2.5; o.boundingSphere.center.set(T / 2, (lo + hi) / 2 + 0.3, T / 2); o.boundingSphere.radius = Math.hypot(T * 0.72, c); }
+      const d = Math.hypot(Math.max(i * T - x, 0, x - (i + 1) * T), Math.max(j * T - z, 0, z - (j + 1) * T)), t = Math.min(1, Math.max(0, (d - S2 * 0.3) / (S2 * 0.19))), fade = 1 - t * t * (3 - 2 * t);
+      o.visible = d < R; const far = d > S2 * 0.2; if (!P.flower) o.geometry.setDrawRange(far ? 0 : 3, far ? 3 : 9); o.geometry.instanceCount = P.flower ? P.n : Math.ceil(P.n * Math.min(1, 0.35 + fade) * ease);
+    }
+  }
 }

@@ -53,6 +53,7 @@ const STYLE = [[0, 1, 0], [1, 1, 0], [1.1, 1.16, -0.04], [1.25, 0.92, 0.24]];   
 
 export let renderer = null, scene = null, camera = null, sun = null, hemi = null;
 export const lamps = [];
+let lost = 0, times = 0; /** Since when there has been no picture, or 0. */ export const lostAt = () => lost;
 let post = null, W = 0, H = 0, ease = 1, beat = 0;
 
 /** Guess once, from what the machine says about itself; the player's own choice outranks it for ever. */
@@ -73,16 +74,20 @@ export function init(canvas) {
   if (!renderer.capabilities.isWebGL2) throw new Error("webgl2");
   renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.0; renderer.info.autoReset = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
-  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(55, 1, 0.12, 9000);
+  renderer.setOpaqueSort(nearFirst); scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(55, 1, 0.12, 9000);
   sun = new THREE.DirectionalLight(0xffffff, 3); hemi = new THREE.HemisphereLight(0xbfd8ff, 0x9a8a78, 1.6);
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 420;
   scene.add(sun, sun.target, hemi);
   if (save.settings.preset == null) { save.settings.preset = guessPreset(); Object.assign(save.settings.gfx, presetOf(save.settings.preset)); }
   else if (save.settings.preset < 5) save.settings.gfx = presetOf(save.settings.preset); // a named setting is whatever that name means today, new dials and all
+  // A phone short of memory takes the graphics away, mostly while the game is in the background: the canvas goes blank, white on some. Three.js builds everything
+  // again when they are given back; what is here says so meanwhile, and asks for less if it happens in front of you more than once.
+  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = performance.now() || 1; if (!document.hidden) times++; emit("picture", "lost"); });
+  canvas.addEventListener("webglcontextrestored", () => { lost = 0; mean = 16; slowFor = fastFor = 0; tried = null; beat = 0; const less = times > 1 && save.settings.preset > 0; if (less) { times = 0; save.settings.preset = Math.min(4, save.settings.preset) - 1; save.settings.gfx = presetOf(save.settings.preset); apply(); } else size(true); emit("picture", less ? "less" : "back"); });
   apply(); addEventListener("resize", size); size();
 }
 export function apply() {
-  const before = JSON.stringify(Q); Object.assign(Q, presetOf(2), save.settings.gfx); if (!Q.steady) ease = 1;
+  const before = JSON.stringify(Q); Object.assign(Q, presetOf(2), save.settings.gfx); if (!Q.steady) { ease = 1; strain = 0; }
   if (JSON.stringify(Q) === before) return;
   renderer.shadowMap.enabled = Q.shadow > 0; sun.castShadow = Q.shadow > 0;
   if (Q.shadow && sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
@@ -115,21 +120,39 @@ export function followSun(x, y, z, dir, r) {
   sun.position.copy(sun.target.position).addScaledVector(dir, 190); sun.target.updateMatrixWorld();
 }
 
+/* Near things first, so that what they hide is never painted. Three.js sorts by material and then by where a mesh's own middle is, and most of this world is
+   baked in place with its middle at nought: here it goes by the ball round it. Four rings by distance, and inside a ring by material, since changing that costs too. */
+const BALL = new THREE.Vector3(); let round = 0;
+function ringOf(it) {
+  const o = it.object; if (o._at === round) return o._ring; o._at = round; const b = o.boundingSphere || it.geometry.boundingSphere;
+  if (b && b.radius < 1e5) { BALL.copy(b.center).applyMatrix4(o.matrixWorld); o._off = Math.max(0, BALL.distanceTo(camera.position) - b.radius * o.matrixWorld.getMaxScaleOnAxis()); } else o._off = Math.max(0, it.z || 0);
+  const d = o._off; return (o._ring = d < 12 ? 0 : d < 40 ? 1 : d < 130 ? 2 : 3);
+}
+function nearFirst(a, b) {
+  if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder; if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
+  const p = ringOf(a), q = ringOf(b); if (p !== q) return p - q; if (a.material.id !== b.material.id) return a.material.id - b.material.id; return a.object._off - b.object._off || a.id - b.id;
+}
+
 /* Steady frame rate: watch how long frames take, and give up sharpness, a step at a time, rather than smoothness. It
-   climbs back more slowly than it falls, and never flickers between two steps. */
-const EASE = [1, 0.86, 0.74, 0.62, 0.52]; let seen = 0, slowFor = 0, fastFor = 0, mean = 16;
+   climbs back more slowly than it falls, and never flickers between two steps. If a smaller picture did not help, the picture was not what was slow: it is given
+   back, and there is less grass and a slower shadow instead (strain). */
+const EASE = [1, 0.86, 0.74, 0.62, 0.52]; let seen = 0, slowFor = 0, fastFor = 0, mean = 16, strain = 0, tried = null, vain = false; export const breath = () => [1, 0.65, 0.4][strain];
 function steady() {
   const now = performance.now(), dt = now - seen; seen = now; if (!Q.steady || dt > 400 || dt < 1) return; mean += (dt - mean) * 0.06; const goal = 1000 / Math.min(60, Q.fps || 60), i = EASE.indexOf(ease);
   if (mean > goal * 1.22) { slowFor += dt; fastFor = 0; } else if (mean < goal * 1.06) { fastFor += dt; slowFor = 0; } else slowFor = fastFor = 0;
-  if (slowFor > 900 && i < EASE.length - 1) { ease = EASE[i + 1]; slowFor = 0; mean = goal * 1.1; size(true); } else if (fastFor > 9000 && i > 0) { ease = EASE[i - 1]; fastFor = 0; size(true); }
+  if (tried && (tried.t += dt) > 1600) { if (mean > goal * 1.22 && mean > tried.was * 0.95) { vain = true; ease = tried.ease; size(true); } tried = null; }
+  if (slowFor > 900 && !tried) {
+    if (i < EASE.length - 1 && !vain) { tried = { t: 0, was: mean, ease }; ease = EASE[i + 1]; size(true); mean = goal * 1.1; } else if (strain < 2) { strain++; vain = false; mean = goal * 1.1; } else vain = false; slowFor = 0;
+  } else if (fastFor > 9000) { fastFor = 0; vain = false; if (strain) strain--; else if (i > 0) { ease = EASE[i - 1]; size(true); } }
 }
 export const sharpness = () => ease;
 
 export function render(fx) {
+  if (lost) return;
   steady();
   // the sun moves slowly and so do you: on lesser machines its picture of the world is taken every other frame, or third
-  beat++; if (Q.shadow) renderer.shadowMap.needsUpdate = beat % (Q.shadow <= 1024 ? 3 : Q.shadow <= 2048 && Q.steady ? 2 : 1) === 0 || beat < 4;
-  renderer.info.reset();
+  beat++; if (Q.shadow) renderer.shadowMap.needsUpdate = beat % ((Q.shadow <= 1024 ? 3 : Q.shadow <= 2048 && Q.steady ? 2 : 1) + strain) === 0 || beat < 4;
+  renderer.info.reset(); round++;
   { const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, t = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(t * Math.max(camera.aspect, 1) * 1.05); U.fwd.value.set(-e[8] / l, -e[10] / l, l < 0.72 ? -1 : Math.cos(Math.min(3, half / Math.max(0.3, l)))); } // which way you look along the ground, and how wide
   lod.update(camera.position.x, camera.position.y, camera.position.z);
   U.lawnA.value = post && Q.nook ? 0.2 : 1;
@@ -144,6 +167,9 @@ export const MIRROR = { tex: { value: null }, vp: { value: new THREE.Matrix4() }
    Glow, rays, film
    --------------------------------------------------------------- */
 const VS = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
+/* One point that is not a number becomes a white square the size of a house once the glow has softened it, so none gets that far. Asked this way round
+   because a card may take it that nobody would write isnan and mean it. */
+const SOUND = "vec3 sound(vec3 c) { float l = c.r + c.g + c.b; return l >= 0.0 && l < 200000.0 ? c : vec3(0.0); }";
 function makePost() {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), stage = new THREE.Scene(); quad.frustumCulled = false; stage.add(quad);
   const val = (v) => ({ value: v });
@@ -151,7 +177,7 @@ function makePost() {
   const main = target({ depthBuffer: true, samples: Q.aa > 1 ? Q.aa : 0 }); main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
   const lv = Q.post ? [target(), target(), target()] : [], lw = lv.map(() => target()), ray = Q.post > 1 ? target() : null, ray2 = ray ? target() : null;
   const pass = (u, fs, tm) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: "varying vec2 vUv;\n" + fs, depthTest: false, depthWrite: false, toneMapped: !!tm });
-  const mBright = pass({ t: val(null), px: val(new THREE.Vector2()) }, `uniform highp sampler2D t; uniform vec2 px; vec3 b(vec2 o) { vec3 c = min(texture2D(t, vUv + o * px).rgb, vec3(10.0)); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(0.95, 1.9, l) / (1.0 + l * 0.2); }
+  const mBright = pass({ t: val(null), px: val(new THREE.Vector2()) }, `${SOUND} uniform highp sampler2D t; uniform vec2 px; vec3 b(vec2 o) { vec3 c = sound(min(texture2D(t, vUv + o * px).rgb, vec3(10.0))); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(0.95, 1.9, l) / (1.0 + l * 0.2); }
     void main() { gl_FragColor = vec4((b(vec2(-1.0)) + b(vec2(1.0, -1.0)) + b(vec2(-1.0, 1.0)) + b(vec2(1.0))) * 0.25, 1.0); }`);
   const mSoft = pass({ t: val(null), d: val(new THREE.Vector2()) }, `uniform highp sampler2D t; uniform vec2 d; void main() { vec3 c = texture2D(t, vUv).rgb * 0.227; c += (texture2D(t, vUv + d * 1.385).rgb + texture2D(t, vUv - d * 1.385).rgb) * 0.316; c += (texture2D(t, vUv + d * 3.231).rgb + texture2D(t, vUv - d * 3.231).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }`);
   const mRay = pass({ t: val(main.texture), z: val(main.depthTexture), at: val(new THREE.Vector2()), asp: val(1) }, `uniform highp sampler2D t, z; uniform vec2 at; uniform float asp;
@@ -174,7 +200,8 @@ function makePost() {
     ${Q.nook ? "uniform highp sampler2D ao;" : ""}
     float lum(vec3 c) { float l = dot(c, vec3(0.3, 0.6, 0.1)); return l / (1.0 + l); }
     /* the picture at a point, its stairs smoothed if nothing else has done it, and its edge put back if it was drawn small */
-    vec3 look(vec2 u) { vec3 c = texture2D(t, u).rgb;
+    ${SOUND}
+    vec3 look(vec2 u) { vec3 c = sound(texture2D(t, u).rgb);
       #if ${Q.aa === 1 || Q.aa === 0 ? 1 : 0} == 1
       vec3 a = texture2D(t, u + vec2(-px.x, -px.y) * 0.75).rgb, b = texture2D(t, u + vec2(px.x, -px.y) * 0.75).rgb, d = texture2D(t, u + vec2(-px.x, px.y) * 0.75).rgb, e = texture2D(t, u + px * 0.75).rgb; float la = lum(a), lb = lum(b), ld = lum(d), le = lum(e), lc = lum(c), mn = min(lc, min(min(la, lb), min(ld, le))), mx = max(lc, max(max(la, lb), max(ld, le)));
       if (mx - mn > max(0.02, mx * 0.09)) { vec2 g = vec2(-((la + lb) - (ld + le)), (la + ld) - (lb + le)); float m = 1.0 / (min(abs(g.x), abs(g.y)) + max((la + lb + ld + le) * 0.03, 0.008)); g = clamp(g * m, -6.0, 6.0) * px; vec3 h = 0.5 * (texture2D(t, u + g * -0.1667).rgb + texture2D(t, u + g * 0.1667).rgb), k = h * 0.5 + 0.25 * (texture2D(t, u - g * 0.5).rgb + texture2D(t, u + g * 0.5).rgb); float lk = lum(k); c = lk < mn || lk > mx ? h : k; }
@@ -182,7 +209,7 @@ function makePost() {
       #else
       if (crisp > 0.0) { vec3 s = (texture2D(t, u + vec2(px.x, 0.0)).rgb + texture2D(t, u - vec2(px.x, 0.0)).rgb + texture2D(t, u + vec2(0.0, px.y)).rgb + texture2D(t, u - vec2(0.0, px.y)).rgb) * 0.25; c = clamp(c + (c - s) * crisp, c * 0.6, c * 1.5 + 0.02); }
       #endif
-      return c; }
+      return sound(c); }
     vec3 dab(vec2 u) { return min(texture2D(t, u).rgb, vec3(6.0)); }
     void main() { vec2 q = vUv - 0.5; float e = dot(q, q); vec3 c = look(vUv); if (warp > 0.001) { vec2 o = q * e * warp; c = vec3(texture2D(t, vUv - o).r, c.g, texture2D(t, vUv + o).b); }
       ${Q.nook ? "{ float k = mix(1.0, texture2D(ao, vUv).r, clamp(texture2D(t, vUv).a, 0.0, 1.0)); c *= mix(mix(vec3(0.34, 0.28, 0.42), vec3(1.0), k), vec3(1.0), smoothstep(1.2, 2.4, max(c.r, max(c.g, c.b)))); }" : ""}
