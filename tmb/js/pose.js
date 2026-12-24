@@ -68,14 +68,22 @@ function swing(W, u, still) {
    How each weapon is carried: [guard at rest, on the move]
    --------------------------------------------------------------- */
 const CARRY = {
-  sword: [{ armR: [0.35, 0, 0.42], foreR: [0.95], handR: [-0.85], armL: [0.3, 0, -0.35], foreL: [0.75], chest: [0, -0.3, 0], head: [0, 0.25] }, { armR: [-0.45, 0, 0.5], foreR: [0.55], handR: [-1.0] }],
-  greatsword: [{ armR: [0.55, 0, 0.05], foreR: [0.95], handR: [-0.75], chest: [0, -0.35, 0], head: [0, 0.3] }, { armR: [0.35, 0, 0.35], foreR: [1.95], handR: [-0.1], chest: [0, -0.1, 0] }],
-  spear: [{ armR: [-0.25, 0, 0.45], foreR: [1.35], handR: [-1.0], chest: [0, -0.55, 0], head: [0, 0.5] }, { armR: [-0.1, 0, 0.35], foreR: [1.2], handR: [-1.0], chest: [0, -0.3, 0], head: [0, 0.25] }],
+  sword: [{ armR: [0.5, 0, 0.34], foreR: [1.0], handR: [-0.95, -0.42], armL: [-0.1, 0, -0.42], foreL: [1.15], spine: [-0.06], chest: [-0.03, 0.1, 0], head: [0.06, -0.1] }, { armR: [-0.45, 0, 0.5], foreR: [0.55], handR: [-1.0] }],
+  greatsword: [{ armR: [0.55, 0, -0.2], foreR: [0.95], handR: [-0.7, 0.32], spine: [-0.07], chest: [-0.03, -0.22, 0], head: [0.07, 0.1] }, { armR: [0.35, 0, 0.35], foreR: [1.95], handR: [-0.1], chest: [0, -0.1, 0] }],
+  spear: [{ armR: [-0.1, 0, 0.3], foreR: [1.3], handR: [-0.95, 0.55], spine: [-0.06], chest: [-0.03, -0.3, 0], head: [0.06, 0.25] }, { armR: [-0.1, 0, 0.35], foreR: [1.2], handR: [-1.0], chest: [0, -0.3, 0], head: [0, 0.25] }],
   daggers: [{ armR: [0.35, 0, 0.45], foreR: [1.45], handR: [-1.35], armL: [0.6, 0, -0.35], foreL: [1.35], handL: [-1.4], chest: [-0.08, -0.25, 0], head: [0.05, 0.2] }, { armR: [-0.8, 0, 0.45], foreR: [0.5], handR: [-0.9], armL: [-0.8, 0, -0.45], foreL: [0.5], handL: [-0.9] }],
   staff: [{ armR: [0.45, 0, 0.3], foreR: [0.85], handR: [0.15] }, { armR: [0.3, 0, 0.4], foreR: [1.1], handR: [-0.6] }],
   bow: [{ armL: [0.25, 0, -0.25], foreL: [0.6], chest: [0, 0.1, 0] }, { armL: [-0.2, 0, -0.45], foreL: [0.7] }]
 };
-const TWO = { greatsword: 0.17, spear: -0.5 };          // where along the haft the other hand goes
+/* How each weapon is stood behind: where the feet are (ahead, out), how far the knees give, which way the hips are turned (+ puts the right side first),
+ * and how quickly it all shifts. The weapon is between you and whatever it is, the eyes are on it, and nothing is ever quite still: a performer's sword idle
+ * used to do this, bent over sideways with its back half turned, which is a fine thing on a stage and a strange one to look at from behind for an hour. */
+const STANCE = {
+  sword: { L: [-0.2, 0.15], R: [0.2, 0.13], low: 0.075, turn: 0.38, pace: 1.9 }, greatsword: { L: [0.21, 0.14], R: [-0.21, 0.15], low: 0.085, turn: -0.28, pace: 1.5 },
+  spear: { L: [0.24, 0.14], R: [-0.23, 0.15], low: 0.085, turn: -0.35, pace: 1.7 }, daggers: { L: [0.16, 0.15], R: [-0.16, 0.15], low: 0.12, turn: -0.2, pace: 2.7 },
+  staff: { L: [0.12, 0.09], R: [-0.12, 0.1], low: 0.035, turn: -0.18, pace: 1.3 }, bow: { L: [0.15, 0.11], R: [-0.15, 0.12], low: 0.045, turn: -0.35, pace: 1.4 }
+};
+const TWO = { greatsword: 0.17, spear: -0.34 };          // where along the haft the other hand goes
 
 /* ---------------------------------------------------------------
    Things people do when nobody is hitting them
@@ -134,7 +142,7 @@ function choose(F, st, Z, v, walk, run, P) {
   if (st.work) { ask("chop", t * 0.95, 1, 1); return; }
   if (st.crouch) { if (v < 0.6) ask("crouch", t / 3, 1, 1, 1, C ? 0 : 1); else ask("sneak", Z.ph, 0, 0.9, 0.9, C ? 0 : 0.9); return; }
   if (still > 0.5) {
-    const f = st.fidget; if (st.talk) ask("talk", t / 3 + F.scale * 5, 1, 1, 1, C ? 0 : 1, 0.35); else if (f && clip(f.k)) ask(f.k, f.t, 1, 1, 1, C ? 0 : 1, 0.3); else if (st.cold > 0.55 && !C) ask("folded", t / 2.2, 1, 1, 1, 1, 0.5); else if (ho) ask("hollowIdle", t / 1.7 + F.scale * 3, 1, 1, 1, C ? 0 : 1); else if (sword) ask("swordIdle", t / 1.9, 1, 1); else ask("idle", t / 2.7 + F.scale * 9, C ? 0.0 : 1, C ? 0 : 1, C ? 0 : 1, C ? 0 : 1, 0.3); return; }
+    const f = st.fidget; if (st.talk) ask("talk", t / 3 + F.scale * 5, 1, 1, 1, C ? 0 : 1, 0.35); else if (f && clip(f.k)) ask(f.k, f.t, 1, 1, 1, C ? 0 : 1, 0.3); else if (st.cold > 0.55 && !C) ask("folded", t / 2.2, 1, 1, 1, 1, 0.5); else if (ho) ask("hollowIdle", t / 1.7 + F.scale * 3, 1, 1, 1, C ? 0 : 1); else ask("idle", t / 2.7 + F.scale * 9, C ? 0.0 : 1, C ? 0 : 1, C ? 0 : 1, C ? 0 : 1, 0.3); return; }
   // going: the arms and back of whoever walks, jogs or sprints like this, in time with our own feet
   const arm = C === "spear" || C === "greatsword" || C === "daggers" ? 0 : 1, r = C ? 0 : 1, back = st.fwd < -0.3 ? 0.45 : Math.abs(st.fwd == null ? 1 : st.fwd) < 0.5 ? 0.7 : 1; let k = ho ? "hollowWalk" : F.look && F.look.body > 0.6 ? "stroll" : "walk", k2 = "jog", m = run; if (run > 0.98) { k = "jog"; k2 = "sprint"; m = smooth(6.4, 8.6, v); } const c = clip(k), d = clip(k2); if (!c) return;
   ask(k, Z.ph + (c.left || 0), 0, back, back * arm, back * r); if (m > 0.02 && d && !ho) { WANT.k2 = k2; WANT.u2 = Z.ph + (d.left || 0); WANT.m = m; }
@@ -214,7 +222,8 @@ export function pose(F, st, dt) {
   }
   /* what the hands are doing over what the legs are doing */
   let two = 0; const hands = !st.swim && !st.climb && !st.mantle && st.dead == null, C = CARRY[st.hold];
-  if (C && hands && !P && st.bow == null) { const w = smooth(1.2, 4.6, v), g = st.ground !== false ? 1 : 0.6; if (st.wings == null && !st.glide && !st.slide) { mixTo(C[0], (1 - w) * g * 0.95); mixTo(C[1], w * g * 0.88); if (w > 0.1) { add(B.armR, c1 * 0.16 * w); if (st.hold === "daggers") add(B.armL, -c1 * 0.16 * w); } two = (TWO[st.hold] != null ? 1 : 0) * (st.hold === "greatsword" ? 1 - w * 0.9 : 1); if (still && !st.crouch && (st.ready !== false) && w < 0.2 && st.ground !== false && !FT.fk && walk < 0.4) { footMix([0.16, 0.05], [-0.2, 0.07], 1 - walk); HP[1] -= 0.045 * (1 - walk); add(B.chest, 0, 0, 0); } } else set(B.handR, -0.5); if (st.slide || !g) two = 0; }
+  if (C && hands && !P && st.bow == null) { const w = smooth(1.2, 4.6, v), g = st.ground !== false ? 1 : 0.6; if (st.wings == null && !st.glide && !st.slide) { mixTo(C[0], (1 - w) * g * 0.95); mixTo(C[1], w * g * 0.88); if (w > 0.1) { add(B.armR, c1 * 0.16 * w); if (st.hold === "daggers") add(B.armL, -c1 * 0.16 * w); } two = (TWO[st.hold] != null ? 1 : 0) * (st.hold === "greatsword" ? 1 - w * 0.9 : 1); if (still && !st.crouch && (st.ready !== false) && w < 0.2 && st.ground !== false && !FT.fk && walk < 0.4) { const q = STANCE[st.hold], on = 1 - walk, a = t * q.pace + F.scale * 7, b = Math.sin(a), e = Math.sin(a * 0.47 + 1); footMix(q.L, q.R, on); HP[1] -= (q.low + 0.012 * Math.sin(a * 2)) * on; HP[2] += 0.022 * b * on; HP[0] += 0.014 * e * on;
+      add(B.hips, 0, q.turn * on, 0); add(B.head, 0, -q.turn * 0.75 * on, 0); add(B.neck, 0, -q.turn * 0.25 * on, 0); add(B.chest, 0.012 * b * on, 0.03 * e * on, 0); add(B.armR, 0.035 * b * on, 0, 0.03 * e * on); add(B.handR, -0.05 * Math.sin(a - 0.6) * on, 0, 0); if (!two) add(B.armL, -0.05 * b * on, 0, 0.03 * e * on); } } else set(B.handR, -0.5); if (st.slide || !g) two = 0; }
   if (st.guard) { mixTo({ armR: [0.95, 0, -0.35], foreR: [1.1], handR: [-0.4], armL: [1.05, 0, 0.25], foreL: [1.2], chest: [-0.05, -0.2, 0] }, 0.9); two = 0; }
   if (st.aiming && st.hold !== "bow") { mixTo({ armL: [1.5 + st.aim * 0.8, 0, -0.1], foreL: [0.15], handL: [0.6], chest: [0.1 * st.aim, -0.3, 0], armR: [0.25, 0, 0.45], foreR: [1.3] }, 0.88); if (still && !FT.fk) footMix([0.24, 0.03], [-0.2, 0.06], 0.9); two = 0; }
   if (st.bow != null) { const a = st.aim || 0, d = st.bow, j = d > 0.96 ? Math.sin(t * 24) * 0.012 : 0; mixTo({ armL: [1.55 + a + j, 0, -0.75], foreL: [0.06], handL: [0], armR: [1.5 + a, 0, 0.75 + d * 0.35], foreR: [1.5 + d * 0.75], chest: [a * 0.25 + d * 0.05, -0.85, 0], head: [a * 0.45, 0.75, 0], spine: [0.04 * d, -0.2] }, 0.95); if (still && !FT.fk) { footMix([0.26, 0.05], [-0.22, 0.09], 0.95); HP[1] -= 0.04 * d; } k = 19; }
@@ -229,7 +238,7 @@ export function pose(F, st, dt) {
     const calm = 1 - walk * 0.6, ti = Z.tired, up = 0.014 + ti * 0.05, cold = st.cold || 0, wary = st.wary || 0, won = st.wonder || 0, shade = (st.shade || 0) * (1 - run), limp = (st.limp || 0) * walk, sg = st.sigh ? Math.sin((1 - st.sigh) * Math.PI) : 0;
     also(B.chest, br * up); also(B.neck, -br * up * 0.5); also(B.armL, 0, 0, -br * up * 0.7); also(B.armR, 0, 0, br * up * 0.7); if (ti > 0.35 && still && !st.act) also(B.spine, -0.16 * (ti - 0.35));
     if (cold > 0.02) { const sh = (Math.sin(t * 41) + Math.sin(t * 57 + 1)) * 0.009 * cold; also(B.spine, -0.1 * cold); also(B.chest, -0.08 * cold + sh, sh); also(B.head, -0.05 * cold, sh * 2); also(B.armL, sh * 2, 0, 0.08 * cold); also(B.armR, -sh * 2, 0, -0.08 * cold); }
-    if (wary > 0.02) { also(B.spine, -0.09 * wary); also(B.chest, -0.05 * wary); also(B.head, 0.1 * wary, still ? Math.sin(t * 0.85) * Math.sin(t * 0.31) * 0.55 * wary : 0); HP[1] -= 0.035 * wary * calm; }
+    if (wary > 0.02) { also(B.spine, -0.09 * wary); also(B.chest, -0.05 * wary); also(B.head, 0.1 * wary, still ? Math.sin(t * 0.85) * Math.sin(t * 0.31) * (C ? 0.16 : 0.55) * wary : 0); HP[1] -= 0.035 * wary * calm; }
     if (won > 0.02 && !st.act) { also(B.chest, 0.09 * won); also(B.neck, 0.1 * won); also(B.head, 0.24 * won); } if (sg > 0) { also(B.chest, 0.13 * Math.sin((1 - st.sigh) * TAU)); also(B.head, -0.16 * sg); also(B.spine, -0.05 * sg); }
     if (limp > 0.02) { const d = Math.max(0, -c1) * limp; HP[1] -= 0.045 * d; also(B.spine, -0.12 * limp, 0, 0.13 * d); also(B.chest, -0.06 * limp); also(B.head, 0.1 * limp); } if (shade > 0.02) { mixTo({ armL: [2.15, 0, -0.35], foreL: [2.15], handL: [0, 0, 0.3] }, shade); also(B.head, -0.06 * shade); }
     if (st.lookY || st.lookX) { const y = clamp(st.lookY || 0, -1.25, 1.25); Z.ly = damp(Z.ly || 0, y, 7, dt); Z.lx = damp(Z.lx || 0, clamp(st.lookX || 0, -0.9, 0.9), 7, dt); } else { Z.ly = damp(Z.ly || 0, 0, 5, dt); Z.lx = damp(Z.lx || 0, 0, 5, dt); } also(B.head, Z.lx * 0.45, Z.ly * 0.5); also(B.neck, Z.lx * 0.15, Z.ly * 0.16); also(B.chest, 0, Z.ly * 0.16);
