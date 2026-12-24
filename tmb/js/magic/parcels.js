@@ -108,8 +108,10 @@ function spawn(N, s, mix, q, x, y, z, dx, dy, dz, c, phase) {
     id: nextId++, state: "live", N, s, mix, q, q0: q, by: c.by, team: c.by.team, out: c.out || 1, c, form: N.form,
     x, y, z, px: x, py: y, pz: z, vx: dx * N.speed, vy: dy * N.speed, vz: dz * N.speed, dx, dy, dz,
     r: N.size, m: Math.max(0.2, q * s.dens), age: 0, life: N.life, hits: new Map(), tick: 0, phase: phase || 0,
-    yaw: Math.atan2(-c.dx, -c.dz), warm: 0, hold: N.hold && !N.speed, brushes: null, trail: null, tr: 0
+    late: 0, tied: null, yaw: Math.atan2(-c.dx, -c.dz), warm: 0, hold: N.hold && !N.speed, brushes: null, trail: null, tr: 0
   };
+  if (N.from) { p.s = s = substance(N.from); p.mix = N.from; p.m = Math.max(0.2, q * s.dens); p.late = N.speed || !N.hold ? 0.14 + 0.2 * N.late : N.life * clamp(0.22 * N.late, 0.1, 0.8); }
+  if (N.tie) { for (let i = parcels.length - 1; i >= 0; i--) { const o = parcels[i]; if (o.state === "live" && o.N.tie && o.by === c.by && Math.hypot(o.x - x, o.z - z) < 30) { p.tied = o; break; } } }
   // charge does not fall, it jumps
   if (!N.speed && !N.hold && N.height) { if (s.charge > 0.4) p.vy = -MAX_SPEED; else { p.vy = -2; p.r *= 1; } }
   if (N.form === "serpent") p.trail = [[x, y, z]];
@@ -181,6 +183,8 @@ function trap(p, dt) {
 
 function step(p, dt) {
   const N = p.N, s = p.s;
+  if (p.late && p.age >= p.late) { p.late = 0; p.mix = N.mix; nature.settle(p); }
+  if (p.tied) strand(p, dt);
   p.age += dt; p.px = p.x; p.py = p.y; p.pz = p.z;
   if (p.follow) { p.x = p.follow.x; p.y = p.follow.y; p.z = p.follow.z; }
   /* motion */
@@ -248,6 +252,26 @@ function move(p, dt) {
     if (p.form === "mist") { p.vx *= 0.2; p.vz *= 0.2; p.vy = 0; p.hold = true; return; }
     land(p, TR.nx, TR.ny, TR.nz);
   } else if (p.form !== "mist" && under(p)) { emit("splash", p.x, p.z, p.r); land(p, 0, 1, 0); }
+}
+/* What Shatter leaves: small pieces of the same stuff, going the way it was going and somewhat to every side. */
+function splinters(p) {
+  const N = p.N, n = N.shatter, q = p.q * 0.8 / n, v = Math.max(14, Math.min(34, Math.hypot(p.vx, p.vy, p.vz) * 0.6)), back = p.y - W.height(p.x, p.z) < p.r + 0.6 ? 0.55 : 0.12, a0 = Math.atan2(p.vz || p.dz, p.vx || p.dx), c = Object.assign({}, p.c, { fixed: true, lean: 0 });
+  const M = Object.assign({}, N, { n: 1, Q: q, mix: p.mix, from: null, late: 0, shatter: 0, kids: [], burst: 0, tie: 0, take: false, around: false, height: 0, where: "hand", hold: false, orbit: 0, path: null, form: N.form === "lance" || N.form === "figure" ? N.form : "orb", size: Math.max(0.1, N.size * Math.cbrt(0.8 / n)), speed: v, life: 1.6, sub: null });
+  if (!["orb", "lance", "figure", "edge", "serpent"].includes(N.form)) M.size = Math.min(M.size, 0.3);
+  for (let i = 0; i < n; i++) { const a = a0 + (i / n - 0.5 + 0.5 / n) * 4.4, o = spawn(M, p.s, p.mix, q, p.x, p.y + 0.15, p.z, Math.cos(a), back, Math.sin(a), c, 0); if (o) { o.warm = p.warm; o.hits = new Map(p.hits); o.team = p.team; o.by = p.by; o.out = p.out; } }
+  emit("splintered", p);
+}
+/* The strand between two tied magics: whoever crosses it meets both, and heat and mana run along it until they agree. */
+function strand(p, dt) {
+  const o = p.tied; if (o.state !== "live" || Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z) > 34) { p.tied = null; return; }
+  const k = Math.min(0.5, dt * 0.35), dq = (o.q - p.q) * k * 0.5, dw = ((o.warm || 0) - (p.warm || 0)) * k * 0.5; p.q += dq; o.q -= dq; p.warm += dw; o.warm = (o.warm || 0) - dw;
+  p.pluck = (p.pluck || 0) - dt; if (p.pluck > 0) return; p.pluck = 0.4;
+  const ex = o.x - p.x, ey = o.y - p.y, ez = o.z - p.z, L = ex * ex + ey * ey + ez * ez || 1;
+  for (const b of S.bodies) {
+    if (b.dead || b.ghost || b === p.by || (b.team === p.team && p.s.mend < 0.05 && b.kind !== "thing")) continue;
+    const h = b.h || 1.8, t = clamp(((b.x - p.x) * ex + (b.y + h * 0.5 - p.y) * ey + (b.z - p.z) * ez) / L, 0, 1); if (Math.hypot(b.x - p.x - ex * t, b.z - p.z - ez * t) > (b.r || 0.4) + 0.25 || Math.abs(b.y + h * 0.5 - p.y - ey * t) > h * 0.5 + 0.4) continue;
+    for (const u of [p, o]) touch(b, u.s, u.q * 0.16, { from: p.by, mult: p.out, mercy: p.N.mercy, magic: true }); emit("plucked", p, o, b);
+  }
 }
 /** Below the skin of the water, wherever that stands: the sea at 0, a brook at its own height. */
 function under(p) { const g = W.height(p.x, p.z), y = W.water ? W.water(p.x, p.z) : 0; return y != null && p.y < y + 0.05 && g < y - 0.1; }
@@ -385,6 +409,7 @@ export function end(p, landed) {
   if (p.state === "gone") return;
   p.state = "gone"; drop(p);
   const N = p.N;
+  if (landed && N.shatter) splinters(p);
   if (N.burst || (landed && p.s.molten) || (landed && p.m > 60)) blast(p.x, p.y, p.z, burstRadius(p), p.s, p.q * (N.burst ? 0.75 : 0.45), { by: p.by, out: p.out, mercy: N.mercy, skip: N.burst ? null : p.hits, m: p.m });
   emit("ended", p, landed);
   // then what: the next ring opens where this one stopped, going the way it went

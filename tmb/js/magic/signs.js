@@ -46,6 +46,7 @@ export const SIGNS = {
   hold:    { q: "motion", name: "Hold", strokes: [[[-0.7, -0.95], [-0.7, 0.95]], [[0.7, -0.95], [0.7, 0.95]], [[-0.7, 0], [0.7, 0]]], help: "Hangs where it is. Nothing pulls it down." },
   seek:    { q: "motion", name: "Seek", strokes: [(() => { const o = []; for (let i = 0; i <= 28; i++) { const t = i / 28, a = t * TAU * 2.1; o.push([Math.cos(a) * t, Math.sin(a) * t]); } return o; })()], help: "Turns towards the nearest thing that means you harm." },
   orbit:   { q: "motion", name: "Orbit", strokes: [arc(0, 0, 0.95, -0.6, -0.6 - 5.0, 20)], help: "Circles you, or whatever it began at." },
+  tie:     { q: "motion", name: "Tie", strokes: [[[-0.95, -0.95], [-0.95, 0.95]], [[0.95, -0.95], [0.95, 0.95]], [[-0.95, -0.8], [-0.5, -0.05], [0, 0.2], [0.5, -0.05], [0.95, -0.8]]], help: "A strand runs to the last magic you tied. Whatever crosses it is touched by both." },
   // time
   bind:    { q: "time", name: "Bind", strokes: [(() => { const o = []; for (let i = 0; i <= 28; i++) { const t = i / 28 * TAU; o.push([Math.sin(t), Math.sin(t * 2) * 0.48]); } return o; })()], help: "Holds the form longer. You pay by the second." },
   wait:    { q: "time", name: "Wait", strokes: [[[-0.8, -0.95], [0.8, -0.95], [-0.8, 0.95], [0.8, 0.95], [-0.8, -0.95]]], help: "Pauses before it goes on." },
@@ -54,6 +55,8 @@ export const SIGNS = {
   invert:  { q: "nature", name: "Invert", strokes: [[[-0.8, -0.85], [0.8, -0.85], [-0.8, 0.85], [0.8, 0.85]]], help: "Turns the nearest sigil into its opposite: fire to cold, earth to weightlessness." },
   mercy:   { q: "nature", name: "Mercy", strokes: [[[0, 0.95], [-0.75, 0.15], [-0.95, -0.35], [-0.65, -0.8], [-0.25, -0.75], [0, -0.35], [0.25, -0.75], [0.65, -0.8], [0.95, -0.35], [0.75, 0.15], [0, 0.95]]], help: "Does no harm to you or your friends." },
   burst:   { q: "nature", name: "Burst", strokes: [(() => { const o = []; for (let i = 0; i <= 5; i++) { const a = -Math.PI / 2 + i * TAU * 2 / 5; o.push([Math.cos(a), Math.sin(a)]); } return o; })()], help: "All of it at once, when it ends." },
+  shatter: { q: "nature", name: "Shatter", strokes: [[[0, 0.95], [0, 0]], [[0, 0], [-0.8, -0.9]], [[0, 0], [0, -0.95]], [[0, 0], [0.8, -0.9]]], help: "Breaks into small pieces that fly on, when it lands on something." },
+  turn:    { q: "nature", name: "Turn", strokes: [[[-0.75, -0.55], [0.75, -0.55]], [[0.75, 0.55], [-0.75, 0.55]], [[0.3, -0.95], [0.75, -0.55]], [[-0.3, 0.95], [-0.75, 0.55]]], help: "The nearest sigil comes in late: the magic sets out without it. The bigger the sign, the later." },
   // the door between inside and outside
   release: { q: "door", name: "Release", strokes: [[[-0.9, -0.9], [0.9, -0.9]], [[0, -0.9], [0, 0.95]]], help: "Lets out what is stored inside, as a phenomenon." },
   absorb:  { q: "door", name: "Absorb", strokes: [[[-0.9, 0.9], [0.9, 0.9]], [[0, 0.9], [0, -0.95]]], help: "What it stops goes inside you, as strength." },

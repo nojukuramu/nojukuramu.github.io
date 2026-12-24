@@ -126,9 +126,9 @@ A circle is a function. It is read **from the centre outwards**, like everything
 | How much | **Draw** (denser: more mana in the same form), **Many** (split into several), **Take** (use what is lying near) |
 | Where | *(hand)*, **Afar** (where you aim), **Above** (raised; bigger is higher), **Around** (all round you), **Vessel** (inside: whatever the circle is drawn on) |
 | Form | *(orb)*, **Lance**, **Edge**, **Wall**, **Dome**, **Mist**, **Pillar**, **Serpent**, or a figure |
-| Motion | **Throw**, **Hold** (hangs where it is), **Seek**, **Orbit**, or a path |
+| Motion | **Throw**, **Hold** (hangs where it is), **Seek**, **Orbit**, **Tie** (a strand to the last thing you tied), or a path |
 | Time | **Bind** (lasts), **Wait** (delay before it goes on), **Gather** (slow to wake, cheaper and stronger) |
-| Nature | **Invert**, **Mercy** (spares friends and you), **Burst** (all of it at once when it ends) |
+| Nature | **Invert**, **Mercy** (spares friends and you), **Burst** (all of it at once when it ends), **Shatter** (breaks into pieces that fly on), **Turn** (the nearest sigil comes in late) |
 | Door | **Release** (inside to outside), **Absorb** (outside to inside) |
 | When | *(when you cast it)*, **Strike** (when the weapon hits), **Swing**, **Hurt** (when you are hit), **Touch** (when something comes near), **Brink** (when nearly dead), **Pulse** (again and again) |
 
@@ -156,6 +156,8 @@ lifts the limit.
 | many | each copy is a full copy of a smaller thing: `n` parts of `1.15·Q/n` |
 | seeking, orbit, path | a sixth, a tenth, a tenth more |
 | mercy | a tenth more |
+| turning, a strand | a seventh more each |
+| breaking | a quarter more |
 | gathering | *back*: an eighth off for each second waited, down to a half |
 | an untidy ring, a lopsided page | up to a third more |
 
@@ -200,5 +202,18 @@ stands solid are not poured into anything.
 - Frost on a puddle is **ice underfoot**: people slide, and whoever runs falls. In the snow a puddle does it by itself.
 - Lava in deep water is a stepping stone for a while, and heat in any water is steam.
 - What is *taken* is gone: the boulder, the puddle, the flame. A lake, the rain and the snow do not notice.
+
+## 9. The lie of the land
+
+Mana is not spread evenly. `js/magic/ley.js` reads how much a place has, and which way it leans, off what the place is.
+
+- Water leans by lakes, rivers, rain and snow; air on heights and in wind; earth in mountains, ravines and under ground; fire
+  by burning ground and the Kiln; light at dawn, at noon and on holy ground; dark by night and in ruins. Each realm leans to
+  its own element, a storm to fire and air together, and the Scar to fire and dark.
+- A circle costs up to three tenths **less** where the land leans its way, and up to three twentieths **more** where it leans to
+  the opposite. Water and fire, air and earth, light and dark.
+- Casting draws a place down, and mana comes back slowly to whoever stands on thin ground. It fills in about two minutes. The next
+  field over is still full.
+- It is richest under the World Tree, rich in the Scar, in woods and on holy ground, and a little thin in towns.
 
 Everything a player finds in this game that is not on this page, they invented.

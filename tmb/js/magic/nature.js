@@ -27,6 +27,7 @@ export function warmBy(p, s, q) { if (s.heat > 0.02 || s.cold > 0.02) p.warm = c
 /** A little time out of doors. Called for every living parcel; most of it is done five times a second. */
 export function weather(p, dt) {
   const s = p.s, N = p.N, w = S.weather;
+  if (p.late) return; // what has not arrived yet is held apart by mana, and nothing gets in
   // a cloud goes where the wind goes, when there is a wind to speak of
   if (w && w.blow > 0.05 && N.form === "mist" && !p.follow && !N.path && !N.orbit && s.dens < 0.7) { const k = 1.9 * w.blow * (w.gust || 1) * (1 - s.dens) * dt; p.x += w.wind[0] * k; p.z += w.wind[1] * k; }
   p.turn = (p.turn || 0) + dt; if (p.turn < TURN) return; const t = p.turn; p.turn = 0;
@@ -61,7 +62,7 @@ export function settle(p) {
 /* ---------------------------------------------------------------
    Two magics, poured together
    --------------------------------------------------------------- */
-const loose = (p) => p.form !== "dome" && !p.follow && !p.brushes && !p.N.orbit && !p.N.absorb && !p.N.bare;
+const loose = (p) => !p.late && p.form !== "dome" && !p.follow && !p.brushes && !p.N.orbit && !p.N.absorb && !p.N.bare;
 /** Would these two make a third thing? Its substance if so. Two that only make more of one of themselves stay apart. */
 export function brew(a, b) {
   if (!loose(a) || !loose(b)) return null;

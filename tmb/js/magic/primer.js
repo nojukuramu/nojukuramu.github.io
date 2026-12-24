@@ -38,6 +38,10 @@ export const PRIMER = {
   lifeline:  { tier: 2, page: write("Last Breath", { r: 0.7, sig: "l", signs: [["brink", 180, 1], ["vessel", 0, 1], ...mirror("draw", 90, 0.8)] }), lore: "Sewn into the collars of the Lantern Guard." },
   ember:     { tier: 2, page: write("Stored Fire", { r: 0.45, sig: [], signs: [["release", 180, 1], ["throw", 0, 1.4], ...mirror("edge", 90, 0.8)] }), lore: "What was put into the sword may be asked to leave it." },
   eater:     { tier: 3, page: write("Spell-Eater", { r: 0.6, sig: "d", signs: [["dome", 180, 1], ["absorb", 0, 1], ...mirror("bind", 90, 0.7)] }), lore: "It is not a shield. A shield would let you go hungry." },
+  // the academies' own
+  latefire:  { tier: 2, page: write("Late Fire", { r: 0.55, sig: [["e", 1], ["f", 1.15]], signs: [["throw", 0, 1.8], ["turn", 270, 0.7, 0.5], ["burst", 180, 0.8]] }), lore: "It leaves the hand as an argument and arrives as a conclusion." },
+  splinter:  { tier: 2, page: write("Splinter", { r: 0.5, sig: [["w", 1.2], ["f", 0.75]], signs: [["throw", 0, 1.7], ["lance", 180, 1], ["invert", 270, 0.8, 0.5], ["shatter", 90, 1]] }), lore: "The first cut is a courtesy." },
+  tieline:   { tier: 2, page: write("Lamp Line", { r: 0.45, sig: "l", signs: [["afar", 0, 1], ["hold", 180, 1], ["tie", 90, 1], ["bind", 270, 1.6]] }), lore: "Hang one. Hang another. The Institute's night porters can do a mile in an hour." },
   // grand
   meteor:    { tier: 4, page: write("Falling Star", { r: 0.72, sig: [["e", 1.2], ["f", 1]], signs: [["afar", 0, 1], ["above", 180, 2.2, 0.5], ...mirror("draw", 90, 1.2), ...mirror("gather", 45, 1)], kids: [[180, { r: 0.24, sig: "f", signs: [["mist", 180, 1.2], ["burst", 0, 1.2]] }]] }), lore: "The Scar is what is left of the first one. Nobody drew that one, they say, quietly." },
   dragon:    { tier: 4, page: write("Water Dragon", { r: 0.72, sig: "w", signs: [["serpent", 180, 1.6], ...mirror("draw", 90, 1), ...mirror("gather", 135, 0.8), ["bind", 180, 0.6, 0.45]], path: wavy }), lore: "The Tidewold says it is the river's own shape and the mage only reminds it." },

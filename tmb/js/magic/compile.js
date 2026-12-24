@@ -108,6 +108,10 @@ function node(j, depth, warn, bill) {
   const mix = Object.assign({}, NOTHING), inv = (at.invert || []).slice();
   const weights = j.sigs.map((g) => ({ g, w: sigPower(g, R), sign: 1 }));
   for (const [s] of inv) { let best = null, d = 9; for (const q of weights) { const e = Math.hypot(q.g.x - s.x, q.g.y - s.y); if (e < d) { d = e; best = q; } } if (best) best.sign *= -1; else warn.push("Invert needs a sigil to turn over."); }
+  // a sigil with Turn beside it is late: `mix` is what it will be, `from` what it sets out as
+  const late = new Set(); let lateBy = 0;
+  for (const [s, p] of at.turn || []) { let best = null, d = 9; for (const q of weights) { const e = Math.hypot(q.g.x - s.x, q.g.y - s.y); if (e < d && !late.has(q)) { d = e; best = q; } } if (best && weights.length - late.size > 1) { late.add(best); lateBy = Math.max(lateBy, p); } else warn.push("Turn needs a second sigil to come in late."); }
+  const FM = Object.assign({}, NOTHING); for (const q of weights) if (!late.has(q)) FM[q.g.id] += q.w * q.sign;
   let sig = 0;
   for (const q of weights) { mix[q.g.id] += q.w * q.sign; sig += q.w; }
   const bare = !sig;
@@ -151,7 +155,7 @@ function node(j, depth, warn, bill) {
   const N = {
     depth, mix: M, bare, sub: null, name: sub.name, key: sub.key, Q: each, total: n > 1 ? Q * 1.15 : Q, n, mass, size, form, sharp,
     fig: fig ? fig.pts : null, where, height, around, aim, speed, hold, seek: has.seek || 0, orbit: has.orbit || 0,
-    path: j.path ? pathOf(j.path.pts, R) : null, life, wait, gather, power: 1 + gather * 0.1, burst: has.burst || 0, mercy: !!has.mercy,
+    path: j.path ? pathOf(j.path.pts, R) : null, life, wait, gather, power: 1 + gather * 0.1, burst: has.burst || 0, from: late.size ? normal(FM) : null, late: late.size ? clamp(lateBy, 0.4, 2.5) : 0, shatter: has.shatter ? clamp(Math.round(2 + has.shatter * 2.4), 3, 8) : 0, tie: has.tie || 0, mercy: !!has.mercy,
     vessel, release: !!has.release, absorb: !!has.absorb, take: take > 0, when: null, every: 0, kids: []
   };
   const when = WHENS.filter((w) => has[w]).sort((a, b) => has[b] - has[a])[0];
@@ -167,6 +171,9 @@ function node(j, depth, warn, bill) {
   if (N.seek) cost += line("seeking", N.total * 0.17);
   if (N.orbit) cost += line("circling", N.total * 0.1);
   if (N.path) cost += line("the path", N.total * 0.1);
+  if (N.late) cost += line("turning", N.total * 0.15);
+  if (N.shatter) cost += line("breaking", N.total * 0.25);
+  if (N.tie) cost += line("the strand", N.total * 0.15);
   if (N.mercy) cost += line("mercy", N.total * 0.1);
   if (N.release) cost += line("the open door", 1);
   if (N.absorb) cost += line("the shut door", N.total * 0.2);
@@ -250,7 +257,7 @@ export function describe(N) {
     if (got.length) t += ": in a body, " + got.map((k) => VIRTUES[k][0].toLowerCase() + " +" + (k === "regen" ? r1(v[k]) : Math.round(v[k] * 100) + "%")).join(", ");
   } else {
     const how = N.n > 1 ? `${NUM[N.n]} ${FORM_WORDS[N.form]}` : FORM_WORD[N.form];
-    t += `${N.take ? "takes" : "makes"} ${how} of ${N.name}, ${kg}${N.n > 1 ? " each" : ""}`;
+    t += `${N.take ? "takes" : "makes"} ${how} of ${N.from ? substance(N.from).name + " that turns to " + N.name : N.name}, ${kg}${N.n > 1 ? " each" : ""}`;
     if (N.where === "aim") t += ", where you aim";
     if (N.height) t += `, ${Math.round(N.height)} m up`;
     if (N.around) t += ", on every side";
@@ -262,6 +269,8 @@ export function describe(N) {
     if (N.seek) t += ", seeking";
     if (N.hold || N.life > 5) t += `, for ${r1(N.life)} seconds`;
     if (N.burst) t += ", bursting at the end";
+    if (N.shatter) t += `, breaking into ${NUM[N.shatter]} where it lands`;
+    if (N.tie) t += ", tied to the last you tied";
     if (N.mercy) t += ", sparing friends";
     if (N.absorb) t += "; what it stops becomes strength";
   }

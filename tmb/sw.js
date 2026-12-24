@@ -156,6 +156,7 @@ var SHELL = [
   "./js/lod.js",
   "./js/magic/compile.js",
   "./js/magic/fields.js",
+  "./js/magic/ley.js",
   "./js/magic/magicfx.js",
   "./js/magic/nature.js",
   "./js/magic/parcels.js",
