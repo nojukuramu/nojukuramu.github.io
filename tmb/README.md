@@ -51,7 +51,8 @@ of them parts of longer ones.
 
 - **The railway** runs a loop through Corrin, Dunmark, Vantry, Solenne and Merrow in real time, tunnels and bridges and all. Pay for a window seat or ride the roof. The branch to Mirehold is broken, and there is a reason.
 - **Nests** of nine kinds, ranked E to S like the guild: cleared by paid notice or by walking into one. Hosts, swarms, pairs that fight as one, and dragons.
-- **Gathering and making**: fifty-three materials, each with somewhere it comes from and something it is for. Pot, anvil, needle and inkwell.
+- **Gathering and making**: sixty-five materials, each with somewhere it comes from and something it is for. Pot, anvil, needle and inkwell.
+- **Animals**, twenty-two kinds, each where it would be: herds on the plains with their young, coveys in the grass, geese overhead, ibex where you cannot follow. They mind your noise and the wind. Most have one among them that hardly anybody has seen ([`js/quarry.js`](js/quarry.js) says who, [`js/fauna.js`](js/fauna.js) gives them their lives).
 - **The World Tree** has a way in under its roots. **Caer Nod** is a castle, and it is up there somewhere.
 - **Shacks** at the ends of the land, fifty-six of them, and in most squares of the map **something somebody left behind**: a chest or a bag, and round it what happened, with no words. Some want digging up, cutting down or thawing out.
 - **Sealed things**, about a thousand, of nineteen kinds, and not a word of explanation on any of them ([`js/riddles.js`](js/riddles.js) thinks, [`js/puzzles.js`](js/puzzles.js) shows). Hand, blade, arrow or spell, all of them work. What you have opened, and what you left half done, is kept on this device.

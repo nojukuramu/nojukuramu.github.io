@@ -5,7 +5,7 @@
  * standing on and gather yourself, let go to launch where you look, and a blade hits harder the faster it arrives.
  * What is added is magic, which everybody has. */
 import { S, emit, on } from "./state.js"; import { newBody, pmove, B, PM, LUNGE, HOOK, lookDir, hspeed, eyeY, placeBody } from "./movement.js"; import { newTrace } from "./world/brush.js";
-import { living, wound, bladeMagic, inArc } from "./combat.js"; import { suffer, pace, virtues, storedIn } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import * as par from "./magic/parcels.js";
+import { living, wound, bladeMagic, inArc } from "./combat.js"; import { suffer, pace, virtues, storedIn } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import * as par from "./magic/parcels.js"; import { slickAt } from "./magic/fields.js";
 import { compile, cleanPage } from "./magic/compile.js"; import { derive, starter, clean as cleanItem, WIELD, BASE, damageOf, lookOf, xpFor, MAX_LEVEL, SLOTS, TEMPERS, holds, make, nameOf, WINGS_AT, MATS } from "./items.js"; import { PRIMER } from "./magic/primer.js";
 import { makeFigure, defaultLook } from "./people.js"; import * as PPL from "./people.js"; import { pose } from "./pose.js"; import { weaponMesh } from "./arms.js"; import { scene, Q } from "./gfx.js"; import { showCircle, puff } from "./magic/magicfx.js"; import { clamp, damp, turnTo, wrapA, smooth, mulberry } from "./util.js"; import { height } from "./world/terrain.js"; import { save, writeSlot } from "./save.js";
 import * as THREE from "three"; import { U } from "./paint.js";
@@ -127,7 +127,7 @@ void BOLT;
 const env = { rain: 0, inWater: false };
 /** cmd: { fwd, side, buttons, cast (bar index or null), swap, potion } from input.js, already facing where you look. */
 export function tick(cmd, dt) {
-  if (!me || !hero) return; const st = me.st; env.rain = S.weather.rain; env.inWater = me.y < -0.6 && height(me.x, me.z) < -0.4; suffer(me, dt, env); if (me.dead) { me.deadT += dt; me.vx *= 0.9; me.vz *= 0.9; W.trace(me.x, me.y + 0.5, me.z, me.x, me.y + 0.5 - 6 * dt, me.z, 0.3, 0.5, 0.3, TR); me.y = TR.y - 0.5; return; }
+  if (!me || !hero) return; const st = me.st; env.rain = S.weather.rain; env.inWater = me.y < -0.6 && height(me.x, me.z) < -0.4; me.slick = me.onGround && slickAt(me.x, me.y, me.z); suffer(me, dt, env); if (me.dead) { me.deadT += dt; me.vx *= 0.9; me.vz *= 0.9; W.trace(me.x, me.y + 0.5, me.z, me.x, me.y + 0.5 - 6 * dt, me.z, 0.3, 0.5, 0.3, TR); me.y = TR.y - 0.5; return; }
   const V = virtues(me), slow = pace(me), w = wield(), k = kindInHand(), btn = cmd.buttons | 0; let speedMul = stats.speed * (1 + (V.haste || 0)) * slow * (me.cast ? 0.62 : 1) * (me.bow > 0 ? 0.5 : 1); if (me.stam <= 0) speedMul *= 0.9; speedMul *= 1 - 0.32 * Math.min(1, me.wade || 0); me.jumpScale = (1 + (V.leap || 0) * 0.55) * (slow ? 1 : 0); me.gravityScale = st.light > 0 ? 0.28 : 1 - (V.feather || 0) * 0.7;
   // go and look are two directions (movement.js): turn the body to where it is going, and say so
   let yaw = S.view.yaw, fwd = cmd.fwd, side = cmd.side; const mag = Math.min(1, Math.hypot(fwd, side)); if (me.hook !== HOOK.ON && mag > 0.05) { yaw = S.view.yaw + Math.atan2(-side, fwd); fwd = mag; side = 0; }
@@ -208,4 +208,5 @@ export function draw(dt, frac) {
   if (me.hook) { if (!rope) { rope = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 1.6, 2.6), fog: false })); rope.geometry.rotateX(Math.PI / 2); rope.frustumCulled = false; scene.add(rope); } rope.visible = true; const o = me.tip ? me.grip : origin(), l = Math.hypot(me.hx - o[0], me.hy - o[1], me.hz - o[2]); rope.position.set((o[0] + me.hx) / 2, (o[1] + me.hy) / 2, (o[2] + me.hz) / 2); rope.lookAt(me.hx, me.hy, me.hz); rope.scale.set(1, 1, l); } else if (rope) rope.visible = false; void eyeY; void lookDir;
 }
 export { trigger, wards };
+let toldMix = ""; on("fused", (p, a, b) => { if (p.by !== me || toldMix === p.s.name) return; toldMix = p.s.name; emit("say", `${a.name[0].toUpperCase() + a.name.slice(1)} and ${b.name} make ${p.s.name}.`); }); // said once, not every time it is done again
 on("graves", () => {}); void mulberry; void make;

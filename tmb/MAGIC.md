@@ -2,7 +2,8 @@
 
 Written before the interpreter, and the interpreter obeys it. If the game and this page disagree,
 one of them is a bug. `js/magic/substance.js` is sections 2 and 3, `js/magic/compile.js` is sections 4
-to 6, `js/magic/react.js` and `js/magic/parcels.js` are section 7, and `tools/validate.js` draws every
+to 6, `js/magic/react.js` and `js/magic/parcels.js` are section 7, `js/magic/nature.js` and `js/magic/fields.js` are
+section 8, and `tools/validate.js` draws every
 magic in section 1 and checks that it does what section 1 says.
 
 **There is no list of spells in the game.** Nothing in the code says "fireball".
@@ -174,5 +175,30 @@ slime's body and the rain alike. When stuff with mana `q` touches a thing:
 - **Mending** heals the living and burns the hollow, who have no order to mend.
 - **Pull** pulls. **Hiding** hides. **Null** unmakes.
 - Two magics that meet follow law 7, and push each other by law 2.
+
+## 8. After it is made
+
+The page says what a mixture is when it is drawn. Out in the world it goes on being matter.
+
+**It has its own temperature**, which starts at what section 3 says and then moves. Mana keeps a thing at its own heat
+fairly well on a mild day. Hard weather gets in: the air is colder up a mountain and by night, and never cooled over the
+Scar. What crosses a line becomes the other thing, with all that means.
+
+- Lava under rain or on snow crusts into **stone**. Stone struck with fire over and over **melts**, and a wall of it runs.
+- An ice wall in a hot place, or beside a fire, slumps into **water**. Water thrown on the high snow arrives as **ice**.
+- Rain wears a fire down, feeds water, and turns hanging dust to **mud**. Wind carries off clouds and fog.
+
+**Two magics that touch are poured together.** Opposites spend each other first (law 7) and leave steam, or null. If
+nothing cancelled, the mixture is worked out by the same sum as on the page: fire thrown into a cloud of air is lightning,
+light on water is growth, whoever cast them. Proportion counts here too. The heavier flight carries the lighter off; what is
+too light is caught where the other hangs. Whoever put in more owns what comes of it. Domes, orbiting things and what
+stands solid are not poured into anything.
+
+**The ground takes part.**
+
+- Charge that comes down on wet ground goes through all the wet that is joined to it, and everyone in it.
+- Frost on a puddle is **ice underfoot**: people slide, and whoever runs falls. In the snow a puddle does it by itself.
+- Lava in deep water is a stepping stone for a while, and heat in any water is steam.
+- What is *taken* is gone: the boulder, the puddle, the flame. A lake, the rain and the snow do not notice.
 
 Everything a player finds in this game that is not on this page, they invented.

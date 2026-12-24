@@ -13,14 +13,14 @@ import { subOf, GRAVITY, MAX_SPEED } from "./compile.js";
 import { substance, blend } from "./substance.js";
 import { touch, infuse, storedIn } from "./react.js";
 import { newTrace, box, prism } from "../world/brush.js";
-import * as fields from "./fields.js";
+import * as fields from "./fields.js"; import * as nature from "./nature.js";
 import { clamp } from "../util.js";
 
 export const parcels = [];
 let W = null, nextId = 1;
 const TR = newTrace(), LIMIT = 90;
 /** W: { trace, height(x,z), add(brush), remove(brush) } */
-export function setWorld(w) { W = w; fields.setWorld(w); }
+export function setWorld(w) { W = w; fields.setWorld(w); nature.setWorld(w); }
 export function clear() { for (const p of parcels) if (p.brushes) for (const b of p.brushes) W.remove(b); parcels.length = 0; }
 
 /* ---------------------------------------------------------------
@@ -84,6 +84,8 @@ function shut(N, mix, q, s, c) {
 
 /* Law 6: use what is lying near. The boulder nearest the caster goes into the spell, and is gone. */
 function takeFrom(s, c) {
+  if (s.wet > 0.4 || s.frozen) { fields.drain(c.x, c.z, 9); return; }
+  if (s.heat > 0.3 && !s.molten) { let t = null, d = 9; for (const q of S.things) { const e = Math.hypot(q.x - c.x, q.z - c.z); if (!q.dead && q.st && q.st.burn > 0 && e < d) { d = e; t = q; } } if (t) { t.st.burn = 0; t.st.T = 20; } else fields.snuff(c.x, c.z, 9); return; }
   if (s.rigid > 0.4 || s.dens > 1.4) {
     let best = null, d = 9;
     for (const t of S.things) { if (t.dead || t.stuff !== "stone") continue; const e = Math.hypot(t.x - c.x, t.z - c.z); if (e < d) { d = e; best = t; } }
@@ -93,7 +95,7 @@ function takeFrom(s, c) {
 /** Is there enough of this nearby to take? The page's Take sign needs it. */
 export function canTake(N, b) {
   const s = subOf(N);
-  if (s.liquid > 0.4 || s.frozen) return W.height(b.x, b.z) < 1.2 || fields.wetNear(b.x, b.z);
+  if (s.liquid > 0.4 || s.frozen) return fields.waterNear(b.x, b.z, 9) || (S.weather && S.weather.rain > 0.3) || nature.clime(b.x, b.z) < -2; // a lake, a puddle, the rain, the snow
   if (s.heat > 0.3 && !s.molten) return fields.hotNear(b.x, b.z, 9) || S.things.some((t) => !t.dead && (t.st.burn > 0 || t.fire) && Math.hypot(t.x - b.x, t.z - b.z) < 9);
   if (s.rigid > 0.4 || s.molten) return S.things.some((t) => !t.dead && t.stuff === "stone" && Math.hypot(t.x - b.x, t.z - b.z) < 9);
   return true;
@@ -106,7 +108,7 @@ function spawn(N, s, mix, q, x, y, z, dx, dy, dz, c, phase) {
     id: nextId++, state: "live", N, s, mix, q, q0: q, by: c.by, team: c.by.team, out: c.out || 1, c, form: N.form,
     x, y, z, px: x, py: y, pz: z, vx: dx * N.speed, vy: dy * N.speed, vz: dz * N.speed, dx, dy, dz,
     r: N.size, m: Math.max(0.2, q * s.dens), age: 0, life: N.life, hits: new Map(), tick: 0, phase: phase || 0,
-    yaw: Math.atan2(-c.dx, -c.dz), hold: N.hold && !N.speed, brushes: null, trail: null, tr: 0
+    yaw: Math.atan2(-c.dx, -c.dz), warm: 0, hold: N.hold && !N.speed, brushes: null, trail: null, tr: 0
   };
   // charge does not fall, it jumps
   if (!N.speed && !N.hold && N.height) { if (s.charge > 0.4) p.vy = -MAX_SPEED; else { p.vy = -2; p.r *= 1; } }
@@ -122,7 +124,7 @@ function spawn(N, s, mix, q, x, y, z, dx, dy, dz, c, phase) {
 }
 
 /* Stone, ice and crystal that stand up are things you walk into, and onto. */
-function raise(p) {
+export function raise(p) {
   if (p.s.rigid < 0.32) return;
   const r = p.r, y = p.y - 0.6;
   if (p.form === "wall") {
@@ -147,7 +149,7 @@ export function update(dt) {
     if (p.state === "wait") { p.t -= dt; if (p.t <= 0) { p.state = "gone"; follow(p.c); run(p.N, p.c); } continue; }
     if (p.state === "trap") { trap(p, dt); continue; }
     if (p.state !== "live") continue;
-    step(p, dt);
+    step(p, dt); if (p.state === "live") nature.weather(p, dt);
   }
   for (let i = 0; i < parcels.length; i++) { const a = parcels[i]; if (a.state !== "live") continue; for (let j = i + 1; j < parcels.length; j++) if (parcels[j].state === "live") meet(a, parcels[j], dt); }
   for (let i = parcels.length - 1; i >= 0; i--) if (parcels[i].state === "gone") parcels.splice(i, 1);
@@ -241,7 +243,7 @@ function move(p, dt) {
   const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt, nz = p.z + p.vz * dt, hr = Math.min(0.45, p.r * 0.5) * (p.form === "mist" ? 0.2 : 1);
   W.trace(p.x, p.y, p.z, nx, ny, nz, hr, hr, hr, TR);
   p.x = TR.x; p.y = TR.y; p.z = TR.z;
-  if (TR.brush && TR.brush.magic) { const q = parcels.find((o) => o.id === TR.brush.magic); if (q && q !== p) batter(q, p); }
+  if (TR.brush && TR.brush.magic) { const q = parcels.find((o) => o.id === TR.brush.magic); if (q && q !== p) { batter(q, p); if (q.state === "live") nature.warmBy(q, p.s, p.q); } }
   if (TR.fraction < 1 || TR.startsolid) {
     if (p.form === "mist") { p.vx *= 0.2; p.vz *= 0.2; p.vy = 0; p.hold = true; return; }
     land(p, TR.nx, TR.ny, TR.nz);
@@ -251,6 +253,7 @@ function move(p, dt) {
 function under(p) { const g = W.height(p.x, p.z), y = W.water ? W.water(p.x, p.z) : 0; return y != null && p.y < y + 0.05 && g < y - 0.1; }
 function batter(wall, p) { wall.q -= p.q * 0.3; if (p.s.charge > 0.3) wall.q -= p.q * 0.2; if (wall.N.absorb && p.team !== wall.team) swallow(wall, p, p.q * 0.6); }
 function land(p) {
+  nature.plunge(p);
   fields.soak(p.x, p.z, Math.max(1.2, p.r * 1.6), p.s, p.q * 0.6, p.by, p.y);
   emit("landed", p);
   end(p, true);
@@ -278,7 +281,7 @@ function contact(p, b, share) {
   const l = Math.hypot(dx, dy, dz) || 1;
   touch(b, s, q, { from: p.by, mult: p.out, ke, sharp: p.N.sharp, mercy: p.N.mercy, dir: [dx / l, dy / l, dz / l], p: p.hold ? null : [p.m * dx * (one ? 1 : share), p.m * dy * (one ? 1 : share), p.m * dz * (one ? 1 : share)], magic: true });
   emit("struck", p, b, share);
-  if (s.charge > 0.3) chain(p, b, q);
+  if (s.charge > 0.3) { chain(p, b, q); if (one) nature.conduct(p, b.x, b.z, b); }
   if (!one) return true;
   if (p.form === "mist") return true;
   // what is pointed goes on through, spending as it goes; what is not has arrived
@@ -324,6 +327,12 @@ export function ward(b, amount, from) {
 }
 function swallow(d, p, q) { infuse(d.by, p.mix, q * 0.7, 16, "body"); emit("swallowed", d, p); }
 
+/** What is left over when two things have spent each other: a cloud of it, nobody's aim, hanging where they met. */
+export function spawnCloud(M, x, y, z, q, p, life) {
+  const N = { depth: 0, mix: M, Q: q, n: 1, form: "mist", size: 1.4 * Math.cbrt(q / 6), mass: 1, sharp: 0, where: "hand", height: 0, aim: [0, 1], speed: 0, hold: true, seek: 0, orbit: 0, path: null, life, wait: 0, power: 1, kids: [], sub: null };
+  spawn(N, substance(M), M, q, x, y, z, 0, 1, 0, { by: p.by, dx: 0, dy: 0, dz: 1, x, y, z, out: 0.5 }, 0);
+}
+
 /* ---------------------------------------------------------------
    Law 7: two magics meet
    --------------------------------------------------------------- */
@@ -343,17 +352,19 @@ function meet(a, b, dt) {
   const s = a.s, t = b.s, k = first ? 1 : dt * 2;
   // hot against wet or cold, light against dark: amounts cancel, and what is left over goes on
   const hot = (x) => x.heat, quench = (x) => (x.wet * 0.8 + x.cold + (x.frozen ? 0.6 : 0)), nullify = (x) => x.nul;
-  let spend = 0, steam = 0;
+  let spend = 0, steam = 0, nul = 0;
   for (const [x, y] of [[a, b], [b, a]]) {
     const e = Math.min(hot(x.s) * x.q, quench(y.s) * y.q) * k; if (e > 0.05) { spend += e; steam += e; }
-    spend += Math.min(x.s.mend * x.q, (y.s.pull + y.s.wither) * y.q) * k;
+    const u = Math.min(x.s.mend * x.q, (y.s.pull + y.s.wither) * y.q) * k; spend += u; nul += u;
     const n = nullify(x.s) * x.q * k; if (n > 0.05 && x.team !== y.team) y.q -= n * 1.5;
   }
   if (spend > 0.05) { a.q -= spend; b.q -= spend; emit("clash", a, b, spend); }
-  if (steam > 2.5 && first) {
-    const M = { f: 0.4, w: 0.6 }, N = { depth: 0, mix: M, Q: steam, n: 1, form: "mist", size: 1.4 * Math.cbrt(steam / 6), mass: 1, sharp: 0, where: "hand", height: 0, aim: [0, 1], speed: 0, hold: true, seek: 0, orbit: 0, path: null, life: 4, wait: 0, power: 1, kids: [], sub: null };
-    spawn(N, substance(M), M, steam, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 0, 1, 0, { by: a.by, dx: 0, dy: 0, dz: 1, x: a.x, y: a.y, z: a.z, out: 0.5 }, 0);
-  }
+  if (nul > 2.5 && first) spawnCloud({ l: 0.5, d: 0.5 }, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, nul, a, 4);
+  if (steam > 2.5 && first) nature.steamAt((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, steam, a);
+  // nothing cancelled: then they are poured together, and what comes of it is one thing
+  if (first && spend <= 0.05 && a.state === "live" && b.state === "live") { const c = nature.brew(a, b); if (c) { nature.fuse(a, b, c); return; } }
+  if (first && (t.heat > s.heat + 0.05 || t.cold > s.cold + 0.05)) nature.warmBy(a, t, b.q * 0.6);
+  if (first && (s.heat > t.heat + 0.05 || s.cold > t.cold + 0.05)) nature.warmBy(b, s, a.q * 0.6);
   // and law 2: each pushes the other
   if (first && a.team !== b.team || s.push > 0.4 || t.push > 0.4) {
     const M = a.m + b.m, pa = (s.push * 40 * a.q) / Math.max(0.5, b.m), pb = (t.push * 40 * b.q) / Math.max(0.5, a.m), kk = first ? 0.6 : dt;
@@ -369,7 +380,7 @@ function meet(a, b, dt) {
 /* ---------------------------------------------------------------
    Endings
    --------------------------------------------------------------- */
-function drop(p) { if (p.brushes) { for (const b of p.brushes) W.remove(b); p.brushes = null; } }
+export function drop(p) { if (p.brushes) { for (const b of p.brushes) W.remove(b); p.brushes = null; } }
 export function end(p, landed) {
   if (p.state === "gone") return;
   p.state = "gone"; drop(p);

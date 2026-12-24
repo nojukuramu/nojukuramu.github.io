@@ -3,9 +3,10 @@
  *
  * A town's people are put up with the town. Each has a face and a name out of the place's own dice, so the same baker is
  * there tomorrow. They stroll, sit out the rain under it, light up when you wave, and go in at night. Everybody who is
- * only passing through — and there are more of those — is crowd.js's; the birds and everything smaller are life.js's. */
+ * only passing through — and there are more of those — is crowd.js's; the birds and everything smaller are life.js's, and
+ * whatever lives out in the wild is fauna.js's. The beasts here are a town's own. */
 import { S, emit, on } from "./state.js"; import { makeFigure, randomLook } from "./people.js"; import { pose } from "./pose.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { living, gone } from "./combat.js"; import { suffer } from "./magic/react.js"; import { walk } from "./foes.js"; import { weaponMesh } from "./arms.js"; import { Geo, shade } from "./mesh.js"; import { paint } from "./paint.js"; import { L } from "./surfaces.js"; import { scene, Q } from "./gfx.js"; import { puff } from "./magic/magicfx.js"; import { substance } from "./magic/substance.js"; import { giveMat, giveCoin } from "./hero.js";
-import { REALMS } from "./world/places.js"; import { height } from "./world/terrain.js"; import { realmAt, safety } from "./world/geo.js"; import { up } from "./world/towns.js"; import { isNight } from "./world/sky.js"; import { mulberry, hashStr, pick, turnTo, clamp, wrapA } from "./util.js"; import * as crowd from "./crowd.js"; import * as life from "./life.js"; import * as THREE from "three";
+import { REALMS } from "./world/places.js"; import { height } from "./world/terrain.js"; import { up } from "./world/towns.js"; import { isNight } from "./world/sky.js"; import { mulberry, hashStr, pick, turnTo, clamp, wrapA } from "./util.js"; import * as crowd from "./crowd.js"; import * as life from "./life.js"; import * as THREE from "three";
 
 const FIRST = ["Tam", "Wren", "Orrin", "Bettany", "Fenn", "Marl", "Isolde", "Hob", "Pim", "Sorrel", "Alder", "Maud", "Corin", "Nettle", "Bram", "Elspeth", "Jory", "Tansy", "Wat", "Linnet", "Rosin", "Osric", "Peg", "Dunstan", "Merrily", "Ash", "Cob", "Greta", "Fitch", "Hazel", "Ned", "Avice"], LAST = ["Pickle", "Tarn", "Muckle", "Fennimore", "Oakes", "Barrow", "Quill", "Hobb", "Slate", "Marsh", "Gale", "Thistle", "Candle", "Ferrier", "Lock", "Eel", "Bellows", "Crook", "Penny", "Rook"];
 export const ROLE = { clerk: "Guild Clerk", smith: "Smith", ink: "Inscriber", inn: "Innkeeper", shop: "Trader", coach: "Coachman", healer: "Healer", guard: "Guard", lord: "Steward", toll: "Toll-keeper", vendor: "Stallholder", villager: "", idler: "Adventurer", quest: "", crowd: "", stand: "", seat: "" };
@@ -41,14 +42,13 @@ export function prop(kind, x, z, site) {
 }
 
 /* ---------------- passing the time ---------------- */
-let beat = 0; const env = { rain: 0, inWater: false };
+const env = { rain: 0, inWater: false };
 export function update(dt) {
   crowd.tickFrame();
   const me = S.me, px = me ? me.x : S.cam.x, pz = me ? me.z : S.cam.z, far = Q.view < 1 ? 45 : 62, most = Math.round(crowd.room() * 0.42), night = isNight(); env.rain = S.weather.rain;
   let n = 0; for (const t of up.values()) { if (!t.todo || !t.todo.length || n > 0 || S.folk.length - crowd.count() >= most) continue; let best = -1, bd = far; t.todo.forEach(([s], i) => { const d = Math.hypot(s.x - px, s.z - pz) - (DRESS[s.role] || s.role === "toll" ? 25 : 0); if (d < bd && !(night && s.role === "villager" && i % 3)) { bd = d; best = i; } }); if (best >= 0) { const [s, i] = t.todo.splice(best, 1)[0]; put(s, t, i); n++; } }
   crowd.update(dt, px, pz, me, crowd.room() - (S.folk.length - crowd.count()), !n);
   for (let i = S.folk.length - 1; i >= 0; i--) { const b = S.folk[i]; if (b.crowd) continue; const d = Math.hypot(b.x - px, b.z - pz); if (d > far + 45 && !b.keep) { const t = up.get(b.at.id); if (t) { t.todo.push([b.spot, t.spots.indexOf(b.spot)]); const j = t.people.indexOf(b); if (j >= 0) t.people.splice(j, 1); } dropFolk(b); continue; } soul(b, dt, d, me); }
-  beat -= dt; if (beat < 0) { beat = 3; const x = px + (Math.random() - 0.5) * 160, z = pz + (Math.random() - 0.5) * 160, h = height(x, z); if (wild.filter((b) => !b.site).length < 5 * Q.life && h > 1 && h < 110 && Math.hypot(x - px, z - pz) > 45 && safety(x, z) < 0.1 && realmAt(x, z) !== "scar" && !night) for (let i = 0; i < 1 + Math.random() * 3; i++) beast("deer", x + i * 2, z + i, null); }
   for (let i = wild.length - 1; i >= 0; i--) graze(wild[i], dt, px, pz, me);
   life.update(dt);
   for (const b of S.things.slice()) { suffer(b, dt, env); if (b.dead) continue; const v = Math.hypot(b.vx, b.vz, b.vy); if (v > 0.05 || !b.ground) { const k = Math.exp(-dt * (b.ground ? 3 : 0.1)); const vx = b.vx * k, vz = b.vz * k; walk(Object.assign(b, { K: null }), [0, 0, 0], dt); b.vx = vx; b.vz = vz; b.spin += Math.hypot(vx, vz) * dt * 1.6; if (v > 9) for (const q of S.bodies) if (q !== b && !q.dead && q.kind === "foe" && Math.hypot(q.x - b.x, q.z - b.z) < q.r + b.r && Math.abs(q.y - b.y) < 1.5) { q.hurt(b.mass * v * 0.025, "blow", S.me); b.vx *= 0.3; b.vz *= 0.3; if (b.stuff === "wood") b.hurt(20, "blow", null); } } b.mesh.position.set(b.x, b.y + (b.spin ? b.r : 0), b.z); if (b.spin) { b.mesh.rotation.set(b.spin, Math.atan2(b.vx, b.vz) || 0, 0); b.mesh.position.y = b.y; } if (me && me.onGround && Math.hypot(me.x - b.x, me.z - b.z) < 0.85 && Math.abs(me.y - b.y) < 0.8) { const dx = b.x - me.x, dz = b.z - me.z, l = Math.hypot(dx, dz) || 1, p = Math.max(0, (me.vx * dx + me.vz * dz) / l); b.vx += dx / l * p * 28 / b.mass; b.vz += dz / l * p * 28 / b.mass; } }

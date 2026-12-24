@@ -1,4 +1,4 @@
-/* wilds.js — where the systems of the wild plug in: gathering, dens, the World Tree, the castle in the sky, the railway, what people left behind, and what is locked.
+/* wilds.js — where the systems of the wild plug in: gathering, dens, the World Tree, the castle in the sky, the railway, what people left behind, what is locked, and what is grazing.
  *
  * main.js knows this file and nothing behind it. Each system is a module in LIST that may export any of:
  *   init(world)          once, before the first step
@@ -11,7 +11,7 @@
  *   "gathered" (key, n, x, y, z)   "denFound" (site)   "denCleared" (site, cls)   "wonder" (id, what) */
 import { S, emit } from "./state.js";
 
-const LIST = ["./world/water.js", "./gather.js", "./nests.js", "./world/tree.js", "./world/castle.js", "./world/rail.js", "./caches.js", "./puzzles.js"], on = [];
+const LIST = ["./world/water.js", "./gather.js", "./nests.js", "./world/tree.js", "./world/castle.js", "./world/rail.js", "./caches.js", "./puzzles.js", "./fauna.js"], on = [];
 const each = (k, ...a) => { for (const m of on) if (m[k]) try { m[k](...a); } catch (e) { if (!m.broken) { m.broken = 1; console.error("[tmb] wilds", m.id, e); } } };
 export async function init(world) { for (const p of LIST) { try { const m = await import(p), w = { id: p, broken: 0 }; for (const k of ["init", "update", "far", "handy", "marks", "clear"]) w[k] = m[k]; on.push(w); } catch (e) { console.warn("[tmb] without", p, e.message); } } each("init", world); }
 export const update = (dt) => { if (S.me && dt) each("update", dt, S.me); }, far = (dt) => each("far", dt), clear = () => each("clear");

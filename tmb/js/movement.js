@@ -289,7 +289,7 @@ function friction(p, dt) {
   const speed = Math.hypot(p.vx, p.vy, p.vz);
   if (speed < 0.01) return;
   const control = speed < PM.stopspeed ? PM.stopspeed : speed;
-  const drop = control * PM.friction * dt;
+  const drop = control * PM.friction * (p.slick ? 0.09 : 1) * dt; // p.slick: whoever moves this body says it stands on ice
   const ns = Math.max(0, speed - drop) / speed;
   p.vx *= ns; p.vy *= ns; p.vz *= ns;
 }
@@ -297,7 +297,7 @@ function accelerate(p, wx, wz, wishspeed, accel, dt) {
   const cur = p.vx * wx + p.vz * wz;
   const add = wishspeed - cur;
   if (add <= 0) return;
-  let a = accel * dt * wishspeed;
+  let a = accel * (p.slick ? 0.22 : 1) * dt * wishspeed;
   if (a > add) a = add;
   p.vx += a * wx; p.vz += a * wz;
 }

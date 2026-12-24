@@ -9,7 +9,9 @@
  *
  *   ready()               true when the shapes are here, false when they are not coming (beasts.js then draws the old ones)
  *   has(k)  figure(k, o)  a figure as people.js makes them: root, bones, tint, fade, scale, hold, grip(), dispose()
- *   strip(k, make)        the poses of a flock kind; flock(k, o) a figure that only plays them
+ *   strip(k, make)        the poses of a flock kind; flock(k, o) a figure that only plays them. With o.soft it goes between one pose
+ *                         and the next and takes o.soft seconds to change its mind, for what is watched standing still (fauna.js)
+ *   more(name)            a second file of shapes, fetched when somebody wants it: the wild animals
  * Figures are hung in the scene like anything else, and gathered just before each picture is taken. */
 import * as THREE from "three"; import { paint, ink } from "./paint.js"; import { L } from "./surfaces.js"; import { Q, scene, camera } from "./gfx.js"; import { S } from "./state.js";
 
@@ -19,6 +21,8 @@ async function load() {
   const [j, b] = await Promise.all([fetch(url("beasts.json")).then((r) => { if (!r.ok) throw r; return r.json(); }), fetch(url("beasts.bin")).then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); })]);
   let raw = b; const m = new Uint8Array(b, 0, 2); if (m[0] === 31 && m[1] === 139) raw = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(); D = { j, b: raw }; return true;
 }
+/** Another pair of files, laid beside the first. True when its shapes are here. */
+export async function more(f) { if (!(await ready())) return false; const [j, b] = await Promise.all([fetch(url(f + ".json")).then((r) => { if (!r.ok) throw r; return r.json(); }), fetch(url(f + ".bin")).then((r) => { if (!r.ok) throw r; return r.arrayBuffer(); })]); const m = new Uint8Array(b, 0, 2), raw = m[0] === 31 && m[1] === 139 ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer() : b; for (const k in j.beasts) D.j.beasts[k] = Object.assign(j.beasts[k], { b: raw }); return true; }
 export const has = (k) => !!(D && Object.hasOwn(D.j.beasts, k));
 export const rig = (k) => D.j.beasts[k];
 
@@ -26,7 +30,7 @@ export const rig = (k) => D.j.beasts[k];
 const geos = new Map(), LAY = () => D.lay || (D.lay = D.j.mats.map((n) => L[n] || 0));
 /* Every number is kept as its step from the last, a plane at a time (tools/bake-beasts.py, PACK); this adds them up again. */
 const flat = new Map(); function unpack(k) {
-  let r = flat.get(k); if (r) return r; const e = D.j.beasts[k], v = e.v, B = new Uint8Array(D.b, e.at, e.len); let o = 0; const wide = (out, n, st, co) => { for (let q = 0; q < co; q++) { let l = 0; for (let i = 0; i < n; i++) { const z = B[o + i] | B[o + n + i] << 8; l += (z >>> 1) ^ -(z & 1); out[i * st + q] = l; } o += n * 2; } return out; }, thin = (T, co, step) => { const out = new T(v * 4); for (let q = 0; q < co; q++) { let l = 0; for (let i = 0; i < v; i++) { l = step ? l + B[o + i] & 255 : B[o + i]; out[i * 4 + q] = l; } o += v; } return out; };
+  let r = flat.get(k); if (r) return r; const e = D.j.beasts[k], v = e.v, B = new Uint8Array(e.b || D.b, e.at, e.len); let o = 0; const wide = (out, n, st, co) => { for (let q = 0; q < co; q++) { let l = 0; for (let i = 0; i < n; i++) { const z = B[o + i] | B[o + n + i] << 8; l += (z >>> 1) ^ -(z & 1); out[i * st + q] = l; } o += n * 2; } return out; }, thin = (T, co, step) => { const out = new T(v * 4); for (let q = 0; q < co; q++) { let l = 0; for (let i = 0; i < v; i++) { l = step ? l + B[o + i] & 255 : B[o + i]; out[i * 4 + q] = l; } o += v; } return out; };
   r = { p: wide(new Int16Array(v * 4), v, 4, 3), nn: thin(Int8Array, 3, 1), c: thin(Uint8Array, 3, 1), a: thin(Uint8Array, 3, 1), j: thin(Uint8Array, 4, 0), w: thin(Uint8Array, 4, 0), i1: wide(new Uint16Array(e.i1), e.i1, 1, 1), i0: wide(new Uint16Array(e.i0), e.i0, 1, 1) }; flat.set(k, r); return r;
 }
 /** The shape of one, thinned if lo. The two share their numbers: the thin one uses the first of them. */
@@ -83,7 +87,13 @@ const strips = new Map();
 /** make(F, pose) is given a figure and a function to call at each pose worth keeping: pose(name). Kept as { name: [rows] }. */
 export function strip(k, make) { let s = strips.get(k); if (!s) { s = {}; const F = figure(k); make(F, (n) => { (s[n] = s[n] || []).push(settle(F).slice()); }); F.dispose(); strips.set(k, s); } return s; }
 /** One of a flock: it says which clip and how far through (0..1), and is drawn. */
-export function flock(k, o) { o = o || {}; const F = base(k, o), h = herd(k); F.strip = strips.get(k); F.clip = "run"; F.u = Math.random(); F.grip = () => {}; F.root.scale.setScalar(F.scale); h.all.add(F); F.dispose = () => { h.all.delete(F); if (F.root.parent) F.root.parent.remove(F.root); }; return F; }
+export function flock(k, o) { o = o || {}; const F = base(k, o), h = herd(k); F.strip = strips.get(k); F.clip = "run"; F.u = Math.random(); F.soft = o.soft || 0; F.row = F.was = null; F.now = ""; F.since = -9; F.grip = () => {}; F.root.scale.setScalar(F.scale); h.all.add(F); F.dispose = () => { h.all.delete(F); if (F.root.parent) F.root.parent.remove(F.root); }; return F; }
+
+/** The pose a soft one is in: between two kept ones, and between what it was doing and what it does now. F.once: a clip that ends instead of coming round. */
+function between(F, W) {
+  if (!F.row) { F.row = new Float32Array(W); F.was = new Float32Array(W); F.now = F.clip; } if (F.now !== F.clip) { F.was.set(F.row); F.now = F.clip; F.since = S.time; }
+  const c = F.strip[F.clip] || F.strip.idle, n = c.length, x = F.once ? Math.min(0.999, Math.max(0, F.u)) * (n - 1) : (F.u - Math.floor(F.u)) * n, i = Math.floor(x), t = x - i, a = c[Math.min(i, n - 1)], b = c[F.once ? Math.min(i + 1, n - 1) : (i + 1) % n], R = F.row, k = Math.min(1, Math.max(0, (S.time - F.since) / F.soft)); if (k >= 1) for (let q = 0; q < W; q++) R[q] = a[q] + (b[q] - a[q]) * t; else { const w = F.was, e = k * k * (3 - 2 * k); for (let q = 0; q < W; q++) { const v = a[q] + (b[q] - a[q]) * t; R[q] = w[q] + (v - w[q]) * e; } } return R;
+}
 
 /* ---------------- just before the picture ---------------- */
 export const seen = { figures: 0, drawn: 0, draws: 0, ms: 0 };
@@ -93,7 +103,7 @@ function gather() {
     if (h.all.size > h.cap) h.room(h.all.size); for (const s of h.sets) s.n = 0; let row = 0; const W = h.nb * 12;
     for (const F of h.all) {
       const r = F.root; seen.figures++; if (!r.parent || !r.visible || F.fade.value <= 0.01) continue; const p = r.position, d = Math.hypot(p.x - cx, p.y - cy, p.z - cz), big = D.j.beasts[h.k].s * F.scale; if (d > 190 + big * 14) continue; if (d > 22 + big && !_f.intersectsSphere(_sph.set(_v.set(p.x, p.y + big * 0.5, p.z), big * 1.25))) continue;
-      r.updateMatrix(); r.matrixWorld.copy(r.matrix); if (F.strip) { const c = F.strip[F.clip] || F.strip.run, n = c.length; h.data.set(c[Math.min(n - 1, Math.max(0, Math.floor((F.u - Math.floor(F.u)) * n)))], row * W); } else { if (F.stale) { settle(F); F.stale = false; } h.data.set(F.row, row * W); }
+      r.updateMatrix(); r.matrixWorld.copy(r.matrix); if (F.soft) { h.data.set(between(F, W), row * W); } else if (F.strip) { const c = F.strip[F.clip] || F.strip.run, n = c.length; h.data.set(c[Math.min(n - 1, Math.max(0, Math.floor((F.u - Math.floor(F.u)) * n)))], row * W); } else { if (F.stale) { settle(F); F.stale = false; } h.data.set(F.row, row * W); }
       const lo = d > near + big * 2.2, t = F.tint.value; for (const s of h.sets) { if (!!s.lo !== lo || s.line && (!Q.ink || d > 26 + big * 3)) continue; const i = s.n++; r.matrix.toArray(s.m.instanceMatrix.array, i * 16); s.R.array[i * 2] = row; s.R.array[i * 2 + 1] = F.fade.value; s.T.array[i * 4] = t.x; s.T.array[i * 4 + 1] = t.y; s.T.array[i * 4 + 2] = t.z; s.T.array[i * 4 + 3] = t.w; const c = F.coat; s.K.array[i * 3] = c[0]; s.K.array[i * 3 + 1] = c[1]; s.K.array[i * 3 + 2] = c[2]; }
       if (F.rel && d < 60 && F.fade.value > 0.4) for (const [side, bi] of HANDS) { const q = F.hold[side]; if (q && q.visible) arm(q, _w.multiplyMatrices(r.matrix, F.rel[bi]).multiply(q.matrix)); } row++; seen.drawn++;
     }
@@ -101,6 +111,6 @@ function gather() {
   }
   for (const a of arms.values()) { a.m.count = a.n; a.m.visible = a.n > 0; if (a.n) { seen.draws++; a.m.instanceMatrix.needsUpdate = true; } } seen.ms = performance.now() - t0;
 }
-const HANDS = [["R", 10], ["L", 7]], _sph = new THREE.Sphere(); void _o; void S;
+const HANDS = [["R", 10], ["L", 7]], _sph = new THREE.Sphere(); void _o;
 /** Called once: hangs itself in the scene, where it is asked for its matrices just before every picture. */
 let hung = false; export function init() { if (hung || !scene) return; hung = true; const o = new THREE.Object3D(); o.name = "herds"; o.updateMatrixWorld = gather; scene.add(o); }

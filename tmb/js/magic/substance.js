@@ -4,6 +4,7 @@
  * physical facts everything else in the game reads — temperature, mass per mana, hardness, wetness,
  * charge, push, pull, mending. No recipe is looked up anywhere: "lava" is what the numbers say when
  * there is enough heat in enough earth, and the name is pinned on afterwards for people to read.
+ * substance(mix, warm) is the same stuff some degrees hotter or colder than it would be by itself: nature.js.
  *
  * Pure. */
 
@@ -20,14 +21,15 @@ export function normal(m) {
 export function blend(a, qa, b, qb) { const o = {}; for (const k in NOTHING) o[k] = (a[k] || 0) * qa + (b[k] || 0) * qb; return normal(o); }
 
 const cache = new Map();
-export function substance(mix) {
-  const m = normal(mix), key = Object.values(m).map((v) => v.toFixed(2)).join();
+export function substance(mix, warm) {
+  warm = Math.round((warm || 0) / 10) * 10; // steps of ten degrees, so that cooling lava is thirty substances and not three thousand
+  const m = normal(mix), key = Object.values(m).map((v) => v.toFixed(2)).join() + (warm ? "@" + warm : "");
   let s = cache.get(key);
-  if (!s) { s = work(m); s.mix = m; if (cache.size > 400) cache.clear(); cache.set(key, s); }
+  if (!s) { s = work(m, warm); s.mix = m; if (cache.size > 400) cache.clear(); cache.set(key, s); }
   return s;
 }
 
-function work(m) {
+function work(m, warm) {
   const s = {};
   // opposites cancel; what is left over of the pair is null, which unmakes
   const c = Math.min(pos(m.l), pos(m.d)), l = pos(m.l) - c, d = pos(m.d) - c;
@@ -39,6 +41,7 @@ function work(m) {
   const heat = f - bal * split, air = a - bal * split;
   // temperature, less what the water soaks up; fanned a little by air that did not balance it
   s.T = 20 + 1200 * heat * (1 + 0.5 * Math.min(air, heat)) * (1 - 0.7 * w) - 260 * neg(m.f);
+  s.spent = warm < 0 && s.T > 80 ? Math.min(1, -warm / (s.T - 20)) : 0; s.T = Math.max(-270, s.T + warm);
   const molten = e > 0.02 && s.T > 480, frozen = w > 0.02 && s.T < 0, boiled = w > 0.02 && s.T > 100;
   s.heat = pos(s.T - 60) / 1200;
   s.cold = pos(-s.T) / 240;
@@ -79,7 +82,7 @@ function work(m) {
 /* The names on the map. Each region says how strongly these facts belong to it; the strongest wins. */
 const LABELS = [
   ["bare mana", "#d9e6ff", "#7f9cff", "bare", (m, s) => (s.bare ? 9 : 0)],
-  ["fire", "#ffd27a", "#ff5a1c", "fire", (m, s) => pos(m.f) - s.charge * 0.5],
+  ["fire", "#ffd27a", "#ff5a1c", "fire", (m, s) => pos(m.f) * (1 - s.spent) - s.charge * 0.5],
   ["rime", "#e9fbff", "#6cc4f2", "ice", (m, s) => neg(m.f) * 1.1],
   ["water", "#a4e6ff", "#2486e0", "water", (m, s) => (s.frozen || s.boiled ? 0 : pos(m.w))],
   ["drought", "#f2dfae", "#b98a4a", "dust", (m) => neg(m.w)],

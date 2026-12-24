@@ -12,6 +12,8 @@ import { clamp, damp, lerp, wrapA, $ } from "./util.js"; import { Geo } from "./
 
 const progress = (t, k) => { const l = $("loadLine"), b = $("loadBar"); if (l && t != null) l.textContent = t; if (b) (b.firstElementChild || b).style.width = Math.round(k * 100) + "%"; };
 export const world = makeWorld(terrain.height); world.fuel = terrain.fuel;
+/* How warm the air is, for magic that is out in it: colder up a mountain (the snow lies from about 130 m), by night and in the rain; the Scar never cooled. */
+world.clime = (x, z) => { const h = terrain.height(x, z), c = S.clock; return 18 - Math.min(34, Math.max(0, h - 88) * 0.45) - (c < 6 || c > 20 ? 5 : 0) - 3 * S.weather.rain + 14 * (S.mood.scar || 0); };
 const clock = makeClock(TICK, 8), TR = newTrace(); let last = 0, frameAt = 0, saveT = 20, half = 0, fxs = { hurt: 0, warp: 0, veil: [0, 0, 0, 0] };
 
 /* ---------------------------------------------------------------
