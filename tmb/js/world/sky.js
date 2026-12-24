@@ -12,7 +12,7 @@
 
 import * as THREE from "three";
 import { scene, sun, hemi, Q, viewFar, followSun, GRADE } from "../gfx.js";
-import { U, AIR, MIST_GLSL, NOISE_GLSL, airUniforms } from "../paint.js";
+import { U, AIR, MIST_GLSL, NOISE_TEX, airUniforms } from "../paint.js";
 import * as air from "./air.js"; import { makeSea, updateSea } from "./sea.js";
 import { S, on, emit } from "../state.js";
 import { height } from "./terrain.js";
@@ -36,17 +36,25 @@ export function init() {
   dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms: Object.assign(airUniforms(), { top: { value: now.top }, hor: { value: now.hor }, cloud: { value: 0.4 }, moon: { value: new THREE.Vector3() }, way: { value: way }, eyeDir: { value: eyeDir }, more: { value: more }, farF: { value: farF }, flash: { value: 0 }, sunUp: { value: 1 } }),
     vertexShader: "varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }",
-    fragmentShader: `varying vec3 vD; uniform vec3 top, hor, sunCol, sunDir, glowCol, moon, shadeCol; uniform float cloud, uTime, uNight, flash, sunUp; uniform vec4 way; uniform vec3 eyeDir, more, farF; ${MIST_GLSL} ${NOISE_GLSL}
+    fragmentShader: `varying vec3 vD; uniform vec3 top, hor, sunCol, sunDir, glowCol, moon, shadeCol; uniform float cloud, uTime, uNight, flash, sunUp; uniform vec4 way; uniform vec3 eyeDir, more, farF; ${MIST_GLSL} ${NOISE_TEX}
       float f4(vec2 p) { return vn(p) * 0.5 + vn(p * 2.03 + 7.1) * 0.26 + vn(p * 4.1 + 3.7) * 0.14 + vn(p * 8.3) * 0.1; }
+      /* The drifting field: a few slow swells say where there is cloud at all, and folded noise (its creases point inward, so what lies between
+         them is round) heaps up the edge. Every octave is turned from the last, or the grid the noise is made on shows as corners overhead. */
+      const mat2 TURN = mat2(0.8, 0.6, -0.6, 0.8);
+      float field(vec2 p, float t) { vec2 o = p; p += (vec2(vn(p * 1.3 + 3.1), vn(p * 1.3 + 41.7)) - 0.5) * 0.45; vec2 q = TURN * p; float n = vn(p) * 0.6 + vn(q * 2.1 + 7.3) * 0.4; if (n < t - 0.13) return n - 0.13;
+        q = TURN * o * 7.6; float e = abs(vn(q) * 2.0 - 1.0) * 0.5; q = TURN * q * 2.1 + 5.0; e += abs(vn(q) * 2.0 - 1.0) * 0.3; q = TURN * q * 2.2 + 9.0; e += abs(vn(q) * 2.0 - 1.0) * 0.2; return n + (e - 0.42) * 0.24; }
+      /* Noise round the horizon that meets itself: over the last step before the join it turns into what the first one starts with. */
+      float ring(vec2 p, float N, float f, float o) { float a = vn(p * f + o); return p.x > N - 1.0 ? mix(a, vn((p - vec2(N, 0.0)) * f + o), p.x - N + 1.0) : a; }
       /* A heap of cumulus, built the way it is drawn: a pile of round puffs, big at the foot and small at the crown, each
-         lit as a ball. p.x counts heaps round the horizon (N of them, so it meets itself), p.y is height.
+         lit as a ball and run together where they touch. p.x counts heaps round the horizon (N of them, so it meets itself), p.y is
+         height, and none stands higher than cap: they belong to the horizon, not over your head. No heap is wider than the cells looked in.
          Gives back the light on it (-1..1), how solid, and how high up its own heap. */
-      vec3 pile(vec2 p, float N, float sd, float full, vec3 L) {
-        p += (vec2(vn(p * 7.0 + sd), vn(p * 7.0 + sd + 40.0)) - 0.5) * 0.15 + (vec2(vn(p * 19.0), vn(p * 19.0 + 9.0)) - 0.5) * 0.05; float best = -1.0, cov = 0.0, up = 0.0; vec3 nn = vec3(0.0, 0.0, 1.0); float c0 = floor(p.x);
-        for (int c = -1; c <= 1; c++) { float id = mod(c0 + float(c), N) + sd; float has = h21(vec2(id, 3.7)); if (has > full) continue; float big = 0.42 + 0.5 * h21(vec2(id, 9.1)), tall = big * (0.7 + 1.5 * h21(vec2(id, 5.3)) * h21(vec2(id, 1.9)) * 1.5), cx = c0 + float(c) + 0.5 + (h21(vec2(id, 7.7)) - 0.5) * 0.4;
-          if (abs(p.x - cx) > big * 1.7 || p.y > tall + big) continue;
-          for (int i = 0; i < PUFFS; i++) { float t = float(i) / float(PUFFS - 1), a = h21(vec2(id * 1.7, float(i) + 0.5)), b = h21(vec2(id * 2.3, float(i) + 8.5)); vec2 q = vec2(cx + (fract(float(i) * 0.618 + a * 0.35) - 0.5) * 2.0 * big * (1.05 - t * 0.85), t * tall * (0.8 + 0.2 * b)); float r = big * (0.52 - 0.3 * t) * (0.75 + 0.5 * b); vec2 d = p - q; float e = r * r - dot(d, d); if (e <= 0.0) continue; float z = sqrt(e), hz = z + (b - 0.3) * r * 0.5 + (1.0 - t) * 0.05; cov = max(cov, 1.0 - length(d) / r); if (hz > best) { best = hz; nn = vec3(d, z) / r; up = p.y / max(tall, 0.1); } } }
-        return vec3(dot(nn, L), smoothstep(0.0, 0.07, cov) * smoothstep(-0.02, 0.1, p.y + (vn(p * vec2(6.0, 2.0)) - 0.5) * 0.08), up); }
+      vec3 pile(vec2 p, float N, float sd, float full, float cap, vec3 L) {
+        vec2 w = (vec2(ring(p, N, 5.0, sd), ring(p, N, 5.0, sd + 40.0)) - 0.5) * 0.13 + (vec2(ring(p, N, 13.0, sd), ring(p, N, 13.0, sd + 9.0)) - 0.5) * 0.06 + (vec2(ring(p, N, 31.0, sd), ring(p, N, 31.0, sd + 21.0)) - 0.5) * 0.025; float c0 = floor(p.x), foot = p.y + (ring(p, N, 3.0, sd + 60.0) - 0.5) * 0.08; p += w; float cov = 0.0, up = 0.0, sum = 0.0; vec3 nn = vec3(0.0);
+        for (int c = -1; c <= 1; c++) { float id = mod(c0 + float(c), N) + sd; float has = h21(vec2(id, 3.7)); if (has > full) continue; float big = 0.34 + 0.36 * h21(vec2(id, 9.1)), tall = big * (0.7 + 2.2 * h21(vec2(id, 5.3)) * h21(vec2(id, 1.9))), cx = c0 + float(c) + 0.5 + (h21(vec2(id, 7.7)) - 0.5) * 0.4; tall = cap * (1.0 - exp(-tall / cap));
+          if (abs(p.x - cx) > big * 1.7 || p.y > tall + big * 0.7) continue;
+          for (int i = 0; i < PUFFS; i++) { float t = float(i) / float(PUFFS - 1), a = h21(vec2(id * 1.7, float(i) + 0.5)), b = h21(vec2(id * 2.3, float(i) + 8.5)); vec2 q = vec2(cx + (fract(float(i) * 0.618 + a * 0.35) - 0.5) * 2.0 * big * (1.05 - t * 0.85), t * tall * (0.8 + 0.2 * b)); float r = big * (0.52 - 0.3 * t) * (0.75 + 0.5 * b); vec2 d = p - q; float e = r * r - dot(d, d); if (e <= 0.0) continue; float z = sqrt(e), hz = z + (b - 0.3) * r * 0.5 + (1.0 - t) * 0.05, k = exp2(hz * 26.0); cov = max(cov, 1.0 - length(d) / r); nn += vec3(d, z) / r * k; sum += k; up += p.y / max(tall, 0.1) * k; } }
+        if (sum <= 0.0) return vec3(0.0); return vec3(dot(normalize(nn), L), smoothstep(0.0, 0.06, cov) * smoothstep(-0.02, 0.1, foot), up / sum); }
       void main() { vec3 d = normalize(vD); float y = max(d.y, 0.0); vec3 c = mix(hor, top, pow(smoothstep(0.0, 0.6, y), 0.6)); float s = max(dot(d, sunDir), 0.0);
         c = mix(c, glowCol * 1.05, sunUp * (pow(s, 3.0) * 0.28 + 0.2 * pow(max(dot(normalize(d.xz + 1e-4), normalize(sunDir.xz)), 0.0), 2.0)) * smoothstep(0.45, 0.0, y)); c += glowCol * (pow(s, 9.0) * 0.2 + pow(s, 70.0) * 0.45) * sunUp; c += vec3(1.0, 0.93, 0.8) * smoothstep(0.9991, 0.9995, s) * 7.0 * sunUp;
         float mo = dot(d, moon); c += (vec3(0.86, 0.9, 1.0) * smoothstep(0.9988, 0.9991, mo) * (0.75 + 0.3 * vn(d.xy * 60.0)) + vec3(0.3, 0.4, 0.8) * pow(max(mo, 0.0), 80.0) * 0.4) * uNight * 1.4;
@@ -56,12 +64,14 @@ export function init() {
         vec3 lit = mix(sunCol, vec3(1.0, 0.98, 0.95), 0.4 * sunUp) * mix(1.16, 0.3, uNight), mid = mix(lit, mix(shadeCol, hor, 0.4), 0.5) * mix(1.02, 0.8, uNight), dim = mix(shadeCol * 0.92, hor, 0.32) * mix(0.96, 0.7, uNight); float gold = pow(s, 5.0) * sunUp;
         if (cloud > 0.01 && d.y > 0.02) {
           float hi = f4(vec2(d.x * 0.55 + d.z * 0.2, d.z * 2.6 - d.x) / (d.y + 0.3) * 1.5 + uTime * vec2(0.002, 0.004)); c = mix(c, lit, smoothstep(0.5, 0.95, hi) * 0.42 * smoothstep(0.08, 0.4, d.y)); // combed ice, very high
-          vec2 w = d.xz / (d.y + 0.14); float t = 0.74 - cloud * 0.4; vec2 dr = uTime * vec2(0.0042, 0.0022);
-          for (int k = 0; k < FIELD; k++) { float fk = float(k); vec2 p = w * (0.92 + fk * 0.24) + dr * (1.0 + fk * 0.5) + fk * 13.7; float n = f4(p * 1.25); float a = smoothstep(t, t + 0.05, n); if (a < 0.01) continue; float body = smoothstep(t, t + 0.3, n), n2 = f4((p + sunDir.xz * 0.16) * 1.25); float sh = n - n2 + 0.05 - body * 0.13 * (1.0 - cloud * 0.3); vec3 cc = mix(dim, mid, smoothstep(-0.13, -0.08, sh)); cc = mix(cc, lit, smoothstep(-0.02, 0.03, sh)); cc += glowCol * gold * (1.0 - body) * 0.9; cc = mix(cc, dim * 0.8, max(0.0, cloud - 0.6) * body); c = mix(c, cc, a * smoothstep(0.03, 0.2, d.y) * 0.96); } }
+          // light comes from where the sun stands on the same sheet, so a cloud overhead has a bright side too
+          vec2 w = d.xz / (d.y + 0.16), to = sunDir.xz / (max(sunDir.y, 0.0) + 0.16) - w; to *= 0.11 / max(length(to), 0.35); float cover = 0.77 - cloud * 0.44, thin = smoothstep(0.04, 0.2, d.y); vec2 dr = uTime * vec2(0.0042, 0.0022);
+          for (int k = 0; k < FIELD; k++) { float far = float(FIELD - 1 - k), t = cover + far * 0.05; vec2 p = w * (1.55 + far * 1.1) + dr * (1.6 - far * 0.7) + far * 13.7; float n = field(p, t), a = smoothstep(t, t + 0.035, n); if (a < 0.01) continue;
+            float body = smoothstep(t, t + 0.24, n), sh = (n - field(p + to, t - 0.3)) * 1.5 + 0.1 - body * 0.2; vec3 cc = mix(dim, mid, smoothstep(-0.2, -0.04, sh)); cc = mix(cc, lit, smoothstep(-0.02, 0.12, sh)); cc += glowCol * gold * (1.0 - body) * 0.9; cc = mix(cc, dim * 0.8, max(0.0, cloud - 0.6) * body); cc = mix(cc, mix(hor, cc, 0.35), (1.0 - thin) * 0.8); c = mix(c, cc, a * thin * (0.97 - far * 0.25)); } }
         #if HEAPS > 0
-        if (d.y > -0.02 && d.y < 0.72) { float az = atan(d.z, d.x) / 6.2831853, el = asin(d.y); float sa = atan(sunDir.z, sunDir.x) / 6.2831853, da = fract(sa - az + 0.5) - 0.5; vec3 L = normalize(vec3(da * 7.0, (asin(sunDir.y) - el) * 1.1 + 0.25, 0.5 + 0.35 * s));
-          for (int k = 0; k < HEAPS; k++) { float fk = float(k), near = float(k) / max(1.0, float(HEAPS - 1)), N = floor(15.0 - fk * 4.0); vec2 p = vec2(fract(az + uTime * (0.00002 + 0.00005 * fk) + fk * 0.13) * N, (el - 0.012 + fk * 0.004) * N * 0.21 * (1.0 - 0.1 * fk)); vec3 q = pile(p, N, fk * 31.0 + 2.0, 0.62 + cloud * 0.4, L); if (q.y < 0.01) continue;
-            float l = q.x * 0.8 + q.z * 0.24 - 0.02; vec3 cc = mix(dim, mid, smoothstep(-0.12, -0.04, l)); cc = mix(cc, lit, smoothstep(0.26, 0.36, l)); cc += lit * 0.12 * smoothstep(0.72, 0.8, l); cc += glowCol * gold * (1.0 - smoothstep(0.0, 0.4, q.x)) * 0.35; cc = mix(cc, dim * 0.85, clamp(cloud - 0.55, 0.0, 0.45)); float haze = mix(0.5, 0.1, near) + (1.0 - smoothstep(0.0, 0.2, el)) * 0.4; cc = mix(cc, mix(hor, glowCol, 0.5 * gold), clamp(haze, 0.0, 0.92)); c = mix(c, cc, q.y * smoothstep(-0.02, 0.05, d.y)); } }
+        if (d.y > -0.02 && d.y < 0.7) { float az = atan(d.z, d.x) / 6.2831853, el = asin(d.y); float sa = atan(sunDir.z, sunDir.x) / 6.2831853, da = fract(sa - az + 0.5) - 0.5; vec3 L = normalize(vec3(da * 7.0, (asin(sunDir.y) - el) * 1.1 + 0.25, 0.5 + 0.35 * s));
+          for (int k = 0; k < HEAPS; k++) { float fk = float(k), near = float(k) / max(1.0, float(HEAPS - 1)), N = floor(15.0 - fk * 2.5), high = N * 0.21 * (1.0 - 0.1 * fk); vec2 p = vec2(fract(az + uTime * (0.00002 + 0.00005 * fk) + fk * 0.13) * N, (el - 0.012 + fk * 0.004) * high); vec3 q = pile(p, N, fk * 31.0 + 2.0, 0.62 + cloud * 0.4 - fk * 0.12, high * 0.42, L); if (q.y < 0.01) continue;
+            float l = q.x * 0.8 + q.z * 0.24 - 0.02; vec3 cc = mix(dim, mid, smoothstep(-0.2, 0.14, l)); cc = mix(cc, lit, smoothstep(0.3, 0.56, l)); cc += lit * 0.12 * smoothstep(0.72, 0.8, l); cc += glowCol * gold * (1.0 - smoothstep(0.0, 0.4, q.x)) * 0.35; cc = mix(cc, dim * 0.85, clamp(cloud - 0.55, 0.0, 0.45)); float haze = mix(0.38, 0.06, near) + (1.0 - smoothstep(0.0, 0.17, el)) * 0.42; cc = mix(cc, mix(hor, glowCol, 0.5 * gold), clamp(haze, 0.0, 0.92)); c = mix(c, cc, q.y * smoothstep(-0.02, 0.05, d.y)); } }
         #endif
         if (way.y > 0.01 && d.y > 0.02) { vec2 w = d.xz / (d.y + 0.16); w = vec2(w.x * 0.86 + w.y * 0.5, w.y * 0.86 - w.x * 0.5); float n = f4(vec2(w.x * 0.5 - uTime * 0.035, w.y * 3.4 + vn(w * 0.7) * 1.2)); c = mix(c, lit, smoothstep(0.47, 0.72, n) * 0.75 * way.y * smoothstep(0.02, 0.25, d.y)); }
         if (way.z > 0.01) { vec2 w = d.xz / (max(d.y, 0.0) + 0.22); float n = f4(w * 0.8 + uTime * vec2(0.012, 0.007)); c = mix(c, mix(dim * 0.62, mix(dim, hor, 0.6), n * 1.2) , way.z * 0.9 * smoothstep(-0.02, 0.2, d.y)); }
