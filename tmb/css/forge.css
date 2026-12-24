@@ -49,8 +49,15 @@ body.short .fg main { display: grid; grid-template-columns: auto 100px; grid-tem
 body.tall .fg { height: 100%; border-radius: 0; } body.tall .fgBody { display: flex; flex-direction: column; } body.tall .fg main { order: 0; container-type: inline-size; flex: none; padding: 5px; } body.tall .fgLeaf { width: min(100cqw, 46vh); } body.tall .fgSide { order: 1; flex: 1 1 45%; min-height: 0; border: 0; border-top: 1px solid #cbb07a; } body.tall .fgRead { order: 2; flex: 1 1 40%; min-height: 0; border: 0; border-top: 1px solid #cbb07a; } body.tall .fgTools button { min-width: 38px; } body.tall .fgTools span { display: none; } body.tall .fg nav button { padding: 9px 9px; } body.tall.codexOn .fgCodex { flex: 1; } body.tall .codexOn .fgCodex, body.tall .fgCodex { min-height: 0; }
 .airForge { position: absolute; inset: 0; z-index: 55; background: radial-gradient(circle, rgba(12, 18, 40, .12) 40%, rgba(8, 10, 26, .5)); animation: airIn .18s ease-out; }
 .airForge canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
-.airForge p { position: absolute; left: 0; right: 0; bottom: 7%; margin: 0; text-align: center; pointer-events: none; color: #fff3d0; font: italic 500 20px "Alegreya", serif; text-shadow: 0 1px 6px #000; }
-.airForge button { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 48px; height: 48px; border-radius: 50%; border: 1px solid #ffe3a088; background: #1a122299; color: #ffe3a0; } .airForge svg { width: 22px; height: 22px; }
+.airForge p { position: absolute; left: 0; right: 0; bottom: 3%; margin: 0; text-align: center; pointer-events: none; color: #fff3d0; font: italic 500 20px "Alegreya", serif; text-shadow: 0 1px 6px #000; }
+.airForge > button { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 48px; height: 48px; border-radius: 50%; border: 1px solid #ffe3a088; background: #1a122299; color: #ffe3a0; } .airForge svg { width: 22px; height: 22px; }
 @keyframes airIn { from { opacity: 0; } } @media (prefers-reduced-motion: reduce) { .airForge { animation: none; } }
 
 @container app (max-width: 760px) or (max-height: 480px) { .fg { --fw: 34px; padding: 8px; } .fg header { padding-inline: 14px; } }
+/* the six elements, down the side of the air: a reminder of how each is drawn, and a touch puts one there */
+.airForge > .airUndo { top: calc(max(14px, env(safe-area-inset-top)) + 58px); }
+.airSigs { position: absolute; left: max(14px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); display: grid; gap: 6px; }
+.airSigs button { display: flex; align-items: center; gap: 8px; min-width: 96px; height: 44px; padding: 0 12px 0 8px; border: 1px solid #ffe3a040; border-radius: 22px; background: #1a122280; color: #fff3d0; font: 600 14px "Alegreya Sans", sans-serif; opacity: .72; transition: opacity .2s, border-color .2s; }
+.airSigs svg { width: 26px; height: 26px; color: var(--c); stroke: var(--c); } .airForge.lack .airSigs button { opacity: 1; border-color: var(--c); background: #1a1222c8; }
+@container app (max-height: 420px) { .airSigs { gap: 4px; } .airSigs button { height: 40px; } }
+@container app (orientation: portrait) { .airSigs { grid-template-columns: repeat(3, 1fr); left: 14px; right: 14px; top: auto; bottom: 12%; transform: none; } }

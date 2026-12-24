@@ -336,26 +336,12 @@ export function maxSpeed(p, o) {
 /* ---------------------------------------------------------------
    Ducking, sliding
    --------------------------------------------------------------- */
-const DH = PM.standHeight - PM.crouchHeight;
+/* In Hacks, as in Source, a crouch in the air pulls the feet up 0.6 m at once and lets them down again at once. Through your own eyes nobody
+   sees it; from behind, hopping from slide to slide, the whole body and the view with it jumped half a metre twice a hop. Here the head comes
+   down instead and the feet stay on their arc. */
 function duck(W, p, want) {
-  if (want && !p.crouched) {
-    if (p.onGround) { p.crouched = true; }
-    else {
-      // In the air a crouch pulls your feet up, and your head stays put.
-      p.crouched = true;
-      p.y += DH; p.eye -= DH;
-      if (sweep(W, p, p.x, p.y, p.z, p.x, p.y, p.z).startsolid) { p.y -= DH; p.eye += DH; }
-    }
-  } else if (!want && p.crouched) {
-    const hs = PM.standHeight / 2;
-    if (p.onGround) {
-      if (!sweepH(W, hs, p.x, p.y, p.z, p.x, p.y, p.z).startsolid) { p.crouched = false; p.sliding = false; }
-    } else if (!sweepH(W, hs, p.x, p.y - DH, p.z, p.x, p.y - DH, p.z).startsolid) {
-      p.crouched = false; p.y -= DH; p.eye += DH;
-    } else if (!sweepH(W, hs, p.x, p.y, p.z, p.x, p.y, p.z).startsolid) {
-      p.crouched = false;
-    }
-  }
+  if (want) { p.crouched = true; return; }
+  if (p.crouched && !sweepH(W, PM.standHeight / 2, p.x, p.y, p.z, p.x, p.y, p.z).startsolid) { p.crouched = false; p.sliding = false; }
 }
 /* Ground steep enough that gravity along it beats a slide's friction: a crouch there slides from a
    standstill, and a slide there never runs out — before, crouching on a ramp to slide down it froze you. */
@@ -854,7 +840,7 @@ export function pmove(W, p, cmd, dt, o) {
   p.lungeCd = Math.max(0, p.lungeCd - dt);
   const g = PM.gravity * p.gravityScale;
 
-  // The eye follows a crouch smoothly; a crouch in the air already moved it.
+  // The eye follows a crouch smoothly.
   const eyeT = p.crouched ? PM.eyeCrouch : PM.eyeStand;
   p.eye += (eyeT - p.eye) * Math.min(1, dt * 14);
 

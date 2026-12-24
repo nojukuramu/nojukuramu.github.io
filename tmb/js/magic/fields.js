@@ -13,7 +13,7 @@ import { clime } from "./nature.js";
 export const CELL = 2;
 export const cells = new Map();
 let W = null, acc = 0;
-const LIMIT = 320, FIRE = substance({ f: 1 }), key = (cx, cz) => cx * 8192 + cz;
+const REACH = 7, LIMIT = 320, FIRE = substance({ f: 1 }), key = (cx, cz) => cx * 8192 + cz;
 export function setWorld(w) { W = w; clear(); }
 export function clear() { if (W) for (const c of cells.values()) if (c.ice) W.remove(c.ice); cells.clear(); }
 function cell(x, z, make) {
@@ -43,7 +43,7 @@ export function soak(x, z, r, s, q, by, y) {
       if (c.ice && !c.crust) { c.iceT -= s.heat * f * 3; continue; }
       c.heat += s.heat * f; c.wet = Math.max(0, c.wet - s.heat * f * 0.1);
       if (s.molten && c.y > -0.05) c.hot = Math.max(c.hot, 6);
-      if (c.heat > 1.4 && c.wet < 0.3 && c.burn <= 0 && c.ash < 0.5 && c.y > 0.05 && fuel(c) > 0.25) { c.burn = 5 + fuel(c) * 5; c.by = by; emit("caught", c); }
+      if (c.heat > 1.4 && c.wet < 0.3 && c.burn <= 0 && c.ash < 0.5 && c.y > 0.05 && fuel(c) > 0.25) { c.burn = 5 + fuel(c) * 5; c.by = by; c.far = 0; emit("caught", c); }
     }
   }
 }
@@ -87,9 +87,10 @@ export function update(dt) {
     if (c.burn > 0) {
       c.burn -= t; if (c.burn <= 0) c.ash = 1;
       // fire walks downwind, through whatever is dry
-      if (Math.random() < t * 0.42) {
+      // and tires as it goes: a spell burns a clearing, not a county
+      const far = c.far || 0; if (far < REACH && Math.random() < t * 0.42 * (1 - far / REACH * 0.7)) {
         const a = Math.random() * 6.283, nx = c.x + (Math.cos(a) + wind[0]) * CELL, nz = c.z + (Math.sin(a) + wind[1]) * CELL, n = cell(nx, nz, true);
-        if (n && n.burn <= 0 && n.ash < 0.4 && n.wet < 0.25 && n.y > 0.05 && fuel(n) > 0.3 && Math.random() < fuel(n)) { n.burn = 4 + fuel(n) * 5; n.by = c.by; }
+        if (n && n.burn <= 0 && n.ash < 0.4 && n.wet < 0.25 && n.y > 0.05 && fuel(n) > 0.3 && Math.random() < fuel(n)) { n.burn = (4 + fuel(n) * 5) * (1 - far / REACH * 0.45); n.by = c.by; n.far = far + 1; }
       }
     } else if (c.ash > 0) c.ash = Math.max(0, c.ash - t * 0.012);
     if (c.burn > 0 || c.hot > 0) for (const b of S.bodies) if (!b.dead && Math.abs(b.x - c.x) < 1.3 && Math.abs(b.z - c.z) < 1.3 && b.y - c.y < 0.9) touch(b, FIRE, (c.hot > 0 ? 3.4 : 1.5) * t * 2, { from: c.by && c.by !== b ? c.by : null });
