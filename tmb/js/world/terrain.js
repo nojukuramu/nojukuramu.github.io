@@ -36,14 +36,24 @@ function thinIndex(m) { const at = [0]; for (let i = 1; i < m - 1; i += 2) at.pu
    tufts, cobbles keep their joints, a road is worn at its edges. Grass is laid twice, at two sizes and turned, and the two
    traded by a slow noise, or the eye finds the tile. Cliffs take their beds from the side, never stretched, in bands of
    colour. Past a few hundred metres it is one look from overhead: nobody can see the rest, and it is most of the screen. */
-const LAND = `{ vec4 q = vSplat; vec2 q2 = vSplat2; float dd = length(vWorld - cameraPosition), kk = 1.0 - smoothstep(60.0, 420.0, dd), big = vn(vWorld.xz * 0.045); vec3 upN = vec3(0.0, 1.0, 0.0), c = vec3(1.0);
+const LAND = `
+  #ifdef SIMPLE
+  #define FARLOOK 130.0
+  #else
+  #define FARLOOK 340.0
+  #endif
+  { vec4 q = vSplat; vec2 q2 = vSplat2; float dd = length(vWorld - cameraPosition), kk = 1.0 - smoothstep(60.0, 420.0, dd), big = vn(vWorld.xz * 0.045); vec3 upN = vec3(0.0, 1.0, 0.0), c = vec3(1.0);
   float patchy = vn(vWorld.xz * 0.011 + 3.0) * 0.6 + vn(vWorld.xz * 0.031) * 0.4;
-  if (dd > 340.0) { float rock = smoothstep(0.3, 0.6, q.y); c = rock > 0.5 ? lay(3.0, vWorld * 0.6, tdx * 0.6, tdy * 0.6, wn, 0.0) : layFar(q2.y > 0.5 ? 6.0 : q.w > 0.5 ? 5.0 : q.z > 0.5 ? 4.0 : 0.0, vWorld, tdx, tdy); }
+  if (dd > FARLOOK) { float rock = smoothstep(0.3, 0.6, q.y); c = rock > 0.5 ? lay(3.0, vWorld * 0.6, tdx * 0.6, tdy * 0.6, wn, 0.0) : layFar(q2.y > 0.5 ? 6.0 : q.w > 0.5 ? 5.0 : q.z > 0.5 ? 4.0 : 0.0, vWorld, tdx, tdy); }
   else {
     float fine = vn(vWorld.xz * 1.9), fray = (fine - 0.5) * 0.5 + (vn(vWorld.xz * 6.3) - 0.5) * 0.24; vec3 rp = vec3(vWorld.x * 0.8 - vWorld.z * 0.6, vWorld.y, vWorld.x * 0.6 + vWorld.z * 0.8) * 0.37, rx = vec3(tdx.x * 0.8 - tdx.z * 0.6, tdx.y, tdx.x * 0.6 + tdx.z * 0.8) * 0.37, ry = vec3(tdy.x * 0.8 - tdy.z * 0.6, tdy.y, tdy.x * 0.6 + tdy.z * 0.8) * 0.37;
     float rock = smoothstep(0.36, 0.58, q.y + fray), road = smoothstep(0.32, 0.6, q.w + fray * 1.3), sand = smoothstep(0.3, 0.7, q.z + fray), soil = smoothstep(0.35, 0.75, q.x + fray), town = smoothstep(0.4, 0.55, q2.x + fray * 0.8), snow = smoothstep(0.3, 0.7, q2.y + fray);
     rock *= 1.0 - smoothstep(0.62, 0.8, wn.y + fray * 0.3) * 0.85 * (1.0 - snow); // turf holds on where the slope lets it
-    if (rock < 0.99) { float two = smoothstep(0.35, 0.65, big); if (two < 0.99) c = lay(0.0, vWorld, tdx, tdy, upN, 0.5); if (two > 0.01) c = mix(c, lay(0.0, rp, rx, ry, upN, 0.35), two); vec3 g = c;
+    if (rock < 0.99) { float two = smoothstep(0.35, 0.65, big);
+      #ifdef SIMPLE
+      two = step(0.5, big);
+      #endif
+      if (two < 0.99) c = lay(0.0, vWorld, tdx, tdy, upN, 0.5); if (two > 0.01) c = mix(c, lay(0.0, rp, rx, ry, upN, 0.35), two); vec3 g = c;
       if (soil > 0.01) c = mix(c, lay(18.0, vWorld, tdx, tdy, upN, 0.6), soil); if (sand > 0.01) c = mix(c, lay(4.0, vWorld, tdx, tdy, upN, 0.6), sand);
       if (road > 0.01) { vec3 r = lay(5.0, vWorld, tdx, tdy, upN, 0.8); float ruts = smoothstep(0.75, 0.95, q.w) * 0.12; c = mix(c, r * (1.0 - ruts * vn(vWorld.xz * 0.7)), smoothstep(0.25, 0.75, road + (dot(r, vec3(0.33)) - dot(g, vec3(0.33))) * 0.35)); }
       if (town > 0.01) { float pv = smoothstep(0.56, 0.6, patchy + fray * 0.15); vec3 t = pv < 0.99 ? lay(7.0, vWorld, tdx, tdy, upN, 1.0) : vec3(1.0); if (pv > 0.01) t = mix(t, lay(23.0, vWorld, tdx, tdy, upN, 1.0), pv); float dirt = smoothstep(0.62, 0.9, fine * 0.6 + big * 0.5); c = mix(c, mix(t, t * vec3(0.78, 0.72, 0.6), dirt), town); }
@@ -65,9 +75,15 @@ export function init() {
   nearIx = gridIndex(NEAR_N + 3); midIx = gridIndex(MID_N + 3); midThin = thinIndex(MID_N + 3);
   groundTex = new THREE.DataTexture(new Float32Array(TEX * TEX * 4), TEX, TEX, THREE.RGBAFormat, THREE.FloatType);
   groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping; groundTex.needsUpdate = true; U.ground.value = groundTex; renderer.initTexture(groundTex);
-  ask("far", 0, 0, (r) => { farMesh = new THREE.Mesh(sheetGeo(r, gridIndex(FAR_N + 3)), farMat); farMesh.position.y = -3; farMesh.frustumCulled = false; farMesh.matrixAutoUpdate = false; farMesh.updateMatrix(); scene.add(farMesh); emit("farReady"); });
+  ask("far", 0, 0, farLand);
   on("quality", resize); resize();
 }
+/** The whole continent on one sheet, cut in thirty-six so that what is behind you is not drawn. They share their corners. */
+const far = []; function farLand(r) {
+  const whole = sheetGeo(r, gridIndex(FAR_N + 3)), m = FAR_N + 3, K = 6, P = r.pos; for (let b = 0; b < K; b++) for (let a = 0; a < K; a++) { const i0 = Math.floor(a * (m - 1) / K), i1 = Math.floor((a + 1) * (m - 1) / K), j0 = Math.floor(b * (m - 1) / K), j1 = Math.floor((b + 1) * (m - 1) / K), ix = new Uint16Array((i1 - i0) * (j1 - j0) * 6), box = new THREE.Box3(), v = new THREE.Vector3(); let k = 0; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const q = (j * m + i) * 3; box.expandByPoint(v.set(P[q], P[q + 1], P[q + 2])); if (i < i1 && j < j1) { const e = j * m + i; ix[k++] = e; ix[k++] = e + m; ix[k++] = e + 1; ix[k++] = e + 1; ix[k++] = e + m; ix[k++] = e + m + 1; } }
+    const g = new THREE.BufferGeometry(); for (const n in whole.attributes) g.setAttribute(n, whole.attributes[n]); g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); const q = new THREE.Mesh(g, farMat); q.position.y = -3; q.matrixAutoUpdate = false; q.updateMatrix(); q.renderOrder = 3; q.userData.box = box; scene.add(q); far.push(q); } farMesh = far[0]; cover(); emit("farReady"); }
+/** A piece wholly under the finer ground has nothing left to show. */
+function cover() { const a = U.clip0.value, b = U.clip1.value; for (const c of mid.values()) if (c.mesh) c.mesh.visible = !(c.cx * MID >= a.x && c.cz * MID >= a.y && (c.cx + 1) * MID <= a.z && (c.cz + 1) * MID <= a.w); for (const q of far) { const e = q.userData.box; q.visible = !(e.min.x >= b.x && e.min.z >= b.y && e.max.x <= b.z && e.max.z <= b.w); } }
 function resize() { radius = Q.detail || 3; midR = Math.max(1, Math.ceil(viewFar() / MID)); at = [1e9, 1e9]; midAt = [1e9, 1e9]; }
 function sheetGeo(r, ix) {
   const g = new THREE.BufferGeometry(), n = r.pos.length / 3;
@@ -121,22 +137,23 @@ function midLook(c) { if (!c.mesh) return; const thin = awayMid(c) > 2; if (c.th
 function drop(c) { c.gone = true; if (c.mesh) { scene.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; } }
 function arrive(c, r) {
   if (c.gone) return;
-  c.mesh = new THREE.Mesh(sheetGeo(r, nearIx), nearMat); c.mesh.receiveShadow = true; c.mesh.matrixAutoUpdate = false; scene.add(c.mesh);
+  c.mesh = new THREE.Mesh(sheetGeo(r, nearIx), nearMat); c.mesh.receiveShadow = true; c.mesh.matrixAutoUpdate = false; c.mesh.renderOrder = 1; /* after all that stands on it: most of it is behind something */ scene.add(c.mesh);
   c.h = r.h; c.fuel = r.fuel; c.flora = r.flora; lastKey = NaN;
   const src = new THREE.DataTexture(r.tex, NEAR_N, NEAR_N, THREE.RGBAFormat, THREE.FloatType), wrap = (v) => ((v * NEAR_N) % TEX + TEX) % TEX;
   renderer.state.activeTexture(renderer.getContext().TEXTURE0); /* r160 forgets to pick the unit, and the heights went nowhere */ renderer.copyTextureToTexture(new THREE.Vector2(wrap(c.cx), wrap(c.cz)), src, groundTex);
   emit("chunk", c); ring();
 }
-function arriveMid(c, r) { if (c.gone) return; c.mesh = new THREE.Mesh(sheetGeo(r, midIx), midMat); c.mesh.receiveShadow = false; c.mesh.matrixAutoUpdate = false; scene.add(c.mesh); c.flora = r.flora; emit("mid", c); midLook(c); midRing(); }
+function arriveMid(c, r) { if (c.gone) return; c.mesh = new THREE.Mesh(sheetGeo(r, midIx), midMat); c.mesh.receiveShadow = false; c.mesh.matrixAutoUpdate = false; c.mesh.renderOrder = 2; scene.add(c.mesh); c.flora = r.flora; emit("mid", c); midLook(c); midRing(); cover(); }
 /* The square punched out of the next size moves only when all of it is here; only then does what is behind go. */
 function ring() {
   for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) { const c = near.get(nKey(at[0] + i, at[1] + j)); if (!c || !c.mesh) return; }
   U.clip0.value.set((at[0] - radius) * CHUNK, (at[1] - radius) * CHUNK, (at[0] + radius + 1) * CHUNK, (at[1] + radius + 1) * CHUNK);
   for (const [k, c] of near) if (Math.max(Math.abs(c.cx - at[0]), Math.abs(c.cz - at[1])) > radius) { drop(c); near.delete(k); lastKey = NaN; emit("chunkGone", c); }
+  cover();
 }
 function midRing() {
   for (let j = -midR; j <= midR; j++) for (let i = -midR; i <= midR; i++) { const c = mid.get(nKey(midAt[0] + i, midAt[1] + j)); if (!c || !c.mesh) return; }
-  U.clip1.value.set((midAt[0] - midR) * MID, (midAt[1] - midR) * MID, (midAt[0] + midR + 1) * MID, (midAt[1] + midR + 1) * MID);
+  U.clip1.value.set((midAt[0] - midR) * MID, (midAt[1] - midR) * MID, (midAt[0] + midR + 1) * MID, (midAt[1] + midR + 1) * MID); cover();
 }
 /** How much of the ground round here has arrived, 0..1. */
 export function readiness() { let n = 0, t = 0; for (const c of near.values()) { t++; if (c.mesh) n++; } for (const c of mid.values()) if (Math.max(Math.abs(c.cx - midAt[0]), Math.abs(c.cz - midAt[1])) <= 1) { t++; if (c.mesh) n++; } return t ? (n + (farMesh ? 1 : 0)) / (t + 1) : 0; }

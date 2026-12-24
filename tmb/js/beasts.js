@@ -4,7 +4,7 @@
  * one skeleton at different lengths. Built and skinned in code like the people, posed by the same idea — sines that know
  * how fast they are going. */
 import * as THREE from "three";
-import { Geo, mixc, shade } from "./mesh.js"; import { paint, ink, U } from "./paint.js"; import { L } from "./surfaces.js"; import { Q } from "./gfx.js"; import { TAU, clamp, damp, smooth } from "./util.js";
+import { Geo, mixc, shade } from "./mesh.js"; import { paint, ink, U } from "./paint.js"; import { L } from "./surfaces.js"; import { Q } from "./gfx.js"; import { thin, watch, forget } from "./lod.js"; import { TAU, clamp, damp, smooth } from "./util.js";
 import { buildBody, defaultLook } from "./people.js"; import * as swarm from "./swarm.js"; import * as slimes from "./slime.js"; import { pose } from "./pose.js";
 
 /* four legs: 0 rump 1 chest 2 neck 3 head 4-5 fl 6-7 fr 8-9 bl 10-11 br 12-13 tail */
@@ -60,7 +60,7 @@ export function makeBeast(kind, o) {
   if (R.rigid) { const m = new THREE.Mesh(R.geo, mat); m.castShadow = kind === "slime"; root.add(m); F.mesh = m; } else {
     F.bones = R.J.map(() => new THREE.Bone()); F.bones.forEach((b, i) => { const p = R.PA[i], j = R.J[i], q = p < 0 ? [0, 0, 0] : R.J[p]; b.position.set(j[0] - q[0], j[1] - q[1], j[2] - q[2]); b.userData.rest = b.position.clone(); p < 0 ? root.add(b) : F.bones[p].add(b); }); const sk = new THREE.Skeleton(F.bones, R.J.map((j) => new THREE.Matrix4().makeTranslation(-j[0], -j[1], -j[2])));
     for (const m of [mat, Q.ink && !WING[kind] ? (inkMat = inkMat || ink(0.005)) : null]) if (m) { const s = new THREE.SkinnedMesh(R.geo, m); s.bind(sk, new THREE.Matrix4()); s.frustumCulled = false; s.castShadow = m === mat; root.add(s); F.parts.push(s); } F.spec = R.spec; }
-  root.scale.setScalar(F.scale); F.dispose = () => { mat.dispose(); if (root.parent) root.parent.remove(root); }; return F;
+  if (F.parts.length) { thin(F.parts[0].geometry, 0.05); if (F.parts[1]) F.parts[1].userData.ink = true; watch(F); } root.scale.setScalar(F.scale); F.dispose = () => { forget(F); mat.dispose(); if (root.parent) root.parent.remove(root); }; return F;
 }
 /** Golems, goblins and Wardens go on two legs: people's bones, other flesh. */
 export function golemBody() { const g = new Geo(true), { J } = buildBody(defaultLook(), { chest: { style: "cloth", a: 0, b: 0, t: 0 } }, "person"), c = 0x9a9086, d = 0x6f6860, m = 0x7fb04c; const R = (b, x, y, z, r, q) => { g.bone = [b, b, 0]; g.on(L.rock).ball(x, y, z, r, r * 0.88, r * 0.92, q || c, 7, d, 0.18); }; R(2, 0, 1.28, 0, 0.32); R(0, 0, 0.96, 0, 0.22, d); R(1, 0, 1.1, 0.02, 0.2); R(4, 0, 1.58, -0.04, 0.14); for (const s of [-1, 1]) { const o = s < 0 ? 0 : 3, l = s < 0 ? 0 : 3; R(5 + o, s * 0.3, 1.36, 0, 0.2); R(5 + o, s * 0.24, 1.18, 0, 0.12, d); R(6 + o, s * 0.24, 1.0, 0, 0.16); R(7 + o, s * 0.24, 0.8, -0.02, 0.19); R(11 + l, s * 0.13, 0.76, 0, 0.14, d); R(12 + l, s * 0.13, 0.42, 0, 0.15); R(13 + l, s * 0.13, 0.12, -0.04, 0.17); g.bone = [2, 2, 0]; g.on(0).ball(s * 0.18, 1.52, 0.03, 0.15, 0.05, 0.14, m, 7); } g.bone = [4, 4, 0]; g.on(0).set(1); for (const s of [-1, 1]) g.ball(s * 0.05, 1.6, -0.165, 0.022, 0.018, 0.012, 0xffc04a, 6); g.bone = [2, 2, 0]; g.ball(0, 1.3, -0.29, 0.06, 0.08, 0.03, 0xffa030, 7); g.set(0); return { g, J }; }

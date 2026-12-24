@@ -41,6 +41,9 @@ vec3 lay(float l, vec3 p, vec3 dx, vec3 dy, vec3 n, float k) {
     vec2 u = vec2(dot(p, T), dot(p, B)), ux = vec2(dot(dx, T), dot(dx, B)), uy = vec2(dot(dy, T), dot(dy, B)); if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), ux, uy).xy * 2.0 - 1.0; bump += (T * b.x - B * b.y) * k; }
     return ratio(textureGrad(surf, vec3(u, l), ux, uy).rgb);
   }
+  #ifdef SIMPLE
+  { vec3 q = abs(n); if (q.y > max(q.x, q.z) * 0.9) return ratio(textureGrad(surf, vec3(p.xz, l), dx.xz, dy.xz).rgb); if (q.x > q.z) return ratio(textureGrad(surf, vec3(p.z, -p.y, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).rgb); return ratio(textureGrad(surf, vec3(p.x, -p.y, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).rgb); }
+  #endif
   vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z; vec3 c = vec3(0.0); float cut = 0.12, t = 0.0;
   if (w.x > cut) { vec2 u = vec2(p.z, -p.y); t += w.x; c += textureGrad(surf, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).rgb * w.x; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).xy * 2.0 - 1.0; bump += vec3(0.0, b.y, b.x) * w.x * k; } }
   if (w.y > cut) { vec2 u = p.xz; t += w.y; c += textureGrad(surf, vec3(u, l), dx.xz, dy.xz).rgb * w.y; if (relief > 0.5) { vec2 b = textureGrad(surfN, vec3(u, l), dx.xz, dy.xz).xy * 2.0 - 1.0; bump += vec3(b.x, 0.0, -b.y) * w.y * k; } }
