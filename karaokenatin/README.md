@@ -37,10 +37,16 @@ build step, and no CDN — every byte is in this folder.
 
 Room connections are the part that actually breaks in the wild, so redundancy is layered:
 
-- **Two brokers, not one.** The host registers on *all* of them simultaneously; a guest walks
-  the list until one answers. Either can be down without the room noticing.
-- **STUN + TURN.** Several STUN servers, plus a public TURN relay so links still form behind
-  symmetric NAT, where plain peer-to-peer fails.
+- **Two brokers, not one.** The host registers on *all* of them simultaneously; a guest asks
+  the one that last worked and brings in the other if it is silent for 2.5 seconds, with the
+  same offer. Either can be down without the room noticing.
+- **STUN + TURN.** Several STUN servers, plus the TURN relays PeerJS ships as its defaults, so
+  links still form behind symmetric NAT (most mobile data), where plain peer-to-peer fails.
+  `window.KN_ICE` swaps in your own. If the host answers and still no path forms, the badge
+  says to try the same Wi-Fi rather than reconnecting forever.
+- **Sockets that prove themselves.** A dead signalling socket can read `open` for minutes, and a
+  host on one cannot be found. Each socket posts itself a message every 25 seconds and is
+  replaced if it does not arrive.
 - **Heartbeats.** Every data channel pings; twenty seconds of silence is treated as death
   rather than waiting for a TCP timeout that may never come.
 - **Backoff with jitter** on every reconnect, so a flapping network does not turn into a
@@ -467,6 +473,7 @@ from the Invite tab inside a room, where it may be edited but not emptied.
 node tools/qr-test.js         # QR conformance: module counts, block layouts, capacities
 node tools/e2e.js             # two real browsers, one real WebRTC link (needs playwright)
 node tools/reconnect-e2e.js   # leaving the browser and coming back           (playwright)
+node tools/connect-e2e.js     # dead brokers, relays, blocked networks         (playwright)
 node tools/player-e2e.js      # playback state machine against a mock player  (playwright)
 node tools/library-e2e.js     # library, playlists, export/import, karaoke bias (playwright)
 node tools/room-e2e.js        # co-hosts, kicking, setup, turn order, 10pm      (playwright)
@@ -559,7 +566,7 @@ player.
   hang. After that tap, songs start on their own for the rest of the session.
 - **Very restrictive networks can block peer-to-peer entirely.** TURN covers most of it, but
   not a firewall that drops UDP and non-standard TCP alike.
-- **Public brokers and mirrors are other people's infrastructure.** They go down. The
+- **Public brokers, relays and mirrors are other people's infrastructure.** They go down. The
   fallbacks are why there are several of each, but "all of them at once" is possible.
 - **Embedding is the video owner's choice.** A video that disallows embedding cannot play.
   Search results are now vetted against a real embed before they are shown, so one should

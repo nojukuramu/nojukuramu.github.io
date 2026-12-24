@@ -11,7 +11,8 @@
  * out-of-band exchange: type the code, find the host.
  *
  * Robustness comes from redundancy at every layer:
- *   - the host registers on every broker at once; a guest tries them in turn
+ *   - the host registers on every broker at once; a guest asks the last good one
+ *     and brings the others in if it is slow, so a dead broker costs nothing
  *   - ICE uses several STUN servers plus a public TURN relay for hard NATs
  *   - data channels are heartbeated, and *probed* rather than assumed dead
  *   - one attempt is in flight at a time, so a wake-up never starts a stampede
@@ -41,21 +42,29 @@
     { host: "peerjs.92k.de", port: 443, path: "/", key: "peerjs" }
   ];
 
-  var ICE = {
+  /* `window.KN_ICE` replaces the lot, for tests or for a relay of your own.
+   *
+   * The relays are the ones the PeerJS library ships as its defaults, run by
+   * the people who run the first broker. The Open Relay login that used to be
+   * here was retired and its hostname pointed at a reserved address, which left
+   * phones on mobile data with no way in at all. TCP is listed beside UDP for
+   * networks that drop UDP. Candidate pooling is off: we gather the moment the
+   * connection exists, so a pool only doubled the load on a borrowed relay. */
+  var ICE = global.KN_ICE || {
     iceServers: [
-      { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+      { urls: ["stun:stun.l.google.com:19302"] },
       { urls: ["stun:stun.cloudflare.com:3478"] },
       {
         urls: [
-          "turn:openrelay.metered.ca:80",
-          "turn:openrelay.metered.ca:443",
-          "turns:openrelay.metered.ca:443?transport=tcp"
+          "turn:eu-0.turn.peerjs.com:3478",
+          "turn:us-0.turn.peerjs.com:3478",
+          "turn:eu-0.turn.peerjs.com:3478?transport=tcp",
+          "turn:us-0.turn.peerjs.com:3478?transport=tcp"
         ],
-        username: "openrelayproject",
-        credential: "openrelayproject"
+        username: "peerjs",
+        credential: "peerjsp"
       }
-    ],
-    iceCandidatePoolSize: 2
+    ]
   };
 
   var HEARTBEAT_MS = 5000;        // broker keep-alive + data-channel ping
@@ -63,8 +72,16 @@
   var PROBE_MS = 2500;            // a wake-up probe waits this long for a pong
   var ICE_GRACE_MS = 8000;        // "disconnected" often heals; give it a moment
   var OFFER_TIMEOUT_MS = 12000;   // per-attempt ceiling for reaching the host
-  var ANSWER_OPEN_MS = 8000;      // answer accepted but channel never opened
-  var SOCKET_STALE_MS = 25000;    // signalling socket idle this long => recycle
+  var ANSWER_OPEN_MS = 15000;     // answer accepted; a relayed path is slow to form
+  var ICE_HOST_GRACE_MS = 300;    // host candidates only: wait this long for more
+  var ICE_GATHER_MAX_MS = 1200;   // ceiling on holding a description back at all
+  var SPREAD_MS = 2500;           // no answer by now => ask the next broker too
+  var YOUNG_MS = 4000;            // a wake-up leaves an attempt this fresh alone
+  var BLOCKED_AFTER = 2;          // answered-but-never-opened attempts => say so
+  var SOCKET_OPEN_MS = 10000;     // a signalling socket gets this long to open
+  var ECHO_EVERY_MS = 25000;      // how often a socket proves it still delivers
+  var ECHO_WAIT_MS = 8000;        // ...and how long the proof may take
+  var SOCKET_STALE_MS = 40000;    // signalling socket idle this long => recycle
   var TIMESKIP_MS = 8000;         // clock jump that means the machine slept
   var SOFT_REOFFERS = 3;          // re-asks on one broker before moving on
   var ID_TAKEN_ROUNDS = 3;        // sweeps before a host surrenders its code
@@ -208,6 +225,10 @@
     var retry = 0;
     var lastActivity = 0;
     var idTaken = 0;
+    var opening = null;
+    var echoAt = 0;          // when the unanswered echo was sent, or 0
+    var echoLast = 0;
+    var echoes = false;      // this broker has been seen to echo
 
     self.cfg = cfg;
     self.open = false;
@@ -224,18 +245,36 @@
       );
     }
 
+    /* Sending proves nothing: a socket whose network vanished swallows writes
+     * for minutes while still reading "open", and a host on one is a room
+     * nobody can find. The broker never answers HEARTBEAT, but it does deliver
+     * a message addressed to its own sender, so we post ourselves one. Only a
+     * broker that has echoed before is ever condemned for not echoing. */
     function beat() {
       clearInterval(hb);
+      echoAt = 0;
+      echoLast = 0;
       hb = setInterval(function () {
-        if (ws && ws.readyState === 1) {
-          ws.send(JSON.stringify({ type: "HEARTBEAT" }));
-          lastActivity = Date.now();
+        if (!ws || ws.readyState !== 1) return;
+        var now = Date.now();
+        var late = echoAt ? now - echoAt : 0;
+        // Much later than the interval allows means we slept, not that it did.
+        if (echoes && late > ECHO_WAIT_MS && late < ECHO_WAIT_MS + HEARTBEAT_MS * 2) {
+          self.emit("down");
+          self.retryNow();
+          return;
+        }
+        ws.send(JSON.stringify({ type: "HEARTBEAT" }));
+        if (now - echoLast > ECHO_EVERY_MS) {
+          echoAt = echoLast = now;
+          ws.send(JSON.stringify({ type: "CANDIDATE", dst: self.id, payload: { echo: 1 } }));
         }
       }, HEARTBEAT_MS);
     }
 
     function drop() {
       clearInterval(hb);
+      clearTimeout(opening);
       if (ws) {
         ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
         try { ws.close(); } catch (e) { /* already gone */ }
@@ -260,6 +299,13 @@
       ws = sock;
       lastActivity = Date.now();
 
+      // A black hole neither opens nor closes; the browser would wait minutes.
+      opening = setTimeout(function () {
+        if (sock !== ws || self.open) return;
+        drop();
+        schedule();
+      }, SOCKET_OPEN_MS);
+
       sock.onopen = function () { lastActivity = Date.now(); };
 
       sock.onmessage = function (ev) {
@@ -267,8 +313,10 @@
         lastActivity = Date.now();
         var msg;
         try { msg = JSON.parse(ev.data); } catch (e) { return; }
+        if (msg.payload && msg.payload.echo) { echoes = true; echoAt = 0; return; }
         switch (msg.type) {
           case "OPEN":
+            clearTimeout(opening);
             self.open = true;
             retry = 0;
             idTaken = 0;
@@ -330,7 +378,7 @@
 
     /**
      * Called on every wake-up. A socket that has not carried a byte since
-     * before the nap is assumed dead however cheerful `readyState` looks —
+     * before the nap (the echo keeps a live one fresh) is assumed dead however cheerful `readyState` looks —
      * checking costs one WebSocket handshake, being wrong costs the room.
      */
     self.check = function () {
@@ -343,7 +391,6 @@
     self.send = function (type, dst, payload) {
       if (!ws || ws.readyState !== 1) return false;
       ws.send(JSON.stringify({ type: type, dst: dst, payload: payload }));
-      lastActivity = Date.now();
       return true;
     };
 
@@ -527,30 +574,43 @@
     /* Candidates are trickled through the broker as they arrive, but half of
      * the public brokers drop messages under load — so the description also
      * carries everything gathered by the time it is sent. Waiting for the full
-     * set is the reliable path; waiting for it *forever* is not, hence the
-     * early exit once we hold something usable. */
+     * set is reliable but slow, and with a dead server in the list it never
+     * ends. So go on the first reflexive or relayed candidate, or shortly after
+     * the first local one; the rest trickle. (Lifted from routecast's copy.) */
     function waitForIce() {
       if (pc.iceGatheringState === "complete") return Promise.resolve();
       return new Promise(function (resolve) {
         var done = false;
-        var got = 0;
+        var hostGrace = null;
         function finish() {
           if (done) return;
           done = true;
           pc.removeEventListener("icegatheringstatechange", check);
           pc.removeEventListener("icecandidate", count);
-          clearTimeout(early);
+          clearTimeout(hostGrace);
           clearTimeout(hard);
           resolve();
         }
         function check() { if (pc.iceGatheringState === "complete") finish(); }
-        function count(ev) { if (ev.candidate) got++; }
+        function count(ev) {
+          var c = ev.candidate;
+          if (!c || !c.candidate) return;
+          // `type` is not populated everywhere; the candidate line always is.
+          var type = c.type || (/ typ (\w+)/.exec(c.candidate) || [])[1] || "";
+          if (type !== "host") return finish();
+          if (!hostGrace) hostGrace = setTimeout(finish, ICE_HOST_GRACE_MS);
+        }
         pc.addEventListener("icegatheringstatechange", check);
         pc.addEventListener("icecandidate", count);
-        var early = setTimeout(function () { if (got > 0) finish(); }, 1200);
-        var hard = setTimeout(finish, 2500);
+        var hard = setTimeout(finish, ICE_GATHER_MAX_MS);
       });
     }
+
+    /** Our description as it stands now, late candidates included. */
+    self.description = function () {
+      var d = pc.localDescription;
+      return d && { type: d.type, sdp: d.sdp };
+    };
 
     self.raw = function (obj) {
       if (!dc || dc.readyState !== "open") return false;
@@ -577,6 +637,12 @@
     };
 
     return self;
+  }
+
+  /** Names the peer connection behind an offer, however many times it is sent. */
+  function offerKey(sdp) {
+    var m = /a=ice-ufrag:(\S+)[\s\S]*?a=ice-pwd:(\S+)/.exec((sdp && sdp.sdp) || "");
+    return m ? m[1] + ":" + m[2] : null;
   }
 
   /* ---------------- host side ----------------
@@ -640,6 +706,21 @@
       if (banned[cid]) return;   // kicked: their offers stop being interesting
 
       if (msg.type === "OFFER") {
+        // The same offer again — over a second broker, or re-asked — belongs to
+        // the link we already have. Replacing that one would answer with keys
+        // the guest is no longer listening for, and neither would ever open.
+        var key = offerKey(p.sdp);
+        var held = links[cid];
+        if (held && key && held.offerKey === key) {
+          p.sdp.sdp.split(/\r?\n/).forEach(function (line) {
+            if (line.indexOf("a=candidate:") === 0) {
+              held.addCandidate({ candidate: line.slice(2), sdpMLineIndex: 0 });
+            }
+          });
+          held.route(broker, msg.src);
+          return;
+        }
+
         // A rejoining guest reuses its connection id. If the link we already
         // hold is genuinely alive the guest would not be re-offering, so the
         // old one goes — but quietly, as a replacement rather than a guest
@@ -655,10 +736,31 @@
           connectionId: cid,
           remote: msg.src,
           onCandidate: function (c) {
-            broker.send("CANDIDATE", msg.src, { candidate: c, connectionId: cid, type: "data" });
+            // Before the answer goes, its SDP is still collecting these itself.
+            if (!answered) return;
+            routes.forEach(function (r) {
+              r.broker.send("CANDIDATE", r.dst, { candidate: c, connectionId: cid, type: "data" });
+            });
           }
         });
         links[cid] = link;
+        link.offerKey = key;
+
+        var routes = [];         // every broker this guest has asked through
+        var answered = false;
+        var reply = function (r) {
+          r.broker.send("ANSWER", r.dst, {
+            sdp: link.description(),
+            connectionId: cid,
+            type: "data"
+          });
+        };
+        link.route = function (b, dst) {
+          var r = routes.filter(function (x) { return x.broker === b && x.dst === dst; })[0];
+          if (!r) routes.push(r = { broker: b, dst: dst });
+          if (answered) reply(r);
+        };
+        link.route(broker, msg.src);
 
         link.on("open", function () { if (links[cid] === link) self.emit("guest-open", link); });
         link.on("message", function (data) {
@@ -672,12 +774,9 @@
 
         link
           .acceptOffer(p.sdp)
-          .then(function (answer) {
-            broker.send("ANSWER", msg.src, {
-              sdp: { type: answer.type, sdp: answer.sdp },
-              connectionId: cid,
-              type: "data"
-            });
+          .then(function () {
+            answered = true;
+            routes.forEach(reply);
           })
           .catch(function (e) {
             console.warn("[kn] answer failed", e);
@@ -751,8 +850,8 @@
   }
 
   /* ---------------- guest side ----------------
-   * Walks the broker list until one of them can reach the host, then keeps the
-   * link alive.
+   * Asks for the host on the broker that last worked, brings in the others if
+   * that one is slow, then keeps the link alive.
    *
    * Exactly one attempt is ever in flight. That is the whole design: the old
    * shape here started a fresh attempt on every wake-up without cancelling the
@@ -772,6 +871,7 @@
     var attempt = 0;
     var brokerIndex = 0;
     var lastGood = 0;
+    var blocked = 0;         // attempts the host answered but no path carried
     var stopped = false;
     var outbox = [];
     var unwake = null;
@@ -794,9 +894,9 @@
       // reaching out of the grave to start the very stampede this replaces.
       a.gen = -1;
       clearTimeout(a.timer);
-      clearTimeout(a.soft);
+      clearTimeout(a.spread);
       if (a.link) a.link.destroy("retry");
-      if (a.broker) a.broker.close();
+      a.routes.forEach(closeRoute);
     }
 
     function armTimeout(a, ms) {
@@ -813,60 +913,85 @@
       retryTimer = null;
       teardown();
 
-      var myGen = ++gen;
-      var cfg = BROKERS[brokerIndex % BROKERS.length];
       var a = {
-        gen: myGen,
-        cfg: cfg,
+        gen: ++gen,
+        at: Date.now(),
+        first: brokerIndex,
         myId: "knc-" + rid(10),
-        broker: null,
+        routes: [],          // one per broker asked so far
+        via: null,           // the route that brought the answer
         link: null,
-        offer: null,
-        reoffers: 0,
+        offered: false,      // our description is ready to send
         connected: false,
         timer: null,
-        soft: null
+        spread: null
       };
       att = a;
-      setState("connecting", cfg.host);
-
-      a.broker = Broker(cfg, function () { return a.myId; }, rid(12));
+      setState(blocked >= BLOCKED_AFTER ? "blocked" : "connecting",
+               BROKERS[a.first % BROKERS.length].host);
       armTimeout(a);
+      openRoute(a);
+      // Gathering needs no broker, so it runs while the socket is connecting.
+      buildLink(a);
+    }
 
-      a.broker.on("open", function () {
-        if (a.gen !== gen) return;
-        // The socket can open more than once — it reconnects underneath us.
-        // A second OPEN must not build a second link; re-asking with the offer
-        // we already have is both cheaper and correct.
-        if (!a.link) buildLink(a);
-        else if (!a.link.isOpen() && a.offer) sendOffer(a);
+    function closeRoute(r) {
+      clearTimeout(r.soft);
+      r.broker.close();
+    }
+
+    /* Brokers are added one at a time, not all at once: usually the first
+     * answers and the rest are never bothered. But a silent one must not cost a
+     * whole attempt, which is what taking strict turns used to mean. Every
+     * route carries the same offer, so whichever answers first is enough. */
+    function openRoute(a) {
+      clearTimeout(a.spread);
+      if (a.gen !== gen || a.via || a.routes.length >= BROKERS.length) return;
+      var index = (a.first + a.routes.length) % BROKERS.length;
+      var r = {
+        index: index,
+        cfg: BROKERS[index],
+        broker: Broker(BROKERS[index], function () { return a.myId; }, rid(12)),
+        asked: false,
+        reoffers: 0,
+        soft: null
+      };
+      a.routes.push(r);
+      a.spread = setTimeout(function () { openRoute(a); }, SPREAD_MS);
+
+      r.broker.on("open", function () {
+        // The socket can open more than once — it reconnects underneath us —
+        // and asking again with the offer we already have is harmless.
+        if (a.gen === gen) sendOffer(a, r);
       });
 
-      a.broker.on("id-taken", function () {
+      r.broker.on("id-taken", function () {
         if (a.gen !== gen) return;
         a.myId = "knc-" + rid(10);   // ours to choose; just pick another
       });
 
-      a.broker.on("message", function (msg) {
+      r.broker.on("message", function (msg) {
         if (a.gen !== gen) return;
         var p = msg.payload || {};
         if (p.connectionId && p.connectionId !== connectionId) return;
 
         if (msg.type === "ANSWER" && a.link) {
-          // A duplicate answer to a re-offer would land on a settled peer
-          // connection and throw; only the one we are still waiting for counts.
-          if (a.link.signalingState() !== "have-local-offer") return;
-          a.link.acceptAnswer(p.sdp).then(
-            function () { armTimeout(a, ANSWER_OPEN_MS); },
-            function () { fail("answer-rejected"); }
-          );
+          // Asked through two brokers, answered through two. The first counts.
+          if (a.via) return;
+          a.via = r;
+          clearTimeout(a.spread);
+          a.routes.forEach(function (x) { clearTimeout(x.soft); });
+          armTimeout(a, ANSWER_OPEN_MS);
+          a.link.acceptAnswer(p.sdp).catch(function () {
+            if (a.gen === gen) fail("answer-rejected");
+          });
         } else if (msg.type === "CANDIDATE" && a.link) {
           if (p.candidate) a.link.addCandidate(p.candidate);
         } else if (msg.type === "EXPIRE" || msg.type === "LEAVE") {
           // This broker has never heard of the room. The host may simply be
           // re-registering after its own nap, so ask again here a few times
-          // before writing the broker off.
-          softRetry(a);
+          // before writing the broker off — and ask the others meanwhile.
+          softRetry(a, r);
         }
       });
     }
@@ -877,7 +1002,10 @@
         connectionId: connectionId,
         remote: target,
         onCandidate: function (c) {
-          a.broker.send("CANDIDATE", target, { candidate: c, connectionId: connectionId, type: "data" });
+          a.routes.forEach(function (r) {
+            // Anything gathered before the offer went out is already inside it.
+            if (r.asked) r.broker.send("CANDIDATE", target, { candidate: c, connectionId: connectionId, type: "data" });
+          });
         }
       });
       a.link = l;
@@ -885,11 +1013,15 @@
       l.on("open", function () {
         if (a.gen !== gen) return;
         clearTimeout(a.timer);
-        clearTimeout(a.soft);
         a.connected = true;
         attempt = 0;
-        lastGood = brokerIndex;
-        setState("connected", a.cfg.host);
+        blocked = 0;
+        if (a.via) {
+          brokerIndex = lastGood = a.via.index;
+          a.routes.forEach(function (r) { if (r !== a.via) closeRoute(r); });
+          a.routes = [a.via];
+        }
+        setState("connected", a.via ? a.via.cfg.host : "");
         self.emit("open");
         outbox.splice(0).forEach(function (m) { l.send(m); });
       });
@@ -909,49 +1041,60 @@
       });
 
       l.createOffer()
-        .then(function (offer) {
+        .then(function () {
           if (a.gen !== gen) return;
-          a.offer = { type: offer.type, sdp: offer.sdp };
-          sendOffer(a);
+          a.offered = true;
+          a.routes.forEach(function (r) { if (r.broker.isOpen()) sendOffer(a, r); });
         })
         .catch(function () { if (a.gen === gen) fail("offer-failed"); });
     }
 
-    function sendOffer(a) {
-      if (!a.offer || !a.broker) return;
-      a.broker.send("OFFER", target, {
-        sdp: a.offer,
+    function sendOffer(a, r) {
+      if (!a.offered || !a.link || a.via) return;
+      // Read afresh every time: a re-ask made seconds later should carry the
+      // relay candidates that had not arrived when the first one left.
+      r.asked = r.broker.send("OFFER", target, {
+        sdp: a.link.description(),
         connectionId: connectionId,
         type: "data",
         label: "kn",
         reliable: true,
         serialization: "json",
         browser: "kn"
-      });
+      }) || r.asked;
       armTimeout(a);
     }
 
     /** The host is not on this broker *yet*. Ask again before giving up on it. */
-    function softRetry(a) {
-      if (a.gen !== gen || a.connected) return;
-      if (!a.offer || a.reoffers >= SOFT_REOFFERS || !a.broker.isOpen()) {
-        fail("no-host");
+    function softRetry(a, r) {
+      // One EXPIRE can come back per message sent, candidates included; they
+      // are all the same news, and must not spend the budget between them.
+      if (a.via || a.connected || r.soft) return;
+      openRoute(a);
+      if (r.reoffers >= SOFT_REOFFERS) {
+        r.spent = true;
+        // A broker that is not even open has no better news coming.
+        if (a.routes.every(function (x) { return x.spent || !x.broker.isOpen(); })) fail("no-host");
         return;
       }
-      a.reoffers++;
-      setState("waiting", a.cfg.host);
-      clearTimeout(a.soft);
-      a.soft = setTimeout(function () {
-        if (a.gen !== gen || a.connected) return;
-        if (a.link && a.link.isOpen()) return;
-        sendOffer(a);
-      }, 900 * a.reoffers + Math.random() * 300);
+      r.reoffers++;
+      setState("waiting", r.cfg.host);
+      r.soft = setTimeout(function () {
+        r.soft = null;
+        if (a.gen === gen) sendOffer(a, r);
+      }, 900 * r.reoffers + Math.random() * 300);
     }
 
     function fail(why, immediateMs) {
       if (stopped) return;
+      var a = att;
       teardown();
-      brokerIndex++;
+      // A link that worked says its broker works: go straight back to it. Moving
+      // on regardless used to send every dropped guest to the other broker, and
+      // when that one was dead, to a twelve-second wait.
+      if (a && a.connected) brokerIndex = lastGood;
+      else brokerIndex++;
+      if (a && a.via && !a.connected) blocked++;
       attempt++;
 
       var wait;
@@ -967,7 +1110,7 @@
       }
       wait += Math.random() * 400;
 
-      setState("retrying", why);
+      setState(blocked >= BLOCKED_AFTER ? "blocked" : "retrying", why);
       clearTimeout(retryTimer);
       retryTimer = setTimeout(function () {
         retryTimer = null;
@@ -984,7 +1127,7 @@
 
       var a = att;
       if (a && a.link && a.link.isOpen()) {
-        if (a.broker) a.broker.check();
+        a.routes.forEach(function (r) { r.broker.check(); });
         var l = a.link;
         l.probe(PROBE_MS).then(function (alive) {
           if (stopped || att !== a || a.link !== l) return;
@@ -995,6 +1138,11 @@
         });
         return;
       }
+
+      // Loading a page fires a wake-up of its own, and so does every tap back
+      // into the window. An attempt seconds old by the wall clock has not slept
+      // through anything, so restarting it would only throw progress away.
+      if (a && reason !== "online" && Date.now() - a.at < YOUNG_MS) return;
 
       // Mid-handshake or waiting on a retry: neither deserves to survive a nap.
       attempt = 0;
