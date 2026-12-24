@@ -1793,6 +1793,12 @@
       hosting: ["ok", "hosting"],
       unlisted: ["warn", "reconnecting…"]
     };
+    // Which of the two stages a phone is on, or got in by — see join() in peer.js.
+    if (app.role === "guest" && app.net) {
+      var local = app.net.stage === "local";
+      map.connecting[1] = local ? "trying local…" : "trying internet…";
+      map.connected[1] = local ? "connected · local" : "connected · internet";
+    }
     var e = map[app.connection] || ["bad", app.connection];
     badge.className = "conn conn-" + e[0];
     badge.textContent = e[1];
@@ -3221,7 +3227,7 @@
 
   /* Also the ?v= on every asset in index.html and in sw.js SHELL_FILES.
    * tools/version-check.js fails the build if the three drift apart. */
-  var APP_VERSION = "2.6.2";
+  var APP_VERSION = "2.7.0";
   var UPDATE_CHECK_MS = 30 * 60 * 1000;
 
   var swReg = null;
