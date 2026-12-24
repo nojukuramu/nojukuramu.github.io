@@ -15,6 +15,7 @@ import "./peer.js";
 import { S, emit, on } from "./state.js"; import { living, gone } from "./combat.js"; import { suffer, storedIn } from "./magic/react.js"; import * as par from "./magic/parcels.js"; import { bareNode } from "./magic/compile.js"; import { normal, NOTHING, substance } from "./magic/substance.js";
 import * as foes from "./foes.js"; import { hero, stats, outfit, armFigure, sheathe, shoot, moveTo } from "./hero.js"; import { makeFigure, cleanLook } from "./people.js"; import { pose, SWINGS, POSE_NAMES } from "./pose.js"; import { forget, ice } from "./crowd.js"; import * as THREE from "three"; import { clean as cleanItem, SLOTS } from "./items.js"; import { LUNGE, HOOK, mantleOf } from "./movement.js";
 import { showCircle } from "./magic/magicfx.js"; import { scene } from "./gfx.js"; import { clamp, damp, smooth, wrapA } from "./util.js";
+import { height } from "./world/terrain.js";
 
 const NET = () => window.TMBN.net, VERSION = () => String(window.TMB_VERSION || "?"), MAX = 3, REACH = 160, GRACE = 20000;
 const num = (v, a, b, d) => (typeof v === "number" && isFinite(v) ? clamp(v, a, b) : d === undefined ? 0 : d), arr = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []), text = (v, n) => String(v == null ? "" : v).replace(/[<>&"]/g, "").slice(0, n), P = (v) => num(v, -9000, 9000), V = (v) => num(v, -120, 120), r2 = (v) => Math.round(v * 100) / 100;
