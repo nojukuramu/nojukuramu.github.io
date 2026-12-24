@@ -58,8 +58,8 @@ export const SIGNS = {
   shatter: { q: "nature", name: "Shatter", strokes: [[[0, 0.95], [0, 0]], [[0, 0], [-0.8, -0.9]], [[0, 0], [0, -0.95]], [[0, 0], [0.8, -0.9]]], help: "Breaks into small pieces that fly on, when it lands on something." },
   turn:    { q: "nature", name: "Turn", strokes: [[[-0.75, -0.55], [0.75, -0.55]], [[0.75, 0.55], [-0.75, 0.55]], [[0.3, -0.95], [0.75, -0.55]], [[-0.3, 0.95], [-0.75, 0.55]]], help: "The nearest sigil comes in late: the magic sets out without it. The bigger the sign, the later." },
   // the door between inside and outside
-  release: { q: "door", name: "Release", strokes: [[[-0.9, -0.9], [0.9, -0.9]], [[0, -0.9], [0, 0.95]]], help: "Lets out what is stored inside, as a phenomenon." },
-  absorb:  { q: "door", name: "Absorb", strokes: [[[-0.9, 0.9], [0.9, 0.9]], [[0, 0.9], [0, -0.95]]], help: "What it stops goes inside you, as strength." },
+  release: { q: "door", name: "Release", strokes: [[[-0.9, -0.9], [0.9, -0.9]], [[0, -0.9], [0, 0.95]]], help: "Inside to outside: lets out what is stored. Small, a share of it; large, every room at once. With Vessel it pours into another room." },
+  absorb:  { q: "door", name: "Absorb", strokes: [[[-0.9, 0.9], [0.9, 0.9]], [[0, 0.9], [0, -0.95]]], help: "Outside to inside: takes in loose magic, flame, water, and what has just struck you. On a Dome, whatever the Dome stops." },
   // when
   strike:  { q: "when", name: "Strike", strokes: [[[-0.7, 0.95], [-0.7, -0.95], [0.7, 0.95], [0.7, -0.95]]], help: "Runs when the weapon lands a hit." },
   swing:   { q: "when", name: "Swing", strokes: [[[0.45, -0.95], [0.45, 0.35], [0.3, 0.75], [-0.1, 0.95], [-0.45, 0.75], [-0.55, 0.4]]], help: "Runs each time the weapon is swung or loosed." },

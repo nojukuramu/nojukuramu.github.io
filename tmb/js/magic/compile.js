@@ -150,13 +150,14 @@ function node(j, depth, warn, bill) {
   // how long
   const vessel = !!has.vessel, bind = has.bind || 0;
   const wait = (has.wait || 0) * 0.9, gather = (has.gather || 0) * 1.6;
-  const life = vessel ? 12 + bind * 24 : (form === "mist" ? 3 : hold || speed === 0 ? 2.5 : 5) + bind * 8;
+  const sips = has.absorb && !speed && (form === "orb" || form === "mist"); // an open mouth keeps what it takes in as long as a vessel would
+  const life = vessel || sips ? 12 + bind * 24 : (form === "mist" ? 3 : hold || speed === 0 ? 2.5 : 5) + bind * 8;
 
   const N = {
     depth, mix: M, bare, sub: null, name: sub.name, key: sub.key, Q: each, total: n > 1 ? Q * 1.15 : Q, n, mass, size, form, sharp,
     fig: fig ? fig.pts : null, where, height, around, aim, speed, hold, seek: has.seek || 0, orbit: has.orbit || 0,
     path: j.path ? pathOf(j.path.pts, R) : null, life, wait, gather, power: 1 + gather * 0.1, burst: has.burst || 0, from: late.size ? normal(FM) : null, late: late.size ? clamp(lateBy, 0.4, 2.5) : 0, shatter: has.shatter ? clamp(Math.round(2 + has.shatter * 2.4), 3, 8) : 0, tie: has.tie || 0, mercy: !!has.mercy,
-    vessel, release: !!has.release, absorb: !!has.absorb, take: take > 0, when: null, every: 0, kids: []
+    vessel, release: has.release || 0, absorb: has.absorb || 0, take: take > 0, when: null, every: 0, kids: []
   };
   const when = WHENS.filter((w) => has[w]).sort((a, b) => has[b] - has[a])[0];
   if (when) { N.when = when; if (when === "pulse") N.every = clamp(2.2 / has.pulse, 0.6, 5); }
@@ -166,7 +167,7 @@ function node(j, depth, warn, bill) {
   let cost = line((take ? "taken " : "") + sub.name, N.total * (take ? 0.4 : 1));
   if (paid) cost += line("throwing", THROW_MANA * paid);
   if (height) cost += line("height", Math.min(40, mass * n * GRAVITY * height / 1100));
-  if (vessel) cost += line("keeping it in", N.total * Math.max(0, life - 12) / 50);
+  if (vessel || sips) cost += line("keeping it in", N.total * Math.max(0, life - 12) / 50);
   else if (life > 5 || (hold && life > 2.5)) cost += line("lasting", N.total * 0.1 * (life - 2));
   if (N.seek) cost += line("seeking", N.total * 0.17);
   if (N.orbit) cost += line("circling", N.total * 0.1);
@@ -175,7 +176,7 @@ function node(j, depth, warn, bill) {
   if (N.shatter) cost += line("breaking", N.total * 0.25);
   if (N.tie) cost += line("the strand", N.total * 0.15);
   if (N.mercy) cost += line("mercy", N.total * 0.1);
-  if (N.release) cost += line("the open door", 1);
+  if (N.release) cost += line("the open door", has.release >= 1.5 ? 4 : 1);
   if (N.absorb) cost += line("the shut door", N.total * 0.2);
   if (gather) cost += line("gathering", -cost * Math.min(0.5, gather / 8));
 
@@ -184,6 +185,7 @@ function node(j, depth, warn, bill) {
   N.own = cost;
   N.cost = cost + N.kids.reduce((a, k) => a + k.cost * n, 0);
   if (n > 1 && N.kids.length) line("each carries the next", N.kids.reduce((a, k) => a + k.cost * (n - 1), 0));
+  if (N.release && N.absorb) warn.push("A door cannot be open both ways. Put the second in a joined ring.");
   if (vessel && has.throw) warn.push("What is shut inside a vessel is not thrown. Take Vessel out, or join a second ring with Release.");
   if (bare && !N.release && !N.absorb && !N.kids.length) warn.push("No sigil: this is bare mana, which hardly touches the world.");
   return N;
@@ -250,7 +252,9 @@ export function describe(N) {
   if (N.when) t += N.when === "pulse" ? `Every ${r1(N.every)} seconds, ` : WHEN_WORD[N.when];
   if (N.gather) t += `after gathering for ${r1(N.gather)} seconds, `;
   const kg = N.mass >= 10 ? Math.round(N.mass) + " kg" : r1(N.mass) + " kg";
-  if (N.release && N.vessel === false && N.bare) t += `lets out what is stored inside as ${FORM_WORD[N.form]}`;
+  if (N.absorb && !N.speed && (N.form === "orb" || N.form === "mist") && !N.release) return cap(t + `takes in ${N.bare ? "whatever is loose" : "what " + N.name + " there is"} within ${Math.round(3 + 2.5 * N.absorb)} m, up to ${Math.round(N.total * (N.bare ? 5 : 2.5))} of mana, and keeps seven tenths of it inside for ${Math.round(Math.max(12, N.life))} seconds.`);
+  if (N.release && N.vessel) return cap(t + `pours ${N.release >= 1.5 ? "every other room" : N.release < 0.95 ? "part of what is stored" : "what is stored"} into the thing this is drawn on${N.bare ? "" : ", with " + N.name}.`);
+  if (N.release && N.vessel === false && N.bare) t += `lets out ${N.release >= 1.5 ? "everything stored, from every room," : N.release < 0.95 ? "part of what is stored" : "what is stored inside"} as ${FORM_WORD[N.form]}`;
   else if (N.vessel) {
     const v = virtue(substance(N.mix), N.Q), got = Object.keys(VIRTUES).filter((k) => v[k] > (k === "regen" ? 0.2 : 0.03)).sort((a, b) => v[b] / (b === "regen" ? 3 : 1) - v[a] / (a === "regen" ? 3 : 1)).slice(0, 3);
     t += `shuts ${N.name} inside the vessel for ${Math.round(N.life)} seconds`;
@@ -279,7 +283,7 @@ export function describe(N) {
   for (const k of N.kids) t += (k.when ? " " : N.vessel ? " With it, " : N.hold && !N.speed ? " When it ends, " : " Where it lands, ") + (k.when ? describe(k) : lower(describe(k)));
   return t;
 }
-const lower = (s) => s[0].toLowerCase() + s.slice(1);
+const cap = (s) => s[0].toUpperCase() + s.slice(1), lower = (s) => s[0].toLowerCase() + s.slice(1);
 
 /* ---------------------------------------------------------------
    Writing a page in code: the primer the mentor gives you, and the checks

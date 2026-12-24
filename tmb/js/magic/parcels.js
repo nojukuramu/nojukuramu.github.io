@@ -11,7 +11,7 @@
 import { S, emit } from "../state.js";
 import { subOf, GRAVITY, MAX_SPEED } from "./compile.js";
 import { substance, blend } from "./substance.js";
-import { touch, infuse, storedIn } from "./react.js";
+import { touch, infuse, storedIn, against, WORN } from "./react.js";
 import { newTrace, box, prism } from "../world/brush.js";
 import * as fields from "./fields.js"; import * as nature from "./nature.js";
 import { clamp } from "../util.js";
@@ -35,15 +35,13 @@ export function run(N, c) {
   if (N.wait && !c.waited) { parcels.push({ id: nextId++, state: "wait", t: N.wait, N, c: Object.assign({}, c, { waited: true }) }); return; }
   let mix = N.mix, q = N.Q * N.power, s = subOf(N);
   if (N.release) {
-    // law 5: the door opens. What is stored goes out, less a tenth
-    const from = c.by, v = storedIn(from, c.slot === "weapon" ? "weapon" : c.slot) || storedIn(from, "weapon") || storedIn(from, "body");
-    if (!v) { if (N.bare) { emit("fizzle", from, "Nothing is stored inside."); return; } }
-    else {
-      const left = clamp(v.t / v.full, 0.25, 1), got = v.q * (0.6 + 0.4 * left) * 0.9;
-      mix = N.bare ? v.mix : blend(N.mix, q, v.mix, got); q = N.bare ? got : q + got;
-      s = substance(mix); from.virt.splice(from.virt.indexOf(v), 1); emit("faded", from, v);
-    }
+    // law 5: the door opens. What is stored goes out, less a tenth. Drawn into a vessel, it goes no further than the next room
+    const from = c.by, got = opened(N, c); if (!got) { if (N.bare) { emit("fizzle", from, "Nothing is stored inside."); return; } }
+    else { mix = N.bare ? got.mix : blend(N.mix, q, got.mix, got.q); q = (N.bare ? got.q : q + got.q) / (N.vessel ? 1 : N.n); s = substance(mix);
+      // it was drawn without knowing what would come out: the same push, on whatever that weighs, in whatever room it needs
+      if (!N.vessel) { const k = clamp(Math.cbrt(q / Math.max(0.5, N.Q)), 0.6, 2.6), m = Math.max(0.2, q * s.dens); N = Object.assign({}, N, { Q: q, power: 1, size: N.size * k, speed: N.speed ? clamp(N.speed * Math.sqrt(N.mass / m), 4, MAX_SPEED) : 0, mass: m, bare: false, mix, sub: null }); } }
   }
+  if (N.absorb && drinks(N)) { if (!drink(N, c)) emit("fizzle", c.by, "There is nothing here to take in."); for (const k of N.kids) if (!k.when) run(k, c); return; }
   if (N.take) takeFrom(s, c);
   if (N.vessel) { shut(N, mix, q, s, c); for (const k of N.kids) if (!k.when) run(k, c); return; }
 
@@ -74,12 +72,46 @@ export function run(N, c) {
 function recoil(b, N, s, dx, dy, dz) { const j = (N.mass * N.speed + s.push * N.Q * 46) * N.n * 0.75 / (b.mass || 70); if (j < 0.4) return; const k = Math.min(16, j) / (Math.hypot(dx, dy, dz) || 1); b.shove(-dx * k, b.onGround ? 0 : -dy * k, -dz * k, true); }
 function shut(N, mix, q, s, c) {
   // on a blade, the vessel is the blade; on skin or in the air, it is you, or whoever you are looking at if they are yours
-  let who = c.by, slot = c.slot === "weapon" ? "weapon" : c.slot && c.slot !== "skin" && c.slot !== "air" ? "armour" : "body";
+  let who = c.by, slot = c.slot === "weapon" ? "weapon" : WORN[c.slot] ? c.slot : c.slot && c.slot !== "skin" && c.slot !== "air" ? "armour" : "body";
   if (N.where === "aim" && c.target && c.target.team === c.by.team) { who = c.target; slot = "body"; }
   if (c.host) who = c.host;
   infuse(who, mix, q, N.life, slot, c.in || 1);
   if (slot === "body" && s.mend > 0.1 && who.heal && !who.hollow) who.heal(s.mend * q * 0.9 * (c.in || 1), c.by);
   if (slot === "body" && s.wet > 0.3) who.st.burn = 0;
+}
+
+/* ---------------------------------------------------------------
+   The door, both ways (MAGIC.md, section 12)
+   --------------------------------------------------------------- */
+const slotOf = (c) => (c.slot === "weapon" || WORN[c.slot] ? c.slot : "body");
+/**
+ * Release. Which rooms open: the thing the page is drawn on, then the blade, then the body; or, where there is a sigil, the first
+ * that holds any of that element. With Vessel it pours from room to room, so it never starts in the one it is pouring into.
+ * The sign's size is how far the door opens: under full, a share comes out and the rest stays; half as big again, every room at once.
+ */
+function opened(N, c) {
+  const b = c.by, own = slotOf(c), rank = (v) => (v.slot === own && own !== "body" ? 0 : v.slot === "weapon" ? 1 : v.slot === "body" ? 2 : 3), w = typeof N.release === "number" ? N.release : 1;
+  let l = (b.virt || []).filter((v) => v.slot !== "armour" && !(N.vessel && v.slot === own)); if (!N.bare) { const has = l.filter((v) => Object.keys(N.mix).some((k) => N.mix[k] * v.mix[k] > 0.02)); if (has.length) l = has; }
+  l.sort((x, y) => rank(x) - rank(y)); if (!l.length) return null; if (w < 1.5) l.length = 1;
+  let mix = null, q = 0; const part = Math.min(1, w); for (const v of l) { const fresh = 0.6 + 0.4 * clamp(v.t / v.full, 0.25, 1), out = v.q * part * fresh * 0.9; mix = mix ? blend(mix, q, v.mix, out) : v.mix; q += out; v.q *= 1 - part; if (part > 0.95) { b.virt.splice(b.virt.indexOf(v), 1); emit("faded", b, v); } }
+  emit("opened", b, substance(mix), q, l.length); return { mix, q };
+}
+/** Absorb with nothing standing up to be struck is a mouth. */
+const drinks = (N) => !N.speed && (N.form === "orb" || N.form === "mist");
+/**
+ * Absorb, from the world: loose magic hanging or flying near, what struck you a moment ago, burning ground, puddles, the rain. It goes in
+ * less three tenths, into what the page is drawn on. The ring's size is how much it can swallow, the sign's how far it reaches;
+ * a sigil makes it particular.
+ */
+function drink(N, c) {
+  const b = c.by, at = N.where === "aim" ? [c.tx, c.ty, c.tz] : [b.x, b.y + 1, b.z], R = 3 + 2.5 * (typeof N.absorb === "number" ? N.absorb : 1), likes = (m) => N.bare || Object.keys(N.mix).some((k) => N.mix[k] * m[k] > 0.05); let room = N.total * (N.bare ? 5 : 2.5), mix = null, q = 0;
+  const take = (m, n) => { n = Math.min(n, room); if (n < 0.2) return 0; mix = mix ? blend(mix, q, m, n) : m; q += n; room -= n; return n; };
+  if (b.felt && S.time - b.felt.at < 0.6 && likes(b.felt.mix)) { take(b.felt.mix, b.felt.q); b.felt = null; }
+  for (const p of parcels) { if (p.state !== "live" || p.brushes || p.form === "dome" || !likes(p.s.mix) || Math.hypot(p.x - at[0], p.y - at[1], p.z - at[2]) > R + p.r) continue; const n = take(p.s.mix, p.q); if (!n) continue; p.q -= n; emit("drawnIn", b, p.s, p.x, p.y, p.z); if (p.q < 0.5) { p.state = "gone"; drop(p); } }
+  const F = { f: 1, w: 0, a: 0, e: 0, l: 0, d: 0 }, A = { f: 0, w: 1, a: 0, e: 0, l: 0, d: 0 };
+  if (likes(F)) { const n = fields.burningNear(at[0], at[2], R); if (n && take(F, n * 2.2)) { fields.snuff(at[0], at[2], R); emit("drawnIn", b, substance(F), at[0], at[1], at[2]); } for (const t of S.things) if (!t.dead && t.st && t.st.burn > 0 && Math.hypot(t.x - at[0], t.z - at[2]) < R && take(F, 6)) { t.st.burn = 0; t.st.T = 20; emit("drawnIn", b, substance(F), t.x, t.y + 0.5, t.z); } if (b.st.burn > 0 && take(F, 5)) b.st.burn = 0; }
+  if (likes(A) && !(q > 0 && N.bare)) { if (S.weather && S.weather.rain > 0.2 || fields.waterNear(at[0], at[2], R)) { if (take(A, 12)) { fields.drain(at[0], at[2], R); emit("drawnIn", b, substance(A), at[0], at[1] - 0.8, at[2]); } } }
+  if (q < 0.5) return false; infuse(b, mix, q * 0.7, Math.max(12, N.life), slotOf(c)); emit("swallowed", { x: b.x, y: b.y, z: b.z }, { s: substance(mix) }); return true;
 }
 
 /* Law 6: use what is lying near. The boulder nearest the caster goes into the spell, and is gone. */
@@ -348,6 +380,24 @@ export function ward(b, amount, from) {
     return p.guard > 0 ? 0 : Math.min(1, -p.guard / amount);
   }
   return 1;
+}
+/**
+ * A blade goes through somebody's magic. What is shut in the steel decides what comes of it: its opposite is cut down, more
+ * of the same is drunk, air sends it back where it came from. Plain steel only breaks what is hard. `dir` is where you strike.
+ */
+export function cut(by, dir, reach, arc) {
+  let n = 0; const v = storedIn(by, "weapon"), t = v && substance(v.mix), hx = by.x, hy = by.y + (by.h || 1.8) * 0.6, hz = by.z;
+  for (const p of parcels) {
+    if (p.state !== "live" || p.team === by.team || p.hold || p.trail || p.form === "mist" || p.form === "dome" || p.brushes || (p.cutBy && p.cutBy === by.act)) continue;
+    const dx = p.x - hx, dy = p.y - hy, dz = p.z - hz, d = Math.hypot(dx, dy, dz); if (d > reach + p.r + 0.5) continue; if (d > 0.7 && (dx * dir[0] + dz * dir[2]) / (Math.hypot(dx, dz) || 1) < Math.cos(Math.min(3.1, arc / 2 + 0.25))) continue;
+    p.cutBy = by.act; const s = p.s; let how = "";
+    if (t && s.name === t.name) { v.q += p.q * 0.5; v.t = Math.min(v.full + 12, v.t + 4); how = "drunk"; p.state = "gone"; }
+    else if (t && against(s, t)) { const e = Math.min(p.q, v.q * 2); p.q -= e; v.q -= e * 0.5; how = "quenched"; if (p.q < 1) p.state = "gone"; else p.m = Math.max(0.2, p.q * s.dens); }
+    else if (t && t.push > 0.35 && p.m < 40) { const sp = Math.max(18, Math.hypot(p.vx, p.vy, p.vz)); p.vx = dir[0] * sp; p.vy = (dir[1] || 0) * sp + 1; p.vz = dir[2] * sp; p.dx = dir[0]; p.dz = dir[2]; p.by = by; p.team = by.team; p.hits.clear(); p.age = 0.2; v.q -= Math.min(v.q * 0.3, p.q * 0.15); how = "turned"; }
+    else if (s.rigid > 0.35) { p.q *= 0.45; p.m *= 0.45; p.vx *= 0.5; p.vz *= 0.5; how = "broken"; if (p.q < 2) p.state = "gone"; }
+    if (how) { n++; emit("cut", by, p, how); if (p.state === "gone") drop(p); }
+  }
+  return n;
 }
 function swallow(d, p, q) { infuse(d.by, p.mix, q * 0.7, 16, "body"); emit("swallowed", d, p); }
 

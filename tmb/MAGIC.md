@@ -233,4 +233,34 @@ a virtue of a phenomenon. This is what goes on behind the wall. `js/magic/react.
 - **A body can be overfull.** Past what your level and Resonance can hold, everything leaks at double pace. With far too much
   fire in it, it runs a fever, and that hurts.
 
+## 11. In things
+
+A thing has one room. Whatever is poured into it is mixed there, by section 3.
+
+- **Where it is worn is what it is good for.** Air in boots is speed and a longer jump; the same air in a cloak is a soft fall.
+  Hands are for quickness and strength, a coat for hardness and mending, a helm for sight.
+- **How fine it is** is how much it can hold before it leaks. A stone set in it, or a temper of its own, keeps magic of the same
+  element half as long again, and wears out its opposite sooner.
+- **It stays with the thing.** Put the sword away and its fire goes with it, and is there when it is drawn, that much older.
+- **A coat or gloves with something in them** give a little of it to whoever strikes you.
+- **The arm and the blade agree** as rooms do. Fire in the steel and air in the arm is a little lightning on the edge.
+- **A blade can cut a spell** as it passes. The opposite of what is in the steel is cut down, and spends it. More of the same is
+  drunk, and feeds it. Air turns a spell round and sends it where you strike. Plain steel only breaks what is hard.
+
+## 12. The door, both ways
+
+Law 5 in full. Nothing is made or lost at the door but the toll: a tenth going out, three tenths coming in.
+
+- **Out: Release.** What comes out weighs what it weighs: the page gives the push, and stone leaves slower than fire. It opens the
+  thing it is drawn on first, then the blade, then the body; a sigil on the page asks for a room that has some of that. A small sign lets
+  out a share. One half as large again opens **every room at once**, and what was kept apart mixes in the air. Stale magic comes out
+  as little as seven tenths.
+- **In: Absorb.** On a dome it takes in what the dome stops. With nothing standing up to be struck it is a mouth: it takes loose
+  magic near you, your own too, a burning field, a puddle, the rain, and whatever has struck you within the last half second. The ring
+  is how much it can swallow, the sign how far it reaches, and a sigil makes it particular.
+- **Across: Release with Vessel** pours from one room to another. Drawn on a sword, it is your arm's fire in the steel.
+
+So a fire can be taken from a field into the arm, poured from the arm into a blade, and let go from the blade as a wave, and each door has
+its toll.
+
 Everything a player finds in this game that is not on this page, they invented.

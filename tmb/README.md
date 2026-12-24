@@ -18,7 +18,7 @@ document says.
   that burns. *Release* and *Absorb* turn one into the other.
 - **Mixtures are computed.** Fire and earth past 480° melt. Water and inverted fire freeze. Fire and air in balance are lightning.
 - **It goes on being matter.** What you made has its own temperature. Rain crusts lava, a hot place melts an ice wall, water thrown on the snow arrives as ice, and lightning goes through the whole puddle ([`js/magic/nature.js`](js/magic/nature.js)).
-- **What you shut inside you works too**: water inside is spent against fire, fire beside air is a little lightning, and a body can be overfull.
+- **What you shut inside you works too**: water inside is spent against fire, fire beside air is a little lightning, and a body can be overfull. Boots, coats and blades have a room each; a filled blade cuts spells out of the air, and *Absorb* and *Release* carry magic in, out and across.
 - **Two spells that touch are poured together**, whoever cast them, by the same sum as on the page.
 - **The land leans.** Water is cheap by a lake and dark is cheap at night; casting draws a place down for a couple of minutes ([`js/magic/ley.js`](js/magic/ley.js)).
 - **Everything is real.** It has mass, falls, pushes, burns grass, freezes lakes you can walk on, and throws you when you throw it.

@@ -9,7 +9,7 @@
 
 import { substance, virtue, blend } from "./substance.js";
 import { clamp } from "../util.js";
-import { emit } from "../state.js";
+import { S, emit } from "../state.js";
 
 export const freshState = () => ({ T: 20, wet: 0, burn: 0, burnBy: null, chill: 0, frozen: 0, stun: 0, root: 0, mire: 0, rot: 0, rotBy: null, light: 0, blind: 0, hush: 0, arc: 0 });
 
@@ -89,6 +89,7 @@ export function touch(b, s, q, o) {
     const cap = 24, f = 1 / m, dv = Math.hypot(px, py, pz) * f, g = dv > cap ? cap / dv : 1;
     if (dv > 0.05) b.shove ? b.shove(px * f * g, py * f * g, pz * f * g) : (b.vx += px * f * g, b.vy += py * f * g, b.vz += pz * f * g);
   }
+  if (pain > 0.5 && o.magic && !friend) b.felt = { mix: s.mix, q: q * 0.6, at: S.time }; // for Absorb, which can take in what has only just landed
   if (o.mercy && friend && pain > 0) { st.burn = 0; return 0; }
   if (pain > 0.05 && b.hurt) b.hurt(pain, kind || "blow", from, o);
   else if (pain < -0.05 && b.heal) b.heal(-pain, from);
@@ -129,14 +130,15 @@ export function pace(b) { const s = b.st; if (s.frozen > 0 || s.stun > 0 || s.ro
    Inside: substances shut in vessels
    --------------------------------------------------------------- */
 /**
- * Shut `q` mana of a mixture inside a body, or in a thing it carries (`slot`: "body" | "weapon" | "armour").
+ * Shut `q` mana of a mixture inside a body, or in a thing it carries (`slot`: "body", "weapon", a piece of what it
+ * wears, or "armour" for what a meal does). A thing has one room, so whatever is poured into it is mixed there.
  * More of the same tops it up. Different things are kept apart, three at most, and the oldest makes way: a
  * body has rooms. (They were mixed once. Strength and then stone skin made lava, which was correct, and awful.)
  */
 export function infuse(b, mix, q, secs, slot, mult) {
   if (!b.virt) b.virt = [];
   q *= mult || 1;
-  const key = substance(mix).key, mine = b.virt.filter((v) => v.slot === slot), old = slot === "weapon" ? mine[0] : mine.find((v) => substance(v.mix).key === key);
+  const key = substance(mix).key, mine = b.virt.filter((v) => v.slot === slot), old = slot === "weapon" || WORN[slot] ? mine[0] : mine.find((v) => substance(v.mix).key === key);
   if (!old && mine.length >= 3) b.virt.splice(b.virt.indexOf(mine[0]), 1);
   if (old) { old.mix = blend(old.mix, old.q, mix, q); old.q = Math.max(old.q, q) + Math.min(old.q, q) * 0.35; old.t = Math.max(old.t, secs); emit("infused", b, old); return old; }
   const v = { mix, q, t: secs, full: secs, slot };
@@ -154,16 +156,24 @@ function spend(b, kind, n) { let got = 0; for (const v of b.virt) { if (v.slot =
 /** How much a body can hold before it begins to leak. */
 export const holdsIn = (b) => b.holdIn || 60 + (b.lvl || 1) * 2;
 export const brimming = (b) => { let q = 0; for (const v of b.virt || []) if (v.slot === "body") q += v.q; return q > holdsIn(b); };
-const against = (s, t) => (s.heat > 0.05 && KIND.cool(t) > 0.3) || (KIND.cool(s) > 0.3 && t.heat > 0.05) || (s.mend > 0.3 && KIND.dark(t) > 0.3) || (KIND.dark(s) > 0.3 && t.mend > 0.3) || (s.push > 0.3 && t.rigid > 0.3 && !t.frozen) || (s.rigid > 0.3 && !s.frozen && t.push > 0.3) || (s.lift > 0.3 && t.rigid > 0.3) || (s.rigid > 0.3 && t.lift > 0.3);
+const FOE = { f: "w", w: "f", a: "e", e: "a", l: "d", d: "l" };
+export const against = (s, t) => (s.heat > 0.05 && KIND.cool(t) > 0.3) || (KIND.cool(s) > 0.3 && t.heat > 0.05) || (s.mend > 0.3 && KIND.dark(t) > 0.3) || (KIND.dark(s) > 0.3 && t.mend > 0.3) || (s.push > 0.3 && t.rigid > 0.3 && !t.frozen) || (s.rigid > 0.3 && !s.frozen && t.push > 0.3) || (s.lift > 0.3 && t.rigid > 0.3) || (s.rigid > 0.3 && t.lift > 0.3);
+/** Where on a body a thing is worn decides what it is good for: the same air in boots is speed, and in a cloak a soft fall. */
+export const WORN = { head: { sight: 2, flow: 1.3, rest: 0.5 }, chest: { guard: 1.15, regen: 1.15, rest: 0.7 }, hands: { might: 1.2, reflex: 1.8, rest: 0.45 }, feet: { haste: 1.5, leap: 1.6, rest: 0.45 }, cloak: { feather: 1.6, stealth: 1.5, rest: 0.5 } };
 /* Time passing inside. Rooms keep things apart, but not deaf: two that agree sound a third thing between them, faintly, and what
    that is is worked out by the same sum as everything else; two that are opposites wear each other through the wall. */
 function rooms(b, dt, env) {
-  const st = b.st, full = brimming(b), l = b.virt, air = env && env.air != null ? env.air : 18; let I = null; b.chord = b.chord || []; b.chord.length = 0;
+  const st = b.st, full = brimming(b), l = b.virt, air = env && env.air != null ? env.air : 18; let I = null; b.chord = b.chord || []; b.chord.length = 0; b.edge = b.edge || []; b.edge.length = 0;
   for (let i = 0; i < l.length; i++) {
     const v = l[i], s = substance(v.mix); let k = 1;
     if (s.heat > 0.05) k += st.wet * 0.8 + (st.frozen > 0 ? 2 : 0) + (air < 0 ? 0.4 : 0); // soaked, or out in the snow, a fire is kept at a cost
     if (KIND.cool(s) > 0.3) k += (st.burn > 0 ? 1.5 : 0) + (air > 30 ? 0.4 : 0);
     if (v.slot === "body") { if (full) k += 1; for (let j = 0; j < l.length; j++) { const w = l[j]; if (j === i || w.slot !== "body") continue; const t = substance(w.mix); if (against(s, t)) k += 0.6; else if (j > i) { const c = substance(blend(v.mix, v.q, w.mix, w.q)); if (c.name !== s.name && c.name !== t.name && c.nul < 0.2 && !c.bare && !against(s, t)) b.chord.push([c, Math.min(v.q, w.q) * 0.4]); } } }
+    if (v.slot === "weapon" || WORN[v.slot]) {
+      // a thing holds what it is fine enough to hold, and a stone or a temper of the same element keeps it
+      if (b.fits && b.fits[v.slot] < v.q) k += 1; const e = b.keeps && b.keeps[v.slot]; if (e) k *= s.mix[e] > 0.35 ? 0.7 : FOE[e] && s.mix[FOE[e]] > 0.35 ? 1.4 : 1;
+      if (v.slot === "weapon") for (const w of l) { if (w.slot !== "body") continue; const t = substance(w.mix), c = substance(blend(v.mix, v.q, w.mix, w.q)); if (c.name !== s.name && c.name !== t.name && c.nul < 0.2 && !c.bare && !against(s, t)) b.edge.push([c, Math.min(v.q, w.q) * 0.3]); }
+    }
     v.t -= dt * k;
   }
   I = within(b); if (I.heat > 0.3) { const h = Math.min(1, I.heat * 0.08); st.wet = Math.max(0, st.wet - dt * h * 0.12); st.chill = Math.max(0, st.chill - dt * h * 0.4); if (st.frozen > 0) st.frozen = Math.max(0, st.frozen - dt * h); }
@@ -175,7 +185,7 @@ const SUM = {};
 /** Everything a body's inner magic amounts to, added up. What is in the weapon is in the weapon: it only counts there. */
 export function virtues(b) {
   for (const k in SUM) SUM[k] = 0;
-  if (b.virt) for (const v of b.virt) { if (v.slot === "weapon") continue; const g = virtue(substance(v.mix), v.q), w = v.slot === "armour" ? 0.8 : 1; for (const k in g) SUM[k] = (SUM[k] || 0) + g[k] * w; }
+  if (b.virt) for (const v of b.virt) { if (v.slot === "weapon") continue; const g = virtue(substance(v.mix), v.q), W = WORN[v.slot], w = W ? W.rest : v.slot === "armour" ? 0.8 : 1; for (const k in g) SUM[k] = (SUM[k] || 0) + g[k] * (W && W[k] || w); }
   if (b.chord) for (const [s, q] of b.chord) { const g = virtue(s, q); for (const k in g) SUM[k] = (SUM[k] || 0) + g[k]; }
   return SUM;
 }

@@ -38,6 +38,10 @@ export const PRIMER = {
   lifeline:  { tier: 2, page: write("Last Breath", { r: 0.7, sig: "l", signs: [["brink", 180, 1], ["vessel", 0, 1], ...mirror("draw", 90, 0.8)] }), lore: "Sewn into the collars of the Lantern Guard." },
   ember:     { tier: 2, page: write("Stored Fire", { r: 0.45, sig: [], signs: [["release", 180, 1], ["throw", 0, 1.4], ...mirror("edge", 90, 0.8)] }), lore: "What was put into the sword may be asked to leave it." },
   eater:     { tier: 3, page: write("Spell-Eater", { r: 0.6, sig: "d", signs: [["dome", 180, 1], ["absorb", 0, 1], ...mirror("bind", 90, 0.7)] }), lore: "It is not a shield. A shield would let you go hungry." },
+  // the door, both ways
+  drink:     { tier: 2, page: write("Deep Breath", { r: 0.5, sig: [], signs: [["absorb", 0, 1.2], ["bind", 180, 1]] }), lore: "In through the ribs. What was going to happen to you is now something you have." },
+  pour:      { tier: 1, page: write("Hand to Hilt", { r: 0.4, sig: [], signs: [["release", 180, 1], ["vessel", 0, 1], ["bind", 90, 0.7], ["bind", 270, 0.7]] }), lore: "Draw it on the sword. What was in your arm is in the steel." },
+  allout:    { tier: 3, page: write("Every Door", { r: 0.5, sig: [], signs: [["release", 180, 1.7], ["around", 0, 1], ["mist", 90, 0.8], ["burst", 270, 0.8]] }), lore: "For when there is not going to be a later." },
   // the academies' own
   latefire:  { tier: 2, page: write("Late Fire", { r: 0.55, sig: [["e", 1], ["f", 1.15]], signs: [["throw", 0, 1.8], ["turn", 270, 0.7, 0.5], ["burst", 180, 0.8]] }), lore: "It leaves the hand as an argument and arrives as a conclusion." },
   splinter:  { tier: 2, page: write("Splinter", { r: 0.5, sig: [["w", 1.2], ["f", 0.75]], signs: [["throw", 0, 1.7], ["lance", 180, 1], ["invert", 270, 0.8, 0.5], ["shatter", 90, 1]] }), lore: "The first cut is a courtesy." },

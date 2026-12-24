@@ -69,6 +69,7 @@ export function wetFrom(x, z) {
 }
 /** Water within reach that can be used: a lake or a brook, or a puddle. */
 export function waterNear(x, z, r) { for (const c of cells.values()) if (c.wet > 0.3 && Math.hypot(c.x - x, c.z - z) < r) return true; for (let i = 0; i < 17; i++) { const d = i ? (i > 8 ? r : r / 2) : 0, a = i * Math.PI / 4, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, w = W.water ? W.water(px, pz) : 0; if (w != null && W.height(px, pz) < w - 0.05) return true; } return false; }
+export const burningNear = (x, z, r) => { let n = 0; for (const c of cells.values()) if (c.burn > 0 && Math.hypot(c.x - x, c.z - z) < r) n++; return n; };
 /** Law 6 for what is not a boulder: the puddle is gone, the fire is out. A lake does not notice. */
 export function drain(x, z, r) { for (const c of cells.values()) if (c.wet > 0 && Math.hypot(c.x - x, c.z - z) < r) c.wet = 0; }
 export function snuff(x, z, r) { for (const c of cells.values()) if (c.burn > 0 && Math.hypot(c.x - x, c.z - z) < r) { c.burn = 0; c.ash = 1; c.heat = 0; } }

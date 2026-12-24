@@ -485,7 +485,7 @@ The same filling twice only adds a third. And you may of course have two swords.
 *Null* I tried last, for Dame Ilse. The sword did nothing. But the volunteer had on Stone Skin, Runner's Mark and a small charm of his mother's, and after one tap he had on a shirt.`
     ] },
   { id: "edge_03", at: "edge", kind: "manual", title: "The Door in the Hilt", by: "Dame Ilse Harrow", year: "Quiet 291", blurb: "How to ask a sword to give back what you put in it.", page: "ember",
-    fig: [{ on: 1, page: "ember", cap: "No sigil in the middle. It is asking the sword what it has got." }],
+    fig: [{ on: 1, page: "ember", cap: "No sigil in the middle. It is asking the sword what it has got." }, { on: 4, page: "pour", cap: "From the arm to the steel." }],
     pages: [
 `Osric will have told you that a blade is not emptied by striking. True. It will burn as brightly on its thirtieth blow as on the first, and then its time will be up and it will go out with nobody any the better for it.
 That offends me. I was brought up on a farm.
@@ -498,6 +498,13 @@ Put a fire sigil in the middle by all means, if you want to. It will be added to
 Drill. Light the blade. Count aloud. Strike on two, four, six and eight. At ten, step back out of his reach, for he will come after you, and he will come *straight*. Open.
 If he does not follow, do not open. Go back in. He has read this book.
 The door will look first in the blade. If there is nothing there, it looks in your *body*, and will throw your own strength across the yard, and you after it, in a manner of speaking. Know what you have on.`,
+`*Other people's.* You will have been told that steel cannot stop a spell. Plain steel cannot. It will crack a stone in the air, if you are lucky, and that is all.
+But a blade with something in it is a room with an edge, and a spell that goes through a room is *in* it. Put fire in the sword and cut a ball of water: the water is gone, and so is some of your fire. Cut a ball of *fire* with it, and the sword drinks it, and is the better by half of what was thrown. I once fought a very angry student for four minutes on his own mana.
+Air is the rude one. Fill the blade with air, meet the thing in the middle of its flight, and it goes where your blow was going. That is generally back.
+You must be early. You are swinging at where it will be. Begin with somebody who throws slowly, and likes you.`,
+`*And filling it.* Hand to Hilt is Release and Vessel on one ring, drawn upon the sword. Whatever is in your arm goes into the steel, less a tenth. So one page of Kindled Arms does for both, the arm first and the blade after.
+The best of it is the mouth. Absorb, with no dome and no sigil, takes in what is lying loose: a cloud, a puddle, somebody's burning hedge. Draw it on the sword and stand in the hedge. Three tenths are lost on the way in, and I have never heard anybody complain of it, least of all the owner of the hedge.
+Or draw it on your skin, and wait to be hit. For half of one second the blow is still on you, and may be kept. Half a second is a long time. I have seen people spend it saying *ow*.`,
 `*The page wants somewhere to live.* The weapon is full: Flame Blade takes nearly all that plain iron can bear, and the opening page is five of strain, and will not go on the same sword until it is a much better sword. We put the opening on skin, on the inside of the wrist. It will still ask the blade first. It is quite clever about that.
 *A finishing exercise for two.* One of you fills with fire. The other fills with air, the same size. Stand well apart with a wet sack between you, and open both at once.
 Osric has asked me to say that this must be done outdoors, that it is *not* to be shown to the kitchen, and that the sack does not come back. You should each be holding a sword which is only a sword, and looking at one another, and slightly deaf. That is the moment to find out whether you can fence.`
@@ -597,7 +604,7 @@ Spells wear a ward three times as fast as their mana. An arrow wears it by its h
 `*The steel.* Armour is worth what the other man is not. I have a table, and nobody can read it, so I say it like this. Take thirty weight of armour, a good mail shirt with its friends. On your first day, against somebody else on his, it halves the blow. Against a master, that same shirt will take off a sixth.
 You have not got worse. He knows where the rings are.
 So mail must be bettered as you climb, or left at home. Skin does not fall behind in that way. Stone Skin takes two-fifths off a novice and two-fifths off a warden. It costs under fifteen, lasts thirty-six seconds, and may be lying on you already when the shouting starts. The heavier you load yourself, the slower you wake a page. I have known a man killed by his own good breastplate, in that he was still drawing.`,
-`*What to write on it.* On the chest, Thorn Ward, or something else that answers. On the feet, air. On the helm, light with a Vessel in it, a small one, since that is as good as a lantern and leaves you a hand. On the gauntlets I would have nothing that bursts. The cloak will take air as well, if it is half air or better, and *opens*; the people in Vantry charge nine hundred for that and look at you as though you had stolen something.
+`*What to write on it.* A thing is good for what it is worn for: air in a boot is a quick foot, and in a cloak it is only a slow fall. On the chest, Thorn Ward, or something else that answers. On the feet, air. On the helm, light with a Vessel in it, a small one: it is a lantern, and leaves you a hand. On the gauntlets I would have nothing that bursts. The cloak will take air as well, if it is half air or better, and *opens*; the people in Vantry charge nine hundred for that.
 Remember that each is dropped when you drop. Skin is not. What is on your skin goes down with you and gets up with you.
 I make armour. It is a good living. I am still bound to tell you that the best protection I ever saw was on a woman in her shirt, on the pass by Slate, who said *shall we not?* and was listened to.`
     ] },

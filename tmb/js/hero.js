@@ -6,7 +6,7 @@
  * What is added is magic, which everybody has. */
 import { S, emit, on } from "./state.js"; import { newBody, pmove, B, PM, LUNGE, HOOK, lookDir, hspeed, eyeY, placeBody } from "./movement.js"; import { newTrace } from "./world/brush.js";
 import { living, wound, bladeMagic, inArc } from "./combat.js"; import { suffer, pace, virtues, storedIn } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import * as par from "./magic/parcels.js"; import { slickAt } from "./magic/fields.js"; import * as ley from "./magic/ley.js";
-import { compile, cleanPage } from "./magic/compile.js"; import { derive, starter, clean as cleanItem, WIELD, BASE, damageOf, lookOf, xpFor, MAX_LEVEL, SLOTS, TEMPERS, holds, make, nameOf, WINGS_AT, MATS } from "./items.js"; import { PRIMER } from "./magic/primer.js";
+import { compile, cleanPage } from "./magic/compile.js"; import { derive, starter, clean as cleanItem, WIELD, BASE, damageOf, lookOf, xpFor, MAX_LEVEL, SLOTS, TEMPERS, holds, make, nameOf, WINGS_AT, MATS, GEM_EL } from "./items.js"; import { PRIMER } from "./magic/primer.js";
 import { makeFigure, defaultLook } from "./people.js"; import * as PPL from "./people.js"; import { pose } from "./pose.js"; import { weaponMesh } from "./arms.js"; import { scene, Q } from "./gfx.js"; import { showCircle, puff } from "./magic/magicfx.js"; import { clamp, damp, turnTo, wrapA, smooth, mulberry } from "./util.js"; import { height } from "./world/terrain.js"; import { save, writeSlot } from "./save.js";
 import * as THREE from "three"; import { U } from "./paint.js";
 
@@ -53,7 +53,14 @@ export function sheathe(F, away) {
 export function armFigure(F, eq) { sheathe(F, false); const w = eq.weapon, s = eq.second; F.grip("R", null); F.grip("L", null); if (!w) return; const l = lookOf(w), m = weaponMesh(w.k, l.t, l); F.grip(w.k === "bow" ? "L" : "R", m); m.userData.up = w.up; if (w.k === "daggers") F.grip("L", weaponMesh("daggers", l.t, l)); else if (s && s.k === "shield" && w.k !== "bow" && w.k !== "greatsword") { const q = lookOf(s); F.grip("L", weaponMesh("shield", q.t, q)); } }
 const arm = () => armFigure(me.fig, hero.eq);
 /** After anything you wear or are changes. */
-export function refresh(dress) { stats = derive(hero); me.maxHp = stats.maxHp; me.hp = Math.min(me.hp, me.maxHp); me.mana = Math.min(me.mana, stats.maxMana); me.armour = stats.armour; me.holdIn = (36 + hero.lvl * 1.5) * stats.in; me.lvl = hero.lvl; plans.clear(); if (dress) { me.fig.dress(outfit(hero.eq)); arm(); } emit("stats"); }
+export function refresh(dress) { stats = derive(hero); me.maxHp = stats.maxHp; me.hp = Math.min(me.hp, me.maxHp); me.mana = Math.min(me.mana, stats.maxMana); me.armour = stats.armour; me.holdIn = (36 + hero.lvl * 1.5) * stats.in; vessels(); me.lvl = hero.lvl; plans.clear(); if (dress) { me.fig.dress(outfit(hero.eq)); arm(); } emit("stats"); }
+/* What is shut in a thing stays in the thing: put the sword away and its fire goes with it, and is there, a little older, when it is drawn again. */
+const laid = new Map(); on("infused", (b, v) => { if (b === me && hero.eq[v.slot]) v.it = hero.eq[v.slot]; }); on("graves", () => laid.clear());
+function vessels() {
+  me.fits = {}; me.keeps = {}; for (const s of SLOTS) { const i = hero.eq[s]; if (!i) continue; me.fits[s] = (6 + holds(i) * 3) * stats.in; me.keeps[s] = GEM_EL[i.sock] || i.el || ""; }
+  for (let k = me.virt.length - 1; k >= 0; k--) { const v = me.virt[k]; if (v.it && hero.eq[v.slot] !== v.it) { me.virt.splice(k, 1); laid.set(v.it, { v, at: S.time }); } }
+  for (const s of SLOTS) { const i = hero.eq[s], q = i && laid.get(i); if (!q) continue; laid.delete(i); q.v.t -= S.time - q.at; if (q.v.t > 0 && s === q.v.slot) me.virt.push(q.v); } if (laid.size > 12) laid.delete(laid.keys().next().value);
+}
 export const wield = () => (hero.eq.weapon ? WIELD[hero.eq.weapon.k] : WIELD.fists), kindInHand = () => (hero.eq.weapon ? hero.eq.weapon.k : "fists");
 export function equip(item, slot) { const s = slot || BASE[item.k].slot; if (s === "second" ? !["weapon", "second"].includes(BASE[item.k].slot) : BASE[item.k].slot !== s) return false; const i = hero.bag.findIndex((q) => q.id === item.id); if (i < 0) return false; hero.bag.splice(i, 1); if (hero.eq[s]) hero.bag.push(hero.eq[s]); hero.eq[s] = item; refresh(true); emit("gear", item); return true; }
 export function unequip(s) { if (!hero.eq[s] || hero.bag.length >= 48) return; hero.bag.push(hero.eq[s]); delete hero.eq[s]; refresh(true); emit("gear"); }
@@ -149,6 +156,7 @@ export function tick(cmd, dt) {
   if (me.cast) { const c = me.cast; c.t += dt; if (st.stun > 0 || st.frozen > 0 || st.hush > 0) { if (c.ring) c.ring.done(); me.cast = null; emit("fizzle", me, ""); } else if (c.t >= c.time) { release(c.p); if (c.ring) c.ring.done(); me.cast = null; me.act = { k: c.p.c.root && c.p.c.root.vessel ? "inward" : "cast", t: 0.33, time: 0.42, hit: true }; } }
   else if (k === "bow") { if (fire && slow && me.stam > 3) { me.bow = Math.min(1, me.bow + dt / (w.draw / (1 + stats.haste))); } else if (me.bow > 0) { if (me.bow > 0.2) loose(me.bow); me.bow = 0; me.after = 0.25; } }
   else if ((me.buffer > 0 || fire) && !me.act && me.lunge === LUNGE.IDLE && slow && !me.swim && !me.climbing && !me.mantle && !(me.gliding && !me.wings)) { me.buffer = 0; swing(); }
+  if (me.act && me.act.k !== "cast" && me.act.k !== "inward" && k !== "bow" && k !== "staff" && me.act.t > 0.18 && me.act.t < 0.72) { const n = par.cut(me, aimFlat(), w.reach, w.arc); if (n) S.hitstop = Math.max(S.hitstop || 0, 0.05); }
   if (me.act) { const a = me.act; a.t += dt / a.time; if (!a.hit && a.t > 0.42) { a.hit = true; const it = hero.eq.weapon, dir = aimFlat(); if (k === "staff" && a.k === "cast") sparkle(); else strike(inArc(me, dir[0], dir[1], dir[2], w.reach * (a.k === "thrust" ? 1.12 : 1), a.k === "thrust" ? w.arc * 0.65 : a.k === "spin" ? 6 : w.arc), it ? damageOf(it) : 7, a.k === "over" || a.k === "thrust" ? 1.25 : 1, 0); } if (a.t >= 1 || (a.t > 0.66 && me.buffer > 0)) me.act = null; }
   for (const [ref, q] of wards) { q.t -= dt; if (q.t <= 0) { q.t = q.p.c.root.every; if (me.mana < q.p.cost) { wards.delete(ref); emit("say", q.p.page.name + " runs dry."); } else { payMana(q.p.cost); const N = Object.assign({}, q.p.c.root, { when: null }), c = context(q.p); par.run(N, c); emit("cast", q.p, c, true); } } }
   arrows(dt);
