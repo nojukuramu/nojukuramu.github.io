@@ -30,8 +30,10 @@ document says.
 No classes. Six tempers on a wheel ([`js/items.js`](js/items.js)): neighbours work together, opposites do not, and gear leans
 you further the more you upgrade it. Dying drops what you wear and carry where you fell.
 
-Movement is Hacks': slides, wall jumps, wall rides, climbs, mantles, the tether, and the held charge that launches you off
-whatever you stand on. A cloak drifts; at +5, inscribed with air, or cut by Vantry, it opens into wings that fly by elytra rules.
+Movement is Hacks': slides, wall jumps, wall rides, climbs, mantles, and the held charge that launches you off
+whatever you stand on. A cloak drifts; at +5, inscribed with air, or cut by Vantry, it opens into wings that fly by elytra rules. A tether, for the off hand, pulls you to what it bites and costs mana and breath.
+
+Every key can be changed (Settings, Keys), a pad's buttons too, and on a phone every button and every piece of the hud can be moved, sized or hidden (small, large or left-handed to start from). Whatever you are holding, the prompts are drawn for it ([`js/ui/prompts.js`](js/ui/prompts.js)).
 
 ## The world
 

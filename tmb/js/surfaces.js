@@ -28,7 +28,7 @@ export async function load(size, relief) {
   await Promise.allSettled(jobs);
 }
 export const SURF_GLSL = `
-precision highp sampler2DArray; uniform sampler2DArray surf, surfN; uniform sampler2D leafTex; uniform float surfK[${LAYERS.length}], relief; vec3 bump = vec3(0.0);
+precision highp sampler2DArray; uniform highp sampler2DArray surf, surfN; uniform highp sampler2D leafTex; uniform float surfK[${LAYERS.length}], relief; vec3 bump = vec3(0.0);
 vec3 ratio(vec3 t) { t *= 2.0; return t * t * (0.62 + 0.38 * t); }
 /* one layer; adds its relief to bump, in world space */
 vec3 lay(float l, vec3 p, vec3 dx, vec3 dy, vec3 n, float k) {

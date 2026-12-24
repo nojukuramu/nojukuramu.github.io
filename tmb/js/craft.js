@@ -33,7 +33,7 @@ export function askCook() { const d = nextDish(); if (!d || !pay(lessonPrice()))
 /* ---------------------------------------------------------------
    The anvil and the needle
    --------------------------------------------------------------- */
-export const knows = (k) => !!(FREE[k] || hero.known["p:" + k]), patternPrice = (k) => Math.round((40 + (I.BASE[k].dmg || 0) * 3 + (I.BASE[k].arm || 0) * 6) / 5) * 5; export function learnPattern(k) { if (knows(k) || !pay(patternPrice(k))) return false; know("p:" + k); emit("bought"); return true; }
+export const knows = (k) => !!(FREE[k] || hero.known["p:" + k]), patternPrice = (k) => Math.round((40 + (I.BASE[k].dmg || 0) * 3 + (I.BASE[k].arm || I.BASE[k].worth || 0) * 6) / 5) * 5; export function learnPattern(k) { if (knows(k) || !pay(patternPrice(k))) return false; know("p:" + k); emit("bought"); return true; }
 export const leanOf = (k) => LEAN[k] || null, bindings = () => Object.keys(LEAN).filter(have).sort((a, b) => rare(a) - rare(b)), hearts = () => Object.keys(M).filter((k) => have(k) && (I.setOfMat(k) || I.GEM_EL[k] || k === "core" || k === "shard"));
 /** How it might come out, and what it would look like. */
 export const range = (o) => K.range(o, who()), shape = (o) => K.shape(o, who(), 0);

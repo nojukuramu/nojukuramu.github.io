@@ -23,7 +23,7 @@ let sea = null, plain = null, rich = null; const stat = { ms: 0, open: 0 };
 /* The surf, worked out the same way for the shape and for the paint of it.
    d: metres from the waterline, out to sea; answers (height, how much it is breaking, the most it reached, how long since). */
 const SURF = `
-uniform sampler2D field; uniform vec4 fieldAt; uniform float swell;
+uniform highp sampler2D field; uniform vec4 fieldAt; uniform float swell;
 vec4 fieldOf(vec2 w) { return texture2D(field, (w - fieldAt.xy) * fieldAt.z); }
 float fieldK(vec2 w) { vec2 q = abs(w - fieldAt.xy - ${SPAN / 2}.0); return smoothstep(${SPAN / 2 - 40}.0, ${SPAN / 2 - 90}.0, max(q.x, q.y)); }
 float setOf(vec2 w) { return vn(w * 0.0071) * 2.6 + vn(w * 0.031 + 5.0) * 0.34; }
@@ -38,7 +38,7 @@ vec4 surf(float d, vec2 w, float open, float set) {
   float br = roll * (up > 0.0 ? smoothstep(front, front * 0.3, up) : pow(max(1.0 + up * 2.6, 0.0), 1.6)); br = max(br * (1.0 - m * 0.4), m * (t < 0.3 ? 0.95 * smoothstep(0.0, 0.1, t) : 0.95 * pow(max(1.0 - (t - 0.3) * 1.5, 0.0), 1.3)) * smoothstep(0.05, 0.2, amp * s0));
   return vec4(h, br, most, t);
 }`;
-const BED = `uniform sampler2D ground; float bed(vec2 w) { vec2 p = w * 0.5, b = floor(p), f = p - b; ivec2 c = ivec2(b); float a = texelFetch(ground, c & ${TEX - 1}, 0).r, x = texelFetch(ground, (c + ivec2(1, 0)) & ${TEX - 1}, 0).r, z = texelFetch(ground, (c + ivec2(0, 1)) & ${TEX - 1}, 0).r, d = texelFetch(ground, (c + 1) & ${TEX - 1}, 0).r; return mix(mix(a, x, f.x), mix(z, d, f.x), f.y); }`;
+const BED = `uniform highp sampler2D ground; float bed(vec2 w) { vec2 p = w * 0.5, b = floor(p), f = p - b; ivec2 c = ivec2(b); float a = texelFetch(ground, c & ${TEX - 1}, 0).r, x = texelFetch(ground, (c + ivec2(1, 0)) & ${TEX - 1}, 0).r, z = texelFetch(ground, (c + ivec2(0, 1)) & ${TEX - 1}, 0).r, d = texelFetch(ground, (c + 1) & ${TEX - 1}, 0).r; return mix(mix(a, x, f.x), mix(z, d, f.x), f.y); }`;
 export { BED };
 
 export function makeSea(now) {
@@ -49,7 +49,7 @@ export function makeSea(now) {
       float r = length(position.xz); if (fancy > 0.5 && r < 94.0 && p.x > clip0.x && p.z > clip0.y && p.x < clip0.z && p.z < clip0.w) { vec4 F = fieldOf(p.xz); float o = F.a * fieldK(p.xz) * smoothstep(92.0, 60.0, r); if (o > 0.01) { vOpen = o; vec4 s = surf(F.r, p.xz, o, setOf(p.xz)); p.y += s.x; if (F.r < 5.0) { float b = bed(p.xz); if (b < s.z + 0.12) p.y = max(p.y, b + 0.035); } } }
       vP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
     fragmentShader: `varying vec3 vP; varying float vOpen; uniform vec4 clip0; uniform vec3 top, hor, sunCol, shadeCol, me, uWind; uniform float uTime, uNight, fancy, uRain; ${AIR} ${NOISE_GLSL} ${BED} ${SURF}
-      uniform sampler2D was; uniform mat4 wasVP; uniform float wasOn;
+      uniform highp sampler2D was; uniform mat4 wasVP; uniform float wasOn;
       /* what is across the water, found by walking the bounced look through the picture before this one */
       vec4 mirror(vec3 p, vec3 r, float dist) { float far = 0.6 + fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) * 0.5, last = 0.0; for (int i = 0; i < 18; i++) { vec4 q = wasVP * vec4(p + r * far, 1.0); if (q.w < 0.2) break; vec2 u = q.xy / q.w * 0.5 + 0.5; if (u.x < 0.0 || u.x > 1.0 || u.y > 1.0 || u.y < 0.0) break; float d = textureLod(was, u, 0.0).a, step1 = far - last; if (d < q.w && q.w - d < step1 * 1.6 + 0.6) { float a = last, b = far; for (int k = 0; k < 4; k++) { float m = (a + b) * 0.5; vec4 g = wasVP * vec4(p + r * m, 1.0); if (textureLod(was, g.xy / g.w * 0.5 + 0.5, 0.0).a < g.w) b = m; else a = m; } q = wasVP * vec4(p + r * b, 1.0); u = q.xy / q.w * 0.5 + 0.5; vec2 e = smoothstep(vec2(0.0), vec2(0.12), u) * smoothstep(vec2(1.0), vec2(0.9), u); return vec4(textureLod(was, u, 0.0).rgb, e.x * e.y * smoothstep(260.0, 120.0, b)); } last = far; far = far * 1.36 + 0.25; } return vec4(0.0); }
       float lace(vec2 p) { p += (vec2(vn(p * 0.7), vn(p * 0.7 + 31.0)) - 0.5) * 0.8; float a = 1.0 - abs(vn(p) * 2.0 - 1.0), b = 1.0 - abs(vn(p * 2.6 + 7.0) * 2.0 - 1.0), c = 1.0 - abs(vn(p * 6.3 + 3.0) * 2.0 - 1.0); return a * 0.42 + b * 0.34 + c * 0.24; }

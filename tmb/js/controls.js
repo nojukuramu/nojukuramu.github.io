@@ -7,13 +7,19 @@ export const ACTIONS = [
   { id: "jump", label: "Jump, climb, glide (hold)", def: ["Space", ""] }, { id: "crouch", label: "Crouch / slide / dive", def: ["ControlLeft", "KeyC"] },
   { id: "sprint", label: "Sprint", def: ["ShiftLeft", ""] }, { id: "autorun", label: "Auto-run", def: ["Equal", ""] },
   { id: "fire", label: "Strike / draw bow / cast staff", def: ["Mouse0", ""] }, { id: "aim", label: "Charge and launch / aim", def: ["Mouse2", ""] },
-  { id: "cast", label: "Cast chosen magic", def: ["KeyR", "Mouse1"] }, { id: "hook", label: "Mana tether (hold)", def: ["KeyG", ""] },
+  { id: "cast", label: "Cast chosen magic", def: ["KeyR", "Mouse1"] }, { id: "hook", label: "Throw the tether (hold)", def: ["KeyG", ""] },
   { id: "use", label: "Talk / take / use", def: ["KeyE", "KeyF"] }, { id: "swap", label: "Swap weapon", def: ["KeyX", ""] }, { id: "potion", label: "Drink", def: ["KeyQ", ""] },
   { id: "m1", label: "Magic 1", def: ["Digit1", ""] }, { id: "m2", label: "Magic 2", def: ["Digit2", ""] }, { id: "m3", label: "Magic 3", def: ["Digit3", ""] }, { id: "m4", label: "Magic 4", def: ["Digit4", ""] },
   { id: "m5", label: "Magic 5", def: ["Digit5", ""] }, { id: "m6", label: "Magic 6", def: ["Digit6", ""] }, { id: "next", label: "Next magic", def: ["WheelDown", ""] }, { id: "prev", label: "Previous magic", def: ["WheelUp", ""] },
   { id: "draw", label: "Draw in the air", def: ["KeyT", ""] }, { id: "lock", label: "Hold a target", def: ["KeyV", ""] },
   { id: "bag", label: "Bag and gear", def: ["KeyI", "Tab"] }, { id: "book", label: "Grimoire", def: ["KeyB", ""] }, { id: "map", label: "Map", def: ["KeyM", ""] }, { id: "journal", label: "Journal", def: ["KeyJ", ""] }
 ];
+/* The binding screen's headings, and what goes under each. */
+export const GROUPS = [["Moving", ["forward", "back", "left", "right", "jump", "crouch", "sprint", "autorun"]], ["Fighting", ["fire", "aim", "lock", "swap", "potion", "hook"]], ["Magic", ["cast", "next", "prev", "m1", "m2", "m3", "m4", "m5", "m6", "draw"]], ["The rest", ["use", "bag", "book", "map", "journal"]]];
+/* A gamepad's buttons in the standard order, as the pad prints them, and what each does until it is told otherwise. 9 is the menu, always. */
+export const PADNAME = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3", "\u2191", "\u2193", "\u2190", "\u2192"];
+export const defaultPad = () => ({ 0: "jump", 1: "crouch", 2: "use", 3: "cast", 4: "prev", 5: "next", 6: "aim", 7: "fire", 8: "bag", 10: "sprint", 11: "lock", 12: "potion", 13: "hook", 14: "swap", 15: "draw" });
+export const padOf = (pad, a) => { for (const i in pad) if (pad[i] === a) return +i; return null; };
 export const ACTION_IDS = ACTIONS.map((a) => a.id);
 export function defaultBinds() { const b = {}; for (const a of ACTIONS) b[a.id] = a.def.slice(); return b; }
 export function codeName(code) {
@@ -23,10 +29,19 @@ export function codeName(code) {
 }
 export const validCode = (c) => typeof c === "string" && c.length > 0 && c.length < 24 && /^[A-Za-z0-9]+$/.test(c) && c !== "Escape";
 
-/* x, y: the centre as a fraction of the screen; s: the diameter in CSS pixels. */
+/* x, y: the centre as a fraction of the screen; s: the diameter in CSS pixels, on a phone 412 high (a smaller one gets smaller buttons).
+ * Kept in the corner the thumb turns in, so that the middle and the top are left for the world: a phone is not a small monitor. */
 export const TOUCH = [
-  { id: "fire", icon: "sword", x: 0.885, y: 0.72, s: 86, look: true }, { id: "aim", icon: "launch", x: 0.79, y: 0.86, s: 62, look: true }, { id: "jump", icon: "jump", x: 0.955, y: 0.5, s: 62 },
-  { id: "crouch", icon: "slide", x: 0.722, y: 0.915, s: 50 }, { id: "cast", icon: "spark", x: 0.79, y: 0.6, s: 66, look: true }, { id: "sprint", icon: "run", x: 0.27, y: 0.88, s: 48 }, { id: "hook", icon: "hook", x: 0.885, y: 0.45, s: 48, look: true },
-  { id: "potion", icon: "flask", x: 0.71, y: 0.72, s: 46 }, { id: "swap", icon: "swap", x: 0.625, y: 0.65, s: 42 }, { id: "draw", icon: "ring", x: 0.7, y: 0.52, s: 46 }, { id: "lock", icon: "eye", x: 0.955, y: 0.33, s: 42 }
+  { id: "fire", icon: "sword", x: 0.912, y: 0.8, s: 76, look: true }, { id: "aim", icon: "launch", x: 0.816, y: 0.895, s: 54, look: true }, { id: "jump", icon: "jump", x: 0.945, y: 0.555, s: 56 },
+  { id: "crouch", icon: "slide", x: 0.737, y: 0.918, s: 44 }, { id: "cast", icon: "spark", x: 0.816, y: 0.695, s: 60, look: true }, { id: "sprint", icon: "run", x: 0.268, y: 0.905, s: 42 }, { id: "hook", icon: "hook", x: 0.862, y: 0.515, s: 42, look: true },
+  { id: "potion", icon: "flask", x: 0.737, y: 0.775, s: 40 }, { id: "swap", icon: "swap", x: 0.683, y: 0.845, s: 36 }, { id: "draw", icon: "ring", x: 0.755, y: 0.6, s: 40 }, { id: "lock", icon: "eye", x: 0.962, y: 0.375, s: 36 }
 ];
-export const PORTRAIT = { fire: [0.83, 0.74], aim: [0.62, 0.86], jump: [0.9, 0.6], crouch: [0.46, 0.91], cast: [0.62, 0.7], sprint: [0.42, 0.79], hook: [0.72, 0.6], potion: [0.5, 0.68], swap: [0.9, 0.88], draw: [0.55, 0.58], lock: [0.9, 0.5] };
+/* The layout before this one, for tablets and for whoever liked it. */
+const ROOMY = { fire: [0.885, 0.72, 86], aim: [0.79, 0.86, 62], jump: [0.955, 0.5, 62], crouch: [0.722, 0.915, 50], cast: [0.79, 0.6, 66], sprint: [0.27, 0.88, 48], hook: [0.885, 0.45, 48], potion: [0.71, 0.72, 46], swap: [0.625, 0.65, 42], draw: [0.7, 0.52, 46], lock: [0.955, 0.33, 42], use: [0.562, 0.68, 60] };
+export const PORTRAIT = { fire: [0.83, 0.74], aim: [0.62, 0.86], jump: [0.9, 0.6], crouch: [0.46, 0.91], cast: [0.62, 0.7], sprint: [0.42, 0.79], hook: [0.72, 0.6], potion: [0.5, 0.68], swap: [0.9, 0.88], draw: [0.55, 0.58], lock: [0.9, 0.5], use: [0.5, 0.8] };
+/* What can be chosen whole. lefty: the stick on the right and everything else on the left. */
+export const LAYOUTS = [["small", "Small"], ["roomy", "Large"], ["lefty", "Left-handed"]];
+/** Where a button starts: { x, y, s }. */
+export function startOf(b, lay, tall) { let p = tall ? [...(PORTRAIT[b.id] || [b.x, b.y]), b.s * 1.04] : lay === "roomy" ? ROOMY[b.id] : [b.x, b.y, b.s]; if (lay === "roomy" && tall) p = [p[0], p[1], ROOMY[b.id][2] * 0.88]; return { x: lay === "lefty" ? 1 - p[0] : p[0], y: p[1], s: p[2] }; }
+/* The pieces of the hud that can be moved, sized or put away on a phone: [selector, name, where its size grows from]. */
+export const PIECES = [["#vit", "Life and mana", "0 0"], ["#task", "Task", "0 0"], ["#compassBox", "Compass", "50% 0"], ["#magic", "Magic", "50% 100%"], ["#pip", "Pip", "0 0"], ["#coach", "What to press", "50% 0"], ["#toasts", "What you picked up", "100% 0"], ["#touch .tTop", "Menus", "100% 0"], ["#touch .tStick", "Stick", "50% 50%"]];

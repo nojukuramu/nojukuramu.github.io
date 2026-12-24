@@ -81,7 +81,7 @@ let shadowMat, matTree, matFar, matSmall, matFarForm, matHard, matSoft;
 export function init() {
   matTree = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true }); matFar = paint({ far: true, rim: 0.2, leaf: true, double: true, pick: true }); matSmall = paint({ sway: 0.2, double: true, rim: 0.2, leaf: true });
   // a card's shadow is its leaves, not its square
-  shadowMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); shadowMat.onBeforeCompile = (sh) => { sh.uniforms.leafTex = TEXU.leafTex; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 luv; attribute vec3 aux; varying vec3 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvL = vec3(luv, aux.z);"); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vL; uniform sampler2D leafTex;").replace("#include <map_fragment>", "if (vL.z < -0.5 && texture2D(leafTex, vL.xy).a < 0.42) discard;"); };
+  shadowMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); shadowMat.onBeforeCompile = (sh) => { sh.uniforms.leafTex = TEXU.leafTex; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 luv; attribute vec3 aux; varying vec3 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvL = vec3(luv, aux.z);"); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vL; uniform highp sampler2D leafTex;").replace("#include <map_fragment>", "if (vL.z < -0.5 && texture2D(leafTex, vL.xy).a < 0.42) discard;"); };
   for (const k in BARK) { NEAR[k] = [tree(k, 0, 1), tree(k, 0, 2)].map(bakeTree); HALF[k] = [tree(k, 0.5, 1), tree(k, 0.5, 2)].map(bakeTree); }
   FAR.crown = plain(false); FAR.pine = plain(true);
   matFarForm = paint({ leaf: true, double: true, rim: 0.2 }); rooted(matFarForm); matHard = paint({ local: false }); matSoft = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true });
@@ -161,7 +161,7 @@ function patch(S2, thick, flower) {
   const m = paint({ double: true, rim: 0, lawn: true, cel: 0 }), prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
     prev(sh); sh.uniforms.ground = { value: groundTex }; sh.uniforms.eye = U.eye; sh.uniforms.uFwd = U.fwd;
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nattribute vec4 off; uniform sampler2D ground; uniform vec3 eye; uniform vec3 uFwd;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nattribute vec4 off; uniform highp sampler2D ground; /* highp: three packed colours in one number. Left unsaid, a phone reads it at half precision, and the grass is black, or shines */ uniform vec3 eye; uniform vec3 uFwd;
       float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float vn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + 1.0), f.x), f.y); }
       vec4 gt(ivec2 c) { return texelFetch(ground, c & ${TEX - 1}, 0); }
       vec4 lay(vec2 w) { vec2 p = w * 0.5, b = floor(p), f = p - b; ivec2 c = ivec2(b); vec4 a = gt(c), x = gt(c + ivec2(1, 0)), z = gt(c + ivec2(0, 1)); float h = a.r + (x.r - a.r) * f.x + (z.r - a.r) * f.y;
@@ -174,7 +174,7 @@ function patch(S2, thick, flower) {
           vec2 away = w - uMe.xz; float md = length(away); float press = (1.0 - smoothstep(0.25, 1.05, md)) * step(abs(uMe.y - g.r), 1.2);
           vec2 bend = (lean * (0.15 + 0.35 * off.z) + blow) * t * t * tall * 1.1 + away / max(md, 0.05) * press * t * 0.45;
           transformed = vec3(w.x, g.r - 0.03, w.y) + vec3(side.x * position.x * wide, t * tall * (1.0 - press * 0.65), side.y * position.x * wide) + vec3(bend.x, -dot(bend, bend) * 0.5, bend.y); if (tall < 0.03) transformed = vec3(0.0, -999.0, 0.0);
-          float pk = g.b; vec3 soil = vec3(floor(pk / 4096.0), floor(mod(pk, 4096.0) / 64.0), mod(pk, 64.0)) / 63.0; soil = pow(soil, vec3(2.1)); float mead = sin(w.x * 0.031 + 2.0) * sin(w.y * 0.027) * 0.5 + 0.5, dry = smoothstep(0.55, 0.95, fract(off.z * 7.3 + mead * 0.5)); vec3 tip = soil * mix(vec3(1.45, 1.42, 0.95), vec3(1.95, 1.55, 0.8), dry * 0.7) + vec3(0.015, 0.03, 0.0); vColor = mix(soil * 0.98, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + gu * t * 0.3);
+          float pk = g.b; vec3 soil = vec3(floor(pk / 4096.0), floor(mod(pk, 4096.0) / 64.0), mod(pk, 64.0)) / 63.0; soil = pow(clamp(soil, 0.0, 1.0), vec3(2.1)); float mead = sin(w.x * 0.031 + 2.0) * sin(w.y * 0.027) * 0.5 + 0.5, dry = smoothstep(0.55, 0.95, fract(off.z * 7.3 + mead * 0.5)); vec3 tip = soil * mix(vec3(1.45, 1.42, 0.95), vec3(1.95, 1.55, 0.8), dry * 0.7) + vec3(0.015, 0.03, 0.0); vColor = mix(soil * 0.98, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + gu * t * 0.3);
           ${flower ? FLOWER : ""} } }`);
   };
   m.customProgramCacheKey = () => (flower ? "bloom" : "grass") + S2;

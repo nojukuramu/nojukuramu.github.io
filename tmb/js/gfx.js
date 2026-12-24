@@ -67,7 +67,9 @@ export function guessPreset() {
 }
 
 export function init(canvas) {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", stencil: false });
+  // the page must never show through: a blade that writes its alpha for a later pass would otherwise be mixed with whatever is behind the canvas
+  const context = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: true, stencil: false, powerPreference: "high-performance" });
+  renderer = new THREE.WebGLRenderer({ canvas, context: context || undefined, antialias: false, powerPreference: "high-performance", stencil: false });
   if (!renderer.capabilities.isWebGL2) throw new Error("webgl2");
   renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.0; renderer.info.autoReset = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -130,6 +132,7 @@ export function render(fx) {
   renderer.info.reset();
   { const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, t = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(t * Math.max(camera.aspect, 1) * 1.05); U.fwd.value.set(-e[8] / l, -e[10] / l, l < 0.72 ? -1 : Math.cos(Math.min(3, half / Math.max(0.3, l)))); } // which way you look along the ground, and how wide
   lod.update(camera.position.x, camera.position.y, camera.position.z);
+  U.lawnA.value = post && Q.nook ? 0.2 : 1;
   if (post) post.render(fx); else { const [m, st, cn] = STYLE[Q.grade] || STYLE[0]; U.gradeA.value.set(1, 1, 1, 0); if (m) { const g = GRADE.gain; U.gradeA.value.set(1 + (g.x - 1) * m, 1 + (g.y - 1) * m, 1 + (g.z - 1) * m, (1 + (GRADE.sat - 1) * m) * st); U.gradeB.value.set(GRADE.lift.x * m, GRADE.lift.y * m, GRADE.lift.z * m, Math.max(0, GRADE.con * m + cn)); } renderer.setRenderTarget(null); renderer.render(scene, camera); }
 }
 export const stats = () => renderer.info.render;
@@ -148,27 +151,27 @@ function makePost() {
   const main = target({ depthBuffer: true, samples: Q.aa > 1 ? Q.aa : 0 }); main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
   const lv = Q.post ? [target(), target(), target()] : [], lw = lv.map(() => target()), ray = Q.post > 1 ? target() : null, ray2 = ray ? target() : null;
   const pass = (u, fs, tm) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: "varying vec2 vUv;\n" + fs, depthTest: false, depthWrite: false, toneMapped: !!tm });
-  const mBright = pass({ t: val(null), px: val(new THREE.Vector2()) }, `uniform sampler2D t; uniform vec2 px; vec3 b(vec2 o) { vec3 c = min(texture2D(t, vUv + o * px).rgb, vec3(10.0)); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(0.95, 1.9, l) / (1.0 + l * 0.2); }
+  const mBright = pass({ t: val(null), px: val(new THREE.Vector2()) }, `uniform highp sampler2D t; uniform vec2 px; vec3 b(vec2 o) { vec3 c = min(texture2D(t, vUv + o * px).rgb, vec3(10.0)); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(0.95, 1.9, l) / (1.0 + l * 0.2); }
     void main() { gl_FragColor = vec4((b(vec2(-1.0)) + b(vec2(1.0, -1.0)) + b(vec2(-1.0, 1.0)) + b(vec2(1.0))) * 0.25, 1.0); }`);
-  const mSoft = pass({ t: val(null), d: val(new THREE.Vector2()) }, `uniform sampler2D t; uniform vec2 d; void main() { vec3 c = texture2D(t, vUv).rgb * 0.227; c += (texture2D(t, vUv + d * 1.385).rgb + texture2D(t, vUv - d * 1.385).rgb) * 0.316; c += (texture2D(t, vUv + d * 3.231).rgb + texture2D(t, vUv - d * 3.231).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }`);
-  const mRay = pass({ t: val(main.texture), z: val(main.depthTexture), at: val(new THREE.Vector2()), asp: val(1) }, `uniform sampler2D t, z; uniform vec2 at; uniform float asp;
+  const mSoft = pass({ t: val(null), d: val(new THREE.Vector2()) }, `uniform highp sampler2D t; uniform vec2 d; void main() { vec3 c = texture2D(t, vUv).rgb * 0.227; c += (texture2D(t, vUv + d * 1.385).rgb + texture2D(t, vUv - d * 1.385).rgb) * 0.316; c += (texture2D(t, vUv + d * 3.231).rgb + texture2D(t, vUv - d * 3.231).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }`);
+  const mRay = pass({ t: val(main.texture), z: val(main.depthTexture), at: val(new THREE.Vector2()), asp: val(1) }, `uniform highp sampler2D t, z; uniform vec2 at; uniform float asp;
     void main() { vec2 go = (at - vUv) / 18.0, u = vUv + go * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))); vec3 c = vec3(0.0); float w = 1.0;
       for (int i = 0; i < 18; i++) { vec2 o = (u - at) * vec2(asp, 1.0); if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) c += step(0.99999, texture2D(z, u).r) * min(texture2D(t, u).rgb, vec3(2.5)) * exp(-dot(o, o) * 7.0) * w; w *= 0.94; u += go; } gl_FragColor = vec4(c / 18.0, 1.0); }`);
   /* Soft corners: how much of the half-sphere over a point is taken up by what stands near it, from the depth of the picture. Half size, eight
      looks (twelve when fine) turned by a pattern that a small blur then hides. Scenery has its large shade baked in (world/shade.js); this is for
      the small: under a boot, behind a barrel, between stones. */
-  const nook = Q.nook ? target() : null, nook2 = nook ? target() : null, mNook = nook && pass({ z: val(main.depthTexture), px: val(new THREE.Vector2()), pj: val(new THREE.Vector4()), nf: val(new THREE.Vector2()) }, `uniform sampler2D z; uniform vec2 px, nf; uniform vec4 pj;
+  const nook = Q.nook ? target() : null, nook2 = nook ? target() : null, mNook = nook && pass({ z: val(main.depthTexture), px: val(new THREE.Vector2()), pj: val(new THREE.Vector4()), nf: val(new THREE.Vector2()) }, `uniform highp sampler2D z; uniform vec2 px, nf; uniform vec4 pj;
     float farOf(vec2 u) { return nf.x * nf.y / (nf.y - textureLod(z, u, 0.0).r * (nf.y - nf.x)); } vec3 at(vec2 u) { float d = farOf(u); return vec3((u * 2.0 - 1.0) * pj.xy * d, d); }
     void main() { vec3 p = at(vUv); if (p.z > 70.0) { gl_FragColor = vec4(1.0, p.z, 0.0, 1.0); return; } vec3 a = at(vUv + vec2(px.x, 0.0)) - p, a2 = p - at(vUv - vec2(px.x, 0.0)), b = at(vUv + vec2(0.0, px.y)) - p, b2 = p - at(vUv - vec2(0.0, px.y)); if (abs(a2.z) < abs(a.z)) a = a2; if (abs(b2.z) < abs(b.z)) b = b2; vec3 n = normalize(cross(b, a));
       float R = 0.8 + p.z * 0.015, r = min(R / (p.z * pj.y) * 0.5, 0.14), turn = 6.2832 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))), o = 0.0; const int N = ${Q.nook > 1 ? 12 : 8};
       for (int i = 0; i < N; i++) { float t = (float(i) + 0.5) / float(N), g = turn + float(i) * 2.39996; vec3 v = at(vUv + vec2(cos(g) * pj.y / pj.x, sin(g)) * r * sqrt(t)) - p; float l = dot(v, v); o += max(dot(v, n) - 0.018 - p.z * 0.0026, 0.0) / (l + 0.012) * smoothstep(R * R, R * R * 0.25, l) * sqrt(l); }
-      gl_FragColor = vec4(1.0 - clamp(o / float(N) * 5.2, 0.0, 0.85) * smoothstep(70.0, 40.0, p.z), p.z, 0.0, 1.0); }`), mEven = nook && pass({ t: val(null), d: val(new THREE.Vector2()) }, `uniform sampler2D t; uniform vec2 d; void main() { vec4 c = texture2D(t, vUv); float s = c.r * 2.0, w = 2.0; for (int i = -2; i <= 2; i++) { if (i == 0) continue; vec4 q = texture2D(t, vUv + d * float(i)); float k = max(0.0, 1.0 - abs(q.g - c.g) / (0.06 + c.g * 0.03)); s += q.r * k; w += k; } gl_FragColor = vec4(s / w, c.g, 0.0, 1.0); }`);
+      gl_FragColor = vec4(1.0 - clamp(o / float(N) * 5.2, 0.0, 0.85) * smoothstep(70.0, 40.0, p.z), p.z, 0.0, 1.0); }`), mEven = nook && pass({ t: val(null), d: val(new THREE.Vector2()) }, `uniform highp sampler2D t; uniform vec2 d; void main() { vec4 c = texture2D(t, vUv); float s = c.r * 2.0, w = 2.0; for (int i = -2; i <= 2; i++) { if (i == 0) continue; vec4 q = texture2D(t, vUv + d * float(i)); float k = max(0.0, 1.0 - abs(q.g - c.g) / (0.06 + c.g * 0.03)); s += q.r * k; w += k; } gl_FragColor = vec4(s / w, c.g, 0.0, 1.0); }`);
   /* The last picture, kept small with how far off each part of it was, for water to look into (sea.js). */
-  const keep = Q.water > 2 ? target({ minFilter: THREE.LinearFilter }) : null, mKeep = keep && pass({ t: val(main.texture), z: val(main.depthTexture), nf: val(new THREE.Vector2()) }, `uniform sampler2D t, z; uniform vec2 nf; void main() { float d = texture2D(z, vUv).r; gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(4.0)), d > 0.99999 ? 60000.0 : nf.x * nf.y / (nf.y - d * (nf.y - nf.x))); }`); MIRROR.tex.value = keep ? keep.texture : null; MIRROR.on.value = 0;
+  const keep = Q.water > 2 ? target({ minFilter: THREE.LinearFilter }) : null, mKeep = keep && pass({ t: val(main.texture), z: val(main.depthTexture), nf: val(new THREE.Vector2()) }, `uniform highp sampler2D t, z; uniform vec2 nf; void main() { float d = texture2D(z, vUv).r; gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(4.0)), d > 0.99999 ? 60000.0 : nf.x * nf.y / (nf.y - d * (nf.y - nf.x))); }`); MIRROR.tex.value = keep ? keep.texture : null; MIRROR.on.value = 0;
   const mEnd = pass({ ao: val(nook && nook.texture),  t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), crisp: val(0), glow: val(Q.post ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), edge: val(GRADE.edge), bk: val(1), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)), z: val(main.depthTexture), px: val(new THREE.Vector2()), nf: val(new THREE.Vector2(0.1, 1000)), fogC: val(new THREE.Color()) }, `
-    uniform sampler2D z; uniform vec2 px, nf; uniform vec3 fogC; float far1(vec2 u) { return nf.x * nf.y / (nf.y - texture2D(z, u).r * (nf.y - nf.x)); }
-    uniform float crisp; uniform sampler2D t, b0, b1, b2, r; uniform float rk, glow, hurt, warp, bk; uniform vec4 edge; uniform vec4 veil; uniform vec3 gGain, gLift; uniform vec2 gSC;
-    ${Q.nook ? "uniform sampler2D ao;" : ""}
+    uniform highp sampler2D z; uniform vec2 px, nf; uniform vec3 fogC; float far1(vec2 u) { return nf.x * nf.y / (nf.y - texture2D(z, u).r * (nf.y - nf.x)); }
+    uniform float crisp; uniform highp sampler2D t, b0, b1, b2, r; uniform float rk, glow, hurt, warp, bk; uniform vec4 edge; uniform vec4 veil; uniform vec3 gGain, gLift; uniform vec2 gSC;
+    ${Q.nook ? "uniform highp sampler2D ao;" : ""}
     float lum(vec3 c) { float l = dot(c, vec3(0.3, 0.6, 0.1)); return l / (1.0 + l); }
     /* the picture at a point, its stairs smoothed if nothing else has done it, and its edge put back if it was drawn small */
     vec3 look(vec2 u) { vec3 c = texture2D(t, u).rgb;

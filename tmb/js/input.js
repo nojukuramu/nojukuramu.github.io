@@ -4,7 +4,7 @@
  * notch is a press one tick long with a tick off after it, a crouch is cut when you ask to run, and auto-run holds until
  * a move key. Reduced: one latch (auto sprint) in place of hold/toggle/mixed for four actions. Upgraded: things that are
  * pressed rather than held go out on the bus as "action", so the menus, a phone and a gamepad all say the same words. */
-import { S, emit, on } from "./state.js"; import { save } from "./save.js"; import { ACTIONS } from "./controls.js"; import { B } from "./movement.js"; import { hero } from "./hero.js"; import { clamp } from "./util.js";
+import { S, emit, on } from "./state.js"; import { save } from "./save.js"; import { ACTIONS } from "./controls.js"; import { B } from "./movement.js"; import { hero } from "./hero.js"; import { hand } from "./device.js"; import { clamp } from "./util.js";
 
 const HELD = new Set(["forward", "back", "left", "right", "jump", "crouch", "sprint", "autorun", "fire", "aim", "hook"]);
 const down = new Set(), edges = new Set(), pad = { held: new Set(), fwd: 0, side: 0, was: [] };
@@ -21,7 +21,7 @@ export function unlock() { quiet = true; if (locked()) document.exitPointerLock(
 export const playing = () => S.mode === "play" && !S.ui && !S.paused;
 export const autoRunning = () => autoRun; export function setAutoRun(v) { autoRun = !!v; }
 
-function begin(a) { if (!playing()) { if (S.ui && ["bag", "book", "map", "journal"].includes(a)) emit("action", a); return; } if (HELD.has(a)) edges.add(a); else emit("action", a); }
+function begin(a) { if (playing()) emit("pressed", a); if (!playing()) { if (S.ui && ["bag", "book", "map", "journal"].includes(a)) emit("action", a); return; } if (HELD.has(a)) edges.add(a); else emit("action", a); }
 function press(code) { if (down.has(code)) return; down.add(code); for (const a of actionsFor(code)) begin(a); }
 function release(code) { down.delete(code); }
 export function touchPress(id) { if (id === "menu") return emit("action", "menu"); if (HELD.has(id)) touchState.held.add(id); begin(id); }
@@ -48,11 +48,10 @@ export function look(dx, dy, scale) { const s = save.settings, k = RAD * s.sens 
 export const captureBind = () => new Promise((r) => { capture = r; }); const caught = (c) => { const r = capture; capture = null; r(c); };
 
 /* ---------------- a gamepad ---------------- */
-const PAD = { 0: "jump", 1: "crouch", 2: "use", 3: "cast", 4: "prev", 5: "next", 6: "aim", 7: "fire", 8: "bag", 10: "sprint", 11: "lock", 12: "potion", 13: "hook", 14: "swap", 15: "draw" };
 function gamepad(dt) {
   const g = navigator.getGamepads && [...navigator.getGamepads()].find((p) => p && p.connected && p.mapping === "standard"); if (!g) { pad.fwd = pad.side = 0; pad.held.clear(); return; } const dz = (v) => (Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84);
-  pad.side = dz(g.axes[0]); pad.fwd = -dz(g.axes[1]); const x = dz(g.axes[2]), y = dz(g.axes[3]); if (playing() && (x || y)) look(x * Math.abs(x) * 1500 * dt, y * Math.abs(y) * 950 * dt);
-  g.buttons.forEach((b, i) => { const on_ = b.pressed || b.value > 0.4, was = pad.was[i]; pad.was[i] = on_; if (on_ === !!was) return; const a = PAD[i]; if (i === 9 && on_) { emit("action", S.mode === "scene" ? "skip" : "menu"); return; } if (S.mode === "scene") { if (on_ && i < 2) emit("action", "skip"); return; } if (!a) return; if (on_) { if (HELD.has(a)) pad.held.add(a); begin(a); } else pad.held.delete(a); });
+  pad.side = dz(g.axes[0]); pad.fwd = -dz(g.axes[1]); if (Math.hypot(pad.side, pad.fwd) > 0.4) hand("pad"); const x = dz(g.axes[2]), y = dz(g.axes[3]); if (playing() && (x || y)) look(x * Math.abs(x) * 1500 * dt, y * Math.abs(y) * 950 * dt);
+  g.buttons.forEach((b, i) => { const on_ = b.pressed || b.value > 0.4, was = pad.was[i]; pad.was[i] = on_; if (on_ === !!was) return; if (on_) hand("pad"); if (S.capturing) { if (on_) emit("padPressed", i); return; } const a = save.settings.pad[i]; if (i === 9 && on_) { emit("action", S.mode === "scene" ? "skip" : "menu"); return; } if (S.mode === "scene") { if (on_ && i < 2) emit("action", "skip"); return; } if (!a) return; if (on_) { if (HELD.has(a)) pad.held.add(a); begin(a); } else pad.held.delete(a); });
 }
 /** Once a frame. */
 export function update(dt) { gamepad(dt); }
@@ -70,7 +69,7 @@ export function init() {
   addEventListener("mousedown", (e) => { if (capture) { e.preventDefault(); caught("Mouse" + e.button); return; } if (S.mode === "scene") { emit("action", "skip"); return; } if (!playing()) return; if (!locked()) { if (e.target === gl && !touching) lock(); return; } if (e.button === 1) e.preventDefault(); press("Mouse" + e.button); }, true);
   addEventListener("mouseup", (e) => release("Mouse" + e.button)); addEventListener("contextmenu", (e) => { if (S.mode === "play" && !typing(e.target)) e.preventDefault(); });
   addEventListener("mousemove", (e) => { if (locked() && playing()) look(e.movementX || 0, e.movementY || 0); });
-  addEventListener("wheel", (e) => { const c = e.deltaY < 0 ? "WheelUp" : "WheelDown"; if (capture) { e.preventDefault(); caught(c); return; } if (!playing() || !locked()) return; e.preventDefault(); for (const a of actionsFor(c)) if (HELD.has(a)) { if (wheelQ.length < 6) wheelQ.push(a); } else emit("action", a); }, { passive: false });
+  addEventListener("wheel", (e) => { hand("keys"); const c = e.deltaY < 0 ? "WheelUp" : "WheelDown"; if (capture) { e.preventDefault(); caught(c); return; } if (!playing() || !locked()) return; e.preventDefault(); for (const a of actionsFor(c)) { emit("pressed", a); if (HELD.has(a)) { if (wheelQ.length < 6) wheelQ.push(a); } else emit("action", a); } }, { passive: false });
   // the browser lets the pointer go on Escape before any key arrives: that is the menu, unless we did it
   document.addEventListener("pointerlockchange", () => { if (locked()) { quiet = false; return; } letGo(); if (!quiet && playing()) emit("action", "menu"); quiet = false; });
 }

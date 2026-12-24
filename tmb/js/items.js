@@ -46,6 +46,7 @@ export const BASE = {
   bow: { slot: "weapon", name: "Bow", mat: [["Ash", 0x8a6a44, 0x5a4030], ["Yew", 0xa86a3a, 0xd8b45a], ["Tidewillow", 0x6a8a7a, 0xc0d8c8], ["Skyhorn", 0xd8d0c0, 0x6a7fb0], ["Heartwood", 0xc89050, 0xf0c860]], tempers: { hunt: 5 }, dmg: 24, w: 2, line: "The arrow has already decided. You are only letting it go." },
   staff: { slot: "weapon", name: "Staff", mat: [["Hazel", 0x7a5a3a, 0xb8a080], ["Rowan", 0x8a4a34, 0xd8b45a], ["Coral", 0xd88a80, 0x8fd8d8], ["Stormwood", 0x5a6a8a, 0xc8d8ff], ["Starfall", 0x3a3450, 0xf0d890]], tempers: { arcane: 5 }, dmg: 9, w: 2, line: "Somewhere to lean while you think." },
   shield: { slot: "second", name: "Shield", mat: METAL, tempers: { bulwark: 5 }, arm: 9, w: 5, line: "A door you can carry." },
+  tether: { slot: "second", name: "Tether", mat: METAL, tempers: { hunt: 3, shadow: 1 }, w: 2, worth: 9, line: "A hook on a line of your own mana. It bites, it pulls, and it drinks mana and breath for as long as you hang on." },
   plate_head: { slot: "head", name: "Helm", style: "plate", mat: METAL, tempers: { bulwark: 3 }, arm: 6, w: 4 }, plate_chest: { slot: "chest", name: "Plate", style: "plate", mat: METAL, tempers: { bulwark: 6 }, arm: 16, w: 12 }, plate_hands: { slot: "hands", name: "Gauntlets", style: "plate", mat: METAL, tempers: { bulwark: 2, blade: 1 }, arm: 4, w: 3 }, plate_feet: { slot: "feet", name: "Sabatons", style: "plate", mat: METAL, tempers: { bulwark: 3 }, arm: 5, w: 4 },
   mail_head: { slot: "head", name: "Coif", style: "mail", mat: METAL, tempers: { blade: 2, bulwark: 1 }, arm: 4, w: 2.5 }, mail_chest: { slot: "chest", name: "Mail", style: "mail", mat: METAL, tempers: { blade: 4, bulwark: 2 }, arm: 11, w: 7 }, mail_hands: { slot: "hands", name: "Mail Gloves", style: "mail", mat: METAL, tempers: { blade: 3 }, arm: 3, w: 1.5 }, mail_feet: { slot: "feet", name: "Greaves", style: "mail", mat: METAL, tempers: { blade: 3 }, arm: 3.5, w: 2.5 },
   leather_head: { slot: "head", name: "Cap", style: "leather", mat: HIDE, tempers: { hunt: 2, shadow: 1 }, arm: 2.5, w: 1 }, leather_chest: { slot: "chest", name: "Jerkin", style: "leather", mat: HIDE, tempers: { shadow: 3, hunt: 3 }, arm: 7, w: 3.5 }, leather_hands: { slot: "hands", name: "Bracers", style: "leather", mat: HIDE, tempers: { hunt: 3 }, arm: 2, w: 0.8 }, leather_feet: { slot: "feet", name: "Soft Boots", style: "leather", mat: HIDE, tempers: { shadow: 3 }, arm: 2, w: 1 },
@@ -54,6 +55,8 @@ export const BASE = {
   cloak: { slot: "cloak", name: "Cloak", style: "cloth", mat: CLOTH, tempers: {}, arm: 1.5, w: 1, line: "Hold jump on the way down. At +5, or with air drawn into it, or cut by Vantry, sprint opens it into wings." }
 };
 export const KINDS = Object.keys(BASE);
+/* The tether by its make: how far it goes. Throwing it and hanging from it both cost, mana and breath alike (hero.js). */
+export const TETHER = { reach: [20, 24, 28, 33, 38], toss: [11, 14], hang: [9, 13], rest: 1.3 };
 /* What each weapon does when used. lunge is Hacks' lunge (movement.js o.melee); the rest is this game's. */
 export const WIELD = {
   sword: { combo: ["slashR", "slashL", "thrust"], time: 0.4, reach: 2.5, arc: 1.5, lunge: { charge: 0.55, speed: 27, dash: 0.26 }, mul: 1.5 }, greatsword: { combo: ["slashR", "slashL", "over"], time: 0.68, reach: 3.1, arc: 2.1, lunge: { charge: 1.0, speed: 33, dash: 0.34 }, mul: 1.9 }, spear: { combo: ["thrust", "slashL", "thrust"], time: 0.44, reach: 3.5, arc: 0.8, lunge: { charge: 0.9, speed: 38, dash: 0.32 }, mul: 1.8 },
@@ -87,7 +90,7 @@ export function temperOf(i) { const o = {}, k = 1 + i.t * 0.55 + i.r * 0.25 + i.
 /** How much of a page it can hold. */
 export const INKS = [null, ["Glow ink", 1], ["Night-blooming ink", 2.2], ["Heart ink", 3.6], ["Golden ink", 5.5]];
 export const holds = (i) => Math.round((3.8 + i.t * 1.7 + i.r * 1.8 + i.up * 0.25 + (i.ink ? INKS[i.ink][1] : 0)) * 10) / 10;
-export const priceOf = (i) => Math.round((14 + (BASE[i.k].dmg || 0) * 1.8 + (BASE[i.k].arm || 0) * 2.6) * Math.pow(2.5, i.t) * Math.pow(1.75, i.r) * (1 + i.up * 0.22));
+export const priceOf = (i) => Math.round((14 + (BASE[i.k].dmg || 0) * 1.8 + (BASE[i.k].worth || 0) * 2.6 + (BASE[i.k].arm || 0) * 2.6) * Math.pow(2.5, i.t) * Math.pow(1.75, i.r) * (1 + i.up * 0.22));
 /** What a thing is made of, by its class and its metal: what a smith needs to go on improving it. */
 export const STUFF = { metal: ["copper", "ore", "silver", "skyiron", "crownshard"], hide: ["hide", "slimegel", "stinger", "scale", "dragonheart"], cloth: ["flax", "feather", "silk", "frostlily", "goldsap"], wood: ["wood", "bone", "heartwood", "amber", "goldsap"] };
 export const classOf = (k) => { const m = BASE[k].mat; return m === METAL ? "metal" : m === HIDE ? "hide" : m === CLOTH ? "cloth" : "wood"; };

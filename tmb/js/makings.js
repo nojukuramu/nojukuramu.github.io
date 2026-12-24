@@ -77,7 +77,7 @@ export const potHint = (l) => { const w = {}; for (const k of l) for (const e in
 /* ---------------------------------------------------------------
    The anvil and the needle
    --------------------------------------------------------------- */
-export const AT = { smith: ["sword", "greatsword", "spear", "daggers", "shield", "plate_head", "plate_chest", "plate_hands", "plate_feet", "mail_head", "mail_chest", "mail_hands", "mail_feet"], tailor: ["bow", "staff", "cloak", "leather_head", "leather_chest", "leather_hands", "leather_feet", "robe_head", "robe_chest", "robe_hands", "robe_feet", "vest_head", "vest_chest", "vest_hands", "vest_feet"] };
+export const AT = { smith: ["sword", "greatsword", "spear", "daggers", "shield", "tether", "plate_head", "plate_chest", "plate_hands", "plate_feet", "mail_head", "mail_chest", "mail_hands", "mail_feet"], tailor: ["bow", "staff", "cloak", "leather_head", "leather_chest", "leather_hands", "leather_feet", "robe_head", "robe_chest", "robe_hands", "robe_feet", "vest_head", "vest_chest", "vest_hands", "vest_feet"] };
 export const FREE = { sword: 1, spear: 1, daggers: 1, shield: 1, mail_chest: 1, bow: 1, staff: 1, cloak: 1, leather_chest: 1, leather_feet: 1, robe_chest: 1, vest_chest: 1 };
 /** A cloak will take more kinds of cloth than anything else, because what it is really made of is air. */
 const HUNTED = { hide: ["moonpelt"], cloth: ["wool", "down"], wood: ["antler", "horn", "whitehorn"] }; // what the wild adds to what a smith already takes
