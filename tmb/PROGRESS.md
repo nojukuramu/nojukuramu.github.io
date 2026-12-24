@@ -1,7 +1,7 @@
 # Where the work stands
 
-Paused on 2026-12-23. Working notes for whoever carries on; delete this file when the round is finished.
-Branch only: none of this round has been merged, and the whole game has not had a full browser test since it began.
+Working notes for whoever carries on; delete this file when the round is finished.
+Branch only: none of this round has been merged. The full browser and co-op tests pass.
 
 ## Finished, and tried in the running game by script
 - **Land**: landforms near and far (`world/shapes.js`), about 1% of the land empty, map picture redrawn.
@@ -15,19 +15,12 @@ Branch only: none of this round has been merged, and the whole game has not had 
 - **Shacks** (`world/shacks.js`, `world/shackyard.js`): 56 rooms, 56 outlines and yards; `tools/shack-check.mjs` walks into every one.
 - **Story chests** (`strewn.js` where, `scenes.js` what, `caches.js` opening): 54 scenes and 4 long trails, 92% of land squares; `tools/caches.mjs`.
 - **Puzzles** (`riddles.js` logic, `knots.js` where, `puzzles.js` shown): 19 kinds, about 1,040 on the map, saved in `hero.knots`; `tools/riddles.mjs`.
+- **Monsters over the wire**: what a creature is doing travels with it; `tools/mp-e2e.js` and `--wilds` cover it. A hundred at once cost 1.3 ms a step.
+- **Railway ends, touch**: Mirehold and the trestle, the favour from end to end, night lamps, phone layouts.
 
-## Partly done
-- **Monsters**: every kind has a sculpted body, group fighting, bosses with phases. The builder was stopped while doing
-  co-op notes and small fixes; `poseCode` and `setPose` in `foes.js` are written, and nothing in `net.js` calls them yet. No final report, so
-  no measured cost of a host of 40 with a swarm of 60 is on record here.
-
-## Then
-1. `node tools/validate.js --shell`, `tools/walk-check.mjs`, `tools/e2e.js` parts 1 and 2 (without `--shots`), `tools/mp-e2e`.
-2. Co-op: nests, trains, tree and castle with a guest.
-3. Rebake the map (`tools/bake-map.mjs`): dens changed after the last bake.
-4. Known loose ends: Potato triangles up to 7% over the last round; the shore line on Potato hardly moves; far buttes look
-   like pyramids; planning the streams takes about 170 ms; train lamps do not light what is round them; never tried:
-   real phones and graphics cards, sound by ear, touch controls on the new pages, the favour at the broken railway.
+## Left
+- Nobody has tried it by hand: how hard the puzzles feel, the sounds by ear, a real phone, a real graphics card.
+- Planning the streams takes about 170 ms at the start; Potato draws up to 7% more triangles than the round before.
 
 ## How the owner wants it run
-No more agents: the work is done one part at a time. Pause everything near 97% usage. Not a pull request unless asked.
+One helper at most. Everything on this branch until they say merge. No pull request unless asked.

@@ -83,7 +83,24 @@ export function unlock() {
   apply();
 }
 
+/* A browser will not roll a page that lies on its side: it takes the finger's direction from the glass, finds nothing
+ * that rolls that way, and does nothing. So while the game is turned a finger on a page is followed here, and the page
+ * runs on a little when let go. */
+function rolling() {
+  let box = null, x = 0, y = 0, at = 0, v = 0, going = false, raf = 0;
+  const drop = () => { box = null; going = false; };
+  const roller = (e) => { for (; e && e.id !== "app"; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e; return null; };
+  addEventListener("touchstart", (e) => { cancelAnimationFrame(raf); drop(); if (!turned || e.touches.length > 1 || e.target.matches("input,canvas")) return; box = roller(e.target); const t = e.touches[0]; x = t.clientX; y = t.clientY; at = e.timeStamp; v = 0; }, { passive: true });
+  addEventListener("touchmove", (e) => {
+    if (!box) return; const t = e.touches[0], d = t.clientX - x; if (!going) { if (Math.hypot(d, t.clientY - y) < 9) return; if (Math.abs(d) < Math.abs(t.clientY - y)) return drop(); going = true; }
+    if (e.cancelable) e.preventDefault(); box.scrollTop += d; v = v * 0.4 + d / Math.max(1, e.timeStamp - at) * 0.6; x = t.clientX; at = e.timeStamp;
+  }, { passive: false });
+  addEventListener("touchend", (e) => { const b = box, on = going; drop(); if (!b || !on || e.timeStamp - at > 60) return; let was = performance.now(); const run = (now) => { const dt = Math.min(40, now - was); was = now; v *= Math.exp(-dt / 320); b.scrollTop += v * dt; if (Math.abs(v) > 0.03 && b.isConnected) raf = requestAnimationFrame(run); }; raf = requestAnimationFrame(run); }, { passive: true });
+  addEventListener("touchcancel", drop, { passive: true });
+}
+
 export function init() {
+  rolling();
   addEventListener("resize", apply);
   // some phones report the new size a beat after the turn
   addEventListener("orientationchange", () => setTimeout(apply, 250));

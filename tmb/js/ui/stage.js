@@ -3,7 +3,7 @@
  * The world's own renderer draws them into a target off to one side and the pixels are carried to an ordinary canvas. A
  * second WebGL context would have meant every surface in memory twice, and phones only allow so many. Thumbnails are made
  * one a frame while a page is open and kept, so a bag of forty things opens at once and fills in. */
-import * as THREE from "three"; import * as gfx from "../gfx.js"; import { U } from "../paint.js"; import { makeFigure, defaultLook } from "../people.js"; import { weaponMesh } from "../arms.js"; import { pose } from "../pose.js"; import { lookOf, BASE } from "../items.js"; import { itemIcon } from "./icons.js"; import { h } from "../util.js";
+import { toApp } from "../orient.js"; import * as THREE from "three"; import * as gfx from "../gfx.js"; import { U } from "../paint.js"; import { makeFigure, defaultLook } from "../people.js"; import { weaponMesh } from "../arms.js"; import { pose } from "../pose.js"; import { lookOf, BASE } from "../items.js"; import { itemIcon } from "./icons.js"; import { h } from "../util.js";
 let set = null, cam = null, key = null; const targets = new Map(), box = new THREE.Box3(), V = new THREE.Vector3(), clearWas = new THREE.Color();
 function build() {
   set = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 0.05, 40); key = new THREE.DirectionalLight(0xfff0d8, 3.3); const rim = new THREE.DirectionalLight(0x9fc0ff, 1.5); rim.position.set(-2, 2.2, 3); set.add(key, key.target, rim, new THREE.HemisphereLight(0xe8e6ff, 0x8a7058, 2.1));
@@ -58,6 +58,6 @@ export function doll(c, o) {
       pose(F, { speed: 0, ground: true, hold: o.hold(), happy: true, wind: 0.4 }, dt); F.root.rotation.y = yaw + Math.PI; F.root.updateMatrixWorld(true); const tall = o.tall || 2.08 * F.scale, y = tall * 0.46; at.set(0, y, 0); eye.set(0, y, tall / 0.4987); shoot(F.root, c, eye, at, 28);
     } catch (e) { console.warn("[tmb] doll", e.message); api.stop(); }
   };
-  c.onpointerdown = (e) => { drag = e.clientX; c.setPointerCapture(e.pointerId); }; c.onpointermove = (e) => { if (drag == null) return; yaw += (e.clientX - drag) * 0.012; drag = e.clientX; }; c.onpointerup = c.onpointercancel = () => { drag = null; spin = 0.25; };
+  c.onpointerdown = (e) => { drag = toApp(e.clientX, e.clientY).x; c.setPointerCapture(e.pointerId); }; c.onpointermove = (e) => { if (drag == null) return; const x = toApp(e.clientX, e.clientY).x; yaw += (x - drag) * 0.012; drag = x; }; c.onpointerup = c.onpointercancel = () => { drag = null; spin = 0.25; };
   const api = { canvas: c, dress() { stale = true; }, stop() { if (dead) return; dead = true; cancelAnimationFrame(raf); if (F) F.dispose(); } }; raf = requestAnimationFrame(loop); return api;
 }

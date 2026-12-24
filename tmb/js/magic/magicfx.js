@@ -141,7 +141,7 @@ const UPV = new THREE.Vector3(0, 1, 0), FIRE = substance({ f: 1 }), LAVA = subst
 /* The nearest and brightest get the few real lamps there are: spells first, then the lanterns of whatever town this is. */
 function lights(dt, gl) {
   for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t -= dt; if (f.t <= 0) flashes.splice(i, 1); else gl.push({ x: f.x, y: f.y, z: f.z, c: f.c, k: f.k * f.t * 4 }); } if (!lamps.length) return;
-  const night = U.night.value; if (night > 0.2) { steady.length = 0; lampsNear(S.cam.x, S.cam.z, 34, steady); for (const l of steady) gl.push({ x: l.x, y: l.y, z: l.z, c: 0xffb45e, k: 2.4 * night, steady: 1 }); }
+  const night = U.night.value; steady.length = 0; lampsNear(S.cam.x, S.cam.z, 34, steady); for (const l of steady) { const k = 2.4 * (l.dark ? 1 : night) * (l.k || 1); if (k > 0.2 && (l.dark ? Math.abs(l.y - S.cam.y) < 7 : night > 0.2)) gl.push({ x: l.x, y: l.y, z: l.z, c: l.c || 0xffb45e, k, steady: 1 }); } /* dark: under a hill, where it is always night */
   for (const g of gl) g.d = g.k / (4 + (g.x - S.cam.x) ** 2 + (g.y - S.cam.y) ** 2 + (g.z - S.cam.z) ** 2); gl.sort((a, b) => b.d - a.d);
   for (let i = 0; i < lamps.length; i++) { const l = lamps[i], g = gl[i]; if (!g) { l.intensity *= Math.exp(-dt * 9); continue; } l.position.set(g.x, g.y, g.z); l.color.set(g.c); l.intensity = Math.min(26, g.k * 5) * (g.steady ? 1 : 0.85 + R() * 0.3); l.distance = 9 + Math.min(16, g.k * 1.4); } void camera; void mixc; void L;
 }
