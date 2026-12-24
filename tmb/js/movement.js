@@ -58,7 +58,7 @@ import { trace, newTrace } from "./world/brush.js";
 export const TICK = 1 / 64;
 
 /** Buttons in a command, one bit each. Players, bots and hacks all make these. */
-export const B = { JUMP: 1, CROUCH: 2, SPRINT: 4, FIRE: 8, ADS: 16, RELOAD: 32, MELEE: 64, LUNGE: 128, HOOK: 256, ZOOM: 512, UTIL: 1024 };
+export const B = { JUMP: 1, CROUCH: 2, SPRINT: 4, FIRE: 8, ADS: 16, RELOAD: 32, MELEE: 64, LUNGE: 128, HOOK: 256, ZOOM: 512, DASH: 1024 };
 
 export const PM = {
   gravity: 19,            // sv_gravity 800 u/s²
@@ -129,6 +129,10 @@ export const PM = {
   hookCooldown: 0.45,
   swimDeep: 1.05,         // water past here on the body and it swims
   swim: 3.6, swimFast: 5.4, swimFriction: 2.4,
+  stepSpeed: 17,          // a dash: short, level, the way your keys point, and over before you have thought about it
+  stepTime: 0.19,
+  stepCooldown: 0.4,
+  stepLeave: 8.2,         // and what is left of it afterwards is a run, so it is never a way to travel
   glideFall: 2.3, glideRun: 11, glideTurn: 7
 };
 
@@ -152,6 +156,7 @@ export function newBody(x, y, z, yaw) {
     jumpHeld: false, jumpBuf: 0, crouchHeld: false,
     lunge: L_IDLE, lungeT: 0, lungeCharge: 0, lungeStuck: false, lnx: 0, lny: 0, lnz: 0, lungeHeld: false, lungeCd: 0, lungePower: 0,
     lungeDir: [0, 0, 0],
+    stepT: 0, stepX: 0, stepZ: 0, stepCd: 0, airStep: true,      // a dash under way, and whether there is one left before you touch something again
     // the grapple: where its hook is, which way it flies, how long the rope is, and whom it holds (-1: the world)
     hook: H_IDLE, hx: 0, hy: 0, hz: 0, hdx: 0, hdy: 0, hdz: 0, hLen: 0, hStart: 0, hFrom: 0, hTarget: -1, hookT: 0, hookCd: 0, hookHeld: false,
     yank: null,             // set by game.js for a tick while somebody's hook holds this body: where it is pulled to
@@ -667,6 +672,21 @@ function lungeInput(W, p, held, dt, m) {
 }
 
 /* ---------------------------------------------------------------
+   The dash
+   --------------------------------------------------------------- */
+/** May it dash now? Once in the air; the ground, a wall, a climb or a rope gives it back. */
+export const canStep = (p) => p.stepT <= 0 && p.stepCd <= 0 && p.lunge === L_IDLE && !p.mantle && !p.climbing && !p.swim && !p.wings && (p.onGround || p.airStep);
+export function step(p, dx, dz) {
+  const l = Math.hypot(dx, dz) || 1; p.stepT = PM.stepTime; p.stepX = dx / l; p.stepZ = dz / l; p.stepCd = PM.stepTime + PM.stepCooldown; if (!p.onGround) p.airStep = false; p.sliding = p.gliding = false; endRide(p); p.ev.push("step");
+}
+/* True while it has hold of you. Anything that takes a body somewhere of its own ends it. */
+function stepTick(p, dt) {
+  p.stepCd = Math.max(0, p.stepCd - dt); if (p.stepT <= 0) { if (p.onGround || p.wallSlide || p.climbing || p.mantle || p.hook === H_ON) p.airStep = true; return false; }
+  if (p.lunge !== L_IDLE || p.climbing || p.mantle || p.swim || p.hook === H_ON || p.yank) { p.stepT = 0; return false; }
+  p.stepT -= dt; const u = 1 - Math.max(0, p.stepT) / PM.stepTime, s = p.stepT > 0 ? PM.stepSpeed * (1 - 0.35 * u * u) : PM.stepLeave; p.vx = p.stepX * s; p.vz = p.stepZ * s; p.vy = p.stepT > 0 ? 0 : Math.min(p.vy, 0); return p.stepT > 0;
+}
+
+/* ---------------------------------------------------------------
    The grapple
    --------------------------------------------------------------- */
 /*
@@ -840,6 +860,7 @@ export function pmove(W, p, cmd, dt, o) {
 
   if (sweep(W, p, p.x, p.y, p.z, p.x, p.y, p.z).startsolid) unstick(W, p);
   lungeInput(W, p, !!(btn & B.LUNGE), dt, o.melee);
+  if (p.stepT > 0 && (p.lunge !== L_IDLE || p.mantle || p.climbing || p.swim)) p.stepT = 0;   // some of what follows leaves early, and a dash must not wait for it
   // a rope, yours or somebody else's, pulls you off whatever you were stuck to
   if ((p.hook === H_ON || p.yank) && p.lunge === L_CHARGE && p.lungeStuck) p.lungeStuck = false;
   if (p.lunge === L_CHARGE && p.lungeStuck) {
@@ -860,18 +881,20 @@ export function pmove(W, p, cmd, dt, o) {
   if (!crouch) p.sliding = false;
   p.sprinting = !!(btn & B.SPRINT) && !o.noSprint && cmd.fwd > 0.3 && !p.crouched && p.lunge === L_IDLE;
 
+  const stepping = stepTick(p, dt); if (stepping) p.sliding = false;
   if (p.hook === H_ON) hookPull(W, p, cmd, dt);
   if (p.yank) yankPull(p, dt);
   p.yank = null;
 
   const dash = p.lunge === L_DASH;
-  const gk = p.wings ? 0 : dash ? 0.3 : p.hook === H_ON ? PM.hookGravity : 1;
+  const gk = p.wings || stepping ? 0 : dash ? 0.3 : p.hook === H_ON ? PM.hookGravity : 1;
   if (!p.onGround && !p.climbing) p.vy -= g * gk * rideFall(p) * 0.5 * dt;
 
   // Jump: off the ground, off a wall, or held for a landing one tick away.
   if (p.jumpBuf > 0 && p.lunge !== L_CHARGE) {
     if (p.wallSlide && (p.onGround || p.jumpBuf === PM.jumpBuffer)) { rideKick(p); p.jumpBuf = 0; }
     else if (p.onGround) {
+      if (p.stepT > 0) { p.stepT = 0; p.vx = p.stepX * PM.stepLeave; p.vz = p.stepZ * PM.stepLeave; }   // jumped out of: the height is the jump's, the pace a run's
       p.vy = PM.jump * p.jumpScale;
       p.onGround = false; p.groundTicks = -1;
       p.sliding = false;
@@ -917,7 +940,7 @@ export function pmove(W, p, cmd, dt, o) {
   if (p.onGround) {
     p.vy = 0;
     if (p.sliding) { wallRide(W, p); slideTick(p, cmd, dt); }
-    else { endRide(p); if (!dash && p.groundTicks > 0) friction(p, dt); }
+    else { endRide(p); if (!dash && !stepping && p.groundTicks > 0) friction(p, dt); }
     walkMove(W, p, cmd, dt, o);
   } else {
     airRide(W, p, crouch, dt);

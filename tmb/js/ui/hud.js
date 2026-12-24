@@ -53,7 +53,7 @@ const top = (b) => b.y + (b.fig && b.kind !== "foe" && b.fig.scale ? Math.min(b.
 function number(b, t, cls, info, hue) { let n = nums[0]; for (const q of nums) if (q.t > n.t) n = q; n.t = 0; n.x = (info && info.x != null ? info.x : b.x) + (Math.random() - 0.5) * 0.5; n.y = (info && info.y != null ? info.y : b.y + b.h * 0.8) + 0.25; n.z = info && info.z != null ? info.z : b.z; n.e.className = "num " + cls; n.e.style.color = b === me ? "" : hue || ""; n.big = /crit/.test(cls) ? 1 : 0; n.e.textContent = t; n.dx = (Math.random() - 0.5) * 50; }
 /* Nothing has happened, nothing is hurt and nobody has touched anything: the furniture steps back from the view. Any
    key that is not a walking key, any click or tap, any danger, and it is there again. */
-let still = 0; const stir = () => { still = 0; }, WALK = new Set(["forward", "back", "left", "right", "jump", "sprint"]);
+let still = 0; const stir = () => { still = 0; }, WALK = new Set(["forward", "back", "left", "right", "jump", "sprint", "dash"]);
 for (const e of ["pointerdown", "wheel"]) addEventListener(e, stir, { passive: true, capture: true }); addEventListener("keydown", (e) => { const b = save.settings.binds; for (const k of WALK) if (b[k] && b[k].includes(e.code)) return; stir(); }, true);
 for (const e of ["hurt", "cast", "got", "gotMat", "coin", "quest", "levelled", "selected", "ui", "zone"]) on(e, (b) => { if (e !== "hurt" || b === me) stir(); });
 function rest(dt) { still += dt; const M = S.mood; if (M.fight > 0.08 || M.near > 0.35 || me.hp < me.maxHp * 0.98 || me.mana < stats.maxMana * 0.9 || me.cast || me.lunge || prompt || goal) still = 0; const calm = still > 9 && M.calm > 0.35; if (put("calm", calm)) el.root.classList.toggle("calm", calm); }

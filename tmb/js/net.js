@@ -13,8 +13,8 @@
  * should be. */
 import "./peer.js";
 import { S, emit, on } from "./state.js"; import { living, gone } from "./combat.js"; import { suffer, storedIn } from "./magic/react.js"; import * as par from "./magic/parcels.js"; import { bareNode } from "./magic/compile.js"; import { normal, NOTHING, substance } from "./magic/substance.js";
-import * as foes from "./foes.js"; import { hero, stats, outfit, armFigure, shoot, moveTo } from "./hero.js"; import { makeFigure, cleanLook } from "./people.js"; import { pose, SWINGS } from "./pose.js"; import { clean as cleanItem, SLOTS } from "./items.js"; import { LUNGE, HOOK } from "./movement.js";
-import { showCircle } from "./magic/magicfx.js"; import { scene } from "./gfx.js"; import { clamp, damp, turnTo, wrapA } from "./util.js";
+import * as foes from "./foes.js"; import { hero, stats, outfit, armFigure, sheathe, shoot, moveTo } from "./hero.js"; import { makeFigure, cleanLook } from "./people.js"; import { pose, SWINGS, POSE_NAMES } from "./pose.js"; import { forget, ice } from "./crowd.js"; import * as THREE from "three"; import { clean as cleanItem, SLOTS } from "./items.js"; import { LUNGE, HOOK, mantleOf } from "./movement.js";
+import { showCircle } from "./magic/magicfx.js"; import { scene } from "./gfx.js"; import { clamp, damp, smooth, wrapA } from "./util.js";
 
 const NET = () => window.TMBN.net, VERSION = () => String(window.TMB_VERSION || "?"), MAX = 3, REACH = 160, GRACE = 20000;
 const num = (v, a, b, d) => (typeof v === "number" && isFinite(v) ? clamp(v, a, b) : d === undefined ? 0 : d), arr = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []), text = (v, n) => String(v == null ? "" : v).replace(/[<>&"]/g, "").slice(0, n), P = (v) => num(v, -9000, 9000), V = (v) => num(v, -120, 120), r2 = (v) => Math.round(v * 100) / 100;
@@ -34,30 +34,64 @@ const myGear = () => { const e = {}; for (const s of SLOTS) if (hero.eq[s]) { e[
 const hello = () => ({ t: "hello", v: VERSION(), k: key, name: hero.name, look: hero.look, eq: myGear(), lvl: hero.lvl, s: snap() });
 function befriend(pid, m) {
   const eq = cleanEq(m.eq), s = m.s || {}, p = arr(s.p, 3), old = friends.get(pid); if (old) part(pid, true);
-  const b = { x: P(p[0]), y: P(p[1]), z: P(p[2]), remote: true, pid, name: text(m.name, 18) || "Traveller", eq, look: cleanLook(m.look), face: 0, n: null, age: 0, act: null, deadT: 0, bow: 0, f: 0, pitch: 0, key: text(m.k, 14) };
+  const b = { x: P(p[0]), y: P(p[1]), z: P(p[2]), remote: true, pid, name: text(m.name, 18) || "Traveller", eq, look: cleanLook(m.look), face: 0, n: null, age: 0, act: null, over: null, fidget: null, deadT: 0, bow: 0, f: 0, pitch: 0, ride: 0, eyes: [0, 0], key: text(m.k, 14) };
   // a blow somebody else's creature struck: the owner of the body decides what gets through
   b.hurt = (v, kind, from, info) => { if (S.net.role !== "host" || !from || from.kind !== "foe" || (info && info.tick)) return 0; b.link && b.link.send({ t: "hurt", v: r2(v), k: kind, n: idOf(from), m: info && info.magic ? 1 : 0 }); b.flash = 0.12; b.struck = !(info && info.magic); return v; };
   b.shove = (x, y, z) => { if (!b.struck) return; b.struck = false; b.link && b.link.send({ t: "shove", d: [r2(x), r2(y), r2(z)] }); }; b.heal = () => {}; b.quiet = () => 0;
-  living(b, { kind: "player", team: 1, r: 0.4, h: 1.8, mass: 74, hp: 100, lvl: num(m.lvl, 1, 60, 1) }); b.fig = makeFigure(b.look, outfit(eq)); armFigure(b.fig, eq); scene.add(b.fig.root); friends.set(pid, b); take(b, s); changed(); return b;
+  living(b, { kind: "player", team: 1, r: 0.4, h: 1.8, mass: 74, hp: 100, lvl: num(m.lvl, 1, 60, 1) }); b.worn = JSON.stringify(outfit(eq)); b.fig = makeFigure(b.look, outfit(eq)); armFigure(b.fig, eq); scene.add(b.fig.root); friends.set(pid, b); take(b, s); changed(); return b;
 }
-function part(pid, quiet) { const b = friends.get(pid); if (!b) return; clearTimeout(b.timer); friends.delete(pid); if (b.ring) b.ring.done(); gone(b); b.fig.dispose(); if (!quiet) emit("say", b.name + " has gone their own way."); changed(); }
-const BIT = ["ground", "crouch", "slide", "climb", "swim", "glide", "wings", "dash", "hang", "cast", "dead", "frozen"];
+function part(pid, quiet) { const b = friends.get(pid); if (!b) return; clearTimeout(b.timer); friends.delete(pid); if (b.ring) b.ring.done(); if (b.rope) scene.remove(b.rope); gone(b); b.fig.dispose(); if (!quiet) emit("say", b.name + " has gone their own way."); changed(); }
+const BIT = ["ground", "crouch", "slide", "climb", "swim", "glide", "wings", "dash", "hang", "cast", "dead", "frozen", "mantle", "happy", "talk", "stowed"], bit = (b, n) => !!(b.f & (1 << BIT.indexOf(n)));
+/* What is said fifteen times a second. The first letters are as old as the game; the rest are only there when there is something to say, and a build that
+ * does not know them passes them by, as this one makes do without. u: which word this is, so a late one is not believed. J: how many times you have been
+ * put somewhere else. a, o: what the body is doing and what one arm does over it, each with a number of its own: the same cut twice running is two cuts,
+ * and the same one heard twice is one. */
+const OVERS = ["drink", "throw", "take", "draw", "stow"], FIDGET = { folded: 9, drink: 1.7, plant: 3, fix: 5.5 }; let word = 0, jumps = 0, wasAt = null; const nth = { act: [null, 0], over: [null, 0] }, count = (k, o) => { const q = nth[k]; if (o && o !== q[0]) q[1] = (q[1] + 1) % 256; q[0] = o; return q[1]; };
 function snap() {
-  const m = S.me; if (!m) return null; let f = 0; const on_ = [m.onGround, m.crouched && !m.sliding, m.sliding, m.climbing || !!m.mantle, m.swim, m.gliding && !m.wings, m.wings, m.lunge === LUNGE.DASH, m.hook === HOOK.ON && !m.onGround, !!m.cast, m.dead, m.st.frozen > 0]; on_.forEach((v, i) => { if (v) f |= 1 << i; });
-  return { p: [r2(m.x), r2(m.y), r2(m.z)], v: [r2(m.vx), r2(m.vy), r2(m.vz)], f: r2(m.face || 0), i: r2(S.view.pitch), g: f, c: m.lunge === LUNGE.CHARGE ? r2(Math.max(0.05, m.lungeCharge)) : 0, a: m.act ? [m.act.k, r2(m.act.t), r2(m.act.time)] : 0, b: r2(m.bow || 0), h: Math.round(m.hp), H: m.maxHp, m: Math.round(m.mana), l: hero.lvl, w: m.wallSlide ? 1 : 0 };
+  const m = S.me; if (!m) return null; const f = m.fig, Z = f.anim || {}, now = performance.now() / 1000, sp = Math.hypot(m.vx, m.vz), still = sp < 0.4 && m.onGround && !m.act && !m.cast; let g = 0;
+  [m.onGround, m.crouched && !m.sliding, m.sliding, m.climbing || !!m.mantle, m.swim, m.gliding && !m.wings, m.wings, m.lunge === LUNGE.DASH, m.hook === HOOK.ON && !m.onGround, !!m.cast, m.dead, m.st.frozen > 0, !!m.mantle, S.happy > S.time, !!(S.talkTo && S.ui), !!f.away].forEach((v, i) => { if (v) g |= 1 << i; });
+  if (wasAt && Math.hypot(m.x - wasAt[0], m.y - wasAt[1], m.z - wasAt[2]) > 4 + Math.hypot(sp, m.vy) * (now - wasAt[3]) * 1.7) jumps = (jumps + 1) % 256; wasAt = [m.x, m.y, m.z, now];
+  const o = { p: [r2(m.x), r2(m.y), r2(m.z)], v: [r2(m.vx), r2(m.vy), r2(m.vz)], f: r2(m.face || 0), i: r2(S.view.pitch), g, c: m.lunge === LUNGE.CHARGE ? r2(Math.max(0.05, m.lungeCharge)) : 0, a: m.act ? [m.act.k, r2(m.act.t), r2(m.act.time), count("act", m.act)] : (count("act", null), 0), b: r2(m.bow > 0 ? m.bow : hero.eq.weapon && hero.eq.weapon.k === "bow" && m.after > 0 ? 0.01 : 0), h: Math.round(m.hp), H: m.maxHp, m: Math.round(m.mana), l: hero.lvl, w: m.wallSlide ? (m.wsnx * Math.cos(m.face) - m.wsnz * Math.sin(m.face) < 0 ? 1 : -1) : 0, u: ++word, J: jumps };
+  if (m.stepU != null) o.d = [r2(m.stepX), r2(m.stepZ), m.dodgeU != null ? 1 : 0]; else if (m.roll != null) o.d = [0, 0, 2]; count("over", m.over || null); if (m.over) o.o = [m.over.k, r2(m.over.t), r2(m.over.time), nth.over[1], m.over.at === "hip" ? 1 : 0]; if (m.mantle) o.M = r2(mantleOf(m)); if (m.stagger > 0.02) o.q = [r2(m.stagger), r2(wrapA(f.hitA || 0))]; if (m.hook) o.k = [r2(m.hx), r2(m.hy), r2(m.hz)]; if (Math.abs(Z.ly || 0) + Math.abs(Z.lx || 0) > 0.05) o.e = [r2(Z.ly || 0), r2(Z.lx || 0)];
+  const p = m.doing || Z.pose && Z.pose.name; if (still && POSE_NAMES.includes(p)) o.j = p; else if (still && FIDGET[Z.pk]) o.y = [Z.pk, r2(Z.pu % 1)]; return o;
+}
+/* Something with a beginning, a middle and a number. The same number is the same one, and its clock only goes forward: late news of it is dropped, and so is
+ * news of one that is over here. Nothing said means it was cut short, unless it was all but done. Without a number, an older build's, the clock has to say. */
+function doing(b, k, q, tn) {
+  const was = b[k], n = q ? tn : null, N = k + "N"; if (!q) { if (was && was.t < 0.85) b[k] = null; return; }
+  if (n != null ? n !== b[N] : was ? was.k !== q.k || q.t < was.t - 0.35 : q.t < 0.8) b[k] = q; else if (was && q.t > was.t + 0.15) was.t = q.t; b[N] = n;
 }
 function take(b, s) {
-  if (!s || typeof s !== "object") return; const p = arr(s.p, 3), v = arr(s.v, 3); b.n = { x: P(p[0]), y: P(p[1]), z: P(p[2]), vx: V(v[0]), vy: V(v[1]), vz: V(v[2]) }; b.age = 0; b.tf = num(s.f, -100, 100); b.pitch = num(s.i, -1.6, 1.6); b.f = num(s.g, 0, 65535) | 0; b.charge = num(s.c, 0, 1); b.bow = num(s.b, 0, 1); b.maxHp = num(s.H, 1, 99999, 100); b.hp = num(s.h, 0, b.maxHp, b.maxHp); b.mana = num(s.m, 0, 99999); b.lvl = num(s.l, 1, 60, b.lvl); b.ride = !!s.w;
-  const a = arr(s.a, 3); if (a.length && SWINGS[a[0]] && Object.hasOwn(SWINGS, a[0])) { if (!b.act || b.act.k !== a[0] || Math.abs(b.act.t - a[1]) > 0.35) b.act = { k: a[0], t: num(a[1], 0, 1), time: num(a[2], 0.05, 3, 0.4) }; }
-  const dead = !!(b.f & 1024); if (dead && !b.dead) b.deadT = 0; b.dead = dead; if (Math.hypot(b.n.x - b.x, b.n.z - b.z) > 9) { b.x = b.n.x; b.y = b.n.y; b.z = b.n.z; }
+  if (!s || typeof s !== "object") return; const u = num(s.u, 0, 1e12), first = !b.n, gap = b.age; if (u && b.word && u <= b.word) return; b.word = u;
+  const p = arr(s.p, 3), v = arr(s.v, 3); b.n = { x: P(p[0]), y: P(p[1]), z: P(p[2]), vx: V(v[0]), vy: V(v[1]), vz: V(v[2]) }; b.age = 0; b.tf = num(s.f, -100, 100); b.pitch = num(s.i, -1.6, 1.6); b.f = num(s.g, 0, 65535) | 0; b.charge = num(s.c, 0, 1); b.bow = num(s.b, 0, 1); b.maxHp = num(s.H, 1, 99999, 100); b.hp = num(s.h, 0, b.maxHp, b.maxHp); b.mana = num(s.m, 0, 99999); b.lvl = num(s.l, 1, 60, b.lvl); b.ride = Math.sign(num(s.w, -1, 1)); b.haul = num(s.M, 0, 1);
+  const a = arr(s.a, 4), o = arr(s.o, 5), q = arr(s.q, 2), e = arr(s.e, 2), y = arr(s.y, 2), k = arr(s.k, 3); doing(b, "act", typeof a[0] === "string" && Object.hasOwn(SWINGS, a[0]) ? { k: a[0], t: num(a[1], 0, 1), time: num(a[2], 0.05, 3, 0.4) } : null, a.length > 3 ? num(a[3], 0, 255) | 0 : null);
+  doing(b, "over", OVERS.includes(o[0]) ? { k: o[0], t: num(o[1], 0, 1), time: num(o[2], 0.05, 5, 0.5), at: o[4] ? "hip" : "back" } : null, num(o[3], 0, 255) | 0);
+  if (q.length && num(q[0], 0, 1) > b.stagger + 0.1) { b.stagger = num(q[0], 0, 1); b.fig.hitA = num(q[1], -4, 4); } b.eyes = [num(e[0], -1.3, 1.3), num(e[1], -1, 1)]; b.pose = POSE_NAMES.includes(s.j) ? s.j : null; b.line = k.length === 3 ? k.map(P) : null;
+  const F = typeof y[0] === "string" && Object.hasOwn(FIDGET, y[0]) ? { k: y[0], t: num(y[1], 0, 1) } : null; if (!F || !b.fidget || b.fidget.k !== F.k || Math.abs(b.fidget.t - F.t) > 0.25) b.fidget = F;
+  const d = arr(s.d, 3); if (d.length) { const how = num(d[2], 0, 2) | 0; if (how === 2) { if (b.roll == null && !b.rolled) b.roll = 0; b.rolled = true; } else { if (!b.dashed) { b.dashed = { u: 0, X: num(d[0], -1, 1), Z: num(d[1], -1, 1) }; b.turned = null; } if (how === 1 && b.turned == null && b.dashed.u < 1) b.turned = 0; } } else { b.rolled = false; if (b.dashed && b.dashed.u >= 1) b.dashed = null; }
+  const dead = !!(b.f & 1024); if (dead && !b.dead) b.deadT = first ? 3 : 0; b.dead = dead;
+  // put somewhere else is not going there: they are simply there, and nothing is owed to how they stood where they were
+  const J = num(s.J, 0, 255) | 0, far = Math.hypot(b.n.x - b.x, b.n.z - b.z); if (first || J !== b.jumps || far > 9 + Math.hypot(b.n.vx, b.n.vz) * Math.min(1, gap) * 1.6) { b.x = b.n.x; b.y = b.n.y; b.z = b.n.z; b.face = b.tf; b.vx = b.n.vx; b.vz = b.n.vz; forget(b.fig); } b.jumps = J;
 }
-const bit = (b, n) => !!(b.f & (1 << BIT.indexOf(n)));
+const HP3 = new THREE.Vector3();
+/** Between words they go on as they were going, for as long as that is likely to be true; then they slow and stand, and do not run on the spot. */
 function walkOn(b, dt) {
-  const n = b.n; if (!n) return; b.age += dt; const lead = Math.min(0.2, b.age), k = 1 - Math.exp(-dt * 14); b.x += (n.x + n.vx * lead - b.x) * k; b.y += (n.y + (bit(b, "ground") ? 0 : n.vy * lead) - b.y) * k; b.z += (n.z + n.vz * lead - b.z) * k; b.vx = n.vx; b.vy = n.vy; b.vz = n.vz; const was = b.face; b.face = turnTo(b.face, b.tf, dt * 14); suffer(b, dt, null); if (b.st.frozen > 0 && !bit(b, "frozen")) b.st.frozen = 0;
-  if (b.dead) b.deadT += dt; if (b.act) { b.act.t += dt / b.act.time; if (b.act.t >= 1) b.act = null; } const sp = Math.hypot(b.vx, b.vz), f = b.fig, w = b.eq.weapon ? b.eq.weapon.k : null; f.root.position.set(b.x, b.y, b.z); f.root.rotation.y = b.face; f.root.visible = Math.hypot(b.x - S.cam.x, b.z - S.cam.z) < 260; b.flash = Math.max(0, (b.flash || 0) - dt); f.tint.value.set(1, bit(b, "frozen") ? 0.85 : 0.25, bit(b, "frozen") ? 1 : 0.2, bit(b, "frozen") ? 0.5 : b.flash * 4); if (!f.root.visible) return;
-  pose(f, { speed: sp, fwd: -(b.vx * Math.sin(b.face) + b.vz * Math.cos(b.face)) / (sp || 1), ground: bit(b, "ground"), vy: b.vy, crouch: bit(b, "crouch"), slide: bit(b, "slide"), climb: bit(b, "climb"), swim: bit(b, "swim"), glide: bit(b, "glide"), wings: bit(b, "wings") ? Math.atan2(b.vy, sp || 1) : null, ride: b.ride ? 1 : 0, charge: b.charge, dash: bit(b, "dash"), hang: bit(b, "hang"), act: b.act, aiming: bit(b, "cast"), aim: b.pitch, bow: b.bow > 0 ? b.bow : null, hold: w, stagger: 0, frozen: bit(b, "frozen"), dead: b.dead ? b.deadT : null, wind: S.weather.gust, turn: wrapA(b.face - was) / Math.max(dt, 0.001) * 0.18 }, dt);
-  if (bit(b, "cast") && !b.ring) b.ring = showCircle({ marks: [{ k: "ring", x: 0, y: 0, r: 0.85 }] }, substance({ l: 1 }), b.x, b.y + 1.3, b.z, [0, 0, 1], 0.45, 9); if (b.ring) { if (!bit(b, "cast")) { b.ring.done(); b.ring = null; } else b.ring.move(b.x - Math.sin(b.face) * 0.8, b.y + 1.3, b.z - Math.cos(b.face) * 0.8, [-Math.sin(b.face), 0, -Math.cos(b.face)]); }
+  const n = b.n; if (!n) return; b.age += dt; const lost = smooth(0.3, 0.75, b.age), silent = b.age > 1, lead = Math.min(0.25, b.age), k = 1 - Math.exp(-dt * 14), kv = 1 - Math.exp(-dt * 20); b.x += (n.x + n.vx * lead - b.x) * k; b.y += (n.y + (bit(b, "ground") ? 0 : n.vy * lead) - b.y) * k; b.z += (n.z + n.vz * lead - b.z) * k; b.vx += (n.vx * (1 - lost) - b.vx) * kv; b.vy = n.vy * (1 - lost); b.vz += (n.vz * (1 - lost) - b.vz) * kv;
+  const was = b.face; b.face = wrapA(b.face + wrapA(b.tf - b.face) * (1 - Math.exp(-dt * 16))); suffer(b, dt, null); if (b.st.frozen > 0 && !bit(b, "frozen")) b.st.frozen = 0; b.stagger = Math.max(0, b.stagger - dt * 2.5); if (silent) { b.f &= ~((1 << 2) | (1 << 7) | (1 << 9)); b.charge = 0; }
+  if (b.dashed) b.dashed.u = Math.min(1, b.dashed.u + dt / 0.34); if (b.turned != null) b.turned = Math.min(1, b.turned + dt / 0.5); if (b.roll != null && (b.roll += dt / 0.62) >= 1) b.roll = null;
+  if (b.dead) b.deadT += dt; for (const q of ["act", "over"]) if (b[q] && (b[q].t += dt / b[q].time) >= 1) b[q] = null; if (b.fidget) b.fidget.t = (b.fidget.t + dt / FIDGET[b.fidget.k]) % 1;
+  const sp = Math.hypot(b.vx, b.vz), f = b.fig, w = b.eq.weapon ? b.eq.weapon.k : null, iced = bit(b, "frozen"), swim = bit(b, "swim"), wings = bit(b, "wings"), s = Math.sin(b.face), c = Math.cos(b.face), put = bit(b, "stowed"), busy = b.act || b.charge > 0 || b.bow > 0 || bit(b, "cast"); b.sink = damp(b.sink || 0, swim || wings ? (1 - f.scale) * 1.05 : 0, 8, dt); b.limp = damp(b.limp || 0, smooth(0.4, 0.14, b.hp / b.maxHp), 2, dt); sheathe(f, put);
+  f.root.position.set(b.x, b.y + b.sink, b.z); f.root.rotation.y = b.face; const seen = Math.hypot(b.x - S.cam.x, b.z - S.cam.z) < 260; b.flash = Math.max(0, (b.flash || 0) - dt); f.tint.value.set(1, iced ? 0.85 : 0.25, iced ? 1 : 0.2, iced ? 0.5 : b.flash * 4); if (seen && !f.root.visible) forget(f); f.root.visible = seen; rope(b); if (!seen) return;
+  pose(f, { speed: sp, fwd: -(b.vx * s + b.vz * c) / (sp || 1), side: sp > 0.5 ? (b.vx * c - b.vz * s) / sp : 0, ground: bit(b, "ground"), vy: b.vy, crouch: bit(b, "crouch"), slide: bit(b, "slide"), climb: bit(b, "climb") && !bit(b, "mantle"), mantle: bit(b, "mantle") ? Math.max(0.02, b.haul) : 0, swim, dive: b.pitch < -0.4 ? 1 : 0, glide: bit(b, "glide"), wings: wings ? Math.atan2(b.vy, sp || 1) : null, ride: b.ride, charge: b.charge, dash: bit(b, "dash"), hang: bit(b, "hang"), act: b.act, over: b.over, aiming: bit(b, "cast"), aim: b.pitch + 0.1, bow: b.bow > 0 ? b.bow : null, hold: put ? null : w, stagger: b.stagger, frozen: iced, dead: b.dead ? b.deadT : null, wind: S.weather.gust, turn: wrapA(b.face - was) / Math.max(dt, 0.001) * 0.18, lookY: busy ? 0 : b.eyes[0], lookX: busy ? 0 : b.eyes[1], step: b.dashed && b.dashed.u < 1 ? { u: b.dashed.u, z: -b.dashed.X * s - b.dashed.Z * c, x: b.dashed.X * c - b.dashed.Z * s } : null, dodge: b.turned != null && b.turned < 1 ? b.turned : null, roll: b.roll, happy: bit(b, "happy"), talk: bit(b, "talk"), limp: b.limp, pose: b.pose, fidget: b.fidget }, dt); if (iced) ice(f);
+  const h = f.hold.L; if (h && h.userData.string) { const p = h.userData.string.geometry.attributes.position; p.setZ(1, 0.11 + b.bow * 0.42); p.needsUpdate = true; }
+  if (bit(b, "cast") && !b.ring) b.ring = showCircle({ marks: [{ k: "ring", x: 0, y: 0, r: 0.85 }] }, substance({ l: 1 }), b.x, b.y + 1.3, b.z, [0, 0, 1], 0.45, 9); if (b.ring) { if (!bit(b, "cast")) { b.ring.done(); b.ring = null; } else b.ring.move(b.x - s * 0.8, b.y + 1.3, b.z - c * 0.8, [-s, 0, -c]); }
 }
+/** Their line, from the hand that threw it: hero.js's rope, one for each of them. */
+function rope(b) {
+  const to = b.age < 1 && b.fig.root.visible && !b.dead && b.line; if (!to) { if (b.rope) b.rope.visible = false; return; } let m = b.rope; if (!m) { m = b.rope = new THREE.Mesh(LINE.g || (LINE.g = new THREE.CylinderGeometry(0.018, 0.018, 1, 5).rotateX(Math.PI / 2)), LINE.m || (LINE.m = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 1.6, 2.6), fog: false }))); m.frustumCulled = false; scene.add(m); }
+  HP3.setFromMatrixPosition(b.fig.bones[7].matrixWorld); const l = Math.hypot(to[0] - HP3.x, to[1] - HP3.y, to[2] - HP3.z); m.visible = l < 90; m.position.set((HP3.x + to[0]) / 2, (HP3.y + to[1]) / 2, (HP3.z + to[2]) / 2); m.lookAt(...to); m.scale.set(1, 1, Math.max(0.01, l));
+}
+const LINE = {};
 
 /* ---------------------------------------------------------------
    Spells and arrows
@@ -150,7 +184,7 @@ export function join(c) {
     });
   });
 }
-function hear(f, m) { if (m.t === "s") take(f, m.s); else if (m.t === "g") { f.eq = cleanEq(m.eq); f.lvl = num(m.l, 1, 60, f.lvl); f.fig.dress(outfit(f.eq)); armFigure(f.fig, f.eq); } else if (m.t === "cast") castBy(f, m); else if (m.t === "arrow") fly(f, arr(m.p, 3).map(P), arr(m.a, 3).map(P), num(m.v, 5, 120, 40)); }
+function hear(f, m) { if (m.t === "s") take(f, m.s); else if (m.t === "g") { f.eq = cleanEq(m.eq); f.lvl = num(m.l, 1, 60, f.lvl); /* only what changed is made again: a sword drawn is not a new shirt */ const o = JSON.stringify(outfit(f.eq)); if (o !== f.worn) f.fig.dress(outfit(f.eq)); f.worn = o; armFigure(f.fig, f.eq); } else if (m.t === "cast") castBy(f, m); else if (m.t === "arrow") fly(f, arr(m.p, 3).map(P), arr(m.a, 3).map(P), num(m.v, 5, 120, 40)); }
 function goSolo(why) { const was = S.net.role, l = link; link = null; code = ""; state = "off"; S.net.role = "solo"; for (const id of [...friends.keys()]) part(id, true); byLink.clear(); if (was === "guest") for (const b of S.foes.slice()) if (!b.mine) foes.remove(b); else delete b.mine; if (l) setTimeout(() => l.stop(), 300); if (why) emit("say", why); changed(); }
 export function leave(quiet) { if (!link) return; send({ t: "bye" }); goSolo(quiet ? "" : "You are walking alone."); }
 /** Step through to where a friend is standing. */
@@ -163,4 +197,5 @@ export function update(dt) {
   if (due("me", 1 / 15, dt)) send({ t: "s", s: snap(), i: S.net.role === "host" ? 1 : undefined }); if (gearT > 0 && (gearT -= dt) <= 0) { gearT = 0; send({ t: "g", eq: myGear(), l: hero.lvl, i: S.net.role === "host" ? 1 : undefined }); }
   if (S.net.role === "host") { if (due("foes", 0.1, dt)) herd(); if (due("sky", 1.5, dt)) send({ t: "sky", w: world() }); } else if (due("far", 2, dt)) for (const b of S.foes.slice()) if (b.mine && Math.hypot(b.x - S.me.x, b.z - S.me.z) > 200) foes.remove(b);
 }
+export const debug = { take, walkOn, snap };
 export function init() { addEventListener("pagehide", () => { if (link) send({ t: "bye" }); }); void stats; void damp; }

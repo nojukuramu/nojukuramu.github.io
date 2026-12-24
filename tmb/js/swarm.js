@@ -10,7 +10,7 @@
  *   ready()               true when the shapes are here, false when they are not coming (beasts.js then draws the old ones)
  *   has(k)  figure(k, o)  a figure as people.js makes them: root, bones, tint, fade, scale, hold, grip(), dispose()
  *   strip(k, make)        the poses of a flock kind; flock(k, o) a figure that only plays them. With o.soft it goes between one pose
- *                         and the next and takes o.soft seconds to change its mind, for what is watched standing still (fauna.js)
+ *                         and the next and takes o.soft seconds to change its mind; past o.reach metres nobody can tell, and it is copied
  *   more(name)            a second file of shapes, fetched when somebody wants it: the wild animals
  * Figures are hung in the scene like anything else, and gathered just before each picture is taken. */
 import * as THREE from "three"; import { paint, ink } from "./paint.js"; import { L } from "./surfaces.js"; import { Q, scene, camera } from "./gfx.js"; import { S } from "./state.js";
@@ -84,15 +84,22 @@ export function settle(F) {
   const B = F.bones, P = F.par, J = F.rest, R = F.row; for (let i = 0; i < B.length; i++) { const b = B[i], M = F.rel[i]; b.matrix.compose(b.position, b.quaternion, b.scale); if (P[i] < 0) M.copy(b.matrix); else M.multiplyMatrices(F.rel[P[i]], b.matrix); const e = M.elements, x = J[i][0], y = J[i][1], z = J[i][2], q = i * 12; for (let r = 0; r < 3; r++) { R[q + r * 4] = e[r]; R[q + r * 4 + 1] = e[4 + r]; R[q + r * 4 + 2] = e[8 + r]; R[q + r * 4 + 3] = e[12 + r] - e[r] * x - e[4 + r] * y - e[8 + r] * z; } } return R;
 }
 const strips = new Map();
-/** make(F, pose) is given a figure and a function to call at each pose worth keeping: pose(name). Kept as { name: [rows] }. */
-export function strip(k, make) { let s = strips.get(k); if (!s) { s = {}; const F = figure(k); make(F, (n) => { (s[n] = s[n] || []).push(settle(F).slice()); }); F.dispose(); strips.set(k, s); } return s; }
+/** make(F, pose) is given a figure and a function to call at each pose worth keeping: pose(name), which gives back the row it kept (pose() only gives it). Kept as { name: [rows] }. */
+export function strip(k, make) { let s = strips.get(k); if (!s) { s = {}; const F = figure(k); make(F, (n) => { const r = settle(F).slice(); if (n) (s[n] = s[n] || []).push(r); return r; }); F.dispose(); strips.set(k, s); } return s; }
 /** One of a flock: it says which clip and how far through (0..1), and is drawn. */
-export function flock(k, o) { o = o || {}; const F = base(k, o), h = herd(k); F.strip = strips.get(k); F.clip = "run"; F.u = Math.random(); F.soft = o.soft || 0; F.row = F.was = null; F.now = ""; F.since = -9; F.grip = () => {}; F.root.scale.setScalar(F.scale); h.all.add(F); F.dispose = () => { h.all.delete(F); if (F.root.parent) F.root.parent.remove(F.root); }; return F; }
+export function flock(k, o) { o = o || {}; const F = base(k, o), h = herd(k); F.strip = strips.get(k); F.clip = "run"; F.u = Math.random(); F.soft = o.soft || 0; F.reach = o.reach || 1e9; F.once = false; F.row = F.was = null; F.now = ""; F.at = -9; F.grip = () => {}; F.root.scale.setScalar(F.scale); h.all.add(F); F.dispose = () => { h.all.delete(F); if (F.root.parent) F.root.parent.remove(F.root); }; return F; }
 
-/** The pose a soft one is in: between two kept ones, and between what it was doing and what it does now. F.once: a clip that ends instead of coming round. */
+/** The pose a soft one is in: between two kept ones, and as far off that as is left of what it was doing before, with the speed it was doing it at (inertia.js, which
+ * says why, for bones; here it is the numbers of the row, since a flock has no bones). F.once: a clip that ends instead of coming round, and one that goes back to its
+ * beginning has begun again. Nobody drew it for a third of a second: then there is nothing to come from. */
 function between(F, W) {
-  if (!F.row) { F.row = new Float32Array(W); F.was = new Float32Array(W); F.now = F.clip; } if (F.now !== F.clip) { F.was.set(F.row); F.now = F.clip; F.since = S.time; }
-  const c = F.strip[F.clip] || F.strip.idle, n = c.length, x = F.once ? Math.min(0.999, Math.max(0, F.u)) * (n - 1) : (F.u - Math.floor(F.u)) * n, i = Math.floor(x), t = x - i, a = c[Math.min(i, n - 1)], b = c[F.once ? Math.min(i + 1, n - 1) : (i + 1) % n], R = F.row, k = Math.min(1, Math.max(0, (S.time - F.since) / F.soft)); if (k >= 1) for (let q = 0; q < W; q++) R[q] = a[q] + (b[q] - a[q]) * t; else { const w = F.was, e = k * k * (3 - 2 * k); for (let q = 0; q < W; q++) { const v = a[q] + (b[q] - a[q]) * t; R[q] = w[q] + (v - w[q]) * e; } } return R;
+  const c = F.strip[F.clip] || F.strip.idle, n = c.length, x = F.once ? Math.min(0.999, Math.max(0, F.u)) * (n - 1) : (F.u - Math.floor(F.u)) * n, i = Math.floor(x), t = x - i, a = c[Math.min(i, n - 1)], b = c[F.once ? Math.min(i + 1, n - 1) : (i + 1) % n], dt = S.time - F.at, new_ = !F.row; if (new_) { F.row = new Float32Array(W); F.was = new Float32Array(W); F.off = new Float32Array(W); F.vel = new Float32Array(W); F.gap = 0; }
+  if (new_ || dt > 0.35 || dt < 0) { F.left = 0; F.gap = 0; F.now = F.clip; F.at = S.time; F.lu = F.u; const R = F.row; for (let q = 0; q < W; q++) R[q] = a[q] + (b[q] - a[q]) * t; return R; } if (dt === 0) return F.row;
+  const cut = F.now !== F.clip || F.once && F.u < F.lu - 0.2, P = F.row, R = F.was, O = F.off, V = F.vel; if (cut) { F.left = F.soft * 1.7; F.now = F.clip; } F.lu = F.u; F.at = S.time;
+  if (!(F.left > 0)) for (let q = 0; q < W; q++) R[q] = a[q] + (b[q] - a[q]) * t; else {
+    const y = 6.1 / F.soft, e = Math.exp(-y * dt), g = F.gap > 0 ? 1 / F.gap : 0; F.left -= dt;
+    for (let q = 0; q < W; q++) { const v = a[q] + (b[q] - a[q]) * t; let o = O[q], s = V[q]; if (cut) { o = P[q] - v; s = Math.max(-14, Math.min(14, (P[q] - R[q]) * g)); } const j = s + y * o; O[q] = (o + j * dt) * e; V[q] = (s - j * y * dt) * e; R[q] = v + O[q]; }
+  } F.gap = dt; F.was = P; F.row = R; return R;
 }
 
 /* ---------------- just before the picture ---------------- */
@@ -103,7 +110,7 @@ function gather() {
     if (h.all.size > h.cap) h.room(h.all.size); for (const s of h.sets) s.n = 0; let row = 0; const W = h.nb * 12;
     for (const F of h.all) {
       const r = F.root; seen.figures++; if (!r.parent || !r.visible || F.fade.value <= 0.01) continue; const p = r.position, d = Math.hypot(p.x - cx, p.y - cy, p.z - cz), big = D.j.beasts[h.k].s * F.scale; if (d > 190 + big * 14) continue; if (d > 22 + big && !_f.intersectsSphere(_sph.set(_v.set(p.x, p.y + big * 0.5, p.z), big * 1.25))) continue;
-      r.updateMatrix(); r.matrixWorld.copy(r.matrix); if (F.soft) { h.data.set(between(F, W), row * W); } else if (F.strip) { const c = F.strip[F.clip] || F.strip.run, n = c.length; h.data.set(c[Math.min(n - 1, Math.max(0, Math.floor((F.u - Math.floor(F.u)) * n)))], row * W); } else { if (F.stale) { settle(F); F.stale = false; } h.data.set(F.row, row * W); }
+      r.updateMatrix(); r.matrixWorld.copy(r.matrix); if (F.soft && d < F.reach) { h.data.set(between(F, W), row * W); } else if (F.strip) { const c = F.strip[F.clip] || F.strip.run, n = c.length; h.data.set(c[Math.min(n - 1, Math.max(0, Math.floor((F.u - Math.floor(F.u)) * n)))], row * W); } else { if (F.stale) { settle(F); F.stale = false; } h.data.set(F.row, row * W); }
       const lo = d > near + big * 2.2, t = F.tint.value; for (const s of h.sets) { if (!!s.lo !== lo || s.line && (!Q.ink || d > 26 + big * 3)) continue; const i = s.n++; r.matrix.toArray(s.m.instanceMatrix.array, i * 16); s.R.array[i * 2] = row; s.R.array[i * 2 + 1] = F.fade.value; s.T.array[i * 4] = t.x; s.T.array[i * 4 + 1] = t.y; s.T.array[i * 4 + 2] = t.z; s.T.array[i * 4 + 3] = t.w; const c = F.coat; s.K.array[i * 3] = c[0]; s.K.array[i * 3 + 1] = c[1]; s.K.array[i * 3 + 2] = c[2]; }
       if (F.rel && d < 60 && F.fade.value > 0.4) for (const [side, bi] of HANDS) { const q = F.hold[side]; if (q && q.visible) arm(q, _w.multiplyMatrices(r.matrix, F.rel[bi]).multiply(q.matrix)); } row++; seen.drawn++;
     }

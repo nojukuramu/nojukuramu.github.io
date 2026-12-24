@@ -11,6 +11,8 @@ export function loadSettings() {
   if (typeof raw.preset === "number") s.preset = raw.preset;
   for (const a in s.binds) if (!ACTION_IDS.includes(a) || !Array.isArray(s.binds[a])) delete s.binds[a]; else s.binds[a] = s.binds[a].slice(0, 2).map((c) => (validCode(c) ? c : ""));
   if (raw.pad && typeof raw.pad === "object") { s.pad = {}; for (let i = 0; i < 16; i++) if (i !== 9 && ACTION_IDS.includes(raw.pad[i])) s.pad[i] = raw.pad[i]; }
+  // Dash came later and sits where Use had its second key, and where a pad had Previous (Next goes all the way round)
+  const old = raw.binds; if (old && !old.dash) { if (s.binds.use && s.binds.use[1] === "KeyF") s.binds.use[1] = ""; for (const a in s.binds) if (a !== "dash") for (const c of s.binds[a]) { const i = s.binds.dash.indexOf(c); if (c && i >= 0) s.binds.dash[i] = ""; } } if (raw.pad && s.pad[4] === "prev" && !Object.values(s.pad).includes("dash")) s.pad[4] = "dash";
   s.binds = Object.assign(defaultBinds(), s.binds); save.settings = s; return s;
 }
 let t = 0;

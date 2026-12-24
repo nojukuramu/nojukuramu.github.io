@@ -26,6 +26,7 @@ export function touch(b, s, q, o) {
   o = o || {};
   const st = b.st, k = o.mult || 1, size = bulk(b), from = o.from || null, res = b.resist || {};
   const friend = from && (from === b || (from.team === b.team && b.kind !== "thing"));
+  if (b.slip && !friend && from !== b && b.slip(from)) return 0;   // it went through where they were
   let pain = 0, kind = "", top = 0;
   const hurt = (v, t) => { v *= 1 - clamp(res[t] || 0, -1, 0.9); if (v > top) { top = v; kind = t; } pain += v; };
 

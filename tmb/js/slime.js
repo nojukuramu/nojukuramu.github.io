@@ -59,7 +59,8 @@ export function figure(kind, o) {
 }
 /** Squashing, stretching, leaning after itself, and the shiver when it comes down. */
 export function pose(F, st, dt) {
-  const h = Math.min(dt, 0.033), act = st.act, u = act ? act.t : 0; if (st.frozen) return; const want = st.dead != null ? -0.9 * clamp(st.dead * 2.2, 0, 1) : act ? (u < 0.4 ? -0.36 * clamp(u * 3.5, 0, 1) : 0.3 * (1 - (u - 0.4))) : clamp((st.vy || 0) * 0.05, -0.16, 0.3) + (st.ground ? Math.sin(F.seed + (F.t = (F.t || F.seed) + h) * 2.6) * 0.03 : (F.t += h, 0));
+  if (dt > 0.034) { const n = Math.min(4, Math.ceil(dt / 0.034)); for (let i = 0; i < n; i++) pose(F, st, Math.min(0.034, dt / n)); return; } // springs want short steps, and one seen from far off is asked for seldom
+  const h = dt, act = st.act, u = act ? act.t : 0; if (st.frozen) return; const want = st.dead != null ? -0.9 * clamp(st.dead * 2.2, 0, 1) : act ? (u < 0.4 ? -0.36 * clamp(u * 3.5, 0, 1) : 0.3 * (1 - (u - 0.4))) : clamp((st.vy || 0) * 0.05, -0.16, 0.3) + (st.ground ? Math.sin(F.seed + (F.t = (F.t || F.seed) + h) * 2.6) * 0.03 : (F.t += h, 0));
   const k = 150 / Math.sqrt(F.scale), c = 7.5 / Math.sqrt(F.scale); F.sqv += ((want - F.sq) * k - F.sqv * c) * h; F.sq = clamp(F.sq + F.sqv * h, -0.93, 0.6); if (st.ground && !F.gr) { F.sqv -= 2.2; F.shake = 1; } F.gr = !!st.ground; F.shake = Math.max(damp(F.shake, 0, 2.2, h), Math.min(1, Math.abs(F.sqv) * 0.12), st.stagger || 0);
   const sp = Math.min(0.32, (st.speed || 0) * 0.035), a = F.root.rotation.y, wx = Math.sin(a) * sp * (st.fwd || 1), wz = Math.cos(a) * sp * (st.fwd || 1); F.lv[0] += ((wx - F.lean[0]) * 60 - F.lv[0] * 5) * h; F.lv[1] += ((wz - F.lean[1]) * 60 - F.lv[1] * 5) * h; F.lean[0] += F.lv[0] * h; F.lean[1] += F.lv[1] * h;
 }

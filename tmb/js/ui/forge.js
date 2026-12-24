@@ -152,7 +152,7 @@ export function init() {
 function remove() { mark(); page.marks = page.marks.filter((m) => m !== sel); sel = null; el.del.disabled = true; changed(); }
 /** Open the book. { page } to edit one, { lesson: "fire" | "free" } from story.js. */
 export function open(o) { o = o || {}; if (!root || !H.hero) return; if (airOn) closeAir(); if (document.pointerLockElement) document.exitPointerLock(); lesson = o.lesson || null; shown = true; S.ui = true; root.hidden = false; const p = lesson ? Object.assign(fresh(), { name: lesson === "fire" ? "Fireball" : "My own" }) : o.page || (page && H.hero.pages.find((q) => q.id === page.id)) || H.hero.pages[0] || fresh(); load(p); setTool(save.settings.stamp ? "stamp" : "draw"); setSide(lesson || !H.hero.pages.length ? "signs" : "pages"); if (!raf) raf = requestAnimationFrame(frame); }
-export function close() { if (!shown) return; if (page) { flush(); store(); } shown = false; S.ui = false; root.hidden = true; lesson = null; ink = null; drag = null; emit("forgeClosed"); }
+export function close() { if (airOn) return closeAir(); if (!shown) return; if (page) { flush(); store(); } shown = false; S.ui = false; root.hidden = true; lesson = null; ink = null; drag = null; emit("forgeClosed"); }
 
 /* ---------------------------------------------------------------
    The air

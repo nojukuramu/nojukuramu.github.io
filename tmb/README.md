@@ -31,7 +31,7 @@ No classes. Six tempers on a wheel ([`js/items.js`](js/items.js)): neighbours wo
 you further the more you upgrade it. Dying drops what you wear and carry where you fell.
 
 Movement is Hacks': slides, wall jumps, wall rides, climbs, mantles, and the held charge that launches you off
-whatever you stand on. A cloak drifts; at +5, inscribed with air, or cut by Vantry, it opens into wings that fly by elytra rules. A tether, for the off hand, pulls you to what it bites and costs mana and breath.
+whatever you stand on. A cloak drifts; at +5, inscribed with air, or cut by Vantry, it opens into wings that fly by elytra rules. A dash (F, or its button) is a short step any way you like, once on the ground and once in the air, for a little mana; what would have hit you during it does not, gives the mana back, and leaves a gap for your next blow. A tether, for the off hand, pulls you to what it bites and costs mana and breath.
 
 Every key can be changed (Settings, Keys), a pad's buttons too, and on a phone every button and every piece of the hud can be moved, sized or hidden (small, large or left-handed to start from). Whatever you are holding, the prompts are drawn for it ([`js/ui/prompts.js`](js/ui/prompts.js)).
 
@@ -84,6 +84,9 @@ browsers and steps aside; after that only your name, look, position and magic pa
 ```
 node tools/validate.js           # magic, movement, balance, the continent; --shell rewrites sw.js's file list
 node tools/e2e.js                # the game in Chromium
+node tools/cuts.mjs              # every movement of a person cut short by every other: does a limb jump?
+node tools/flinch.mjs            # the same for beasts and monsters, and tools/manners.mjs for townspeople
+node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
 node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
 node tools/walk-check.mjs         # every gate to every shop, on foot; shack-check.mjs for the shacks
 node tools/riddles.mjs            # every kind of sealed thing dealt and solved, and where they stand

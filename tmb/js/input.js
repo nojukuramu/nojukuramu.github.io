@@ -6,9 +6,9 @@
  * pressed rather than held go out on the bus as "action", so the menus, a phone and a gamepad all say the same words. */
 import { S, emit, on } from "./state.js"; import { save } from "./save.js"; import { ACTIONS } from "./controls.js"; import { B } from "./movement.js"; import { hero } from "./hero.js"; import { hand } from "./device.js"; import { clamp } from "./util.js";
 
-const HELD = new Set(["forward", "back", "left", "right", "jump", "crouch", "sprint", "autorun", "fire", "aim", "hook"]);
+const HELD = new Set(["forward", "back", "left", "right", "jump", "crouch", "sprint", "autorun", "fire", "aim", "hook", "dash"]);
 const down = new Set(), edges = new Set(), pad = { held: new Set(), fwd: 0, side: 0, was: [] };
-let capture = null, wheelQ = [], wheelNow = null, wheelGap = false, autoRun = false, cut = false, lastRun = false, lastSlide = false;
+let capture = null, wheelQ = [], wheelNow = null, wheelGap = false, autoRun = false, cut = false, lastRun = false, lastSlide = false, dropped = false;
 export const touchState = { fwd: 0, side: 0, held: new Set(), run: false, autorun: false };
 export const usedTouch = () => touching; let touching = false; export const setTouching = (v) => { touching = v; };
 const actionsFor = (code) => { const o = [], b = save.settings.binds; for (const a of ACTIONS) if (b[a.id] && (b[a.id][0] === code || b[a.id][1] === code)) o.push(a.id); return o; };
@@ -26,19 +26,20 @@ function press(code) { if (down.has(code)) return; down.add(code); for (const a 
 function release(code) { down.delete(code); }
 export function touchPress(id) { if (id === "menu") return emit("action", "menu"); if (HELD.has(id)) touchState.held.add(id); begin(id); }
 export function touchRelease(id) { touchState.held.delete(id); }
-export function letGo() { down.clear(); edges.clear(); touchState.held.clear(); touchState.fwd = touchState.side = 0; touchState.run = false; wheelQ = []; wheelNow = null; pad.held.clear(); }
+/** Everything, at once: the window went away, or a page came up. Said in the next command, for this is not the same as letting go of a string. */
+export function letGo() { dropped = true; wheelGap = false; down.clear(); edges.clear(); touchState.held.clear(); touchState.fwd = touchState.side = 0; touchState.run = false; wheelQ = []; wheelNow = null; pad.held.clear(); }
 
 /** The command for one tick. */
 export function buildCmd() {
-  if (!playing()) { edges.clear(); lastRun = false; return { fwd: 0, side: 0, buttons: 0 }; }
+  if (!playing()) { edges.clear(); lastRun = false; return { fwd: 0, side: 0, buttons: 0, drop: true }; }
   if (wheelGap) { wheelNow = null; wheelGap = false; } else if (wheelNow) { wheelNow = null; wheelGap = true; } else if (wheelQ.length) wheelNow = wheelQ.shift();
   if (edges.has("autorun")) autoRun = !autoRun; else if (autoRun && (edges.has("forward") || edges.has("back"))) autoRun = false; if (touchState.autorun) { autoRun = true; touchState.autorun = false; }
   const fwd = autoRun ? 1 : clamp((held("forward") ? 1 : 0) - (held("back") ? 1 : 0) + touchState.fwd + pad.fwd, -1, 1), side = clamp((held("right") ? 1 : 0) - (held("left") ? 1 : 0) + touchState.side + pad.side, -1, 1), moving = Math.hypot(fwd, side) > 0.3;
   // asking to run stands you up; a crouch pressed at a run is a slide and stays one
   const run = moving && (held("sprint") || touchState.run || autoRun || save.settings.autoSprint), sliding = !!(S.me && S.me.sliding); if (!held("crouch")) cut = false; if (edges.has("crouch")) cut = false; else if (run && (edges.has("sprint") || !lastRun || (lastSlide && !sliding))) cut = true; lastRun = run; lastSlide = sliding;
   const bow = !!hero && hero.eq.weapon && hero.eq.weapon.k === "bow", aim = held("aim"); S.aiming = aim && !!bow; let b = 0;
-  if (held("jump")) b |= B.JUMP; if (held("crouch") && !cut) b |= B.CROUCH; if (run || held("sprint")) b |= B.SPRINT; if (held("fire")) b |= B.FIRE; if (aim && !bow) b |= B.LUNGE; if (held("hook")) b |= B.HOOK;
-  edges.clear(); return { fwd, side, buttons: b };
+  if (held("jump")) b |= B.JUMP; if (held("crouch") && !cut) b |= B.CROUCH; if (run || held("sprint")) b |= B.SPRINT; if (held("fire")) b |= B.FIRE; if (aim && !bow) b |= B.LUNGE; if (held("hook")) b |= B.HOOK; if (held("dash")) b |= B.DASH;
+  edges.clear(); const drop = dropped; dropped = false; return { fwd, side, buttons: b, drop };
 }
 
 /* ---------------- looking ---------------- */
@@ -82,4 +83,4 @@ export function rumble(heavy, light, ms) {
   try { if (g && g.vibrationActuator.playEffect) g.vibrationActuator.playEffect("dual-rumble", { duration: ms, strongMagnitude: Math.min(1, heavy * k), weakMagnitude: Math.min(1, light * k) }).catch(() => {}); else if (thumbs && navigator.vibrate) navigator.vibrate(Math.round(ms * k * Math.max(0.25, heavy, light * 0.6) * 0.45)); } catch (e) { /* a pad that will not */ }
 }
 on("hurt", (b, v, kind, from, info) => { if (b === S.me && !(info && info.tick)) { const q = Math.min(1, v / b.maxHp * 4); rumble(0.35 + q * 0.65, 0.5, 90 + q * 170); } }); on("hitSome", (n, sw) => rumble(sw > 1.6 ? 0.8 : 0.35, 0.5, sw > 1.6 ? 110 : 55)); on("warded", () => rumble(0.2, 0.8, 70));
-on("move", (e, b) => { if (b !== S.me) return; if (e === "land" && b.landSpeed > 7) rumble(Math.min(1, b.landSpeed * 0.04), 0.2, 80); else if (e === "lunge") rumble(0.6, 0.9, 130); else if (e === "crash") rumble(1, 0.6, 220); else if (e === "wings") rumble(0.3, 0.6, 160); });
+on("move", (e, b) => { if (b !== S.me) return; if (e === "land" && b.landSpeed > 7) rumble(Math.min(1, b.landSpeed * 0.04), 0.2, 80); else if (e === "step") rumble(0.25, 0.5, 60); else if (e === "lunge") rumble(0.6, 0.9, 130); else if (e === "crash") rumble(1, 0.6, 220); else if (e === "wings") rumble(0.3, 0.6, 160); });

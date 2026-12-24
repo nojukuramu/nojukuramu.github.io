@@ -49,6 +49,30 @@ async function open(browser, base, bport, name) {
 }
 const until = (page, fn, arg, t) => page.waitForFunction(fn, arg, { timeout: t || 15000, polling: 150 }).then(() => true, () => false);
 
+/** What a friend does looks the same from outside: over the wire first, then by hand, a frame at a time, with the news late, twice, out of order and missing. */
+async function moves(a, b) {
+  const seen = (fn, t) => until(a, fn, null, t || 12000), put = (f) => b.evaluate(f);
+  await a.evaluate(() => { window.BO = () => [...window.TMB_DEBUG.S.friends.values()][0]; }); await b.evaluate(() => { const S = window.TMB_DEBUG.S; S.noWild = true; S.me.immortal = true; window.KEEP = {}; window.KEEPING = setInterval(() => Object.assign(S.me, window.KEEP), 5); });
+  await put(() => { window.TMB_DEBUG.S.me.act = { k: "slashR", t: 0, time: 3, hit: true }; }); check("a friend's cut is seen", await seen(() => BO().act && BO().act.k === "slashR")); await a.evaluate(() => { window.ONE = BO().act; });
+  await put(() => { window.TMB_DEBUG.S.me.act = { k: "slashR", t: 0, time: 3, hit: true }; }); check("the same cut again is another cut, from its beginning", await seen(() => BO().act && BO().act !== window.ONE && BO().act.k === "slashR"));
+  await put(() => { window.TMB_DEBUG.S.me.act = null; KEEP.stagger = 0.9; KEEP.over = { k: "drink", t: 0.3, time: 4 }; }); check("a cut given up is given up, a blow is felt, and a drink is drunk", await seen(() => !BO().act && BO().stagger > 0.3 && BO().over && BO().over.k === "drink")); await put(() => { KEEP = {}; window.TMB_DEBUG.S.me.over = null; clearInterval(window.KEEPING); });
+  await put(() => { const m = window.TMB_DEBUG.S.me; m.x += 6; m.z += 3; m.y += 0.6; m.vx = m.vz = 0; }); const jumped = await seen(() => { const f = BO(); return Math.hypot(f.n.x - f.x, f.n.z - f.z) < 0.6 && f.jumps > 0; }); check("a friend put somewhere else is there, and does not slide there", jumped);
+  const r = await a.evaluate(() => {
+    const D = window.TMB_DEBUG.net.debug, f = BO(), S = window.TMB_DEBUG.S, turn = (p, q) => 2 * Math.acos(Math.min(1, Math.abs(p.reduce((t, v, i) => t + v * q[i], 0)))), read = () => f.fig.bones.slice(0, 17).map((q) => q.quaternion.toArray()); let was = null, most = 0, at = "", bad = 0, u = f.word + 1000; const worst = {}; let wet = 0; f.age = 0;
+    // going into the water is counted apart: pose.js winds the stroke by the clock times the speed, so a change of speed spins it, for you as for them
+    const base = (o) => Object.assign({ p: [f.x, f.y, f.z], v: [0, 0, 0], f: f.face, i: 0, g: 1, c: 0, a: 0, b: 0, h: 90, H: 100, m: 9, l: 3, w: 0, u: ++u, J: f.jumps }, o);
+    // what it looks like from here: near enough to be posed, wherever the camera is
+    const run = (o, n, say) => { for (let i = 0; i < n; i++) { if (o && i % 4 === 0) D.take(f, base(typeof o === "function" ? o(i / 60) : o)); S.cam.x = f.x + 4; S.cam.z = f.z; D.walkOn(f, 1 / 60); const now = read(); if (was) now.forEach((q, j) => { const t = turn(q, was[j]); if (!(t >= 0)) bad++; else if (/> swim$/.test(say)) wet = Math.max(wet, t); else { if (t > most) { most = t; at = say + " bone " + j; } if (t > 0.65) worst[say + " b" + j] = Math.max(worst[say + " b" + j] || 0, t); } }); was = now; } };
+    const go = { v: [0, 0, -5] }, kinds = { stand: {}, run: go, sidle: { v: [3, 0, 0] }, crouch: { g: 3 }, slide: { ...go, g: 5 }, ride: { ...go, g: 5, w: -1 }, charge: { c: 0.7 }, hang: { g: 256 }, climb: { g: 8 }, mantle: { g: 8 | 4096, M: 0.5 }, swim: { g: 16 }, cast: { g: 513 }, bow: { b: 0.8 }, hit: { q: [1, 1] }, drink: (t) => ({ o: ["drink", Math.min(1, t), 1, 3, 0] }), sit: { j: "sitGround" }, cut: (t) => ({ a: ["slashR", Math.min(1, t * 2), 0.5, 7] }), dead: { g: 1025 }, frozen: { g: 2049 } }, L = Object.keys(kinds);
+    run(kinds.stand, 60, "stand"); most = 0; let n = 0, last = "stand"; for (const x of L) for (const y of L) if (x !== y) { run(kinds[x], 16, last + " > " + x); last = y; run(kinds[y], 16, x + " > " + y); n++; }
+    const o = { most, wet, at, bad, n, worst: Object.entries(worst).sort((p, q) => q[1] - p[1]).slice(0, 12).map(([k, v]) => k + " " + v.toFixed(2)).join(", ") }; run(kinds.stand, 90, "stand");
+    // the same word twice, and an old one after a new one
+    D.take(f, base({ a: ["over", 0.2, 0.5, 40] })); const cut = f.act; D.take(f, base({ a: ["over", 0.22, 0.5, 40] })); o.twice = f.act === cut; const x = f.n.x; D.take(f, Object.assign(base({ p: [f.x + 2, f.y, f.z] }), { u: u - 50 })); o.late = f.n.x === x; for (let i = 0; i < 40; i++) D.walkOn(f, 1 / 60); D.take(f, base({ a: ["over", 0.95, 0.5, 40] })); o.over = !f.act; D.take(f, base({ a: ["over", 0.1, 0.5, 41] })); o.next = !!f.act;
+    // nothing said for a while, on the run: they slow down and stand
+    D.take(f, base(go)); for (let i = 0; i < 90; i++) D.walkOn(f, 1 / 60); o.still = Math.hypot(f.vx, f.vz); D.take(f, base({ a: ["nonsense", NaN, "x"], o: [{}, 1], q: ["a"], e: 7, y: [[], 2], k: [1], j: "__proto__", M: {}, J: "z", w: 1e9 })); D.walkOn(f, 1 / 60); o.sane = [f.x, f.y, f.z, f.stagger, f.ride].every(isFinite) && read().flat().every(isFinite); f.word = 0; return o;
+  });
+  check("one thing cut short by any other, " + r.n + " ways, and no limb jumps", Math.max(r.most, r.wet) < 0.8 && !r.bad, r.most.toFixed(3) + " rad, " + r.at + ", " + r.bad + " not numbers"); console.log("       the most a limb turned in a frame: " + r.most.toFixed(3) + " rad (" + r.at + ")" + ", going into water " + r.wet.toFixed(3) + (r.worst ? "; the worst of them: " + r.worst : "")); check("news heard twice, late or out of order changes nothing", r.twice && r.late && r.over && r.next, JSON.stringify(r)); check("with nothing heard they slow down and stand", r.still < 0.2, r.still); check("and nonsense is not believed", r.sane);
+}
 /** The host does the killing; what is checked is that the friend sees the same thing and is paid for it. */
 async function wilds(a, b) {
   const both = (f, x) => Promise.all([a.evaluate(f, x), b.evaluate(f, x)]), end = () => a.evaluate(() => { const S = TMB.S; for (const q of S.foes.slice()) if (!q.dead) { q.soak = (v) => v; q.asleep = q.immortal = false; q.hurt(1e9, "blow", S.me, { tick: true }); } });
@@ -75,6 +99,7 @@ async function wilds(a, b) {
     check("the code finds them", await B.page.evaluate((c) => window.TMB_DEBUG.net.join(c).then(() => true, (e) => e.message), code) === true);
     check("each sees the other, by name", (await until(A.page, () => [...window.TMB_DEBUG.S.friends.values()].some((f) => f.name === "Bo"))) && (await until(B.page, () => [...window.TMB_DEBUG.S.friends.values()].some((f) => f.name === "Ada"))));
     if (process.argv.includes("--wilds")) await wilds(A.page, B.page); else {
+    await moves(A.page, B.page);
     await A.page.evaluate(() => { const D = window.TMB_DEBUG, m = D.S.me; D.S.noWild = true; D.w = D.foes.spawn("wolf", m.x + 5, m.z + 5, 1); D.w.hurt(1, "blow", null); });
     check("a creature of the host's appears for the guest", await until(B.page, () => window.TMB_DEBUG.S.foes.some((f) => f.nid && f.foe === "wolf")));
     await B.page.evaluate(() => { const D = window.TMB_DEBUG, f = D.S.foes.find((q) => q.nid); f.hurt(8, "blow", D.S.me, {}); });

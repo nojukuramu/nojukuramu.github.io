@@ -26,7 +26,7 @@ const nearest = () => { let b = null, d = 30; for (const q of S.foes) { if (q.de
 export function toggleLock() { lockT = lockT ? null : S.aim.body && S.aim.body.kind === "foe" ? S.aim.body : nearest(); }
 /** A blow felt in the neck: pitch, yaw, and a breath of width. It springs back. */
 export function nudge(p, y, f) { const k = strength(); kick.vp += p * k; kick.vy += y * k; kick.f = Math.max(kick.f, (f || 0) * k); }
-on("move", (e, b) => { if (b !== S.me) return; if (e === "lunge") { kick.f = 9 * strength(); rig.wv = 9; } else if (e === "wings") { kick.f = 12 * strength(); rig.wv = 6; } else if (e === "land" && b.landSpeed > 6) nudge(-Math.min(1.1, b.landSpeed * 0.055), 0, 0); });
+on("move", (e, b) => { if (b !== S.me) return; if (e === "lunge") { kick.f = 9 * strength(); rig.wv = 9; } else if (e === "step") { kick.f = 3.5 * strength(); rig.wv = 3.5; } else if (e === "roll") nudge(-0.5, 0, 0); else if (e === "wings") { kick.f = 12 * strength(); rig.wv = 6; } else if (e === "land" && b.landSpeed > 6) nudge(-Math.min(1.1, b.landSpeed * 0.055), 0, 0); });
 
 on("move", (e, b) => { if (b === S.me && e === "land") rig.dv -= clamp((b.landSpeed || 0) * 0.13, 0, 2.6); });
 on("vista", () => { if (strength() > 0.2 && !lockT && !S.ui) rig.vista = 5; });
