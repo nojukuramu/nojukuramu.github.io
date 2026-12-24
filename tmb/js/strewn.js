@@ -4,12 +4,12 @@
  * is asked what could have happened there (water, a cliff, a road, a wood, the railway), and the best told of them stands. A place
  * with a history of its own, a ruin or a camp, may have one more beside it. About one square in nine has a long one instead:
  * three scenes on one string. Which scene it is depends on how often you have emptied it, so a square refills with another story. */
-import * as geo from "./world/geo.js"; import * as streams from "./world/streams.js"; import * as rail from "./world/railroute.js"; import { SCENES, TRAILS } from "./scenes.js"; import { mulberry, hash2, hashStr, TAU } from "./util.js";
+import * as geo from "./world/geo.js"; import * as streams from "./world/streams.js"; import * as rail from "./world/railroute.js"; import { SCENES, TRAILS } from "./scenes.js"; import { knotNear } from "./knots.js"; import { mulberry, hash2, hashStr, TAU } from "./util.js";
 
 export const SQUARE = 190; const KINDS = Object.keys(SCENES), LONG = Object.keys(TRAILS), RING = Array.from({ length: 8 }, (_, i) => [Math.sin(i * TAU / 8), Math.cos(i * TAU / 8), i * TAU / 8]);
 const PAD = { tree: 475, city: 1.55, town: 1.35, village: 1.3, nest: 1.25, abandoned: 1.05 };
 /** Not in anybody's yard, not on the road, not in a brook, not on the line. */
-export function free(x, z, r, own) { if (geo.roadDist(x, z) < 4.6 + r * 0.6 || streams.streamDist(x, z) < 2.6 + r || rail.railDist(x, z) < 4.5 + r) return false; for (const p of geo.nearPlaces(x, z)) { if (p === own) continue; const q = PAD[p.t], lim = q > 9 ? q : p.r * (q || 1.1) + 5; if (Math.hypot(p.x - x, p.z - z) < lim + r) return false; } return geo.ravine(x, z) < 1; }
+export function free(x, z, r, own) { if (geo.roadDist(x, z) < 4.6 + r * 0.6 || streams.streamDist(x, z) < 2.6 + r || rail.railDist(x, z) < 4.5 + r) return false; for (const p of geo.nearPlaces(x, z)) { if (p === own) continue; const q = PAD[p.t], lim = q > 9 ? q : p.r * (q || 1.1) + 5; if (Math.hypot(p.x - x, p.z - z) < lim + r) return false; } return geo.ravine(x, z) < 1 && !knotNear(x, z, 20 + r); }
 /** What a spot is like, in the words scenes.js uses. Null if nobody would stop there. */
 export function lie(x, z) {
   const H = geo.height, h = H(x, z); if (h < 0.5) return null; const hx = H(x + 1.5, z) - H(x - 1.5, z), hz = H(x, z + 1.5) - H(x, z - 1.5), slope = Math.hypot(hx, hz) / 3; if (slope > 0.42) return null;

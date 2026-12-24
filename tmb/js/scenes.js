@@ -155,7 +155,7 @@ function for2(g, i) { const s = i ? 1 : -1; if (i > 1) return; g.tube([[s * 0.06
    Putting one up
    --------------------------------------------------------------- */
 /** The kit a scene is built with, standing at (x, z) and turned by a, on the ground as `H` says it is. */
-function kit(S, x, z, a, rnd, c, H) {
+export function kit(S, x, z, a, rnd, c, H) {
   const at = (u, v) => [x + u * Math.cos(a) + v * Math.sin(a), z - u * Math.sin(a) + v * Math.cos(a)];
   const K = { S, rnd, c, p: { x, z, a }, w: 1, d: 1, h: 2, y0: 0, o: {}, lu: 0, lv: 0, gy: 0, H: (u, v) => { const [X, Z] = at(u, v); return H(X, Z); } };
   K.G = K.P = (u, v, t, y) => { const [X, Z] = at(u, v); K.lu = u; K.lv = v; K.gy = H(X, Z) + (y || 0); S.go(X, Z, a + (t || 0), K.gy); return S.g.on(0).set(0); }; K.y0 = H(x, z); return K;

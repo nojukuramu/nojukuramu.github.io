@@ -14,6 +14,7 @@ Branch only: none of this round has been merged, and the whole game has not had 
 
 - **Shacks** (`world/shacks.js`, `world/shackyard.js`): 56 rooms, 56 outlines and yards; `tools/shack-check.mjs` walks into every one.
 - **Story chests** (`strewn.js` where, `scenes.js` what, `caches.js` opening): 54 scenes and 4 long trails, 92% of land squares; `tools/caches.mjs`.
+- **Puzzles** (`riddles.js` logic, `knots.js` where, `puzzles.js` shown): 19 kinds, about 1,040 on the map, saved in `hero.knots`; `tools/riddles.mjs`.
 
 ## Partly done
 - **Monsters**: every kind has a sculpted body, group fighting, bosses with phases. The builder was stopped while doing

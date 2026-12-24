@@ -54,6 +54,7 @@ of them parts of longer ones.
 - **Gathering and making**: fifty-three materials, each with somewhere it comes from and something it is for. Pot, anvil, needle and inkwell.
 - **The World Tree** has a way in under its roots. **Caer Nod** is a castle, and it is up there somewhere.
 - **Shacks** at the ends of the land, fifty-six of them, and in most squares of the map **something somebody left behind**: a chest or a bag, and round it what happened, with no words. Some want digging up, cutting down or thawing out.
+- **Sealed things**, about a thousand, of nineteen kinds, and not a word of explanation on any of them ([`js/riddles.js`](js/riddles.js) thinks, [`js/puzzles.js`](js/puzzles.js) shows). Hand, blade, arrow or spell, all of them work. What you have opened, and what you left half done, is kept on this device.
 
 ## Two players
 
@@ -67,6 +68,7 @@ node tools/validate.js           # magic, movement, balance, the continent; --sh
 node tools/e2e.js                # the game in Chromium
 node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
 node tools/walk-check.mjs         # every gate to every shop, on foot; shack-check.mjs for the shacks
+node tools/riddles.mjs            # every kind of sealed thing dealt and solved, and where they stand
 node tools/caches.mjs build      # where things were left, and that each scene can be built
 ```
 
