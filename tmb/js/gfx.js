@@ -16,7 +16,7 @@ import { clamp } from "./util.js";
 /* id, label, choices [value, label], and the value in each preset: Potato, Low, Medium, High, Ultra */
 export const DIALS = [
   { id: "steady", label: "Steady frame rate", kind: "flag", at: [1, 1, 1, 0, 0] },
-  { id: "scale", label: "Render scale", kind: "range", min: 0.35, max: 2, step: 0.05, at: [0.5, 0.75, 1, 1, 1.25] },
+  { id: "scale", label: "Render scale", kind: "range", min: 0.35, max: 2, step: 0.05, at: [0.6, 0.85, 1, 1, 1.25] },
   { id: "view", label: "View distance", kind: "pick", opts: [[0, "Near"], [1, "Short"], [2, "Medium"], [3, "Far"], [4, "To the sea"]], at: [0, 1, 2, 3, 4] },
   { id: "detail", label: "Near detail", kind: "pick", opts: [[2, "Low"], [3, "Medium"], [4, "High"], [5, "Highest"]], at: [2, 2, 3, 3, 4] },
   { id: "shadow", label: "Shadows", kind: "pick", opts: [[0, "Off"], [1024, "Low"], [2048, "Medium"], [3072, "High"], [4096, "Highest"]], at: [0, 1024, 2048, 2048, 4096] },
@@ -182,7 +182,7 @@ function makePost() {
       return c; }
     vec3 dab(vec2 u) { return min(texture2D(t, u).rgb, vec3(6.0)); }
     void main() { vec2 q = vUv - 0.5; float e = dot(q, q); vec3 c = look(vUv); if (warp > 0.001) { vec2 o = q * e * warp; c = vec3(texture2D(t, vUv - o).r, c.g, texture2D(t, vUv + o).b); }
-      ${Q.nook ? "{ float k = texture2D(ao, vUv).r; c *= mix(mix(vec3(0.34, 0.28, 0.42), vec3(1.0), k), vec3(1.0), smoothstep(1.2, 2.4, max(c.r, max(c.g, c.b)))); }" : ""}
+      ${Q.nook ? "{ float k = mix(1.0, texture2D(ao, vUv).r, clamp(texture2D(t, vUv).a, 0.0, 1.0)); c *= mix(mix(vec3(0.34, 0.28, 0.42), vec3(1.0), k), vec3(1.0), smoothstep(1.2, 2.4, max(c.r, max(c.g, c.b)))); }" : ""}
       ${Q.brush ? `{ // a painter's brush: of the four corners round this point take the calmest, and lay its colour down flat
         vec3 bc = c; float bv = 1e9; for (int k = 0; k < 4; k++) { vec2 s = vec2(k < 2 ? -1.0 : 1.0, mod(float(k), 2.0) < 0.5 ? -1.0 : 1.0) * px * ${Q.brush > 1 ? "1.9" : "1.15"}; vec3 m = vec3(0.0), q2 = vec3(0.0); for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec3 d = dab(vUv + s * vec2(float(i), float(j))); m += d; q2 += d * d; } m /= 9.0; vec3 v = q2 / 9.0 - m * m; float w = (v.r + v.g + v.b) / (0.02 + dot(m, m)); if (w < bv) { bv = w; bc = m; } } c = mix(c, bc, ${Q.brush > 1 ? "0.95" : "0.7"} * smoothstep(3.0, 11.0, far1(vUv))); } /* not across a face: its features are smaller than the brush */` : ""}
       ${Q.edges ? `{ // ink where one thing stands in front of another, or a surface turns sharply

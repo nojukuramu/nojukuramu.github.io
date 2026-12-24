@@ -20,8 +20,8 @@ export const U = {
   noise: val(null), gradeA: val(new THREE.Vector4(1, 1, 1, 0)), gradeB: val(new THREE.Vector4(0, 0, 0, 0))
 };
 /* Two hundred and fifty-six by as many random numbers. Every surface asks for noise half a dozen times a pixel, and one look in here
-   is a good deal less work than making it up on the spot, on a phone above all. */
-{ const n = 256, d = new Uint8Array(n * n); let s = 90210; for (let i = 0; i < d.length; i++) { s = Math.imul(s ^ s >>> 15, 1 | s) + 0x6D2B79F5 | 0; d[i] = (s ^ s >>> 14) >>> 24; } const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.noise.value = t; }
+   is a good deal less work than making it up on the spot, on a phone above all. They are h21's own numbers, whose spread every threshold in the ground was tuned to. */
+{ const n = 256, d = new Uint8Array(n * n); const fr = (v) => v - Math.floor(v); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let x = fr(i * 123.34), y = fr(j * 456.21); const q = x * (x + 45.32) + y * (y + 45.32); x += q; y += q; d[j * n + i] = Math.round(fr(x * y) * 255); } const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.noise.value = t; }
 /** simple: the short way of painting, for machines that have to count. gfx.js sets it from the settings. */
 export const TUNE = { simple: false }; export function retune(simple) { if (TUNE.simple === simple) return; TUNE.simple = simple; for (const m of made) m.needsUpdate = true; }
 
@@ -136,7 +136,7 @@ const patch = (o) => (sh) => {
       float gl = vAux.x > 1.0 ? (vAux.x - 1.0) * smoothstep(0.25, 0.7, uNight) : vAux.x; outgoingLight += diffuseColor.rgb * gl * 2.2;
       outgoingLight = mix(outgoingLight, uTint.rgb, uTint.a);
       outgoingLight = air(outgoingLight, vWorld - cameraPosition);
-      #include <opaque_fragment>`);
+      #include <opaque_fragment>${o.lawn ? "\n gl_FragColor.a = 0.2; // tells the last pass to leave the soft corners off the blades" : ""}`);
 };
 export const NOISE_GLSL = `
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
