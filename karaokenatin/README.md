@@ -40,6 +40,12 @@ Room connections are the part that actually breaks in the wild, so redundancy is
 - **Two brokers, not one.** The host registers on *all* of them simultaneously; a guest asks
   the one that last worked and brings in the other if it is silent for 2.5 seconds, with the
   same offer. Either can be down without the room noticing.
+- **Local first, then the internet.** Every join has two stages. The first uses no STUN and no
+  relay, so it can only be the two devices talking directly on the same Wi-Fi. If that has not
+  opened three seconds after the host answers, the second stage brings in both. The phone's
+  badge says which one it got in by. The broker still makes the introduction in both, because
+  a web page cannot find another device on the network by itself: joining needs the internet
+  for a moment even when nothing after it does.
 - **STUN + TURN.** Several STUN servers, plus the TURN relays PeerJS ships as its defaults, so
   links still form behind symmetric NAT (most mobile data), where plain peer-to-peer fails.
   `window.KN_ICE` swaps in your own. If the host answers and still no path forms, the badge

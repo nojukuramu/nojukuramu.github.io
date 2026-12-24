@@ -67,12 +67,18 @@
     ]
   };
 
+  /* Stage one of every join: the same settings with nobody to ask. With no STUN
+   * and no relay the only addresses on offer are the devices' own, so either
+   * the two reach each other directly or it fails, and fails fast. */
+  var ICE_LOCAL = Object.assign({}, ICE, { iceServers: [] });
+
   var HEARTBEAT_MS = 5000;        // broker keep-alive + data-channel ping
   var SILENCE_MS = 20000;         // no traffic for this long => assume dead
   var PROBE_MS = 2500;            // a wake-up probe waits this long for a pong
   var ICE_GRACE_MS = 8000;        // "disconnected" often heals; give it a moment
   var OFFER_TIMEOUT_MS = 12000;   // per-attempt ceiling for reaching the host
   var ANSWER_OPEN_MS = 15000;     // answer accepted; a relayed path is slow to form
+  var LOCAL_OPEN_MS = 3000;       // same, for the local stage: a LAN is quick or it is not there
   var ICE_HOST_GRACE_MS = 300;    // host candidates only: wait this long for more
   var ICE_GATHER_MAX_MS = 1200;   // ceiling on holding a description back at all
   var SPREAD_MS = 2500;           // no answer by now => ask the next broker too
@@ -414,7 +420,7 @@
    */
   function Link(opts) {
     var self = emitter({});
-    var pc = new RTCPeerConnection(ICE);
+    var pc = new RTCPeerConnection(opts.local ? ICE_LOCAL : ICE);
     var dc = null;
     var pending = [];      // ICE candidates received before setRemoteDescription
     var remoteSet = false;
@@ -733,6 +739,7 @@
 
         var link = Link({
           initiator: false,
+          local: !!p.local,      // the guest says which stage it is on
           connectionId: cid,
           remote: msg.src,
           onCandidate: function (c) {
@@ -751,6 +758,7 @@
         var reply = function (r) {
           r.broker.send("ANSWER", r.dst, {
             sdp: link.description(),
+            offer: key,          // which offer this answers; the guest may have moved on
             connectionId: cid,
             type: "data"
           });
@@ -853,6 +861,12 @@
    * Asks for the host on the broker that last worked, brings in the others if
    * that one is slow, then keeps the link alive.
    *
+   * Each attempt has two stages. Local first: no STUN, no relay, just the two
+   * devices on the same Wi-Fi. If that does not open within a few seconds, the
+   * same attempt starts over with the internet's help, on the broker socket it
+   * already has. (The broker makes the introduction in both stages: a web page
+   * has no way to find another device on the network by itself.)
+   *
    * Exactly one attempt is ever in flight. That is the whole design: the old
    * shape here started a fresh attempt on every wake-up without cancelling the
    * one already scheduled, so a phone picked up twice was suddenly racing two
@@ -878,6 +892,7 @@
 
     self.code = normalizeCode(code);
     self.state = "connecting";
+    self.stage = "local";    // "local" | "internet": which stage we are on, or got in by
 
     function setState(s, detail) {
       self.state = s;
@@ -921,12 +936,14 @@
         routes: [],          // one per broker asked so far
         via: null,           // the route that brought the answer
         link: null,
+        stage: "local",
         offered: false,      // our description is ready to send
         connected: false,
         timer: null,
         spread: null
       };
       att = a;
+      self.stage = a.stage;
       setState(blocked >= BLOCKED_AFTER ? "blocked" : "connecting",
                BROKERS[a.first % BROKERS.length].host);
       armTimeout(a);
@@ -978,12 +995,20 @@
         if (msg.type === "ANSWER" && a.link) {
           // Asked through two brokers, answered through two. The first counts.
           if (a.via) return;
+          // An answer to the local stage, arriving after we gave up on it.
+          if (p.offer && p.offer !== offerKey(a.link.description())) return;
+          var l = a.link;
           a.via = r;
           clearTimeout(a.spread);
           a.routes.forEach(function (x) { clearTimeout(x.soft); });
-          armTimeout(a, ANSWER_OPEN_MS);
-          a.link.acceptAnswer(p.sdp).catch(function () {
-            if (a.gen === gen) fail("answer-rejected");
+          if (a.stage === "local") {
+            clearTimeout(a.timer);
+            a.timer = setTimeout(function () { goInternet(a); }, LOCAL_OPEN_MS);
+          } else {
+            armTimeout(a, ANSWER_OPEN_MS);
+          }
+          l.acceptAnswer(p.sdp).catch(function () {
+            if (a.gen === gen && a.link === l) fail("answer-rejected");
           });
         } else if (msg.type === "CANDIDATE" && a.link) {
           if (p.candidate) a.link.addCandidate(p.candidate);
@@ -996,9 +1021,25 @@
       });
     }
 
+    /** Stage two. The host answered, so it is there; only the path is missing. */
+    function goInternet(a) {
+      if (a.gen !== gen || a.connected || a.stage !== "local") return;
+      var old = a.link;
+      a.stage = self.stage = "internet";
+      a.link = null;           // first, so the old link's close is nobody's news
+      a.via = null;
+      a.offered = false;
+      a.routes.forEach(function (r) { r.asked = false; });
+      if (old) old.destroy("retry");
+      setState(blocked >= BLOCKED_AFTER ? "blocked" : "connecting", "");
+      armTimeout(a);
+      buildLink(a);
+    }
+
     function buildLink(a) {
       var l = Link({
         initiator: true,
+        local: a.stage === "local",
         connectionId: connectionId,
         remote: target,
         onCandidate: function (c) {
@@ -1034,6 +1075,7 @@
         if (a.gen !== gen || a.link !== l) return;
         a.link = null;
         if (stopped) return;
+        if (!a.connected && a.stage === "local") { goInternet(a); return; }
         if (a.connected) self.emit("closed", reason);
         // A link that was up and dropped usually comes straight back; a link
         // that never opened has something to work around, so it waits.
@@ -1042,11 +1084,16 @@
 
       l.createOffer()
         .then(function () {
-          if (a.gen !== gen) return;
+          if (a.gen !== gen || a.link !== l) return;
+          // No address of our own to offer: nothing local to try.
+          if (a.stage === "local" && l.description().sdp.indexOf("a=candidate:") < 0) {
+            goInternet(a);
+            return;
+          }
           a.offered = true;
           a.routes.forEach(function (r) { if (r.broker.isOpen()) sendOffer(a, r); });
         })
-        .catch(function () { if (a.gen === gen) fail("offer-failed"); });
+        .catch(function () { if (a.gen === gen && a.link === l) fail("offer-failed"); });
     }
 
     function sendOffer(a, r) {
@@ -1055,6 +1102,7 @@
       // relay candidates that had not arrived when the first one left.
       r.asked = r.broker.send("OFFER", target, {
         sdp: a.link.description(),
+        local: a.stage === "local",
         connectionId: connectionId,
         type: "data",
         label: "kn",

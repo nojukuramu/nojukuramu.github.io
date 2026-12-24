@@ -7,6 +7,8 @@
  *   - the first broker accepts connections and then says nothing
  *   - a dropped link going to the dead broker instead of the one that worked
  *   - the same offer arriving through two brokers and breaking its own link
+ *   - a phone on the same Wi-Fi, which should need no server at all
+ *   - a local stage that fails, which must hand over to the internet by itself
  *   - no direct path at all, so everything has to go through a relay
  *   - no path whatsoever, which has to be said rather than spun on
  *   - a host socket that still reads "open" but delivers nothing
@@ -137,6 +139,33 @@ iceServers: [relay.iceServer]
     check("with no direct path the relay carries the room", await up(g, 15000), await g.evaluate(() => window.took) + "ms");
   }
 
+  async function stages() {
+    const near = await turn.start({ port: 0 }), far = await turn.start({ port: 0 });
+    const via = (t, only) => ({ iceServers: [t.iceServer], iceTransportPolicy: only ? "relay" : "all" });
+
+    let h = await page([at(A.port)], via(near)), g = await page([at(A.port)], via(near));
+    await hostRoom(h, "NEARRR");
+    await h.waitForFunction(() => window.h.onlineBrokers() === 1);
+    await joinRoom(g, "NEARRR");
+    let ok = await up(g, 10000);
+    let stage = await g.evaluate(() => window.g.stage);
+    check("on one network the link is local and no server is used",
+      ok && stage === "local" && near.stats.allocations === 0, stage + ", " + await g.evaluate(() => window.took) + "ms");
+
+    // This host has no local address to give, so stage one cannot succeed.
+    h = await page([at(A.port)], via(far, true)); g = await page([at(A.port)], via(far));
+    await hostRoom(h, "FARRRR");
+    await h.waitForFunction(() => window.h.onlineBrokers() === 1);
+    await joinRoom(g, "FARRRR");
+    ok = await up(g, 15000);
+    const s = await g.evaluate(() => ({ stage: window.g.stage, took: window.took, states: window.states }));
+    check("when local fails the internet takes over in the same attempt",
+      ok && s.stage === "internet" && s.took < 6000 && !s.states.includes("retrying"), JSON.stringify(s));
+    await g.evaluate(() => window.g.send({ n: 9 }));
+    check("and that link carries messages",
+      await h.waitForFunction(() => window.got.includes(9), null, { timeout: 3000 }).then(() => true, () => false));
+  }
+
   async function noPath() {
     const ice = { iceTransportPolicy: "relay", iceServers: [] };
     const h = await page([at(B.port)], ice), g = await page([at(B.port)], ice);
@@ -159,7 +188,7 @@ iceServers: [relay.iceServer]
     check("a host replaces a socket that stopped delivering", B.peers.get("kn-deafff").socket !== first, Date.now() - t + "ms");
   }
 
-  await Promise.all([deadBroker(), twoBrokers(), relayed(), noPath(), deafHost()]);
+  await Promise.all([deadBroker(), twoBrokers(), relayed(), stages(), noPath(), deafHost()]);
   await browser.close();
   process.exit(failures ? 1 : 0);
 }
