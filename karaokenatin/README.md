@@ -50,9 +50,6 @@ Room connections are the part that actually breaks in the wild, so redundancy is
   links still form behind symmetric NAT (most mobile data), where plain peer-to-peer fails.
   `window.KN_ICE` swaps in your own. If the host answers and still no path forms, the badge
   says to try the same Wi-Fi rather than reconnecting forever.
-- **Sockets that prove themselves.** A dead signalling socket can read `open` for minutes, and a
-  host on one cannot be found. Each socket posts itself a message every 25 seconds and is
-  replaced if it does not arrive.
 - **Heartbeats.** Every data channel pings; twenty seconds of silence is treated as death
   rather than waiting for a TCP timeout that may never come.
 - **Backoff with jitter** on every reconnect, so a flapping network does not turn into a
