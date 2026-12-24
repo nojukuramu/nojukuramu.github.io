@@ -11,7 +11,8 @@
  *   - a local stage that fails, which must hand over to the internet by itself
  *   - no direct path at all, so everything has to go through a relay
  *   - no path whatsoever, which has to be said rather than spun on
- *   - a host socket that still reads "open" but delivers nothing
+ *   - a host whose broker keeps hanging up on it
+ *   - a taken code on the only broker that is up
  *
  * The relay is routecast's stand-in TURN server, borrowed rather than copied.
  *
@@ -176,19 +177,25 @@ iceServers: [relay.iceServer]
     check("a network with no path is reported as blocked", said);
   }
 
-  async function deafHost() {
+  async function steadyHost() {
     const h = await page([at(B.port)]);
-    await hostRoom(h, "DEAFFF");
+    await hostRoom(h, "STEADY");
     await h.waitForFunction(() => window.h.onlineBrokers() === 1);
-    await h.waitForTimeout(8000);              // long enough for the first echo
-    const first = B.peers.get("kn-deafff").socket;
-    first.write = () => true;                  // open, and delivering nothing
-    const t = Date.now();
-    while (B.peers.get("kn-deafff").socket === first && Date.now() - t < 50000) await h.waitForTimeout(250);
-    check("a host replaces a socket that stopped delivering", B.peers.get("kn-deafff").socket !== first, Date.now() - t + "ms");
+    const first = B.peers.get("kn-steady").socket;
+    await h.waitForTimeout(32000);             // every periodic message, at least once
+    const now = B.peers.get("kn-steady");
+    check("an idle host keeps the one socket it opened", !!now && now.socket === first);
   }
 
-  await Promise.all([deadBroker(), twoBrokers(), relayed(), stages(), noPath(), deafHost()]);
+  async function takenCode() {
+    A.peers.set("kn-takenn", { socket: { write() {}, destroy() {}, end() {} }, token: "somebody-else" });
+    const h = await page([at(A.port), at(deadPort)]);
+    await h.evaluate(() => { window.h = KN.net.host("TAKENN", { on: { "code-taken": () => { window.taken = true; } } }); });
+    const told = await h.waitForFunction(() => window.taken, null, { timeout: 20000 }).then(() => true, () => false);
+    check("a taken code is given up even when the other broker is dead", told);
+  }
+
+  await Promise.all([deadBroker(), twoBrokers(), relayed(), stages(), noPath(), steadyHost(), takenCode()]);
   await browser.close();
   process.exit(failures ? 1 : 0);
 }

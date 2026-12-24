@@ -84,10 +84,8 @@
   var SPREAD_MS = 2500;           // no answer by now => ask the next broker too
   var YOUNG_MS = 4000;            // a wake-up leaves an attempt this fresh alone
   var BLOCKED_AFTER = 2;          // answered-but-never-opened attempts => say so
-  var SOCKET_OPEN_MS = 10000;     // a signalling socket gets this long to open
-  var ECHO_EVERY_MS = 25000;      // how often a socket proves it still delivers
-  var ECHO_WAIT_MS = 8000;        // ...and how long the proof may take
-  var SOCKET_STALE_MS = 40000;    // signalling socket idle this long => recycle
+  var SOCKET_OPEN_MS = 30000;     // a signalling socket gets this long to open; TVs are slow
+  var SOCKET_STALE_MS = 25000;    // signalling socket idle this long => recycle
   var TIMESKIP_MS = 8000;         // clock jump that means the machine slept
   var SOFT_REOFFERS = 3;          // re-asks on one broker before moving on
   var ID_TAKEN_ROUNDS = 3;        // sweeps before a host surrenders its code
@@ -232,9 +230,6 @@
     var lastActivity = 0;
     var idTaken = 0;
     var opening = null;
-    var echoAt = 0;          // when the unanswered echo was sent, or 0
-    var echoLast = 0;
-    var echoes = false;      // this broker has been seen to echo
 
     self.cfg = cfg;
     self.open = false;
@@ -251,29 +246,15 @@
       );
     }
 
-    /* Sending proves nothing: a socket whose network vanished swallows writes
-     * for minutes while still reading "open", and a host on one is a room
-     * nobody can find. The broker never answers HEARTBEAT, but it does deliver
-     * a message addressed to its own sender, so we post ourselves one. Only a
-     * broker that has echoed before is ever condemned for not echoing. */
+    /* HEARTBEAT is the only thing to send here. 0.peerjs.com hangs up on a
+     * socket that posts a message to its own id, so that cannot be used to
+     * find out whether this one still delivers. */
     function beat() {
       clearInterval(hb);
-      echoAt = 0;
-      echoLast = 0;
       hb = setInterval(function () {
-        if (!ws || ws.readyState !== 1) return;
-        var now = Date.now();
-        var late = echoAt ? now - echoAt : 0;
-        // Much later than the interval allows means we slept, not that it did.
-        if (echoes && late > ECHO_WAIT_MS && late < ECHO_WAIT_MS + HEARTBEAT_MS * 2) {
-          self.emit("down");
-          self.retryNow();
-          return;
-        }
-        ws.send(JSON.stringify({ type: "HEARTBEAT" }));
-        if (now - echoLast > ECHO_EVERY_MS) {
-          echoAt = echoLast = now;
-          ws.send(JSON.stringify({ type: "CANDIDATE", dst: self.id, payload: { echo: 1 } }));
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: "HEARTBEAT" }));
+          lastActivity = Date.now();
         }
       }, HEARTBEAT_MS);
     }
@@ -319,7 +300,6 @@
         lastActivity = Date.now();
         var msg;
         try { msg = JSON.parse(ev.data); } catch (e) { return; }
-        if (msg.payload && msg.payload.echo) { echoes = true; echoAt = 0; return; }
         switch (msg.type) {
           case "OPEN":
             clearTimeout(opening);
@@ -384,7 +364,7 @@
 
     /**
      * Called on every wake-up. A socket that has not carried a byte since
-     * before the nap (the echo keeps a live one fresh) is assumed dead however cheerful `readyState` looks —
+     * before the nap is assumed dead however cheerful `readyState` looks —
      * checking costs one WebSocket handshake, being wrong costs the room.
      */
     self.check = function () {
@@ -397,6 +377,7 @@
     self.send = function (type, dst, payload) {
       if (!ws || ws.readyState !== 1) return false;
       ws.send(JSON.stringify({ type: type, dst: dst, payload: payload }));
+      lastActivity = Date.now();
       return true;
     };
 
@@ -667,7 +648,6 @@
     var links = {};          // connectionId -> Link
     var banned = {};         // connectionId -> true; kicked, and staying out
     var brokers = [];
-    var takenRounds = {};    // broker host -> consecutive ID-TAKEN answers
     var surrendered = false;
     var stopped = false;
     var unwake = null;
@@ -681,7 +661,6 @@
       brokers.push(b);
 
       b.on("open", function () {
-        delete takenRounds[cfg.host];
         self.emit("broker", { host: cfg.host, up: true });
       });
       b.on("down", function () { self.emit("broker", { host: cfg.host, up: false }); });
@@ -691,10 +670,11 @@
         // which the server has not reaped yet. The broker keeps retrying with
         // the same token; only a clean sweep that survives several rounds
         // means someone else really is on this code.
-        takenRounds[cfg.host] = round;
         self.emit("broker", { host: cfg.host, up: false });
-        var sweep = BROKERS.every(function (c) {
-          return (takenRounds[c.host] || 0) >= ID_TAKEN_ROUNDS;
+        // A broker that is down has no vote: waiting for one left the host
+        // "connecting" for good.
+        var sweep = round >= ID_TAKEN_ROUNDS && brokers.every(function (x) {
+          return !x.isOpen();
         });
         if (sweep && !surrendered) {
           surrendered = true;

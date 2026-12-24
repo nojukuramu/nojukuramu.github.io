@@ -103,6 +103,8 @@ function start(port) {
         try { msg = JSON.parse(m.text); } catch (e) { continue; }
         if (msg.type === "HEARTBEAT") continue;
         if (!msg.dst) continue;
+        // The public broker hangs up on a socket that writes to itself.
+        if (msg.dst === id) { socket.end(); return; }
         const target = peers.get(msg.dst);
         const envelope = JSON.stringify({ type: msg.type, src: id, dst: msg.dst, payload: msg.payload });
         if (target) target.socket.write(frame(envelope));
