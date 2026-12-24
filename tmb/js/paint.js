@@ -109,14 +109,15 @@ const patch = (o) => (sh) => {
   if (cel) sh.fragmentShader = "#define CEL\n" + sh.fragmentShader; if (TUNE.simple) sh.fragmentShader = "#define SIMPLE\n" + sh.fragmentShader;
   sh.fragmentShader = sh.fragmentShader.replace("#include <fog_pars_fragment>", `${AIR}
     uniform vec2 uCloudy; ${o.foot ? "uniform highp sampler2D groundTex;" : ""} ${o.lawn ? "uniform float uLawnA; varying float vShade;" : ""}
-    varying vec3 vAux; ${o.leaf ? "varying vec2 vLuv;" : ""} ${o.pick ? "varying float vBark;" : ""} ${o.ground ? "varying vec4 vSplat; varying vec2 vSplat2;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime, uNight, uRain, uWet, uFade; uniform vec4 clip0, clip1, uTint;
+    varying vec3 vAux; ${o.leaf ? "varying vec2 vLuv;" : ""} ${o.pick ? "varying float vBark;" : ""} ${o.ground ? "varying vec4 vSplat; varying vec2 vSplat2;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime, uNight, uRain, uWet, uFade; uniform vec4 clip0, clip1, uTint; ${o.leaf && o.sway ? "uniform vec3 uMe;" : ""}
     ${NOISE_TEX} ${CLOUD_GLSL} ${SURF_GLSL}`)
     .replace("#include <clipping_planes_fragment>", `${o.clip ? `if (vWorld.x > clip${o.clip - 1}.x && vWorld.z > clip${o.clip - 1}.y && vWorld.x < clip${o.clip - 1}.z && vWorld.z < clip${o.clip - 1}.w) discard;` : ""}
       ${o.fade ? "if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;" : "" /* only where something does fade: a phone's card cannot throw hidden work away early in a shader with a discard in it, used or not */}`)
     .replace("#include <color_fragment>", `#include <color_fragment>
       float vAux2 = vAux.y; vec3 wn = normalize(vNormal * mat3(viewMatrix)) * (gl_FrontFacing ? 1.0 : -1.0), tp = ${o.local ? "vObj" : "vWorld"}, tdx = dFdx(tp), tdy = dFdy(tp);
       ${o.pick ? "if (vBark > 0.5) diffuseColor.rgb = vec3(0.13, 0.075, 0.045);" : ""}
-      ${o.leaf ? "if (vAux.z < -0.5) { vec4 lf = texture2D(leafTex, vLuv); if (lf.a < 0.42) discard; diffuseColor.rgb *= ratio(lf.rgb); } else" : ""} if (vAux.z > 0.5) diffuseColor.rgb *= lay(floor(vAux.z - 0.5), tp, tdx, tdy, ${o.local ? "normalize(cross(tdx, tdy))" : "wn"}, ${o.local ? "0.35" : "0.75"});
+      ${o.leaf ? `if (vAux.z < -0.5) { vec4 lf = texture2D(leafTex, vLuv); if (lf.a < 0.42) discard; ${o.sway ? `{ // nobody plays with a face full of leaves: those against the lens thin out, and those between it and you
+        vec3 ca = vWorld - cameraPosition, to = uMe + vec3(0.0, 1.2, 0.0) - cameraPosition; float L = length(to), u = dot(ca, to) / max(L, 0.01), off = length(ca - to * (u / max(L, 0.01))), clear = min(smoothstep(0.9, 3.0, length(ca)), L > 14.0 || u > L - 0.2 ? 1.0 : smoothstep(0.45, 1.7, off + max(0.0, u - L + 1.2) * 1.2)); if (clear < 0.99 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > clear * 0.93 + 0.07) discard; }` : ""} diffuseColor.rgb *= ratio(lf.rgb); } else` : ""} if (vAux.z > 0.5) diffuseColor.rgb *= lay(floor(vAux.z - 0.5), tp, tdx, tdy, ${o.local ? "normalize(cross(tdx, tdy))" : "wn"}, ${o.local ? "0.35" : "0.75"});
       ${o.foot ? `if (vAux.z > 0.5) { float la = vAux.z - 1.0; float wall = 1.0 - smoothstep(0.3, 0.6, abs(wn.y)); vec2 wu = vec2(vWorld.x * 0.8 + vWorld.z * 0.6, vWorld.z * 0.8 - vWorld.x * 0.6); float big = vn(wu * 0.21 + vWorld.y * 0.17), run = 0.5; diffuseColor.rgb *= 0.86 + 0.28 * big;
         #ifndef SIMPLE
         run = vn(vec2(dot(wu, vec2(1.0, 0.7)) * 1.9, vWorld.y * 0.22));

@@ -89,9 +89,28 @@ export function recognize(strokes, only) {
   return { k: t.k, id: t.id, score, next: rank[1] && rank[1][1].id, x: b.cx, y: b.cy, s: b.size / 2 };
 }
 
+/** One line with nothing to it: the shaft of an arrow, the bar of a wall. Never a mark by itself, always the start of one. */
+export function lone(strokes) { if (strokes.length !== 1) return false; const s = strokes[0], a = s[0], b = s[s.length - 1], d = dist(a, b); let off = 0; for (const p of s) off = Math.max(off, Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / (d || 1)); return d > strokeLen(s) * 0.86 && off < d * 0.14; }
+/**
+ * People draw a star and an arrow in one breath. Where do the marks begin and end? Every way of cutting the strokes, in the
+ * order they were made, is tried, and the one that reads best by the length of its ink is kept: [[stroke, ...], ...].
+ */
+export function split(strokes) {
+  const n = strokes.length; if (n < 2 || n > 9) return [strokes];
+  const L = strokes.map(strokeLen), all = L.reduce((a, b) => a + b, 0) || 1, best = [{ v: 0, g: [] }];
+  for (let j = 1; j <= n; j++) {
+    for (let i = Math.max(0, j - 5); i < j; i++) {
+      if (!best[i]) continue; const g = strokes.slice(i, j); if (lone(g)) continue;
+      const r = recognize(g), len = L.slice(i, j).reduce((a, b) => a + b, 0), v = best[i].v + (r ? r.score : 0.1) * len / all - (i ? 0.07 : 0);
+      if (!best[j] || v > best[j].v) best[j] = { v, g: [...best[i].g, g] };
+    }
+  }
+  return best[n] ? best[n].g : [strokes];
+}
+
 /** Is one stroke a ring? { x, y, r, q } with q its trueness 0..1, or null. `gap` tells how open an almost-ring is. */
 export function ringOf(stroke, minR) {
-  if (stroke.length < 8) return null;
+  if (stroke.length < 6) return null; // a quick finger leaves few points
   const p = resample([stroke]), b = bounds([p]);
   if (b.size / 2 < (minR || 0) || Math.min(b.w, b.h) < b.size * 0.62) return null;
   // the best centre is the middle of the box nudged to the mean: a hand slows down on one side

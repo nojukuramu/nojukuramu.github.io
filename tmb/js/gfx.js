@@ -15,7 +15,7 @@ import { clamp } from "./util.js";
 
 /* id, label, choices [value, label], and the value in each preset: Potato, Low, Medium, High, Ultra */
 export const DIALS = [
-  { id: "steady", label: "Steady frame rate", kind: "flag", at: [1, 1, 1, 0, 0] },
+  { id: "steady", label: "Steady frame rate", kind: "flag", at: [1, 1, 1, 1, 0] },
   { id: "scale", label: "Render scale", kind: "range", min: 0.35, max: 2, step: 0.05, at: [0.6, 0.85, 1, 1, 1.25] },
   { id: "view", label: "View distance", kind: "pick", opts: [[0, "Near"], [1, "Short"], [2, "Medium"], [3, "Far"], [4, "To the sea"]], at: [0, 1, 2, 3, 4] },
   { id: "detail", label: "Near detail", kind: "pick", opts: [[2, "Low"], [3, "Medium"], [4, "High"], [5, "Highest"]], at: [2, 2, 3, 3, 4] },
@@ -40,6 +40,8 @@ export const DIALS = [
   { id: "clouds", label: "Clouds", kind: "pick", opts: [[0, "Off"], [1, "Plain"], [2, "Towering"], [3, "Mountains"]], at: [0, 1, 2, 2, 3] },
   { id: "fps", label: "Frame cap", kind: "pick", opts: [[30, "30"], [60, "60"], [120, "120"], [0, "None"]], at: [30, 60, 0, 0, 0] }
 ];
+/** A small screen in a hand: what is far off is smaller there, and can be simpler sooner. */
+export const PHONE = matchMedia("(pointer: coarse)").matches;
 export const PRESETS = ["Potato", "Low", "Medium", "High", "Ultra"];
 export const Q = {};
 export const presetOf = (i) => Object.fromEntries(DIALS.map((d) => [d.id, d.at[i]]));

@@ -14,7 +14,7 @@ import { bakeTree } from "./shade.js";
 import * as THREE from "three";
 import { Geo, mixc, shade, rgb } from "../mesh.js";
 import { paint, U, CLOUD_GLSL } from "../paint.js";
-import { scene, Q } from "../gfx.js";
+import { PHONE, scene, Q } from "../gfx.js";
 import { on } from "../state.js";
 import { groundTex, TEX, away, height } from "./terrain.js";
 import { box } from "./brush.js";
@@ -88,7 +88,7 @@ export function init() {
   FAR.crown = plain(false); FAR.pine = plain(true);
   matFarForm = paint({ leaf: true, double: true, rim: 0.2 }); rooted(matFarForm); matHard = paint({ local: false }); matSoft = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true });
   for (const k of ["fern", "flower", "reed"]) NEAR[k] = [small(k)];
-  on("chunk", plant); on("chunkGone", uproot); on("mid", plantFar); on("midGone", uproot); on("chunkLod", look); on("midLod", (c, d) => { for (const m of c.plants || []) if (m.userData.form) upTo(m.geometry, (d > 4 ? 4.5 : d > 2 ? 2.4 : d > 1 ? 1.3 : 0) + (Q.detail < 3 ? 1.4 : 0)); else { m.count = Math.ceil(m.userData.n * (d > 6 ? 0.45 : d > 3 ? 0.7 : 1)); m.geometry.setDrawRange(...m.geometry.userData[d > (Q.detail < 3 ? 1 : Q.detail < 4 ? 2 : 3) ? "far" : "near"]); } });
+  on("chunk", plant); on("chunkGone", uproot); on("mid", plantFar); on("midGone", uproot); on("chunkLod", look); on("midLod", (c, d) => { for (const m of c.plants || []) if (m.userData.form) upTo(m.geometry, (d > 4 ? 4.5 : d > 2 ? 2.4 : d > 1 ? 1.3 : 0) + (Q.detail < 3 ? 1.4 : 0)); else { m.count = Math.ceil(m.userData.n * (d > 6 ? 0.45 : d > 3 ? 0.7 : 1)); m.geometry.setDrawRange(...m.geometry.userData[d > (PHONE ? 0 : Q.detail < 3 ? 1 : Q.detail < 4 ? 2 : 3) ? "far" : "near"]); } });
   makeGrass(); on("quality", makeGrass);
 }
 const M = new THREE.Matrix4(), QT = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), SC = new THREE.Vector3(), COL = new THREE.Color();
@@ -150,7 +150,7 @@ function makeGrass() {
   grass = blooms = null;
   if (!Q.grass) return;
   if (Q.grass < 0.2) { grass = patch(44, 3.6, false); blooms = patch(44, 0.35, true); return; } // a few broad blades close by: a field is not a carpet even here
-  grass = patch(Q.grass > 1 ? 118 : Q.grass > 0.5 ? 96 : 72, 11 * Math.min(1.2, Q.grass), false); blooms = patch(Q.grass > 1 ? 72 : 56, 2.2 * Math.min(1.2, Q.grass), true);
+  grass = patch(Q.grass > 1 ? 118 : Q.grass > 0.5 ? 96 : 72, 11 * Math.min(1.2, Q.grass), false); blooms = patch(Q.grass > 1 ? 72 : 56, 2.2 * Math.min(1.2, Q.grass) * (PHONE ? 0.5 : 1), true);
 }
 /** One patch, so wide, so many to the square metre. It is laid in tiles that all share one scattering of blades, turned and flipped so nobody sees it
  *  repeat. A tile behind you is never sent to the card at all, one far off is sent only the blades that would have shown (they are kept in the order

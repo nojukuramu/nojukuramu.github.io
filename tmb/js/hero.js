@@ -7,7 +7,7 @@
 import { S, emit, on } from "./state.js"; import { step, canStep, newBody, pmove, B, PM, LUNGE, HOOK, lookDir, hspeed, eyeY, placeBody } from "./movement.js"; import { newTrace } from "./world/brush.js";
 import { living, wound, bladeMagic, inArc } from "./combat.js"; import { suffer, pace, virtues, storedIn } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import * as par from "./magic/parcels.js"; import { slickAt } from "./magic/fields.js"; import * as ley from "./magic/ley.js";
 import { compile, cleanPage } from "./magic/compile.js"; import { derive, starter, clean as cleanItem, WIELD, BASE, damageOf, lookOf, xpFor, MAX_LEVEL, SLOTS, TEMPERS, holds, make, nameOf, WINGS_AT, MATS, GEM_EL, TETHER } from "./items.js"; import { PRIMER } from "./magic/primer.js";
-import { makeFigure, defaultLook } from "./people.js"; import * as PPL from "./people.js"; import { pose } from "./pose.js"; import { weaponMesh } from "./arms.js"; import { scene, Q } from "./gfx.js"; import { showCircle, puff } from "./magic/magicfx.js"; import { clamp, damp, turnTo, wrapA, smooth, mulberry } from "./util.js"; import { height } from "./world/terrain.js"; import { save, writeSlot } from "./save.js";
+import { makeFigure, defaultLook } from "./people.js"; import * as PPL from "./people.js"; import { pose } from "./pose.js"; import { weaponMesh } from "./arms.js"; import { scene, Q, PHONE } from "./gfx.js"; import { showCircle, puff } from "./magic/magicfx.js"; import { clamp, damp, turnTo, wrapA, smooth, mulberry } from "./util.js"; import { height } from "./world/terrain.js"; import { save, writeSlot } from "./save.js";
 import * as THREE from "three"; import { U } from "./paint.js"; import { choose, flow } from "./combos.js"; import { edge, worth, meet, third } from "./magic/steel.js"; import { against, touch, infuse } from "./magic/react.js"; import { blend } from "./magic/substance.js";
 
 let W = null; const TR = newTrace(); export let hero = null; export let stats = null; export let me = null;
@@ -214,7 +214,7 @@ function pour(share, down) {
    --------------------------------------------------------------- */
 /* Pressed as it arrives. The first tenth of a second of it is perfect. What becomes of the two weapons, or of what was thrown, is weighed in steel.js:
  * how hard each was struck, how sharp, how heavy, and what is shut in it. Knives do not stop a bear, unless they are exactly on time. */
-const PARRY = { open: 0.2, perfect: 0.1, over: 0.42, rest: 0.3, breath: 3 };
+const EASY = PHONE ? 1.35 : 1 /* glass has no travel to feel, and the picture is a little late */, PARRY = { open: 0.2 * EASY, perfect: 0.1 * EASY, over: 0.42, rest: 0.3, breath: 3 };
 const guarding = () => me.parryT != null && me.parryT <= PARRY.open + (hero.eq.second && hero.eq.second.k === "shield" ? 0.06 : 0), braced = (by) => S.time - (me.bracedAt == null ? -9 : me.bracedAt) < 0.05 && (!by || me.bracedBy === by);
 function parry(dt, stuck, sat) {
   me.parryCd = Math.max(0, (me.parryCd || 0) - dt); me.turned = Math.max(0, (me.turned || 0) - dt / 0.35); if (me.parryT != null) { me.parryT += dt; if (me.parryT > PARRY.over || me.act || me.cast) me.parryT = null; }
@@ -313,7 +313,7 @@ export function tick(cmd, dt) {
   /* hands */
   me.comboT -= dt; if (me.comboT < 0) me.comboN = 0; if (me.swim || me.climbing || me.mantle) stop("body"); if (me.next) { const n = me.next; me.next = null; n.t -= dt; if (n.t > 0) cast(n.ref, n.t); }
   if (me.stepT > 0) me.steppedAt = S.time; if (me.onGround) me.airN = 0;
-  const free = me.lunge === LUNGE.IDLE && me.stepT <= 0 && !(me.parryT != null && me.parryT < 0.24) && !stuck && !me.swim && !me.climbing && !me.mantle; if (me.act && free && slow && (me.buffer > 0 || fire && k === "bow")) stop("swing");
+  const free = me.lunge === LUNGE.IDLE && me.stepT <= 0 && !(me.parryT != null && me.parryT < 0.24 * EASY) && !stuck && !me.swim && !me.climbing && !me.mantle; if (me.act && free && slow && (me.buffer > 0 || fire && k === "bow")) stop("swing");
   if (me.cast) { const c = me.cast; c.t += dt; if (st.hush > 0) stop("hush"); else if (c.t >= c.time) { if (c.ring) c.ring.done(); me.cast = null; if (me.mana < c.cost) { emit("say", "Not enough mana."); emit("deny"); emit("fizzle", me, ""); } else { release(c.p, null, false, c.cost); if (me.dead) return; if (c.p.c.root && !c.p.c.root.vessel && !c.p.c.root.release && !c.p.c.root.absorb) me.woven = { mix: c.p.c.root.mix, q: Math.min(14, c.p.c.root.Q * 0.35), t: S.time }; if (!me.swim && !me.climbing && !me.mantle && !me.act) me.act = { k: c.p.c.root && c.p.c.root.vessel ? "inward" : "cast", t: 0.33, time: 0.42, hit: true, flourish: true }; } } }
   else if (k === "bow") { if (fire && me.stam > 3 && (me.bow > 0 || free && slow && !me.act)) { if (slow) me.bow = Math.min(1, me.bow + dt / (w.draw / (1 + stats.haste))); } else if (me.bow > 0) { if (me.bow > 0.2) loose(me.bow); me.bow = 0; me.after = 0.25; } }
   else if ((me.buffer > 0 || fire) && !me.act && free && slow && !(me.gliding && !me.wings)) { me.buffer = 0; swing(); }
