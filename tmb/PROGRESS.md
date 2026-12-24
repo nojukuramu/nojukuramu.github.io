@@ -16,7 +16,7 @@ Branch only: none of this round has been merged. The full browser and co-op test
 - **Story chests** (`strewn.js` where, `scenes.js` what, `caches.js` opening): 54 scenes and 4 long trails, 92% of land squares; `tools/caches.mjs`.
 - **Puzzles** (`riddles.js` logic, `knots.js` where, `puzzles.js` shown): 19 kinds, about 1,040 on the map, saved in `hero.knots`; `tools/riddles.mjs`.
 - **Wild animals** (`quarry.js` who, `fauna.js` lives, `gaits.js` poses, `tools/bake-fauna.py` shapes): 22 kinds, 13 rare ones, 12 new materials, 8 dishes, one set; local to each player. About 0.07 ms a step.
-- **Mana after it is made** (`magic/nature.js`, `magic/ley.js`, MAGIC.md sections 8 and 9): temperature, weather, mixing, puddles, ice, land mana; signs Tie, Shatter, Turn. Checked in `tools/validate.js`.
+- **Mana after it is made** (`magic/nature.js`, `magic/ley.js`, `magic/react.js`, MAGIC.md sections 8 to 10): temperature, weather, mixing, puddles, ice, land mana, the rooms inside a body; signs Tie, Shatter, Turn. Checked in `tools/validate.js`.
 - **Academies** (`world/academies.js`, `world/academia.js`, `scholars.js`): three, 14 books each, classes, lessons cast for real. The older sites did not move. `tools/walk-check.mjs` walks to every book.
 - **Graphics round** (`lod.js`, `gfx.js`, `paint.js`): lighter far figures, soft corners, mirrored water, smoothing on Low.
 - **Monsters over the wire**: what a creature is doing travels with it; `tools/mp-e2e.js` and `--wilds` cover it. A hundred at once cost 1.3 ms a step.

@@ -228,15 +228,19 @@ It comes undone. That is all null is. It has no quarrel with bodies. It is what 
 You left your scarf in the yard. Jessop has it. He asks if there will be another cushion.`
     ] },
   { id: "ring_06", at: "ring", kind: "treatise", title: "The Door", by: "Merrit Oake, Canon of the Inner Side", year: "Quiet 287", blurb: "Fire outside is a fire. Fire inside is a strong arm. The wall is all there is to it.", page: "eater",
-    fig: [{ on: 0, page: "mending", cap: "Light, and the cup that means: in here." }, { on: 3, page: "eater", cap: "Dark for hunger, Dome for a mouth, Absorb for a throat." }],
+    fig: [{ on: 0, page: "mending", cap: "Light, and the cup that means: in here." }, { on: 4, page: "eater", cap: "Dark for hunger, Dome for a mouth, Absorb for a throat." }],
     pages: [
 `There are not two kinds of magic. There is one kind and a door.
 Let ten of mana go as fire and it burns the hedge. Draw the same fire with Vessel, the sign like a cup, and it is shut inside you instead. It is no cooler. But a body does not know what to do with heat except to *use* it, and you hit nearly half as hard again until it is gone.
 Each of the six has its indoor manners. Stone within is a hard hide, and takes two-fifths off a blow. Air is quick feet and a longer jump. Water is breath and mana returning sooner. Light mends. Dark goes unnoticed. Lightning is quick *hands*, which is not the same as feet, and is wasted on people who have nothing in them. Levity lets you fall like a leaf.
 Lava within does very little. It is too busy being angry with itself.`,
-`Of rooms. A body has three. Fire in one, stone in another, air in the third: each keeps to itself and you have the good of all. Put in a fourth thing and the oldest is turned out into the street.
+`Of rooms. A body has three. Fire in one, stone in another, light in the third: each keeps to itself and you have the good of all. Put in a fourth thing and the oldest is turned out into the street.
 It was not always so with everybody. There are old pages that mix the lot in one great inner pot, and the entry for what happened then reads: *strength, followed by stone skin, followed by a small volcano, aged thirty-one.*
 More of the *same* is let into the same room, and is a poor bargain. The room keeps the larger pouring whole, and a third or so of the smaller. And strength does not grow as the mana does: four times the mana for twice the arm. Better to be adequately strong and adequately fast than to be a giant who cannot find the door.`,
+`Of what is heard through the wall. The rooms are apart, but nobody ever built a wall that was deaf.
+Put fire beside air, and in the quiet you will find your hands are quicker than either accounts for. That is a little lightning, two-fifths as deep as the shallower room, made by neither and belonging to both. Earth beside light hums of crystal. Water beside light is *green*, and one heals like a hedge.
+Put fire beside water and there is no music. Each does its work, and each wears at the other, and what should have lasted thirty-six seconds is gone in twenty-three.
+They are not idle, either. Let somebody throw fire at you when there is water within, and the water gets up and goes to the door. It will meet three parts in five of what comes, if there is enough of it, and there is that much less of it after. Thank it. Then draw it again.`,
 `Of how long. Whatever you shut in stays twelve seconds for the asking. After that you pay, but at the servants' rate, a fiftieth part of the whole for each second, where a thing held outside costs you a tenth. This is why the old are always warm and the young are always tired. One Bind of plain size makes twelve seconds into thirty-six; a second makes it a minute.
 Of getting it out. Draw Release, with no sigil at all, and whatever is stored steps outside and becomes weather again. The door keeps a tenth. Do not let it go stale first: a thing nearly at the end of its time comes out as less than three-quarters of what a fresh one would. I have stood in the yard and watched a man open the door with great ceremony upon a warm draught.`,
 `Now the door shut from the other side, which is Absorb: what strikes you goes in. The door keeps three tenths, being by this time rather tired of us.

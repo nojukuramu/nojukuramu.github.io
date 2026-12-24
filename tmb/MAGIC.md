@@ -216,4 +216,21 @@ Mana is not spread evenly. `js/magic/ley.js` reads how much a place has, and whi
   field over is still full.
 - It is richest under the World Tree, rich in the Scar, in woods and on holy ground, and a little thin in towns.
 
+## 10. Inside
+
+A body has three rooms for what is shut in it, and so has what it wears; a blade has one. Section 4 says the wall is what makes
+a virtue of a phenomenon. This is what goes on behind the wall. `js/magic/react.js`.
+
+- **It answers for you.** What is inside meets what comes at the skin, by law 7, and is spent in doing it. Water or cold inside
+  takes up to three fifths of a fire; fire inside does the same for a frost, light for the dark. The room is that much emptier.
+- **It is touched by the day.** A soaked body, or one out in the snow, keeps a fire at a cost, and the fire dries and thaws the
+  body meanwhile. Cold is spent faster by whoever is burning, or stands in great heat. Light inside wears away blight.
+- **It has weight.** Stone inside makes a body harder to throw about. Air or levity makes it easier. Water inside lets charge in.
+- **Rooms that agree sound together.** Two mixtures side by side make a third between them, faintly: two fifths of the lesser
+  room, worked out by the sum of section 3. Fire beside air is a little lightning in the arms. Earth beside light is crystal.
+- **Rooms that are opposites wear through the wall.** Fire by water, light by dark, stone by air or levity: each has the good
+  of both, and loses them more than half as fast again.
+- **A body can be overfull.** Past what your level and Resonance can hold, everything leaks at double pace. With far too much
+  fire in it, it runs a fever, and that hurts.
+
 Everything a player finds in this game that is not on this page, they invented.
