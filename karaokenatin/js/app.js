@@ -1787,6 +1787,8 @@
       connecting: ["warn", "connecting…"],
       waiting: ["warn", "waiting for the host…"],
       retrying: ["warn", "reconnecting…"],
+      // The host answered and still no path formed: the network is in the way.
+      blocked: ["bad", "try same Wi-Fi"],
       stopped: ["bad", "left"],
       hosting: ["ok", "hosting"],
       unlisted: ["warn", "reconnecting…"]
@@ -3219,7 +3221,7 @@
 
   /* Also the ?v= on every asset in index.html and in sw.js SHELL_FILES.
    * tools/version-check.js fails the build if the three drift apart. */
-  var APP_VERSION = "2.6.1";
+  var APP_VERSION = "2.6.2";
   var UPDATE_CHECK_MS = 30 * 60 * 1000;
 
   var swReg = null;
