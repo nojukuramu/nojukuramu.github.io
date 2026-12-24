@@ -1,0 +1,93 @@
+# The Magic Blades
+
+A third-person fantasy sandbox where magic is something you write. A ring closes the sentence, a sigil says what, the signs
+round it say how; an interpreter reads the drawing and hands plain physics to the world. There is no list of spells in the
+code. There is a continent, twelve kilometres across, and a story lying on every part of it.
+
+Plain JavaScript and three.js: no build step, no accounts, playable offline once installed, on a computer or a phone.
+
+## The magic
+
+[`MAGIC.md`](MAGIC.md) is the design, written before the interpreter: common and grand magics taken apart to find the
+questions they all answer, six elements as physical facts, seven laws, and the circle's grammar. The game obeys it, and
+`tools/validate.js` draws every page in [`js/magic/primer.js`](js/magic/primer.js) and checks the world does what the
+document says.
+
+- **Draw** freehand in the grimoire, or stamp. Or press T and draw on the air.
+- **Outside or inside.** The same fire thrown is a fireball; shut in your arms it is strength; shut in a sword it is a sword
+  that burns. *Release* and *Absorb* turn one into the other.
+- **Mixtures are computed.** Fire and earth past 480° melt. Water and inverted fire freeze. Fire and air in balance are lightning.
+- **It goes on being matter.** What you made has its own temperature. Rain crusts lava, a hot place melts an ice wall, water thrown on the snow arrives as ice, and lightning goes through the whole puddle ([`js/magic/nature.js`](js/magic/nature.js)).
+- **What you shut inside you works too**: water inside is spent against fire, fire beside air is a little lightning, and a body can be overfull. Boots, coats and blades have a room each; a filled blade cuts spells out of the air, and *Absorb* and *Release* carry magic in, out and across.
+- **Two spells that touch are poured together**, whoever cast them, by the same sum as on the page.
+- **The land leans.** Water is cheap by a lake and dark is cheap at night; casting draws a place down for a couple of minutes ([`js/magic/ley.js`](js/magic/ley.js)).
+- **Everything is real.** It has mass, falls, pushes, burns grass, freezes lakes you can walk on, and throws you when you throw it.
+- **The figure and path pens** make any outline a form, and any line a flight.
+- Inscribe circles on weapons, armour and skin, and have them run on a strike, a swing, a wound, or your last breath.
+
+## You
+
+No classes. Six tempers on a wheel ([`js/items.js`](js/items.js)): neighbours work together, opposites do not, and gear leans
+you further the more you upgrade it. Dying drops what you wear and carry where you fell.
+
+Movement is Hacks': slides, wall jumps, wall rides, climbs, mantles, the tether, and the held charge that launches you off
+whatever you stand on. A cloak drifts; at +5, inscribed with air, or cut by Vantry, it opens into wings that fly by elytra rules.
+
+## The world
+
+[`js/world/geo.js`](js/world/geo.js) is a function, the same on every device: ranges, mesas, ravines, rivers and lakes, with
+roads routed over the slopes and bridged. Six cities, each with its own shape and one thing only it can do
+([`js/trade.js`](js/trade.js)):
+
+| | Shape | Only there |
+|---|---|---|
+| Corrin | three rings on a hill | hot meals that last |
+| Merrow | a canal city | best prices, a daily auction, ships |
+| Vantry | islands over a chasm | wings, master bows |
+| Dunmark | cut into a bowl of cliffs | upgrades past +7, reforging |
+| Solenne | a white city in a lake | re-tempering, recovering what you lost |
+| Mirehold | stilts under dead trees | night-ink tattoos, forged papers, forbidden pages |
+
+And three academies, each with a library you can walk into and read, classes going on, and a different idea of what magic is for
+([`js/world/academies.js`](js/world/academies.js) builds them, [`js/world/academia.js`](js/world/academia.js) is what they know, [`js/scholars.js`](js/scholars.js) is what goes on there):
+
+| | What it studies | Where |
+|---|---|---|
+| The Unbroken Ring | magic itself | the high country by the Mirror lake |
+| The Whetted School | swords and magic | the foothills above Hob's Anvil |
+| The Workaday Institute | ovens, drains, lamps, trains | between Corrin and Tansy Green |
+
+The books are true: what they say about circles is what the game does.
+
+Between them are about 440 smaller places. Every one has its own line or story ([`js/world/lore.js`](js/world/lore.js)), some
+of them parts of longer ones.
+
+### Out in it
+
+- **The railway** runs a loop through Corrin, Dunmark, Vantry, Solenne and Merrow in real time, tunnels and bridges and all. Pay for a window seat or ride the roof. The branch to Mirehold is broken, and there is a reason.
+- **Nests** of nine kinds, ranked E to S like the guild: cleared by paid notice or by walking into one. Hosts, swarms, pairs that fight as one, and dragons.
+- **Gathering and making**: sixty-five materials, each with somewhere it comes from and something it is for. Pot, anvil, needle and inkwell.
+- **Animals**, twenty-two kinds, each where it would be: herds on the plains with their young, coveys in the grass, geese overhead, ibex where you cannot follow. They mind your noise and the wind. Most have one among them that hardly anybody has seen ([`js/quarry.js`](js/quarry.js) says who, [`js/fauna.js`](js/fauna.js) gives them their lives).
+- **The World Tree** has a way in under its roots. **Caer Nod** is a castle, and it is up there somewhere.
+- **Shacks** at the ends of the land, fifty-six of them, and in most squares of the map **something somebody left behind**: a chest or a bag, and round it what happened, with no words. Some want digging up, cutting down or thawing out.
+- **Sealed things**, about a thousand, of nineteen kinds, and not a word of explanation on any of them ([`js/riddles.js`](js/riddles.js) thinks, [`js/puzzles.js`](js/puzzles.js) shows). Hand, blade, arrow or spell, all of them work. What you have opened, and what you left half done, is kept on this device.
+
+## Two players
+
+One of you shares a six-letter code, the other types it. No rooms, no list. A public signalling service introduces the two
+browsers and steps aside; after that only your name, look, position and magic pass between you.
+
+## Checks
+
+```
+node tools/validate.js           # magic, movement, balance, the continent; --shell rewrites sw.js's file list
+node tools/e2e.js                # the game in Chromium
+node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
+node tools/walk-check.mjs         # every gate to every shop, on foot; shack-check.mjs for the shacks
+node tools/riddles.mjs            # every kind of sealed thing dealt and solved, and where they stand
+node tools/caches.mjs build      # where things were left, and that each scene can be built
+```
+
+`window.TMB_VERSION` in `index.html` and `CACHE` in `sw.js` carry one number; raising both publishes an update.
+
+Scans and fonts: [`assets/textures/CREDITS.md`](assets/textures/CREDITS.md). Sounds: [`assets/sounds/CREDITS.md`](assets/sounds/CREDITS.md).

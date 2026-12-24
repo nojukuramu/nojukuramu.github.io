@@ -1,0 +1,16 @@
+/* caches.mjs — how the things people left behind fall on the map: how many, which stories, how far between, what they weigh.
+ *
+ *   node tools/caches.mjs            a sample of squares over the whole map
+ *   node tools/caches.mjs build      and put one of each scene up, and count its triangles
+ *
+ * Fails if a scene is never told, if one is told far too often, or if one cannot be built. */
+import { registerHooks } from "node:module";
+const root = new URL("../", import.meta.url), three = new URL("vendor/build/three.module.min.js", root).href; registerHooks({ resolve: (s, c, next) => (s === "three" ? { url: three, shortCircuit: true } : next(s, c)) });
+const geo = await import(new URL("js/world/geo.js", root)), plan = await import(new URL("js/strewn.js", root)), { SCENES, TRAILS, buildScene, BOX, boxShape } = await import(new URL("js/scenes.js", root)); let bad = 0; const say = (ok, t) => { if (!ok) { bad++; console.log("  FAIL " + t); } };
+const by = {}, one = {}, M = Math.floor(geo.HALF / plan.SQUARE), t0 = performance.now(); let land = 0, got = 0, slow = 0; for (let i = -M; i < M; i++) for (let j = -M; j < M; j++) { if ((i * 7 + j * 3 + 700) % 5) continue; const x = (i + 0.5) * plan.SQUARE, z = (j + 0.5) * plan.SQUARE; if (geo.height(x, z) < 1) continue; land++; const t = performance.now(), s = plan.inSquare(i, j, 0); slow = Math.max(slow, performance.now() - t); if (!s) continue; got++; by[s.k] = (by[s.k] || 0) + 1; one[s.k] = one[s.k] || s; }
+const ms = (performance.now() - t0) / land; for (const p of geo.sites) if (plan.HAUNTS[p.t] && Math.random() < 0.3) { const s = plan.bySite(p, 0); if (s) { by[s.k] = (by[s.k] || 0) + 1; one[s.k] = one[s.k] || s; } }
+console.log(`${land} squares of dry land looked at, ${got} have something in them (${Math.round(got / land * 100)}%), ${ms.toFixed(1)} ms each, ${slow.toFixed(0)} at worst`); console.log(Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => k + " " + n).join(", "));
+const all = [...Object.keys(SCENES), ...Object.keys(TRAILS)]; say(Object.keys(SCENES).length >= 45, "forty-five scenes"); say(got / land > 0.75, "most squares have something"); for (const k in by) say(by[k] < got * 0.09, k + " is told too often"); const never = all.filter((k) => !by[k]); say(never.length < 4, "never told in the sample: " + never.join(", ")); if (never.length) console.log("not in this sample:", never.join(", "));
+for (const k in BOX) for (const part of BOX[k].body ? ["body", "lid"] : ["shut", "open"]) say(boxShape(k, part).index.count > 60, k + " " + part);
+if (process.argv[2] === "build") { let n = 0, sum = 0, top = ["", 0]; for (const k of all) { const s = one[k] || { id: "x", k, x: -1500, z: 1700, a: 0, seed: 7, realm: "hearth", c: { wet: 9 }, trail: TRAILS[k] ? [[-1500, 1700], [-1450, 1720], [-1400, 1700]] : null }; try { const S = buildScene(s, geo.height), t = S.g.ni / 3; let nan = 0; for (let i = 0; i < S.g.count * 3; i++) if (!Number.isFinite(S.g.p[i])) nan++; say(!nan, k + " has points that are nowhere"); say(S.box_ && Number.isFinite(S.box_.y), k + " box"); n++; sum += t; if (t > top[1]) top = [k, t]; } catch (e) { say(false, k + ": " + e.message + (e.stack || "").split("\n")[1]); } } console.log(`${n} built, ${Math.round(sum / n)} triangles each, most ${top[0]} ${top[1]}`); }
+console.log(bad ? bad + " bad" : "all good"); process.exit(bad ? 1 : 0);

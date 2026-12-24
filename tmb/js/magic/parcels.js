@@ -1,0 +1,488 @@
+/* parcels.js — what is made is real: magic as bodies in the world (MAGIC.md, sections 4 and 7).
+ *
+ * compile.js turned a drawing into nodes of plain physics. This runs them. A parcel is so much of a
+ * substance in a form: it has mass, falls by its density, is stopped by walls and by the ground, meets
+ * people, beasts, trees and other parcels, and does to each of them what its substance does — by
+ * touch(), the same function a campfire uses. Nothing in here asks which spell it is.
+ *
+ * Pure of drawing: magicfx.js looks at `parcels` and paints them, and tools/validate.js runs the lot
+ * in Node against a flat world. */
+
+import { S, emit } from "../state.js";
+import { subOf, GRAVITY, MAX_SPEED } from "./compile.js";
+import { substance, blend } from "./substance.js";
+import { touch, infuse, storedIn, against, WORN } from "./react.js";
+import { newTrace, box, prism } from "../world/brush.js";
+import * as fields from "./fields.js"; import * as nature from "./nature.js";
+import { clamp } from "../util.js";
+
+export const parcels = [];
+let W = null, nextId = 1;
+const TR = newTrace(), LIMIT = 90;
+/** W: { trace, height(x,z), add(brush), remove(brush), water?(x,z), clime?(x,z), leans?(mix) } */
+export function setWorld(w) { W = w; fields.setWorld(w); nature.setWorld(w); }
+export function clear() { for (const p of parcels) if (p.brushes) for (const b of p.brushes) W.remove(b); parcels.length = 0; }
+
+/* ---------------------------------------------------------------
+   Casting: from a node to parcels
+   --------------------------------------------------------------- */
+/**
+ * Run a node.
+ *   c: { by (body), x,y,z (where it begins), dx,dy,dz (aim), tx,ty,tz (the point aimed at),
+ *        out, in (how far the caster's own nature carries it), slot (the vessel it is drawn on), echo }
+ */
+export function run(N, c) {
+  if (N.wait && !c.waited) { parcels.push({ id: nextId++, state: "wait", t: N.wait, N, c: Object.assign({}, c, { waited: true }) }); return; }
+  let mix = N.mix, q = N.Q * N.power, s = subOf(N);
+  if (N.release) {
+    // law 5: the door opens. What is stored goes out, less a tenth. Drawn into a vessel, it goes no further than the next room
+    const from = c.by, got = opened(N, c); if (!got) { if (N.bare) { emit("fizzle", from, "Nothing is stored inside."); return; } }
+    else { mix = N.bare ? got.mix : blend(N.mix, q, got.mix, got.q); q = (N.bare ? got.q : q + got.q) / (N.vessel ? 1 : N.n); s = substance(mix);
+      // it was drawn without knowing what would come out: the same push, on whatever that weighs, in whatever room it needs
+      if (!N.vessel) { const k = clamp(Math.cbrt(q / Math.max(0.5, N.Q)), 0.6, 2.6), m = Math.max(0.2, q * s.dens); N = Object.assign({}, N, { Q: q, power: 1, size: N.size * k, speed: N.speed ? clamp(N.speed * Math.sqrt(N.mass / m), 4, MAX_SPEED) : 0, mass: m, bare: false, mix, sub: null }); } }
+  }
+  if (N.absorb && drinks(N)) { if (!drink(N, c)) emit("fizzle", c.by, "There is nothing here to take in."); for (const k of N.kids) if (!k.when) run(k, c); return; }
+  if (N.take) takeFrom(s, c);
+  if (N.vessel) { shut(N, mix, q, s, c); for (const k of N.kids) if (!k.when) run(k, c); return; }
+
+  const flat = Math.hypot(c.dx, c.dz) || 1e-6, fx = c.dx / flat, fz = c.dz / flat, rx = -fz, rz = fx;
+  const n = N.n, copies = N.around && n < 6 && N.form !== "dome" && N.form !== "mist" ? Math.max(6, n) : n, share = q * n / copies;
+  for (let i = 0; i < copies; i++) {
+    let ox = c.x, oy = c.y, oz = c.z, dx, dy, dz;
+    if (N.around) { const a = i / copies * Math.PI * 2; dx = fx * Math.cos(a) + rx * Math.sin(a); dz = fz * Math.cos(a) + rz * Math.sin(a); dy = 0.06; }
+    else {
+      const [side, ahead] = N.aim;
+      dx = c.dx * ahead + rx * side; dy = c.dy * Math.abs(ahead); dz = c.dz * ahead + rz * side;
+      if (ahead < 0) { dx = fx * ahead + rx * side; dz = fz * ahead + rz * side; dy = 0; }
+      if (copies > 1) { const a = (i - (copies - 1) / 2) * 0.15, cs = Math.cos(a), sn = Math.sin(a), x = dx; dx = x * cs - dz * sn; dz = x * sn + dz * cs; }
+    }
+    if (i === 0 && N.speed && N.where === "hand" && !N.around && !c.fixed && c.by.shove && !c.cosmetic) recoil(c.by, N, s, dx, dy, dz);
+    if (c.lean) { const a = c.lean * 0.45 * (0.6 + 0.8 * Math.random()), cs = Math.cos(a), sn = Math.sin(a), x = dx; dx = x * cs - dz * sn; dz = x * sn + dz * cs; }
+    if (N.where === "aim") {
+      ox = c.tx; oy = c.ty; oz = c.tz;
+      if (copies > 1) { const a = i * 2.4, r = i ? 1.2 + N.size * 3 * Math.sqrt(i / copies) : 0; ox += Math.cos(a) * r; oz += Math.sin(a) * r; }
+      if (N.height && N.speed) { dx = c.tx - ox; dy = -1; dz = c.tz - oz; }
+    } else if (N.around) { ox += dx * 0.9; oz += dz * 0.9; }
+    else if (copies > 1 && !N.speed) { ox += rx * (i - (copies - 1) / 2) * N.size * 2.4; oz += rz * (i - (copies - 1) / 2) * N.size * 2.4; }
+    spawn(N, s, mix, share, ox, oy + N.height, oz, dx, dy, dz, c, i / copies);
+  }
+}
+
+/* Law 2 has two ends: what you throw throws you, a little. Air, thrown behind, is how wings are pushed along. */
+function recoil(b, N, s, dx, dy, dz) { const j = (N.mass * N.speed + s.push * N.Q * 46) * N.n * 0.75 / (b.mass || 70); if (j < 0.4) return; const k = Math.min(16, j) / (Math.hypot(dx, dy, dz) || 1); b.shove(-dx * k, b.onGround ? 0 : -dy * k, -dz * k, true); }
+function shut(N, mix, q, s, c) {
+  // on a blade, the vessel is the blade; on skin or in the air, it is you, or whoever you are looking at if they are yours
+  let who = c.by, slot = c.slot === "weapon" ? "weapon" : WORN[c.slot] ? c.slot : c.slot && c.slot !== "skin" && c.slot !== "air" ? "armour" : "body";
+  if (N.where === "aim" && c.target && c.target.team === c.by.team) { who = c.target; slot = "body"; }
+  if (c.host) who = c.host;
+  infuse(who, mix, q, N.life, slot, c.in || 1);
+  if (slot === "body" && s.mend > 0.1 && who.heal && !who.hollow) who.heal(s.mend * q * 0.9 * (c.in || 1), c.by);
+  if (slot === "body" && s.wet > 0.3) who.st.burn = 0;
+}
+
+/* ---------------------------------------------------------------
+   The door, both ways (MAGIC.md, section 12)
+   --------------------------------------------------------------- */
+const slotOf = (c) => (c.slot === "weapon" || WORN[c.slot] ? c.slot : "body");
+/**
+ * Release. Which rooms open: the thing the page is drawn on, then the blade, then the body; or, where there is a sigil, the first
+ * that holds any of that element. With Vessel it pours from room to room, so it never starts in the one it is pouring into.
+ * The sign's size is how far the door opens: under full, a share comes out and the rest stays; half as big again, every room at once.
+ */
+function opened(N, c) {
+  const b = c.by, own = slotOf(c), rank = (v) => (v.slot === own && own !== "body" ? 0 : v.slot === "weapon" ? 1 : v.slot === "body" ? 2 : 3), w = typeof N.release === "number" ? N.release : 1;
+  let l = (b.virt || []).filter((v) => v.slot !== "armour" && !(N.vessel && v.slot === own)); if (!N.bare) { const has = l.filter((v) => Object.keys(N.mix).some((k) => N.mix[k] * v.mix[k] > 0.02)); if (has.length) l = has; }
+  l.sort((x, y) => rank(x) - rank(y)); if (!l.length) return null; if (w < 1.5) l.length = 1;
+  let mix = null, q = 0; const part = Math.min(1, w); for (const v of l) { const fresh = 0.6 + 0.4 * clamp(v.t / v.full, 0.25, 1), out = v.q * part * fresh * 0.9; mix = mix ? blend(mix, q, v.mix, out) : v.mix; q += out; v.q *= 1 - part; if (part > 0.95) { b.virt.splice(b.virt.indexOf(v), 1); emit("faded", b, v); } }
+  emit("opened", b, substance(mix), q, l.length); return { mix, q };
+}
+/** Absorb with nothing standing up to be struck is a mouth. */
+const drinks = (N) => !N.speed && (N.form === "orb" || N.form === "mist");
+/**
+ * Absorb, from the world: loose magic hanging or flying near, what struck you a moment ago, burning ground, puddles, the rain. It goes in
+ * less three tenths, into what the page is drawn on. The ring's size is how much it can swallow, the sign's how far it reaches;
+ * a sigil makes it particular.
+ */
+function drink(N, c) {
+  const b = c.by, at = N.where === "aim" ? [c.tx, c.ty, c.tz] : [b.x, b.y + 1, b.z], R = 3 + 2.5 * (typeof N.absorb === "number" ? N.absorb : 1), likes = (m) => N.bare || Object.keys(N.mix).some((k) => N.mix[k] * m[k] > 0.05); let room = N.total * (N.bare ? 5 : 2.5), mix = null, q = 0;
+  const take = (m, n) => { n = Math.min(n, room); if (n < 0.2) return 0; mix = mix ? blend(mix, q, m, n) : m; q += n; room -= n; return n; };
+  if (b.felt && S.time - b.felt.at < 0.6 && likes(b.felt.mix)) { take(b.felt.mix, b.felt.q); b.felt = null; }
+  for (const p of parcels) { if (p.state !== "live" || p.brushes || p.form === "dome" || !likes(p.s.mix) || Math.hypot(p.x - at[0], p.y - at[1], p.z - at[2]) > R + p.r) continue; const n = take(p.s.mix, p.q); if (!n) continue; p.q -= n; emit("drawnIn", b, p.s, p.x, p.y, p.z); if (p.q < 0.5) { p.state = "gone"; drop(p); } }
+  const F = { f: 1, w: 0, a: 0, e: 0, l: 0, d: 0 }, A = { f: 0, w: 1, a: 0, e: 0, l: 0, d: 0 };
+  if (likes(F)) { const n = fields.burningNear(at[0], at[2], R); if (n && take(F, n * 2.2)) { fields.snuff(at[0], at[2], R); emit("drawnIn", b, substance(F), at[0], at[1], at[2]); } for (const t of S.things) if (!t.dead && t.st && t.st.burn > 0 && Math.hypot(t.x - at[0], t.z - at[2]) < R && take(F, 6)) { t.st.burn = 0; t.st.T = 20; emit("drawnIn", b, substance(F), t.x, t.y + 0.5, t.z); } if (b.st.burn > 0 && take(F, 5)) b.st.burn = 0; }
+  if (likes(A) && !(q > 0 && N.bare)) { if (S.weather && S.weather.rain > 0.2 || fields.waterNear(at[0], at[2], R)) { if (take(A, 12)) { fields.drain(at[0], at[2], R); emit("drawnIn", b, substance(A), at[0], at[1] - 0.8, at[2]); } } }
+  if (q < 0.5) return false; infuse(b, mix, q * 0.7, Math.max(12, N.life), slotOf(c)); emit("swallowed", { x: b.x, y: b.y, z: b.z }, { s: substance(mix) }); return true;
+}
+
+/* Law 6: use what is lying near. The boulder nearest the caster goes into the spell, and is gone. */
+function takeFrom(s, c) {
+  if (s.wet > 0.4 || s.frozen) { fields.drain(c.x, c.z, 9); return; }
+  if (s.heat > 0.3 && !s.molten) { let t = null, d = 9; for (const q of S.things) { const e = Math.hypot(q.x - c.x, q.z - c.z); if (!q.dead && q.st && q.st.burn > 0 && e < d) { d = e; t = q; } } if (t) { t.st.burn = 0; t.st.T = 20; } else fields.snuff(c.x, c.z, 9); return; }
+  if (s.rigid > 0.4 || s.dens > 1.4) {
+    let best = null, d = 9;
+    for (const t of S.things) { if (t.dead || t.stuff !== "stone") continue; const e = Math.hypot(t.x - c.x, t.z - c.z); if (e < d) { d = e; best = t; } }
+    if (best) { emit("taken", best, c.by); best.gone && best.gone(); }
+  }
+}
+/** Is there enough of this nearby to take? The page's Take sign needs it. */
+export function canTake(N, b) {
+  const s = subOf(N);
+  if (s.liquid > 0.4 || s.frozen) return fields.waterNear(b.x, b.z, 9) || (S.weather && S.weather.rain > 0.3) || nature.clime(b.x, b.z) < -2; // a lake, a puddle, the rain, the snow
+  if (s.heat > 0.3 && !s.molten) return fields.hotNear(b.x, b.z, 9) || S.things.some((t) => !t.dead && (t.st.burn > 0 || t.fire) && Math.hypot(t.x - b.x, t.z - b.z) < 9);
+  if (s.rigid > 0.4 || s.molten) return S.things.some((t) => !t.dead && t.stuff === "stone" && Math.hypot(t.x - b.x, t.z - b.z) < 9);
+  return W.leans ? W.leans(N.mix) : true; // air, light and dark lie about too, but only where they do: a height, noon, the night
+}
+
+function spawn(N, s, mix, q, x, y, z, dx, dy, dz, c, phase) {
+  if (parcels.length > LIMIT) return null;
+  const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+  const p = {
+    id: nextId++, state: "live", N, s, mix, q, q0: q, by: c.by, team: c.by.team, out: c.out || 1, c, form: N.form,
+    x, y, z, px: x, py: y, pz: z, vx: dx * N.speed, vy: dy * N.speed, vz: dz * N.speed, dx, dy, dz,
+    r: N.size, m: Math.max(0.2, q * s.dens), age: 0, life: N.life, hits: new Map(), tick: 0, phase: phase || 0,
+    late: 0, tied: null, yaw: Math.atan2(-c.dx, -c.dz), warm: 0, hold: N.hold && !N.speed, brushes: null, trail: null, tr: 0
+  };
+  if (N.from) { p.s = s = substance(N.from); p.mix = N.from; p.m = Math.max(0.2, q * s.dens); p.late = N.speed || !N.hold ? 0.14 + 0.2 * N.late : N.life * clamp(0.22 * N.late, 0.1, 0.8); }
+  if (N.tie) { for (let i = parcels.length - 1; i >= 0; i--) { const o = parcels[i]; if (o.state === "live" && o.N.tie && o.by === c.by && Math.hypot(o.x - x, o.z - z) < 30) { p.tied = o; break; } } }
+  // charge does not fall, it jumps
+  if (!N.speed && !N.hold && N.height) { if (s.charge > 0.4) p.vy = -MAX_SPEED; else { p.vy = -2; p.r *= 1; } }
+  if (N.form === "serpent") p.trail = [[x, y, z]];
+  const g = W.height(x, z);
+  if (N.where === "aim" && !N.height && (p.hold || !N.speed) && N.form !== "mist") p.y = Math.max(p.y, g + (N.form === "wall" || N.form === "pillar" || N.form === "dome" ? 0 : p.r + 0.7));
+  if (N.form === "wall" || N.form === "pillar") { p.y = Math.max(g, N.where === "aim" ? c.ty : g); if (N.where !== "aim" && !N.around) { p.x += -Math.sin(p.yaw) * 2.4; p.z += -Math.cos(p.yaw) * 2.4; p.y = W.height(p.x, p.z); } raise(p); }
+  if (N.form === "dome") { p.y = N.where === "aim" ? c.ty : c.by.y; p.follow = N.where !== "aim" ? c.by : null; p.guard = q * (4 + s.rigid * 8) * p.out; }
+  if (N.form === "mist" && N.hold && N.where !== "aim") p.follow = null;
+  parcels.push(p);
+  emit("born", p);
+  return p;
+}
+
+/* Stone, ice and crystal that stand up are things you walk into, and onto. */
+export function raise(p) {
+  if (p.s.rigid < 0.32) return;
+  const r = p.r, y = p.y - 0.6;
+  if (p.form === "wall") {
+    const cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), w = r, d = 0.32, P = (u, v) => [p.x + u * cs + v * sn, p.z - u * sn + v * cs];
+    p.brushes = [prism([P(-w, -d), P(w, -d), P(w, d), P(-w, d)], "y", y, y + 0.6 + r * 1.15, { kind: "stone", magic: p.id })];
+  } else {
+    const h = pillarHeight(p);
+    for (const b of S.bodies) if (!b.fixed && !b.dead && Math.hypot(b.x - p.x, b.z - p.z) < r + 0.4 && b.y < p.y + h) { b.y = p.y + h + 0.05; b.vy = Math.max(b.vy || 0, 5); }
+    p.brushes = [box(p.x - r * 0.8, y, p.z - r * 0.8, p.x + r * 0.8, p.y + h, p.z + r * 0.8, { kind: "stone", magic: p.id })];
+  }
+  for (const b of p.brushes) W.add(b);
+}
+export const pillarHeight = (p) => (p.s.rigid > 0.32 ? p.r * 3.2 : p.r * 9);
+
+/* ---------------------------------------------------------------
+   Time passing
+   --------------------------------------------------------------- */
+export function update(dt) {
+  fields.update(dt);
+  for (let i = 0; i < parcels.length; i++) {
+    const p = parcels[i];
+    if (p.state === "wait") { p.t -= dt; if (p.t <= 0) { p.state = "gone"; follow(p.c); run(p.N, p.c); } continue; }
+    if (p.state === "trap") { trap(p, dt); continue; }
+    if (p.state !== "live") continue;
+    step(p, dt); if (p.state === "live") nature.weather(p, dt);
+  }
+  for (let i = 0; i < parcels.length; i++) { const a = parcels[i]; if (a.state !== "live") continue; for (let j = i + 1; j < parcels.length; j++) if (parcels[j].state === "live") meet(a, parcels[j], dt); }
+  for (let i = parcels.length - 1; i >= 0; i--) if (parcels[i].state === "gone") parcels.splice(i, 1);
+}
+/** A delayed ring begins where its caster is now, not where they were. */
+function follow(c) { if (c.by && !c.fixed) { c.x = c.by.x; c.y = c.by.y + (c.by.h || 1.8) * 0.72; c.z = c.by.z; } }
+
+/** Lay a page that waits for something to come near. */
+export function lay(N, c, keep) {
+  const x = N.where === "aim" ? c.tx : c.x + c.dx * 1.2, z = N.where === "aim" ? c.tz : c.z + c.dz * 1.2, y = N.where === "aim" ? c.ty : W.height(x, z);
+  const mine = parcels.filter((p) => p.state === "trap" && p.by === c.by);
+  if (mine.length >= 4) mine[0].state = "gone";
+  const p = { id: nextId++, state: "trap", N, s: subOf(N), c, by: c.by, team: c.by.team, x, y: y + 0.05, z, r: 0.8 + N.size, age: 0, life: keep || 180 };
+  parcels.push(p); emit("laid", p);
+  return p;
+}
+function trap(p, dt) {
+  p.age += dt;
+  if (p.age > p.life) { p.state = "gone"; return; }
+  if (p.age < 0.8) return;
+  for (const b of S.bodies) {
+    if (b.dead || b.team === p.team || b.kind === "thing" || Math.hypot(b.x - p.x, b.z - p.z) > p.r + 1.2 || Math.abs(b.y - p.y) > 2.5) continue;
+    p.state = "gone";
+    const N = Object.assign({}, p.N, { when: null, where: "hand", life: p.N.burst ? 0.05 : p.N.life });
+    run(N, Object.assign({}, p.c, { x: p.x, y: p.y + 0.4, z: p.z, tx: p.x, ty: p.y, tz: p.z, fixed: true, waited: true }));
+    return;
+  }
+}
+
+function step(p, dt) {
+  const N = p.N, s = p.s;
+  if (p.late && p.age >= p.late) { p.late = 0; p.mix = N.mix; nature.settle(p); }
+  if (p.tied) strand(p, dt);
+  p.age += dt; p.px = p.x; p.py = p.y; p.pz = p.z;
+  if (p.follow) { p.x = p.follow.x; p.y = p.follow.y; p.z = p.follow.z; }
+  /* motion */
+  if (N.path) along(p, dt);
+  else if (N.orbit) {
+    const c = N.where === "aim" ? p.c : null, a = p.phase * Math.PI * 2 + p.age * (2.2 + N.orbit), R = 1.1 + p.r + N.orbit * 0.5;
+    const cx = c ? c.tx : p.by.x, cz = c ? c.tz : p.by.z, cy = c ? c.ty + 1 : p.by.y + 1.35 + Math.sin(p.age * 1.7 + p.phase * 6) * 0.2;
+    p.x = cx + Math.cos(a) * R; p.z = cz + Math.sin(a) * R; p.y = cy;
+    if (p.by.dead) return end(p);
+  } else if (!p.hold) {
+    if (N.seek) seek(p, dt);
+    // a thing falls by how heavy it is for its size; what holds its form well holds its line a little too
+    const heavy = clamp(s.dens * 1.1, 0.02, 1) - s.lift, flat = N.speed ? 0.75 : 1;
+    p.vy -= GRAVITY * heavy * flat * dt * (N.seek ? 0.3 : 1);
+    if (N.form === "mist" || s.dens < 0.15) { const d = Math.exp(-dt * (N.form === "mist" ? 2.4 : 0.25)); p.vx *= d; p.vz *= d; p.vy *= d; }
+    move(p, dt);
+    if (p.state !== "live") return;
+  }
+  if (p.trail) { const t = p.trail[0]; if (Math.hypot(p.x - t[0], p.y - t[1], p.z - t[2]) > 0.28 * Math.max(1, p.r * 1.8)) { p.trail.unshift([p.x, p.y, p.z]); if (p.trail.length > 26) p.trail.pop(); } }
+  /* people */
+  p.tick -= dt;
+  const slow = p.tick <= 0; if (slow) p.tick = 0.4;
+  const lasting = p.hold || N.orbit || N.path || N.form === "mist" || N.form === "serpent" || p.follow;
+  for (const b of S.bodies) {
+    if (b.dead || b.ghost) continue;
+    if (b === p.by && !lasting && p.age < 0.5) continue;
+    if (s.pull > 0.05 || s.repel > 0.05) tug(p, b, dt);
+    if (!near(p, b)) continue;
+    if (N.form === "dome") { guard(p, b, dt); if (slow && b.team === p.team && s.mend > 0.05) touch(b, s, p.q * 0.12, { from: p.by, mult: p.out, mercy: true }); continue; }
+    if (b === p.by && (N.orbit || N.speed || (!N.mercy && !lasting))) continue;
+    // the front of a thrown cloud strikes once, whole; after that you are only standing in it
+    if (N.form === "mist" && N.speed && !p.hits.has(b)) { p.hits.set(b, 1); contact(p, b, 0.8); continue; }
+    if (b.team === p.team && b.kind !== "thing" && b !== p.by && !lasting && s.mend < 0.05) continue;
+    if (lasting) { if (slow && !(p.brushes && b.y > p.y + 0.5)) contact(p, b, 0.16); }
+    else if (!p.hits.has(b)) { p.hits.set(b, 1); if (!contact(p, b, 1)) return; }
+  }
+  /* the ground under it */
+  if (slow && (N.form === "mist" || N.form === "pillar" || p.y - W.height(p.x, p.z) < p.r + 0.5)) fields.soak(p.x, p.z, N.form === "mist" ? p.r * 0.8 : p.r, s, p.q * (lasting ? 0.12 : 0.3), p.by, p.y);
+  if (p.age > p.life || p.q < 0.3) end(p);
+}
+
+function along(p, dt) {
+  const P = p.N.path, reach = 9 + 9 * Math.min(2, p.N.size * 1.6) + p.N.speed * 0.2, len = p.life * 0.92, t = clamp(p.age / len, 0, 1) * (P.length - 1), i = Math.min(P.length - 2, Math.floor(t)), f = t - i;
+  const u = (P[i][0] + (P[i + 1][0] - P[i][0]) * f) * reach, v = (P[i][1] + (P[i + 1][1] - P[i][1]) * f) * reach;
+  const cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), c = p.c, ox = p.N.where === "aim" ? c.tx : c.x, oz = p.N.where === "aim" ? c.tz : c.z, oy = p.N.where === "aim" ? c.ty + 1.4 : c.y;
+  const nx = ox + u * cs - v * sn, nz = oz - u * sn - v * cs;
+  const lift = clamp(v / reach, 0, 1) * Math.max(0, c.dy) * reach, g = W.height(nx, nz);
+  p.vx = (nx - p.x) / dt; p.vz = (nz - p.z) / dt;
+  const ny = Math.max(oy + lift + Math.sin(p.age * 3.1) * 0.5 * Math.min(1, p.r * 2), Math.max(g, 0) + p.r + 0.4);
+  p.vy = (ny - p.y) / dt; p.x = nx; p.z = nz; p.y += (ny - p.y) * Math.min(1, dt * 6);
+}
+function seek(p, dt) {
+  let best = null, d = 38;
+  for (const b of S.bodies) { if (b.dead || b.ghost || b.kind === "thing" || b.team === p.team || b.neutral) continue; const e = Math.hypot(b.x - p.x, b.y + b.h * 0.5 - p.y, b.z - p.z), a = ((b.x - p.x) * p.dx + (b.z - p.z) * p.dz) / (e || 1); if (e < d && (a > -0.2 || p.age > 0.7) && !p.hits.has(b)) { d = e; best = b; } }
+  if (!best) return;
+  const sp = Math.max(8, Math.min(46, Math.hypot(p.vx, p.vy, p.vz))), dx = best.x - p.x, dy = best.y + best.h * 0.55 - p.y, dz = best.z - p.z, l = Math.hypot(dx, dy, dz) || 1, k = Math.min(1, dt * (2.5 + p.N.seek * 3.5));
+  p.vx += (dx / l * sp - p.vx) * k; p.vy += (dy / l * sp - p.vy) * k; p.vz += (dz / l * sp - p.vz) * k;
+}
+function move(p, dt) {
+  const nx = p.x + p.vx * dt, ny = p.y + p.vy * dt, nz = p.z + p.vz * dt, hr = Math.min(0.45, p.r * 0.5) * (p.form === "mist" ? 0.2 : 1);
+  W.trace(p.x, p.y, p.z, nx, ny, nz, hr, hr, hr, TR);
+  p.x = TR.x; p.y = TR.y; p.z = TR.z;
+  if (TR.brush && TR.brush.magic) { const q = parcels.find((o) => o.id === TR.brush.magic); if (q && q !== p) { batter(q, p); if (q.state === "live") nature.warmBy(q, p.s, p.q); } }
+  if (TR.fraction < 1 || TR.startsolid) {
+    if (p.form === "mist") { p.vx *= 0.2; p.vz *= 0.2; p.vy = 0; p.hold = true; return; }
+    land(p, TR.nx, TR.ny, TR.nz);
+  } else if (p.form !== "mist" && under(p)) { emit("splash", p.x, p.z, p.r); land(p, 0, 1, 0); }
+}
+/* What Shatter leaves: small pieces of the same stuff, going the way it was going and somewhat to every side. */
+function splinters(p) {
+  const N = p.N, n = N.shatter, q = p.q * 0.8 / n, v = Math.max(14, Math.min(34, Math.hypot(p.vx, p.vy, p.vz) * 0.6)), back = p.y - W.height(p.x, p.z) < p.r + 0.6 ? 0.55 : 0.12, a0 = Math.atan2(p.vz || p.dz, p.vx || p.dx), c = Object.assign({}, p.c, { fixed: true, lean: 0 });
+  const M = Object.assign({}, N, { n: 1, Q: q, mix: p.mix, from: null, late: 0, shatter: 0, kids: [], burst: 0, tie: 0, take: false, around: false, height: 0, where: "hand", hold: false, orbit: 0, path: null, form: N.form === "lance" || N.form === "figure" ? N.form : "orb", size: Math.max(0.1, N.size * Math.cbrt(0.8 / n)), speed: v, life: 1.6, sub: null });
+  if (!["orb", "lance", "figure", "edge", "serpent"].includes(N.form)) M.size = Math.min(M.size, 0.3);
+  for (let i = 0; i < n; i++) { const a = a0 + (i / n - 0.5 + 0.5 / n) * 4.4, o = spawn(M, p.s, p.mix, q, p.x, p.y + 0.15, p.z, Math.cos(a), back, Math.sin(a), c, 0); if (o) { o.warm = p.warm; o.hits = new Map(p.hits); o.team = p.team; o.by = p.by; o.out = p.out; } }
+  emit("splintered", p);
+}
+/* The strand between two tied magics: whoever crosses it meets both, and heat and mana run along it until they agree. */
+function strand(p, dt) {
+  const o = p.tied; if (o.state !== "live" || Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z) > 34) { p.tied = null; return; }
+  const k = Math.min(0.5, dt * 0.35), dq = (o.q - p.q) * k * 0.5, dw = ((o.warm || 0) - (p.warm || 0)) * k * 0.5; p.q += dq; o.q -= dq; p.warm += dw; o.warm = (o.warm || 0) - dw;
+  p.pluck = (p.pluck || 0) - dt; if (p.pluck > 0) return; p.pluck = 0.4;
+  const ex = o.x - p.x, ey = o.y - p.y, ez = o.z - p.z, L = ex * ex + ey * ey + ez * ez || 1;
+  for (const b of S.bodies) {
+    if (b.dead || b.ghost || b === p.by || (b.team === p.team && p.s.mend < 0.05 && b.kind !== "thing")) continue;
+    const h = b.h || 1.8, t = clamp(((b.x - p.x) * ex + (b.y + h * 0.5 - p.y) * ey + (b.z - p.z) * ez) / L, 0, 1); if (Math.hypot(b.x - p.x - ex * t, b.z - p.z - ez * t) > (b.r || 0.4) + 0.25 || Math.abs(b.y + h * 0.5 - p.y - ey * t) > h * 0.5 + 0.4) continue;
+    for (const u of [p, o]) touch(b, u.s, u.q * 0.16, { from: p.by, mult: p.out, mercy: p.N.mercy, magic: true }); emit("plucked", p, o, b);
+  }
+}
+/** Below the skin of the water, wherever that stands: the sea at 0, a brook at its own height. */
+function under(p) { const g = W.height(p.x, p.z), y = W.water ? W.water(p.x, p.z) : 0; return y != null && p.y < y + 0.05 && g < y - 0.1; }
+function batter(wall, p) { wall.q -= p.q * 0.3; if (p.s.charge > 0.3) wall.q -= p.q * 0.2; if (wall.N.absorb && p.team !== wall.team) swallow(wall, p, p.q * 0.6); }
+function land(p) {
+  nature.plunge(p);
+  fields.soak(p.x, p.z, Math.max(1.2, p.r * 1.6), p.s, p.q * 0.6, p.by, p.y);
+  emit("landed", p);
+  end(p, true);
+}
+
+const near = (p, b) => {
+  const r = b.r || 0.4, h = b.h || 1.8;
+  if (p.form === "wall") { const dx = b.x - p.x, dz = b.z - p.z, cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), u = dx * cs - dz * sn, v = dx * sn + dz * cs; return Math.abs(u) < p.r + r && Math.abs(v) < 0.55 + r && b.y < p.y + p.r * 1.2 && b.y + h > p.y - 0.4; }
+  if (p.form === "pillar") return Math.hypot(b.x - p.x, b.z - p.z) < p.r + r && b.y < p.y + pillarHeight(p) && b.y + h > p.y - 1;
+  if (p.form === "dome") { const d = Math.hypot(b.x - p.x, b.y + h * 0.4 - p.y, b.z - p.z); return d < p.r + r + 0.4; }
+  if (p.trail) { for (let i = 0; i < p.trail.length; i += 2) { const t = p.trail[i]; if (Math.hypot(b.x - t[0], clamp(t[1], b.y, b.y + h) - t[1], b.z - t[2]) < p.r * 1.2 + r) return true; } }
+  // swept, so a fast lance cannot step over a thin wolf
+  const ax = p.px, ay = p.py, az = p.pz, ex = p.x - ax, ey = p.y - ay, ez = p.z - az, L = ex * ex + ey * ey + ez * ez;
+  const t = L > 1e-6 ? clamp(((b.x - ax) * ex + (b.y + h * 0.5 - ay) * ey + (b.z - az) * ez) / L, 0, 1) : 0, x = ax + ex * t, y = ay + ey * t, z = az + ez * t;
+  const wide = p.form === "edge" ? p.r * 3.4 : p.form === "lance" ? p.r * 0.7 : p.r;
+  return Math.hypot(b.x - x, b.z - z) < wide + r && Math.abs(clamp(y, b.y, b.y + h) - y) < (p.form === "edge" ? p.r * 0.8 + 0.3 : p.form === "mist" ? p.r * 0.9 : p.r);
+};
+
+/** Touch a body with a share of the parcel. False when that was the end of it. */
+function contact(p, b, share) {
+  const sp = Math.hypot(p.vx, p.vy, p.vz), q = p.q * share * (p.N.burst && share === 1 ? 0.5 : 1), s = p.s, one = share === 1;
+  const ke = p.N.path || p.N.orbit ? 0.5 * p.m * 90 * share : p.hold ? 0 : 0.5 * p.m * sp * sp * (one ? 1 : share);
+  let dx = p.vx, dy = p.vy, dz = p.vz;
+  if (sp < 1) { dx = b.x - p.x; dy = 0; dz = b.z - p.z; }
+  const l = Math.hypot(dx, dy, dz) || 1;
+  touch(b, s, q, { from: p.by, mult: p.out, ke, sharp: p.N.sharp, mercy: p.N.mercy, dir: [dx / l, dy / l, dz / l], p: p.hold ? null : [p.m * dx * (one ? 1 : share), p.m * dy * (one ? 1 : share), p.m * dz * (one ? 1 : share)], magic: true });
+  emit("struck", p, b, share);
+  if (s.charge > 0.3) { chain(p, b, q); if (one) nature.conduct(p, b.x, b.z, b); }
+  if (!one) return true;
+  if (p.form === "mist") return true;
+  // what is pointed goes on through, spending as it goes; what is not has arrived
+  if (p.form === "lance" || p.form === "edge" || p.form === "figure" && p.N.sharp > 0.6) { p.q *= 0.65; p.m *= 0.65; p.vx *= 0.9; p.vz *= 0.9; if (p.q > 1.5) return true; }
+  p.x = b.x * 0.4 + p.x * 0.6; p.z = b.z * 0.4 + p.z * 0.6;
+  end(p, true); return false;
+}
+function chain(p, b, q) {
+  const seen = new Set([b]); let at = b, left = q * 0.6;
+  for (let k = 0; k < 4 && left > 1; k++) {
+    let best = null, d = 4 + 5 * at.st.wet;
+    for (const o of S.bodies) if (!seen.has(o) && !o.dead && !o.ghost && (o.team !== p.team || o.kind === "thing")) { const e = Math.hypot(o.x - at.x, o.y - at.y, o.z - at.z) - o.st.wet * 3; if (e < d) { d = e; best = o; } }
+    if (!best) break;
+    emit("arc", at, best, p.s); touch(best, p.s, left, { from: p.by, mult: p.out, mercy: p.N.mercy, magic: true });
+    seen.add(best); at = best; left *= 0.6;
+  }
+}
+function tug(p, b, dt) {
+  if (b.fixed || b === p.by || (p.N.mercy && b.team === p.team)) return;
+  const R = 2.5 + 2.2 * Math.cbrt(p.q), dx = p.x - b.x, dy = p.y - (b.y + b.h * 0.5), dz = p.z - b.z, d = Math.hypot(dx, dy, dz);
+  if (d > R || d < 0.3) return;
+  const a = (p.s.pull * (1 + p.s.gravity) - p.s.repel * 1.4) * p.q * 9 * (1 - d / R) / Math.max(0.6, Math.sqrt((b.mass || 70) / 70)) * dt / d * 0.35;
+  b.shove ? b.shove(dx * a, dy * a, dz * a, true) : (b.vx += dx * a, b.vy += dy * a, b.vz += dz * a);
+}
+/* A dome turns away what is not yours, and wears out doing it. */
+function guard(p, b, dt) {
+  if (b.team === p.team || b.kind === "thing" || p.s.rigid + p.s.push + p.s.repel + p.N.absorb * 0.4 < 0.25) { if (b.team !== p.team && p.tick === 0.4) contact(p, b, 0.12); return; }
+  const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz) || 1, over = p.r + b.r + 0.4 - d;
+  if (over > 0 && !b.fixed) { b.x += dx / d * Math.min(over, dt * 7); b.z += dz / d * Math.min(over, dt * 7); }
+  if (p.tick === 0.4) contact(p, b, 0.1);
+}
+/** Something else (an arrow, a blade, a claw) meets a ward standing round `b`. Returns what gets through, 0..1. */
+export function ward(b, amount, from) {
+  for (const p of parcels) {
+    if (p.state !== "live" || p.form !== "dome" || p.team !== b.team || !(p.guard > 0)) continue;
+    if (Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z) > p.r + 0.5 || (from && Math.hypot(from.x - p.x, from.z - p.z) < p.r)) continue;
+    p.guard -= amount; emit("warded", p, b, amount);
+    if (p.N.absorb) infuse(p.by, { e: 1 }, amount * 0.35, 12, "body");
+    if (p.guard <= 0) end(p, false);
+    return p.guard > 0 ? 0 : Math.min(1, -p.guard / amount);
+  }
+  return 1;
+}
+/**
+ * A blade goes through somebody's magic. What is shut in the steel decides what comes of it: its opposite is cut down, more
+ * of the same is drunk, air sends it back where it came from. Plain steel only breaks what is hard. `dir` is where you strike.
+ */
+export function cut(by, dir, reach, arc) {
+  let n = 0; const v = storedIn(by, "weapon"), t = v && substance(v.mix), hx = by.x, hy = by.y + (by.h || 1.8) * 0.6, hz = by.z;
+  for (const p of parcels) {
+    if (p.state !== "live" || p.team === by.team || p.hold || p.trail || p.form === "mist" || p.form === "dome" || p.brushes || (p.cutBy && p.cutBy === by.act)) continue;
+    const dx = p.x - hx, dy = p.y - hy, dz = p.z - hz, d = Math.hypot(dx, dy, dz); if (d > reach + p.r + 0.5) continue; if (d > 0.7 && (dx * dir[0] + dz * dir[2]) / (Math.hypot(dx, dz) || 1) < Math.cos(Math.min(3.1, arc / 2 + 0.25))) continue;
+    p.cutBy = by.act; const s = p.s; let how = "";
+    if (t && s.name === t.name) { v.q += p.q * 0.5; v.t = Math.min(v.full + 12, v.t + 4); how = "drunk"; p.state = "gone"; }
+    else if (t && against(s, t)) { const e = Math.min(p.q, v.q * 2); p.q -= e; v.q -= e * 0.5; how = "quenched"; if (p.q < 1) p.state = "gone"; else p.m = Math.max(0.2, p.q * s.dens); }
+    else if (t && t.push > 0.35 && p.m < 40) { const sp = Math.max(18, Math.hypot(p.vx, p.vy, p.vz)); p.vx = dir[0] * sp; p.vy = (dir[1] || 0) * sp + 1; p.vz = dir[2] * sp; p.dx = dir[0]; p.dz = dir[2]; p.by = by; p.team = by.team; p.hits.clear(); p.age = 0.2; v.q -= Math.min(v.q * 0.3, p.q * 0.15); how = "turned"; }
+    else if (s.rigid > 0.35) { p.q *= 0.45; p.m *= 0.45; p.vx *= 0.5; p.vz *= 0.5; how = "broken"; if (p.q < 2) p.state = "gone"; }
+    if (how) { n++; emit("cut", by, p, how); if (p.state === "gone") drop(p); }
+  }
+  return n;
+}
+function swallow(d, p, q) { infuse(d.by, p.mix, q * 0.7, 16, "body"); emit("swallowed", d, p); }
+
+/** What is left over when two things have spent each other: a cloud of it, nobody's aim, hanging where they met. */
+export function spawnCloud(M, x, y, z, q, p, life) {
+  const N = { depth: 0, mix: M, Q: q, n: 1, form: "mist", size: 1.4 * Math.cbrt(q / 6), mass: 1, sharp: 0, where: "hand", height: 0, aim: [0, 1], speed: 0, hold: true, seek: 0, orbit: 0, path: null, life, wait: 0, power: 1, kids: [], sub: null };
+  spawn(N, substance(M), M, q, x, y, z, 0, 1, 0, { by: p.by, dx: 0, dy: 0, dz: 1, x, y, z, out: 0.5 }, 0);
+}
+
+/* ---------------------------------------------------------------
+   Law 7: two magics meet
+   --------------------------------------------------------------- */
+function meet(a, b, dt) {
+  if (a.team === b.team && a.by === b.by && a.N === b.N) return;
+  const reach = (p) => (p.form === "edge" ? p.r * 2 : p.r) + 0.15, d = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  if (a.form === "dome" || b.form === "dome") {
+    const D = a.form === "dome" ? a : b, o = D === a ? b : a;
+    if (o.form === "dome" || o.team === D.team || d > D.r + o.r || !(D.guard > 0) || Math.hypot(o.c.x - D.x, o.c.z - D.z) < D.r) return;
+    const v = o.q * 3 * o.out; D.guard -= v; emit("warded", D, D.by, v);
+    if (D.N.absorb) swallow(D, o, o.q);
+    if (D.guard <= 0) end(D); if (D.N.absorb) o.state = "gone"; else end(o, true);
+    return;
+  }
+  if (d > reach(a) + reach(b)) return;
+  const key = a.id * 100000 + b.id, first = !(a.met && a.met.has(key)); (a.met = a.met || new Set()).add(key);
+  const s = a.s, t = b.s, k = first ? 1 : dt * 2;
+  // hot against wet or cold, light against dark: amounts cancel, and what is left over goes on
+  const hot = (x) => x.heat, quench = (x) => (x.wet * 0.8 + x.cold + (x.frozen ? 0.6 : 0)), nullify = (x) => x.nul;
+  let spend = 0, steam = 0, nul = 0;
+  for (const [x, y] of [[a, b], [b, a]]) {
+    const e = Math.min(hot(x.s) * x.q, quench(y.s) * y.q) * k; if (e > 0.05) { spend += e; steam += e; }
+    const u = Math.min(x.s.mend * x.q, (y.s.pull + y.s.wither) * y.q) * k; spend += u; nul += u;
+    const n = nullify(x.s) * x.q * k; if (n > 0.05 && x.team !== y.team) y.q -= n * 1.5;
+  }
+  if (spend > 0.05) { a.q -= spend; b.q -= spend; emit("clash", a, b, spend); }
+  if (nul > 2.5 && first) spawnCloud({ l: 0.5, d: 0.5 }, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, nul, a, 4);
+  if (steam > 2.5 && first) nature.steamAt((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, steam, a);
+  // nothing cancelled: then they are poured together, and what comes of it is one thing
+  if (first && spend <= 0.05 && a.state === "live" && b.state === "live") { const c = nature.brew(a, b); if (c) { nature.fuse(a, b, c); return; } }
+  if (first && (t.heat > s.heat + 0.05 || t.cold > s.cold + 0.05)) nature.warmBy(a, t, b.q * 0.6);
+  if (first && (s.heat > t.heat + 0.05 || s.cold > t.cold + 0.05)) nature.warmBy(b, s, a.q * 0.6);
+  // and law 2: each pushes the other
+  if (first && a.team !== b.team || s.push > 0.4 || t.push > 0.4) {
+    const M = a.m + b.m, pa = (s.push * 40 * a.q) / Math.max(0.5, b.m), pb = (t.push * 40 * b.q) / Math.max(0.5, a.m), kk = first ? 0.6 : dt;
+    if (!b.hold) { b.vx += (a.vx * a.m / M + a.dx * pa * 0.1) * kk; b.vz += (a.vz * a.m / M + a.dz * pa * 0.1) * kk; }
+    if (!a.hold) { a.vx += (b.vx * b.m / M + b.dx * pb * 0.1) * kk; a.vz += (b.vz * b.m / M + b.dz * pb * 0.1) * kk; }
+  }
+  // solid against solid: the lighter breaks
+  if (s.rigid > 0.35 && t.rigid > 0.35 && first && a.team !== b.team) { const la = a.q * s.rigid, lb = b.q * t.rigid; if (la < lb) { b.q -= la * 0.6; end(a, true); } else { a.q -= lb * 0.6; end(b, true); } }
+  if (a.q < 0.4 && a.state === "live") { a.state = "gone"; drop(a); emit("spent", a); }
+  if (b.q < 0.4 && b.state === "live") { b.state = "gone"; drop(b); emit("spent", b); }
+}
+
+/* ---------------------------------------------------------------
+   Endings
+   --------------------------------------------------------------- */
+export function drop(p) { if (p.brushes) { for (const b of p.brushes) W.remove(b); p.brushes = null; } }
+export function end(p, landed) {
+  if (p.state === "gone") return;
+  p.state = "gone"; drop(p);
+  const N = p.N;
+  if (landed && N.shatter) splinters(p);
+  if (N.burst || (landed && p.s.molten) || (landed && p.m > 60)) blast(p.x, p.y, p.z, burstRadius(p), p.s, p.q * (N.burst ? 0.75 : 0.45), { by: p.by, out: p.out, mercy: N.mercy, skip: N.burst ? null : p.hits, m: p.m });
+  emit("ended", p, landed);
+  // then what: the next ring opens where this one stopped, going the way it went
+  for (const k of N.kids) {
+    if (k.when) continue;
+    const v = Math.hypot(p.vx, p.vy, p.vz), dx = v > 1 ? p.vx / v : p.dx, dz = v > 1 ? p.vz / v : p.dz;
+    run(k, { by: p.by, x: p.x, y: p.y + 0.35, z: p.z, dx, dy: 0.12, dz, tx: p.x, ty: Math.max(p.y - p.r, W.height(p.x, p.z)), tz: p.z, out: p.out, in: p.c.in, slot: p.c.slot, fixed: true });
+  }
+}
+export const burstRadius = (p) => (1.3 + 1.05 * Math.cbrt(p.q / 5)) * (0.8 + 0.35 * Math.max(0.4, p.N.burst || 0)) * (1 + p.s.push * 0.6);
+
+/** All of it at once. */
+export function blast(x, y, z, R, s, q, o) {
+  emit("blast", x, y, z, R, s, q, o.by);
+  fields.soak(x, z, R * 0.8, s, q * 0.7, o.by, y);
+  for (const b of S.bodies) {
+    if (b.dead || b.ghost || (o.skip && o.skip.has(b))) continue;
+    const h = b.h || 1.8, dx = b.x - x, dy = clamp(y, b.y, b.y + h) - y, dz = b.z - z, d = Math.max(0, Math.hypot(dx, dy, dz) - (b.r || 0.4));
+    if (d > R) continue;
+    if (o.by && b.team === o.by.team && b !== o.by && b.kind !== "thing" && s.mend < 0.05) continue;
+    const f = 1 - 0.65 * d / R, l = Math.hypot(dx, dz) || 1;
+    // your own blast moves you more than it hurts you: Hacks' cannon jump, for mages
+    const self = b === o.by;
+    touch(b, s, q * f * (self ? 0.35 : 1), { from: o.by, mult: self ? 1 : o.out, mercy: o.mercy, dir: [dx / l, 0.45, dz / l], p: [dx / l * (40 + (o.m || 5) * 9) * f * (self ? 1.8 : 1), (90 + (o.m || 5) * 9) * f * (self ? 3.2 : 1), dz / l * (40 + (o.m || 5) * 9) * f * (self ? 1.8 : 1)], ke: (o.m || 0) * 45 * f, magic: true });
+  }
+}
