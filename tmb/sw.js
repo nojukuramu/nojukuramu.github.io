@@ -165,6 +165,7 @@ var SHELL = [
   "./js/magic/recognize.js",
   "./js/magic/signs.js",
   "./js/magic/substance.js",
+  "./js/magic/trails.js",
   "./js/main.js",
   "./js/makings.js",
   "./js/mesh.js",
