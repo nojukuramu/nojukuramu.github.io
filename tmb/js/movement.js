@@ -58,7 +58,7 @@ import { trace, newTrace } from "./world/brush.js";
 export const TICK = 1 / 64;
 
 /** Buttons in a command, one bit each. Players, bots and hacks all make these. */
-export const B = { JUMP: 1, CROUCH: 2, SPRINT: 4, FIRE: 8, ADS: 16, RELOAD: 32, MELEE: 64, LUNGE: 128, HOOK: 256, ZOOM: 512, DASH: 1024 };
+export const B = { JUMP: 1, CROUCH: 2, SPRINT: 4, FIRE: 8, ADS: 16, RELOAD: 32, MELEE: 64, LUNGE: 128, HOOK: 256, ZOOM: 512, DASH: 1024, PARRY: 2048 };
 
 export const PM = {
   gravity: 19,            // sv_gravity 800 u/s²

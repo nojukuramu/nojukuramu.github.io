@@ -4,10 +4,10 @@
 export const ACTIONS = [
   { id: "forward", label: "Move forward", def: ["KeyW", "ArrowUp"] }, { id: "back", label: "Move back", def: ["KeyS", "ArrowDown"] },
   { id: "left", label: "Move left", def: ["KeyA", "ArrowLeft"] }, { id: "right", label: "Move right", def: ["KeyD", "ArrowRight"] },
-  { id: "jump", label: "Jump, climb, glide (hold)", def: ["Space", ""] }, { id: "crouch", label: "Crouch / slide / dive", def: ["ControlLeft", "KeyC"] },
+  { id: "jump", label: "Jump, climb, glide (hold)", def: ["Space", ""] }, { id: "crouch", label: "Crouch / slide / dive", def: ["ControlLeft", "KeyZ"] },
   { id: "dash", label: "Dash", def: ["KeyF", "Mouse3"] }, { id: "sprint", label: "Sprint", def: ["ShiftLeft", ""] }, { id: "autorun", label: "Auto-run", def: ["Equal", ""] },
-  { id: "fire", label: "Strike / draw bow / cast staff", def: ["Mouse0", ""] }, { id: "aim", label: "Charge and launch / aim", def: ["Mouse2", ""] },
-  { id: "cast", label: "Cast chosen magic", def: ["KeyR", "Mouse1"] }, { id: "hook", label: "Throw the tether (hold)", def: ["KeyG", ""] },
+  { id: "fire", label: "Strike / draw bow / cast staff", def: ["Mouse0", ""] }, { id: "aim", label: "Parry (tap) / charge and launch (hold) / aim", def: ["Mouse2", ""] },
+  { id: "parry", label: "Parry", def: ["KeyC", "Mouse4"] }, { id: "cast", label: "Cast chosen magic", def: ["KeyR", "Mouse1"] }, { id: "hook", label: "Throw the tether (hold)", def: ["KeyG", ""] },
   { id: "use", label: "Talk / take / use", def: ["KeyE", ""] }, { id: "swap", label: "Swap weapon", def: ["KeyX", ""] }, { id: "potion", label: "Drink", def: ["KeyQ", ""] },
   { id: "m1", label: "Magic 1", def: ["Digit1", ""] }, { id: "m2", label: "Magic 2", def: ["Digit2", ""] }, { id: "m3", label: "Magic 3", def: ["Digit3", ""] }, { id: "m4", label: "Magic 4", def: ["Digit4", ""] },
   { id: "m5", label: "Magic 5", def: ["Digit5", ""] }, { id: "m6", label: "Magic 6", def: ["Digit6", ""] }, { id: "next", label: "Next magic", def: ["WheelDown", ""] }, { id: "prev", label: "Previous magic", def: ["WheelUp", ""] },
@@ -15,7 +15,7 @@ export const ACTIONS = [
   { id: "bag", label: "Bag and gear", def: ["KeyI", "Tab"] }, { id: "book", label: "Grimoire", def: ["KeyB", ""] }, { id: "map", label: "Map", def: ["KeyM", ""] }, { id: "journal", label: "Journal", def: ["KeyJ", ""] }
 ];
 /* The binding screen's headings, and what goes under each. */
-export const GROUPS = [["Moving", ["forward", "back", "left", "right", "jump", "crouch", "dash", "sprint", "autorun"]], ["Fighting", ["fire", "aim", "lock", "swap", "potion", "hook"]], ["Magic", ["cast", "next", "prev", "m1", "m2", "m3", "m4", "m5", "m6", "draw"]], ["The rest", ["use", "bag", "book", "map", "journal"]]];
+export const GROUPS = [["Moving", ["forward", "back", "left", "right", "jump", "crouch", "dash", "sprint", "autorun"]], ["Fighting", ["fire", "parry", "aim", "lock", "swap", "potion", "hook"]], ["Magic", ["cast", "next", "prev", "m1", "m2", "m3", "m4", "m5", "m6", "draw"]], ["The rest", ["use", "bag", "book", "map", "journal"]]];
 /* A gamepad's buttons in the standard order, as the pad prints them, and what each does until it is told otherwise. 9 is the menu, always. */
 export const PADNAME = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3", "\u2191", "\u2193", "\u2190", "\u2192"];
 export const defaultPad = () => ({ 0: "jump", 1: "crouch", 2: "use", 3: "cast", 4: "dash", 5: "next", 6: "aim", 7: "fire", 8: "bag", 10: "sprint", 11: "lock", 12: "potion", 13: "hook", 14: "swap", 15: "draw" });

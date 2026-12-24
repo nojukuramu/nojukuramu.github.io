@@ -334,7 +334,11 @@ function contact(p, b, share) {
   const ke = p.N.path || p.N.orbit ? 0.5 * p.m * 90 * share : p.hold ? 0 : 0.5 * p.m * sp * sp * (one ? 1 : share);
   let dx = p.vx, dy = p.vy, dz = p.vz;
   if (sp < 1) { dx = b.x - p.x; dy = 0; dz = b.z - p.z; }
-  const l = Math.hypot(dx, dy, dz) || 1;
+  if (one && b.fendSpell && p.team !== b.team && b.fendSpell(p)) { if (p.state === "gone") drop(p); return false; }
+  return contact2(p, b, share, s, ke, dx, dy, dz);
+}
+function contact2(p, b, share, s, ke, dx, dy, dz) {
+  const one = share === 1, q = p.q * share * (p.N.burst && one ? 0.5 : 1), l = Math.hypot(dx, dy, dz) || 1;
   touch(b, s, q, { from: p.by, mult: p.out, ke, sharp: p.N.sharp, mercy: p.N.mercy, dir: [dx / l, dy / l, dz / l], p: p.hold ? null : [p.m * dx * (one ? 1 : share), p.m * dy * (one ? 1 : share), p.m * dz * (one ? 1 : share)], magic: true });
   emit("struck", p, b, share);
   if (s.charge > 0.3) { chain(p, b, q); if (one) nature.conduct(p, b.x, b.z, b); }

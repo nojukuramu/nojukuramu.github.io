@@ -263,4 +263,23 @@ Law 5 in full. Nothing is made or lost at the door but the toll: a tenth going o
 So a fire can be taken from a field into the arm, poured from the arm into a blade, and let go from the blade as a wave, and each door has
 its toll.
 
+## 13. Steel on steel
+
+A blow is a mass with a speed, and there may be something shut in it. When two meet, both are weighed.
+
+- **Sharp and heavy.** Everything you can be struck with is some of each. A thing with an edge goes *through*; a thing with weight *moves* what it meets.
+  What is shut in it adds to one or the other by what it is. Air drawn thin, ice, crystal, a current, clean light, a hot wire: keener. Stone, water,
+  gravity, repulsion, slag: heavier. Mud is no good to an edge at all. Mixtures do some of both. A keen blade does not notice some of the armour; a heavy one
+  throws and staggers.
+- **The stronger has its way.** How hard each was struck, and how much is shut in each, added together. Much the stronger, a keen blade cuts through
+  the other and a heavy one knocks it out of the hand. Near enough equal, both stop. Much the weaker, the guard goes and some of the blow arrives.
+- **On time counts half as much again**, and never less than a stop.
+- **Like meets like**, and the stronger drinks the weaker. **Opposites** wear each other out by three fifths of the lesser. **Any other two** are mixed there
+  and then by section 3, and what they make goes off between them.
+- **What is thrown** is a blow too. An arrow is cut, or knocked down, or sent home with a quarter of what is in your steel shut in it. A spell that is
+  hard can be stopped by plain steel. One that is not can only be stopped by what is in the steel: drunk if it is alike, put out if it is opposite,
+  and otherwise turned, and richer by what the blade gave it.
+- **Letting go.** The sixth blow of six, and one from above, let some of what is in the weapon out: what is hard breaks up out of the
+  ground, and anything else goes on as an edge of itself. What a circle has just left on your hands goes into the next blow.
+
 Everything a player finds in this game that is not on this page, they invented.
