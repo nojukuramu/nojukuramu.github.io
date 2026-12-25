@@ -10,7 +10,7 @@ function pluck(rate, f, sec, bright, hold, body) {
   const at = Math.floor(N * 0.18), was = loop.slice(); for (let i = 0; i < N; i++) loop[i] -= was[(i + at) % N] * 0.7; // struck a fifth of the way along, not in the middle
   const loss = Math.pow(0.001, 1 / (f * hold)); let p = 0, b1 = 0, b2 = 0; for (let i = 0; i < n; i++) { const q = (p + 1) % N, v = loop[p]; loop[p] = (v * 0.5 + loop[q] * 0.5) * loss; p = q; b1 += (v - b1) * 0.06; b2 += (b1 - b2) * 0.06; o[i] = v + (b1 - b2) * body; } o.rate = f * (N - 0.5); /* the loop is a whole number long and a note is not: played back at this it is in tune */ return o;
 }
-function sines(rate, sec, parts, env) { const n = Math.floor(rate * sec), o = new Float32Array(n); for (const [f, a, d, w] of parts) { let ph = R() * TAU; for (let i = 0; i < n; i++) { const t = i / rate; ph += TAU * f * (1 + (w || 0) * Math.sin(t * 31) * Math.min(1, t * 1.5)) / rate; o[i] += Math.sin(ph) * a * (d ? Math.exp(-t / d) : 1); } } for (let i = 0; i < n; i++) o[i] *= env(i / rate, sec); return o; }
+function sines(rate, sec, parts, env) { const n = Math.floor(rate * sec), o = new Float32Array(n); for (const [f, a, d, w] of parts) { let ph = 0; /* all from the same moment: where two notes rub, starting them anywhere made the pitch a matter of luck */ for (let i = 0; i < n; i++) { const t = i / rate; ph += TAU * f * (1 + (w || 0) * Math.sin(t * 31) * Math.min(1, t * 1.5)) / rate; o[i] += Math.sin(ph) * a * (d ? Math.exp(-t / d) : 1); } } for (let i = 0; i < n; i++) o[i] *= env(i / rate, sec); return o; }
 const swell = (up, down) => (t, s) => Math.min(1, t / up) * Math.min(1, (s - t) / down);
 /* who: how they are made, given a pitch */
 const MAKE = {
