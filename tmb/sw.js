@@ -237,6 +237,7 @@ var SHELL = [
   "./js/update.js",
   "./js/util.js",
   "./js/voices.js",
+  "./js/wardrobe.js",
   "./js/wilds.js",
   "./js/world/academia.js",
   "./js/world/academies.js",

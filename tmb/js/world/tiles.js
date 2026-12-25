@@ -3,7 +3,7 @@
  * Asked for by terrain.js and answered in a worker (worker.js), so walking never waits for a hill to be
  * worked out; where workers are refused, terrain.js calls these itself, a piece at a time. Pure. */
 
-import { height, surface, ground, flora, CHUNK, HALF } from "./geo.js";
+import { height, surface, ground, flora, CHUNK, HALF } from "./geo.js"; import { knotAt } from "../knots.js";
 
 export const NEAR_N = 32, MID = 256, MID_N = 32;
 
@@ -57,4 +57,4 @@ export const BIG = new Set(["boulder", "bush", "pool", "hoodoo", "arch", "column
 const FOOT = { hoodoo: 3.6, column: 3.4, crystal: 3, shroom: 4.4, snag: 3, slab: 4.2, cairn: 2.2, hedge: 3, wall: 2.8, cane: 2.6, stook: 2, rubble: 2.4, skull: 4, stump: 2 };
 export const TREES = new Set(["oak", "round", "birch", "willow", "pine", "gold", "dead", "dark"]);
 
-export const JOBS = { near: nearTile, mid: midTile, far: farTile };
+export const JOBS = { near: nearTile, mid: midTile, far: farTile, knot: knotAt };

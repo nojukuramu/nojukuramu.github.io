@@ -109,7 +109,7 @@ export function drawPage(x, page, W, col, o) {
   o = o || {}; const c = W / 2, k = c * 0.86, P = (p) => [c + p[0] * k, c + p[1] * k]; x.lineCap = "round"; x.lineJoin = "round"; const line = (pts, w) => { x.lineWidth = w; x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(...P(p)) : x.moveTo(...P(p)))); x.stroke(); };
   for (const m of page.marks) { x.strokeStyle = o.ink || (m.k === "sig" ? SIGILS[m.id].color : col); if (m.k === "ring") { x.lineWidth = W * 0.011; line(roundOf(m), W * 0.011); line(roundOf(m, 1.07), W * 0.004); if (o.fancy) { x.beginPath(); for (let i = 0; i < 36; i++) { const a = i / 36 * TAU, r0 = m.r * k * 1.07, r1 = r0 + W * (i % 3 ? 0.008 : 0.018), [px, py] = P([m.x, m.y]); x.moveTo(px + Math.cos(a) * r0, py + Math.sin(a) * r0); x.lineTo(px + Math.cos(a) * r1, py + Math.sin(a) * r1); } x.stroke(); } } else if (m.pts) { x.globalAlpha = 0.8; line(m.k === "fig" ? [...m.pts, m.pts[0]] : m.pts, W * 0.008); x.globalAlpha = 1; } else for (const s of laid(m)) line(s, W * (m.k === "sig" ? 0.012 : 0.0085)); }
 }
-function circleTex(page, col) { const key = JSON.stringify(page.marks) + col; let t = circTex.get(key); if (!t) { const c = document.createElement("canvas"); c.width = c.height = 512; const x = c.getContext("2d"); x.shadowColor = col; x.shadowBlur = 9; drawPage(x, page, 512, "#ffffff", { fancy: true }); t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (circTex.size > 24) { const k0 = circTex.keys().next().value; circTex.get(k0).dispose(); circTex.delete(k0); } circTex.set(key, t); } return t; }
+export function circleTex(page, col) { const key = JSON.stringify(page.marks) + col; let t = circTex.get(key); if (!t) { const c = document.createElement("canvas"); c.width = c.height = 512; const x = c.getContext("2d"); x.shadowColor = col; x.shadowBlur = 9; drawPage(x, page, 512, "#ffffff", { fancy: true }); t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (circTex.size > 24) { const k0 = circTex.keys().next().value; circTex.get(k0).dispose(); circTex.delete(k0); } circTex.set(key, t); } return t; }
 const rings = [];
 /** Show a page's circle opening: at a hand (facing the aim), or flat on the ground. Returns a handle with .t (0..1 gathering) and .done(). */
 export function showCircle(page, sub, x, y, z, dir, r, secs) {
@@ -117,6 +117,8 @@ export function showCircle(page, sub, x, y, z, dir, r, secs) {
   h.move(x, y, z, dir); m.renderOrder = 13; scene.add(m); rings.push(h); return h;
 }
 
+/** One of each material a spell may need, for wardrobe.js. */
+export function cloth() { const s = substance({ f: 1 }), m = (o) => new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false }, o)), t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; t.colorSpace = THREE.SRGBColorSpace; return [bodyMat(s), bodyMat(s, { double: true }), m({ map: t, side: THREE.DoubleSide, fog: false, blending: THREE.AdditiveBlending }), m({ fog: false, blending: THREE.AdditiveBlending }), m({ side: THREE.DoubleSide, vertexColors: true })]; }
 const looks = new Map(); let fires = null;
 export function init() {
   tr.init(); motes = { glow: pool(true), solid: pool(false) }; pools.push(motes.solid, motes.glow);

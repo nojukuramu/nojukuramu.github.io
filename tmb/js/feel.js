@@ -5,10 +5,12 @@ import * as THREE from "three"; import { S, on } from "./state.js"; import { sho
 const J = (k) => (Math.random() * 2 - 1) * k, some = (n) => Math.max(n > 0.99 ? 1 : 0, Math.floor(n * Math.min(1.4, Q.motes) + Math.random()));
 /* ---------------- ribbons ---------------- */
 const SEG = 18, KEEP = 0.17, ribbons = new Map(), COL = new THREE.Color(), VA = new THREE.Vector3(), VB = new THREE.Vector3(); let rmat = null;
-function ribbon() {
-  rmat = rmat || new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: "attribute vec3 col; attribute vec2 fade; varying vec3 vC; varying vec2 vF; void main() { vC = col; vF = fade; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }",
+export function ribbonMat() {
+  return rmat = rmat || new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: "attribute vec3 col; attribute vec2 fade; varying vec3 vC; varying vec2 vF; void main() { vC = col; vF = fade; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }",
     fragmentShader: "varying vec3 vC; varying vec2 vF; void main() { float e = smoothstep(0.0, 0.75, vF.y), rim = smoothstep(0.82, 0.97, vF.y); float a = vF.x * vF.x * (0.12 + 0.55 * e * e + rim); gl_FragColor = vec4(mix(vC, vec3(1.0), rim * 0.7 + 0.15) * a * 1.5, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" });
-  const g = new THREE.BufferGeometry(), v = (SEG + 1) * 2; for (const [k, s] of [["position", 3], ["col", 3], ["fade", 2]]) { const a = new THREE.BufferAttribute(new Float32Array(v * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } const ix = []; for (let i = 0; i < SEG; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); const m = new THREE.Mesh(g, rmat); m.frustumCulled = false; m.renderOrder = 14; m.visible = false; scene.add(m); return { m, p: [], idle: 0 };
+}
+function ribbon() {
+  const g = new THREE.BufferGeometry(), v = (SEG + 1) * 2; for (const [k, s] of [["position", 3], ["col", 3], ["fade", 2]]) { const a = new THREE.BufferAttribute(new Float32Array(v * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); } const ix = []; for (let i = 0; i < SEG; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); const m = new THREE.Mesh(g, ribbonMat()); m.frustumCulled = false; m.renderOrder = 14; m.visible = false; scene.add(m); return { m, p: [], idle: 0 };
 }
 const unlay = (k) => { const r = ribbons.get(k); scene.remove(r.m); r.m.geometry.dispose(); ribbons.delete(k); };
 /* One edge's memory of where it has been: points close in time, smoothed by a curve through them, thinning as they age. */
@@ -33,6 +35,8 @@ function mark(kind, x, y, z, w, l, turn, secs, strength, n) {
     g.setAttribute("mk", new THREE.InstancedBufferAttribute(new Float32Array(MARKS * 4).fill(-1), 4)); marks = new THREE.InstancedMesh(g, m, MARKS); marks.frustumCulled = false; marks.renderOrder = 3; marks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(marks); }
   const i = markI++ % MARKS; QM.setFromUnitVectors(UPY, NX.set(n ? n[0] : 0, n ? n[1] : 1, n ? n[2] : 0).normalize()); QT.setFromAxisAngle(UPY, turn); MM.compose(PM_.set(x, y + 0.025, z), QM.multiply(QT), SM.set(w, 1, l)); marks.setMatrixAt(i, MM); marks.instanceMatrix.needsUpdate = true; const A = marks.geometry.attributes.mk; A.setXYZW(i, kind, clock, secs, strength); A.needsUpdate = true;
 }
+/** Its shader too, for wardrobe.js: one that nobody will see. */
+export const markFirst = () => { if (!marks) mark(0, 0, -900, 0, 0.1, 0.1, 0, 0.1, 0); };
 let clock = 0; const slope = (x, z) => { const h = height(x, z); return [h - height(x + 0.4, z), 0.4, h - height(x, z + 0.4)]; }, onLand = (x, y, z) => Math.abs(y - height(x, z)) < 0.35;
 /* What is underfoot, remembered between steps close together. */
 const under = { t: -9, snow: 0, sand: 0, grass: 0, rock: 0, road: 0, built: false }; function lay_(x, y, z) { if (Math.abs(S.time - under.t) > 0.25) { under.t = S.time; const h = height(x, z), n = slope(x, z), g = ground(x, z, h, n[1] / Math.hypot(...n)); under.built = y > h + 0.18; under.snow = g.snow; under.sand = g.sand; under.grass = g.grass; under.rock = g.rock; under.road = g.road; under.town = g.town; } return under; }

@@ -60,8 +60,8 @@ export function clear() { for (const D of [...up.values()]) lower(D); }
 function born(D, k, x, y, z, o) { const b = foes.spawn(k, x, z, Math.max(1, D.lvl + Math.round(Math.random() * 2 - 1) + ((o && o.plus) || 0)), Object.assign({ site: D.p.id, y }, o)); b.den = D.p.id; return b; }
 function garrison(D) {
   const w = D.K.swarm || 1, n = Math.round(SWARM[D.c] * (w < 1 && D.c > 2 ? (w + 1) / 2 : w)), /* the big-boned keep fewer about them, but a bad den is a crowd whoever runs it */ first = Math.min(D.posts.length * 2, Math.ceil(n * 0.45), most() - 4); D.total = n; D.pool = n - first; D.first = first; D.down = 0; const light = S.clock > 7 && S.clock < 19;
-  for (let i = 0; i < first; i++) { const s = D.posts[i % Math.max(1, D.posts.length)] || D.p, a = Math.random() * TAU, q = i < D.posts.length ? 0 : 1.8, big = i % 5 === 2, k = big ? some(D.K.big) : some(D.K.small), b = born(D, k, s.x + Math.cos(a) * q, (s.y || height(s.x, s.z)) + 0.1, s.z + Math.sin(a) * q); if (s.sleep !== undefined && s.sleep ? !!D.K.day === light || Math.random() < 0.5 : Math.random() < 0.2) b.asleep = true; else if (i % 3 === 0) b.beatAt = i; if (!D.caller && !b.asleep) { D.caller = b; b.horn = true; } }
-  if (!D.caller) { const b = S.foes.find((q) => q.den === D.p.id); if (b) { b.asleep = false; D.caller = b; b.horn = true; } }
+  for (let i = 0; i < first; i++) foes.later(D.p.id, () => { const s = D.posts[i % Math.max(1, D.posts.length)] || D.p, a = Math.random() * TAU, q = i < D.posts.length ? 0 : 1.8, big = i % 5 === 2, k = big ? some(D.K.big) : some(D.K.small), b = born(D, k, s.x + Math.cos(a) * q, (s.y || height(s.x, s.z)) + 0.1, s.z + Math.sin(a) * q); if (s.sleep !== undefined && s.sleep ? !!D.K.day === light || Math.random() < 0.5 : Math.random() < 0.2) b.asleep = true; else if (i % 3 === 0) b.beatAt = i; if (!D.caller && !b.asleep) { D.caller = b; b.horn = true; } });
+  foes.later(D.p.id, () => { if (D.caller) return; const b = S.foes.find((q) => q.den === D.p.id); if (b) { b.asleep = false; D.caller = b; b.horn = true; } });
 }
 /** Somebody they have caught, sat down in a cage. */
 function captive(s, rnd) { const f = makeFigure(randomLook ? Object.assign(randomLook(rnd), {}) : {}, { chest: { style: "cloth", a: 0x7a6a50, b: 0x5a4a3a, t: 0 }, feet: { style: "leather", a: 0x4a3a2a, b: 0x3a2a20 } }, { plain: true }); scene.add(f.root); const q = { f, s, x: s.cx, z: s.cz, y: s.y + 0.12, a: Math.random() * 6, free: false, gone: 0, t: Math.random() * 9 }; q.f.root.position.set(q.x, q.y, q.z); return q; }
@@ -101,7 +101,7 @@ export function update(dt, me) {
     for (const b of S.foes) if (b.den === p.id && b.scat != null && !b.dead) { b.scat -= dt; if (b.scat < 0) { puff(substance({ a: 1 }), b.x, b.y + 0.6, b.z, 0.5, 2, 10, 1); foes.remove(b); break; } }
     if (D.beat > 0 || D.state === "clear") continue; D.beat = 0.5; const l = alive(D), up_ = l.filter((b) => b.aggro);
     if (D.state === "quiet") {
-      if (!l.length && d < 170) { if (D.down < D.first) { D.caller = null; garrison(D); } else alarm(D, false); continue; } // put away while nobody was near; or you did it so quietly that only the ones below are left to notice
+      if (foes.due(p.id)) continue; if (!l.length && d < 170) { if (D.down < D.first) { D.caller = null; garrison(D); } else alarm(D, false); continue; } // put away while nobody was near; or you did it so quietly that only the ones below are left to notice
       // the watch walks the edge, a stretch at a time
       for (const b of l) if (b.beatAt != null && !b.aggro) { b.walk = (b.walk == null ? b.beatAt : b.walk) + 0.012; const a = b.walk * TAU * 0.31, q = (p.r || 30) * 0.58; b.home = [p.x + Math.cos(a) * q, p.z + Math.sin(a) * q]; b.wander = b.home; b.t = 1; }
       for (const b of l) if (b.asleep && Math.hypot(b.x - me.x, b.z - me.z) < 2.6 + Math.hypot(me.vx, me.vz) * 0.55 && (!me.quiet || Math.random() > me.quiet())) { b.asleep = false; b.rest = 0.8; }

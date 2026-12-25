@@ -6,15 +6,18 @@
  *
  * Kept in hero.caches: { id: [day emptied, times filled] }. A fortnight later the square has another story in it. Everybody in a
  * shared world sees the same scenes and opens their own. */
-import * as THREE from "three"; import { S, emit, on } from "./state.js"; import { paint } from "./paint.js"; import { scene, Q } from "./gfx.js"; import { height } from "./world/terrain.js"; import { sites } from "./world/geo.js"; import { SQUARE, inSquare, bySite, HAUNTS } from "./strewn.js"; import { SCENES, TRAILS, BOX, boxShape, buildScene } from "./scenes.js"; import { mote, puff } from "./magic/magicfx.js"; import { substance } from "./magic/substance.js"; import { hotNear } from "./magic/fields.js"; import * as H from "./hero.js"; import * as I from "./items.js"; import { inBox } from "./finds.js"; import { nextDish } from "./craft.js"; import { TASTE } from "./makings.js"; import * as foes from "./foes.js"; import { wound } from "./combat.js"; import { Geo } from "./mesh.js"; import { clamp, damp, hash2, hashStr, TAU } from "./util.js";
+import * as THREE from "three"; import { S, emit, on, turn as myTurn } from "./state.js"; import { paint } from "./paint.js"; import { scene, Q } from "./gfx.js"; import { height, errand } from "./world/terrain.js"; import { sites } from "./world/geo.js"; import { SQUARE, look, lookBy, HAUNTS } from "./strewn.js"; import { SQUARE as KNOT, knotSoon } from "./knots.js"; import { SCENES, TRAILS, BOX, boxShape, buildScene } from "./scenes.js"; import { mote, puff } from "./magic/magicfx.js"; import { substance } from "./magic/substance.js"; import { hotNear } from "./magic/fields.js"; import * as H from "./hero.js"; import * as I from "./items.js"; import { inBox } from "./finds.js"; import { nextDish } from "./craft.js"; import { TASTE } from "./makings.js"; import * as foes from "./foes.js"; import { wound } from "./combat.js"; import { Geo } from "./mesh.js"; import { clamp, damp, hash2, hashStr, TAU } from "./util.js";
 
 const REST = 14, up = new Map(), known = new Map(), haunts = sites.filter((p) => HAUNTS[p.t]); let world = null, mat = null, icy = null, slow = 0, busy = null, swung = 0;
 export function init(w) { world = w; mat = paint({ rim: 0.16, foot: true, leaf: true, double: true }); }
-export function clear() { for (const u of [...up.values()]) lower(u); known.clear(); busy = null; }
+export function clear() { for (const u of [...up.values()]) lower(u); known.clear(); busy = mull = null; }
 const book = () => (H.hero.caches = H.hero.caches || {});
 /** How often this one has been filled, and whether it is empty today. */
 function state(id) { const e = book()[id]; return !e ? [0, false] : S.day - e[0] >= REST ? [e[1] + 1, false] : [e[1], true]; }
-function spec(id, make) { const [gen, open] = state(id), k = known.get(id); if (k && k.gen === gen) { k.empty = open; return k.s; } if (known.size > 400) known.clear(); const s = make(gen); known.set(id, { gen, s, empty: open }); return s; }
+function spec(id, make, x, z, r) { const [gen, open] = state(id), k = known.get(id); if (k && k.gen === gen) { k.empty = open; return k.s; } if (known.size > 400) known.clear(); if (told(x, z, r) && (!mull || mull.id !== id || mull.gen !== gen)) mull = { id, gen, open, it: make(gen) }; }
+/* A square being thought about: a step or two each frame, and never before the worker has said where the sealed things round it stand, or it would have to work that out itself. */
+let mull = null; function think() { if (!mull) return; const t = performance.now(); do { const r = mull.it.next(); if (r.done) { known.set(mull.id, { gen: mull.gen, s: r.value, empty: mull.open }); mull = null; } } while (mull && performance.now() - t < (S.hurry ? 8 : 1.2)); }
+const told = (x, z, r) => { let all = true; const K = (v) => Math.floor(v / KNOT); for (let i = K(x - r) - 1; i <= K(x + r) + 1; i++) for (let j = K(z - r) - 1; j <= K(z + r) + 1; j++) if (knotSoon(i, j, errand) === undefined) all = false; return all; };
 
 /* ---------------------------------------------------------------
    Up and down
@@ -68,18 +71,20 @@ on("blast", (x, y, z, R, s) => { if (!s) return; for (const u of up.values()) if
    Every step
    --------------------------------------------------------------- */
 export function update(dt) {
-  if (!world || !H.hero || !H.me) return; const m = H.me; working(dt); if (swung > 0) { swung -= dt; if (swung <= 0) landed(); } slow -= dt;
+  if (!world || !H.hero || !H.me) return; const m = H.me; working(dt); if (swung > 0) { swung -= dt; if (swung <= 0) landed(); } slow -= S.hurry ? 1 : dt; think();
   for (const u of up.values()) {
     if (u.lid) { const want = u.open ? -1.95 : 0; if (Math.abs(u.ang - want) > 0.002) { u.spin = (u.spin || 0) + ((want - u.ang) * 60 - (u.spin || 0) * 9) * Math.min(dt, 0.05); u.ang += u.spin * Math.min(dt, 0.05); u.lid.rotation.x = u.ang; } }
     if (u.fall) { const g = height(u.b.x, u.b.z) + 0.01, p = u.root.position; u.vy -= 16 * dt; p.y += u.vy * dt; if (p.y <= g) { p.y = g; if (u.vy < -2.4) u.vy *= -0.25; else u.fall = 0; emit("thunk", p.x, p.y, p.z, "cloth"); } } else if (u.sink !== u.was && u.D.hid && !u.open) { u.root.position.y = u.b.y - u.sink; u.was = u.sink; }
     const d = Math.hypot(u.b.x - S.cam.x, u.b.z - S.cam.z); if (d > 60) continue; if (u.wisp && Math.random() < dt * 5) mote(u.wisp[0], u.wisp[1], u.wisp[2], 0.06, 0.5, 0.05, 2.2, 0.08, 0.34, -0.05, 2, 0x8a8480, 0x5a5654, 0.4, true); if (u.hold && Math.random() < dt * 4 && hotNear(u.b.x, u.b.z, 1.6)) strike(u, 9, 1);
     if (!u.open && u.dug && Math.random() < dt * (d < 25 ? 0.9 : 0.5)) mote(u.root.position.x + (Math.random() - 0.5) * 0.3, u.root.position.y + (u.B.big ? 0.55 : 0.35), u.root.position.z + (Math.random() - 0.5) * 0.3, 0, 0.12, 0, 0.7, 0.05 + d * 0.0016, 0.004, 0, 1, 0xffe9a8, 0xffffff, 1);
   }
-  if (slow > 0) return; slow = 0.12; const R = Q.life < 0.5 ? 95 : 150, seen = []; for (const u of up.values()) { const d = Math.hypot(u.s.x - m.x, u.s.z - m.z) - u.s.r, near = d < 45; if (u.props.castShadow !== near) { u.props.castShadow = near; } if (d > R + 45) lower(u); }
+  if (slow > 0 || mull) return; slow = 0.12; pending = 1; const R = Q.life < 0.5 ? 95 : 150, seen = []; for (const u of up.values()) { const d = Math.hypot(u.s.x - m.x, u.s.z - m.z) - u.s.r, near = d < 45; if (u.props.castShadow !== near) { u.props.castShadow = near; } if (d > R + 45) lower(u); }
   // one new thing at a time: a square thought about, or a scene put up
-  const ci = Math.floor(m.x / SQUARE), cj = Math.floor(m.z / SQUARE); let fresh = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const id = ci + i + "," + (cj + j); if (!known.has(id)) { if (fresh) continue; fresh = 1; } const s = spec(id, (g) => inSquare(ci + i, cj + j, g)); if (s) seen.push(s); }
-  if (!fresh) for (const p of haunts) if (Math.abs(p.x - m.x) < 230 && Math.abs(p.z - m.z) < 230) { const id = "s:" + p.id; if (!known.has(id)) { if (fresh) continue; fresh = 1; } const s = spec(id, (g) => bySite(p, g)); if (s) seen.push(s); }
-  if (fresh) return; let best = null, bd = R; for (const s of seen) { if (up.has(s.id)) continue; const d = Math.hypot(s.x - m.x, s.z - m.z) - s.r; if (d < bd) { bd = d; best = s; } } if (best) raise(best);
+  const ci = Math.floor(m.x / SQUARE), cj = Math.floor(m.z / SQUARE); let fresh = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const id = ci + i + "," + (cj + j); if (!known.has(id)) { if (fresh) continue; fresh = 1; } const s = spec(id, (g) => look(ci + i, cj + j, g), (ci + i + 0.5) * SQUARE, (cj + j + 0.5) * SQUARE, SQUARE / 2); if (s) seen.push(s); }
+  if (!fresh) for (const p of haunts) if (Math.abs(p.x - m.x) < 230 && Math.abs(p.z - m.z) < 230) { const id = "s:" + p.id; if (!known.has(id)) { if (fresh) continue; fresh = 1; } const s = spec(id, (g) => lookBy(p, g), p.x, p.z, p.r * 1.7 + 5); if (s) seen.push(s); }
+  if (fresh) return; let best = null, bd = R; for (const s of seen) { if (up.has(s.id)) continue; const d = Math.hypot(s.x - m.x, s.z - m.z) - s.r; if (d < bd) { bd = d; best = s; } } if (best) myTurn("left", () => raise(best)); else pending = 0;
 }
+/** Is there more to put up here? (smooth.js) */
+let pending = 0; const more = () => pending; export { more as busy };
 /** For the tests. */
 export const debug = { up, known, raise, lower, use, strike, unlock, set(s) { known.set(s.id, { gen: s.gen || 0, s, empty: false }); return raise(s); }, hashStr, damp };

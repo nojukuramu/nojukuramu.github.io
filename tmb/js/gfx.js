@@ -92,6 +92,7 @@ export function init(canvas) {
   const context = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: true, stencil: false, powerPreference: "high-performance" });
   renderer = new THREE.WebGLRenderer({ canvas, context: context || undefined, antialias: false, powerPreference: "high-performance", stencil: false });
   if (!renderer.capabilities.isWebGL2) throw new Error("webgl2");
+  renderer.debug.checkShaderErrors = /^(localhost|127\.|\[?::1)/.test(location.hostname); // asking a card what it thinks of each shader is a round trip apiece, and only whoever writes them wants to know
   renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = 1.0; renderer.info.autoReset = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.setOpaqueSort(nearFirst); scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(55, 1, 0.12, 9000);
@@ -167,16 +168,35 @@ function steady() {
 }
 export const sharpness = () => ease;
 
+/** What goes on being put right between pictures, when there are none. */
+export const tidy = () => { lod.update(camera.position.x, camera.position.y, camera.position.z); return lod.busy(); };
+/** The last while was not play, and says nothing about how fast this machine is. */
+export const forgive = () => { seen = 0; slowFor = 0; mean = Math.min(mean, 16); };
+/** Other settings want other shaders. They are made on the side while the last picture stays where it is, and not all at once in the middle of the next. */
+let changing = false; export function change() { if (changing) return; changing = true; warm(5000).finally(() => { changing = false; forgive(); }); }
 export function render(fx) {
-  if (lost) return;
+  if (lost || changing) return;
   steady();
   // the sun moves slowly and so do you: on lesser machines its picture of the world is taken every other frame, or third
-  beat++; if (Q.shadow) renderer.shadowMap.needsUpdate = beat % ((Q.shadow <= 1024 ? 3 : Q.shadow <= 2048 && Q.steady ? 2 : 1) + strain) === 0 || beat < 4;
+  beat++; if (Q.shadow) renderer.shadowMap.needsUpdate = beat % ((Q.shadow <= 1024 ? 3 : Q.shadow <= 2048 && Q.steady ? 2 : 1) + strain) === 0 || beat < 4 || !!S.hurry;
   renderer.info.reset(); round++;
   { const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, t = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(t * Math.max(camera.aspect, 1) * 1.05); U.fwd.value.set(-e[8] / l, -e[10] / l, l < 0.72 ? -1 : Math.cos(Math.min(3, half / Math.max(0.3, l)))); } // which way you look along the ground, and how wide
-  lod.update(camera.position.x, camera.position.y, camera.position.z);
+  lod.update(camera.position.x, camera.position.y, camera.position.z); if (round % 40 === 0) settleDown();
   U.lawnA.value = post && Q.nook ? 0.2 : 1;
   if (post) post.render(fx); else { const [sat, con] = lay(G3, L3); U.gradeA.value.set(G3.x, G3.y, G3.z, Q.grade ? sat : 0); U.gradeB.value.set(L3.x, L3.y, L3.z, con); renderer.setRenderTarget(null); renderer.render(scene, camera); }
+  hold();
+}
+/* Most of what is in the scene was built where it stands and never moves, and three.js asks every piece of it, every picture, whether it has. What says that it does not work out
+   its own place, has nothing hung on it and stands at nought is taken off that round, once it has been round once. */
+const NOUGHT = new THREE.Matrix4(); function settleDown() { for (const o of scene.children) if (o.matrixWorldAutoUpdate && !o.matrixAutoUpdate && !o.children.length && !o.matrixWorldNeedsUpdate && o.isMesh && !o.isSkinnedMesh && o.matrix.equals(NOUGHT) && o.matrixWorld.equals(NOUGHT)) o.matrixWorldAutoUpdate = false; }
+/* Three.js throws a shader away with the last thing that wore it, and the next wolf to come over the hill pays for it all over again: a tenth of a second, on a phone. Everything ever made is kept. */
+/** One thing's shaders begun, and not waited for. */
+export function begin(o) { if (lost) return; const was = renderer.getRenderTarget(); renderer.setRenderTarget(post ? post.main : null); renderer.compile(o, camera, scene); renderer.setRenderTarget(was); hold(); }
+let held = null, many = 0; function hold() { const l = renderer.info.programs; if (!l || l === held && l.length === many) return; held = l; many = l.length; for (const p of l) if (!p.held) { p.held = true; p.usedTimes++; } }
+/** Make the shaders for whatever is in the scene, seen or not, where the card can do it on the side (KHR_parallel_shader_compile), and wait for them. The target matters: it is part of which shader it is. */
+export async function warm(ms) {
+  if (lost) return; const t0 = performance.now(); renderer.setRenderTarget(post ? post.main : null); renderer.compile(scene, camera); renderer.setRenderTarget(null); hold();
+  const l = renderer.info.programs.slice(); while (!lost && performance.now() - t0 < (ms || 6000) && !l.every((p) => p.isReady())) await new Promise((r) => setTimeout(r, 12));
 }
 export const stats = () => renderer.info.render;
 
@@ -275,7 +295,7 @@ function makePost() {
   const soften = (a, b) => { mSoft.uniforms.t.value = a.texture; mSoft.uniforms.d.value.set(1 / a.width, 0); draw(mSoft, b); mSoft.uniforms.t.value = b.texture; mSoft.uniforms.d.value.set(0, 1 / a.height); draw(mSoft, a); };
   const s4 = new THREE.Vector4(), all = [main, ...lv, ...lw, ...(ray ? [ray, ray2] : []), ...(dif ? [dif, dif2] : []), ...(vol ? [vol, vol2] : []), ...(nook ? [nook, nook2] : []), ...(keep ? [keep] : []), ...(old || []), ...(low ? [low] : []), ...(high ? [high] : [])];
   return {
-    size(w, h) { const at = (r, k) => r.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0)); at(main, 1); if (old) { at(old[0], 1); at(old[1], 1); fresh = true; } lv.forEach((r, i) => { at(r, 4 << i); at(lw[i], 4 << i); }); if (ray) { at(ray, 4); at(ray2, 4); mRay.uniforms.asp.value = w / h; } if (dif) { at(dif, 4); at(dif2, 4); } if (vol) { at(vol, 2); at(vol2, 2); } if (nook) { at(nook, 2); at(nook2, 2); } if (keep) at(keep, 2); const r = renderer.getPixelRatio() * H / Math.max(1, h); if (low) { at(low, 1); renderer.getDrawingBufferSize(mUp.uniforms.big.value); const b = mUp.uniforms.big.value; if (high) { high.setSize(b.x, b.y); mKeen.uniforms.sharp.value = Q.sharp; } mUp.uniforms.sharp.value = Q.sharp; mUp.uniforms.small.value.set(low.width, low.height); } mEnd.uniforms.crisp.value = low ? 0 : Math.max(old ? 0.3 : 0, r > 1.04 ? Math.min(0.6, (r - 1) * 1.2) : 0); },
+    main, size(w, h) { const at = (r, k) => r.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0)); at(main, 1); if (old) { at(old[0], 1); at(old[1], 1); fresh = true; } lv.forEach((r, i) => { at(r, 4 << i); at(lw[i], 4 << i); }); if (ray) { at(ray, 4); at(ray2, 4); mRay.uniforms.asp.value = w / h; } if (dif) { at(dif, 4); at(dif2, 4); } if (vol) { at(vol, 2); at(vol2, 2); } if (nook) { at(nook, 2); at(nook2, 2); } if (keep) at(keep, 2); const r = renderer.getPixelRatio() * H / Math.max(1, h); if (low) { at(low, 1); renderer.getDrawingBufferSize(mUp.uniforms.big.value); const b = mUp.uniforms.big.value; if (high) { high.setSize(b.x, b.y); mKeen.uniforms.sharp.value = Q.sharp; } mUp.uniforms.sharp.value = Q.sharp; mUp.uniforms.small.value.set(low.width, low.height); } mEnd.uniforms.crisp.value = low ? 0 : Math.max(old ? 0.3 : 0, r > 1.04 ? Math.min(0.6, (r - 1) * 1.2) : 0); },
     render(fx) {
       let pic = main.texture; if (old) { P0.copy(camera.projectionMatrix); const [jx, jy] = JITTER[step++ % JITTER.length], e = camera.projectionMatrix.elements; e[8] += jx * 2 / main.width; e[9] += jy * 2 / main.height; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); mTime.uniforms.jit.value.set(-jx / main.width, -jy / main.height); }
       renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);

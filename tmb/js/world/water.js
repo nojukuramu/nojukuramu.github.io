@@ -24,7 +24,7 @@ import { streams, falls, streamAt } from "./streams.js";
 import { box } from "./brush.js";
 import { BED } from "./sea.js";
 import { mote } from "../magic/magicfx.js";
-import { S, on, emit } from "../state.js";
+import { S, on, emit, turn as myTurn } from "../state.js";
 import { clamp, lerp, smooth, noise, mulberry } from "../util.js";
 
 let world = null, runMat = null, fallMat = null, stoneMat = null, farMesh = null, rings = null, leaves = null, tick = 0, ear = { brook: 0, fall: 0 }; const up = new Map(), stat = { ms: 0, build: 0 };
@@ -198,9 +198,10 @@ export function update(dt, me) {
   stat.step = performance.now() - t0;
 }
 const near = (st, x, z) => { let b = 1e9; for (let i = 0; i < st.n; i += 3) { const d = (st.x[i] - x) ** 2 + (st.z[i] - z) ** 2; if (d < b) b = d; } return Math.sqrt(b); };
+let more = 0; export const busy = () => more;
 export function far(dt) {
-  if (!runMat) return; const t0 = performance.now(), c = S.cam, me = S.mode === "play" ? S.me : null, x = me ? me.x : c.x, z = me ? me.z : c.z; tick -= dt;
-  if (tick < 0) { tick = 0.25; const R = clamp(viewFar() * 0.6, 200, 480); let best = null, bd = R; for (const l of [streams, reaches]) for (const st of l) { const t = up.get(st.id), rough = Math.hypot(st.cx - x, st.cz - z) - st.r; if (rough > R * 1.3) { if (t) lower(t); continue; } const d = near(st, x, z); if (t) { if (d > R * 1.25) lower(t); } else if (d < bd) { bd = d; best = st; } } if (best) { raise(best); tick = 0.06; } listen(c); sky2.top.value.copy(U.fogColor.value).lerp(DEEP, 0.55 * (1 - U.night.value * 0.8)); }
+  if (!runMat) return; const t0 = performance.now(), c = S.cam, me = S.mode === "play" ? S.me : null, x = me ? me.x : c.x, z = me ? me.z : c.z; tick -= S.hurry ? 1 : dt;
+  if (tick < 0) { tick = 0.25; const R = clamp(viewFar() * 0.6, 200, 480); let best = null, bd = R; for (const l of [streams, reaches]) for (const st of l) { const t = up.get(st.id), rough = Math.hypot(st.cx - x, st.cz - z) - st.r; if (rough > R * 1.3) { if (t) lower(t); continue; } const d = near(st, x, z); if (t) { if (d > R * 1.25) lower(t); } else if (d < bd) { bd = d; best = st; } } more = best ? 1 : 0; if (best) { myTurn("brook", () => raise(best)); tick = 0.06; } listen(c); sky2.top.value.copy(U.fogColor.value).lerp(DEEP, 0.55 * (1 - U.night.value * 0.8)); }
   if (dt && Q.water) drift(dt, x, z); stat.ms = stat.ms * 0.95 + (performance.now() - t0) * 0.05;
 }
 const DEEP = new THREE.Color(0x3f86d6);

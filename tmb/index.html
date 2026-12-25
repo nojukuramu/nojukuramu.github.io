@@ -24,6 +24,156 @@
 <!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. Bumping it is what publishes an update. -->
 <script>window.TMB_VERSION = "18"; addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.tmbInstall = e; dispatchEvent(new Event("tmb-offer")); }); // js/install.js makes the offer</script>
 <script type="importmap">{"imports":{"three":"./vendor/build/three.module.min.js"}}</script>
+<!-- early: written by node tools/validate.js --shell -->
+<link rel="modulepreload" href="js/ambience.js">
+<link rel="modulepreload" href="js/arms.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/beasts.js">
+<link rel="modulepreload" href="js/body.js">
+<link rel="modulepreload" href="js/briefs.js">
+<link rel="modulepreload" href="js/caches.js">
+<link rel="modulepreload" href="js/camera.js">
+<link rel="modulepreload" href="js/clock.js">
+<link rel="modulepreload" href="js/combat.js">
+<link rel="modulepreload" href="js/combos.js">
+<link rel="modulepreload" href="js/controls.js">
+<link rel="modulepreload" href="js/craft.js">
+<link rel="modulepreload" href="js/crowd.js">
+<link rel="modulepreload" href="js/device.js">
+<link rel="modulepreload" href="js/facilities.js">
+<link rel="modulepreload" href="js/fauna.js">
+<link rel="modulepreload" href="js/feel.js">
+<link rel="modulepreload" href="js/finds.js">
+<link rel="modulepreload" href="js/foes.js">
+<link rel="modulepreload" href="js/folk.js">
+<link rel="modulepreload" href="js/fsr.js">
+<link rel="modulepreload" href="js/gaits.js">
+<link rel="modulepreload" href="js/gather.js">
+<link rel="modulepreload" href="js/gfx.js">
+<link rel="modulepreload" href="js/hero.js">
+<link rel="modulepreload" href="js/hosts.js">
+<link rel="modulepreload" href="js/inertia.js">
+<link rel="modulepreload" href="js/input.js">
+<link rel="modulepreload" href="js/install.js">
+<link rel="modulepreload" href="js/items.js">
+<link rel="modulepreload" href="js/knots.js">
+<link rel="modulepreload" href="js/life.js">
+<link rel="modulepreload" href="js/limit.js">
+<link rel="modulepreload" href="js/lod.js">
+<link rel="modulepreload" href="js/magic/aloft.js">
+<link rel="modulepreload" href="js/magic/compile.js">
+<link rel="modulepreload" href="js/magic/fields.js">
+<link rel="modulepreload" href="js/magic/hand.js">
+<link rel="modulepreload" href="js/magic/launch.js">
+<link rel="modulepreload" href="js/magic/ley.js">
+<link rel="modulepreload" href="js/magic/magicfx.js">
+<link rel="modulepreload" href="js/magic/nature.js">
+<link rel="modulepreload" href="js/magic/outline.js">
+<link rel="modulepreload" href="js/magic/parcels.js">
+<link rel="modulepreload" href="js/magic/primer.js">
+<link rel="modulepreload" href="js/magic/react.js">
+<link rel="modulepreload" href="js/magic/recognize.js">
+<link rel="modulepreload" href="js/magic/scribes.js">
+<link rel="modulepreload" href="js/magic/shapes.js">
+<link rel="modulepreload" href="js/magic/signs.js">
+<link rel="modulepreload" href="js/magic/steel.js">
+<link rel="modulepreload" href="js/magic/substance.js">
+<link rel="modulepreload" href="js/magic/trails.js">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/makers.js">
+<link rel="modulepreload" href="js/makings.js">
+<link rel="modulepreload" href="js/marks.js">
+<link rel="modulepreload" href="js/mesh.js">
+<link rel="modulepreload" href="js/monsters.js">
+<link rel="modulepreload" href="js/mood.js">
+<link rel="modulepreload" href="js/movement.js">
+<link rel="modulepreload" href="js/moves.js">
+<link rel="modulepreload" href="js/music.js">
+<link rel="modulepreload" href="js/nests.js">
+<link rel="modulepreload" href="js/net.js">
+<link rel="modulepreload" href="js/orient.js">
+<link rel="modulepreload" href="js/paint.js">
+<link rel="modulepreload" href="js/paper.js">
+<link rel="modulepreload" href="js/peer.js">
+<link rel="modulepreload" href="js/people.js">
+<link rel="modulepreload" href="js/pose.js">
+<link rel="modulepreload" href="js/puzzles.js">
+<link rel="modulepreload" href="js/quarry.js">
+<link rel="modulepreload" href="js/quests.js">
+<link rel="modulepreload" href="js/riddles.js">
+<link rel="modulepreload" href="js/save.js">
+<link rel="modulepreload" href="js/scenes.js">
+<link rel="modulepreload" href="js/scholars.js">
+<link rel="modulepreload" href="js/scripts.js">
+<link rel="modulepreload" href="js/slime.js">
+<link rel="modulepreload" href="js/state.js">
+<link rel="modulepreload" href="js/story.js">
+<link rel="modulepreload" href="js/strewn.js">
+<link rel="modulepreload" href="js/surfaces.js">
+<link rel="modulepreload" href="js/swarm.js">
+<link rel="modulepreload" href="js/taa.js">
+<link rel="modulepreload" href="js/tales.js">
+<link rel="modulepreload" href="js/touch.js">
+<link rel="modulepreload" href="js/trade.js">
+<link rel="modulepreload" href="js/ui/forge.js">
+<link rel="modulepreload" href="js/ui/hud.js">
+<link rel="modulepreload" href="js/ui/icons.js">
+<link rel="modulepreload" href="js/ui/info.js">
+<link rel="modulepreload" href="js/ui/map.js">
+<link rel="modulepreload" href="js/ui/menus.js">
+<link rel="modulepreload" href="js/ui/prompts.js">
+<link rel="modulepreload" href="js/ui/seal.js">
+<link rel="modulepreload" href="js/ui/stage.js">
+<link rel="modulepreload" href="js/ui/stuff.js">
+<link rel="modulepreload" href="js/update.js">
+<link rel="modulepreload" href="js/util.js">
+<link rel="modulepreload" href="js/voices.js">
+<link rel="modulepreload" href="js/wardrobe.js">
+<link rel="modulepreload" href="js/wilds.js">
+<link rel="modulepreload" href="js/world/academia.js">
+<link rel="modulepreload" href="js/world/academies.js">
+<link rel="modulepreload" href="js/world/air.js">
+<link rel="modulepreload" href="js/world/brush.js">
+<link rel="modulepreload" href="js/world/build.js">
+<link rel="modulepreload" href="js/world/castle.js">
+<link rel="modulepreload" href="js/world/cities.js">
+<link rel="modulepreload" href="js/world/dens.js">
+<link rel="modulepreload" href="js/world/flora.js">
+<link rel="modulepreload" href="js/world/forms.js">
+<link rel="modulepreload" href="js/world/geo.js">
+<link rel="modulepreload" href="js/world/giant.js">
+<link rel="modulepreload" href="js/world/lore.js">
+<link rel="modulepreload" href="js/world/places.js">
+<link rel="modulepreload" href="js/world/plans.js">
+<link rel="modulepreload" href="js/world/rail.js">
+<link rel="modulepreload" href="js/world/railcars.js">
+<link rel="modulepreload" href="js/world/railcine.js">
+<link rel="modulepreload" href="js/world/railroute.js">
+<link rel="modulepreload" href="js/world/railstops.js">
+<link rel="modulepreload" href="js/world/railtimes.js">
+<link rel="modulepreload" href="js/world/railworks.js">
+<link rel="modulepreload" href="js/world/sea.js">
+<link rel="modulepreload" href="js/world/seals.js">
+<link rel="modulepreload" href="js/world/shacks.js">
+<link rel="modulepreload" href="js/world/shackyard.js">
+<link rel="modulepreload" href="js/world/shade.js">
+<link rel="modulepreload" href="js/world/shapes.js">
+<link rel="modulepreload" href="js/world/sky.js">
+<link rel="modulepreload" href="js/world/streams.js">
+<link rel="modulepreload" href="js/world/terrain.js">
+<link rel="modulepreload" href="js/world/tiles.js">
+<link rel="modulepreload" href="js/world/towns.js">
+<link rel="modulepreload" href="js/world/tree.js">
+<link rel="modulepreload" href="js/world/vista.js">
+<link rel="modulepreload" href="js/world/water.js">
+<link rel="preload" href="assets/models/beasts.bin" as="fetch" crossorigin>
+<link rel="preload" href="assets/models/beasts.json" as="fetch" crossorigin>
+<link rel="preload" href="assets/models/fauna.bin" as="fetch" crossorigin>
+<link rel="preload" href="assets/models/fauna.json" as="fetch" crossorigin>
+<link rel="preload" href="assets/models/moves.bin" as="fetch" crossorigin>
+<link rel="preload" href="assets/models/people.bin" as="fetch" crossorigin>
+<link rel="preload" href="assets/models/people.json" as="fetch" crossorigin>
+<!-- /early -->
 </head>
 <body class="atTitle">
 <!-- Everything: orient.js turns this a quarter turn when a phone is held upright with Force landscape on -->
