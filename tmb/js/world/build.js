@@ -11,7 +11,7 @@ import { prism } from "./brush.js";
 import { REALMS } from "./places.js";
 import { height, roadLines } from "./geo.js";
 import { mulberry, hashStr, TAU, smooth } from "../util.js";
-import { SIGILS } from "../magic/signs.js";
+import { SIGILS } from "../magic/signs.js"; import { FAC, facsOf, strokesOf as penOf } from "../facilities.js";
 import { CITY } from "./cities.js";
 import { district, ways, crowd, board } from "./cities.js";
 import { VISTA } from "./vista.js";
@@ -147,12 +147,49 @@ export function house(S, x, z, a, w, d, floors, rnd, o) {
   if (!dark) { const lit = rnd; door(S, 0, w > 6 ? -w * 0.18 : 0, hd + 0.02, 1.05, 2.1, o.door); const n = Math.max(1, Math.floor(w / 2.3)); for (let f = 0; f < floors; f++) { const yy = 0.62 + f * (fh - 0.02) + 0.75, Z = hd + (f ? J : 0) + 0.02; for (let i = 0; i < n; i++) { const u = -w / 2 + w * (i + 0.5) / n; if (f || Math.abs(u - (w > 6 ? -w * 0.18 : 0)) > 1.1) window_(S, 0, u, yy, Z, 0.78, 1.0, lit() < 0.6); if (lit() < 0.7) window_(S, 2, u, yy, Z, 0.7, 0.9, false); } for (const side of [1, 3]) if (lit() < 0.75) window_(S, side, (lit() - 0.5) * d * 0.3, yy, hw + (f ? J : 0) + 0.02, 0.7, 0.95, false); }
     g.on(L.rubble).box(hw * 0.35, y, -hd * 0.45, hw * 0.35 + 0.8, y + H + 0.9, -hd * 0.45 + 0.7, STONE); g.box(hw * 0.35 - 0.08, y + H + 0.9, -hd * 0.45 - 0.08, hw * 0.35 + 0.88, y + H + 1.05, -hd * 0.45 + 0.78, DARK); }
   else { onWall(S, 0, 0, 0, hd + 0.03, (q) => { q.on(L.planks).box(-0.55, 0, -0.02, 0.55, 2.1, 0.03, shade(wd, 0.7)); for (let i = 0; i < 3; i++) q.box(-0.8, 0.5 + i * 0.6, 0.04, 0.8, 0.68 + i * 0.6, 0.09, shade(wd, 1.1)); }); }
-  if (o.sign) { const c = o.sign; onWall(S, 0, w * 0.32, 2.7, hd + J, (q) => { q.on(L.planks).box(-0.05, 0.42, 0, 0.05, 0.52, 0.95, wd).box(-0.03, -0.32, 0.18, 0.03, 0.36, 0.9, shade(wd, 1.4)); q.on(0).set(0.25, 0.3); emblem(q, c, 0.05, 0.02, 0.54, 0.25); q.set(0); }); }
+  if (o.sign) hangSign(S, o.sign, w * 0.32, 3.3, hd + J, 0.42);
   if (o.lamp && !dark) { lantern(S, -w * 0.18 + 0.95, 2.3, hd + 0.3); S.lamp(-w * 0.18 + 0.95, 2.2, hd + 0.6, 8); }
   return { y, H };
 }
 /* A shop's trade, hung over the door as a shape. */
-export function emblem(g, k, x, y, z, s) { const C = { smith: 0xc9ccd6, inn: 0xe0a64a, ink: 0x8f7cff, shop: 0x6fbf78, guild: 0xd2504a, coach: 0xb98a50, heal: 0xffe28a }[k] || 0xffffff; for (const d of [1, -1]) { const X = x * d, q = (pts) => g.face(d > 0 ? pts : pts.slice().reverse(), C), P = (u, v) => [X, y + v * s, z - u * s]; if (k === "smith") { q([P(-1, 0.5), P(-1, 0.1), P(1, 0.1), P(1, 0.5)].reverse()); q([P(-0.3, 0.1), P(-0.5, -0.8), P(0.5, -0.8), P(0.3, 0.1)].reverse()); } else if (k === "inn") { q([P(-0.6, 0.7), P(-0.5, -0.8), P(0.4, -0.8), P(0.5, 0.7)].reverse()); } else if (k === "ink" || k === "heal") { const o = []; for (let i = 0; i < 10; i++) { const a = i / 10 * TAU, r = i % 2 ? 0.45 : 0.95; o.push(P(Math.cos(a) * r, Math.sin(a) * r)); } for (let i = 0; i < 10; i++) q([P(0, 0), o[(i + 1) % 10], o[i]]); } else q([P(0, 0.95), P(-0.75, 0), P(0, -0.95), P(0.75, 0)]); } }
+/* What hangs outside a house that sells something but serves nobody: a loaf, a boot, a jug, a fish, in plain wood. These used
+   to be the inn's sign or the smith's, picked out of a hat, and a street where three signs in four are lies teaches you not to
+   read signs. */
+export const TRADES = ["loaf", "boot", "jug", "fish"];
+export function emblem(g, k, x, y, z, s) {
+  const C = 0xd8c49a, D = 0x8a6a44; for (const d of [1, -1]) { const at = (u, v) => [x * d, y + v * s, z - u * s * d], f = (q, c) => W.face(g, at, q, c || C, 1);
+    if (k === "loaf") { f([[-0.9, -0.35], [0.9, -0.35], [0.95, 0.05], [0.6, 0.42], [0, 0.55], [-0.6, 0.42], [-0.95, 0.05]]); W.marks(g, (u, v) => { const p = at(u, v); p[0] += 0.012 * d; return p; }, [[[-0.5, 0.05], [-0.35, -0.3]], [[0, 0.05], [0.15, -0.35]], [[0.5, 0.05], [0.62, -0.25]]], 0, 0, 1, 0.12, D, 1); }
+    else if (k === "boot") { f([[-0.5, -0.8], [0.85, -0.8], [0.85, -0.45], [0.2, -0.2], [-0.5, -0.2]]); f([[-0.5, -0.22], [0.2, -0.22], [0.15, 0.85], [-0.5, 0.85]]); }
+    else if (k === "jug") { f([[-0.4, -0.8], [0.4, -0.8], [0.62, -0.2], [0.25, 0.4], [-0.25, 0.4], [-0.62, -0.2]]); f([[-0.25, 0.38], [0.25, 0.38], [0.36, 0.8], [-0.36, 0.8]]); }
+    else { f([[-0.95, 0], [-0.3, -0.4], [0.35, -0.26], [0.55, 0], [0.35, 0.26], [-0.3, 0.4]]); f([[0.5, 0], [0.95, -0.42], [0.95, 0.42]]); } }
+}
+/** A facility's picture on a flat pane: its colour, and the same icon the map prints. It gives its own light always, by day hardly seen: glow over 1 is a window, which by day is dark glass. `at(u, v, d)` is a point u to
+ *  the right, v up and d out of the board. */
+export function plaque(g, k, at, r) {
+  const F = FAC[k], on = (d) => (u, v) => at(u, v, d); g.on(0).set(0.3, 0.3); W.face(g, on(0), [[-r, -r], [r, -r], [r, r], [-r, r]], F.c, 1);
+  g.set(0.85).on(0); W.marks(g, on(0.014), penOf(F.icon), 0, 0, r * 0.8, r * 0.14, 0xfff3d6, 1); g.set(0).on(0);
+}
+/** The lamp a facility hangs out: four panes with its picture on each, under a little roof, so it reads from up the street,
+ *  down the street and across it. (u, y, v) is its middle; r half its width. */
+export function signLamp(S, k, u, y, v, r) {
+  const g = S.g, G = 0xd8a94e, e = r * 1.0; for (let i = 0; i < 4; i++) { const c = Math.round(Math.cos(i * Math.PI / 2)), s = Math.round(Math.sin(i * Math.PI / 2)); plaque(g, k, (a, b, d) => [u + a * c + (e + d) * s, y + b, v - a * s + (e + d) * c], r * 0.94); }
+  g.on(L.gilt).set(0, 0.9); const t = r * 0.09; for (const a of [-1, 1]) for (const b of [-1, 1]) g.box(u + a * e - t, y - e, v + b * e - t, u + a * e + t, y + e, v + b * e + t, G);
+  for (const h of [-1, 1]) for (const a of [-1, 1]) { g.box(u - e - t, y + h * e - t, v + a * e - t, u + e + t, y + h * e + t, v + a * e + t, G); g.box(u + a * e - t, y + h * e - t, v - e, u + a * e + t, y + h * e + t, v + e, G); }
+  g.set(0).on(L.metal).box(u - e, y - e - t * 0.4, v - e, u + e, y - e, v + e, 0x2e2a2a).box(u - e * 1.22, y + e + t, v - e * 1.22, u + e * 1.22, y + e * 1.75, v + e * 1.22, 0x3a3434, e * 1.12).set(0, 0.9).on(L.gilt).ball(u, y + e * 1.9, v, r * 0.17, r * 0.2, r * 0.17, G, 8).set(0).on(0);
+}
+/** The same, on a beam out of a wall at (u, v): the bottom of it is over anybody's head. */
+export function hangSign(S, k, u, y, v, r) { const g = S.g, wd = S.R.wood2, z = v + r * 1.7; g.on(L.planks).box(u - 0.07, y + r * 2.15, v - 0.15, u + 0.07, y + r * 2.15 + 0.15, z + 0.22, wd).box(u - 0.045, y + r * 1.0, v, u + 0.045, y + r * 2.15, v + 0.09, wd); g.on(L.metal).box(u - 0.02, y + r * 1.9, z - 0.02, u + 0.02, y + r * 2.2, z + 0.02, 0x2e2a2a); signLamp(S, k, u, y, z, r); }
+/** A post in the square with an arm for each thing the town has, pointing at its door. It stands by the waystone, which is where
+ *  you arrive, on the first bit of ground there that nothing and nobody is using. */
+export function fingerpost(S) {
+  const all = facsOf(S.spots), w = all.find((f) => f.k === "stone"); if (!w || all.length < 3) return; const { x, z, y } = w.s, seen = new Set(["stone"]), arms = all.map((f) => [Math.hypot(f.s.x - x, f.s.z - z), f]).sort((a, b) => a[0] - b[0]).filter(([, f]) => !seen.has(f.k) && seen.add(f.k)).slice(0, 8);
+  const over = (X, Z, m, lo, hi) => S.solids.some((b) => b.max[1] > lo && b.min[1] < hi && X > b.min[0] - m && X < b.max[0] + m && Z > b.min[2] - m && Z < b.max[2] + m);
+  for (let i = 0; i < 48; i++) { const a = i * 2.4, r = 3.1 + (i >> 3) * 0.5, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, h = S.H(X, Z), Y = Math.abs(h - y) < 0.6 ? h : y; if (over(X, Z, 1.15, Y + 0.45, Y + 5) || S.spots.some((q) => Math.hypot(q.x - X, q.z - Z) < 1.5) || S.walks.nodes.some((q) => Math.hypot(q[0] - X, q[2] - Z) < 1) || Y !== h && !over(X, Z, -0.4, Y - 0.6, Y + 0.12)) continue;
+    const n = arms.length, top = 2.2 + n * 0.4, wd = S.R.wood2; S.go(X, Z, 0, Y); S.g.on(L.planks).cyl(0, -0.4, 0, 0.12, top, 0.085, wd, 8).on(L.rubble).cyl(0, -0.3, 0, 0.42, 0.18, 0.34, STONE, 9).on(L.gilt).set(0, 0.9).ball(0, top + 0.1, 0, 0.13, 0.16, 0.13, 0xd8a94e, 9).set(0); S.solid(-0.16, 0, -0.16, 0.16, top, 0.16, "wood");
+    arms.forEach(([, f], j) => { const q = f.s, H = 2.3 + j * 0.4, e = 0.17, T = 0.035; S.go(X, Z, Math.atan2(-(q.z - Z), q.x - X), Y); const g = S.g.on(L.planks), c = shade(FAC[f.k].c, 1.05); g.box(-0.32, H - e, -T, 1.25, H + e, T, c); for (const s of [1, -1]) W.face(g, (u, v) => [u, v, s * T], [[1.25, H - e], [1.25, H + e], [1.52, H]], c, s); g.quad([1.25, H + e, T], [1.52, H, T], [1.52, H, -T], [1.25, H + e, -T], c).quad([1.52, H, T], [1.25, H - e, T], [1.25, H - e, -T], [1.52, H, -T], c);
+      for (const s of [1, -1]) { const at = (d) => (u, v) => [0.62 + u * s, H + v, s * (T + d)]; g.on(0).set(0.7); W.marks(g, at(0.012), penOf(FAC[f.k].icon), 0, 0, 0.145, 0.026, 0xfff3d6, 1); g.on(L.gilt).set(0, 0.9); W.face(g, at(0.008), [[-0.5, 0.125], [0.5, 0.125], [0.5, 0.15], [-0.5, 0.15]], 0xe0b45a, 1); W.face(g, at(0.008), [[-0.5, -0.15], [0.5, -0.15], [0.5, -0.125], [-0.5, -0.125]], 0xe0b45a, 1); g.set(0); } });
+    S.go(X, Z, 0, Y); S.lamp(0, top, 0, 6); return; }
+}
 export function lantern(S, x, y, z) {
   const g = S.g, I = 0x2e2a2a; g.on(0).box(x - 0.025, y + 0.44, z - 0.3, x + 0.025, y + 0.48, z + 0.03, I).box(x - 0.012, y + 0.36, z - 0.012, x + 0.012, y + 0.45, z + 0.012, I); g.set(2.6).box(x - 0.075, y + 0.01, z - 0.075, x + 0.075, y + 0.23, z + 0.075, 0xffc060, 0.012).set(0, 0.5);
   for (const a of [-1, 1]) for (const b of [-1, 1]) g.box(x + a * 0.088 - 0.011, y, z + b * 0.088 - 0.011, x + a * 0.088 + 0.011, y + 0.24, z + b * 0.088 + 0.011, I); g.box(x - 0.125, y + 0.24, z - 0.125, x + 0.125, y + 0.275, z + 0.125, I).box(x - 0.115, y + 0.275, z - 0.115, x + 0.115, y + 0.365, z + 0.115, 0x3a3434, 0.085).box(x - 0.11, y - 0.035, z - 0.11, x + 0.11, y, z + 0.11, I).set(0);
@@ -174,6 +211,7 @@ export function stall(S, x, z, a, role, col, rnd) {
   S.box(-1.5, 0, 0.45, 1.5, 0.95, 1.0, shade(wd, 1.4), L.planks, "wood"); g.box(-1.6, 0.95, 0.38, 1.6, 1.02, 1.1, shade(wd, 1.7)); g.on(L.linen); const n = 8; for (let i = 0; i < n; i++) { const u0 = -1.7 + i * 3.4 / n, u1 = u0 + 3.4 / n, c = i % 2 ? 0xf4ead2 : col; g.quad([u0, 2.2, 1.35], [u1, 2.2, 1.35], [u1, 2.85, -1.1], [u0, 2.85, -1.1], c); g.quad([u1, 2.18, 1.35], [u0, 2.18, 1.35], [u0, 2.83, -1.1], [u1, 2.83, -1.1], shade(c, 0.6)); g.quad([u0, 1.98, 1.36], [u1, 1.98, 1.36], [u1, 2.2, 1.35], [u0, 2.2, 1.35], shade(c, 0.9)); }
   g.on(0); for (let i = 0; i < 9; i++) g.ball(-1.3 + i * 0.32, 1.1, 0.62 + (i % 2) * 0.2, 0.11, 0.1, 0.11, [0xd64f3a, 0xe8a33a, 0x7fae3c, 0x9a5fb0, 0xe8d060][(i + Math.floor(rnd() * 5)) % 5], 6); barrel(S, -1.9, -0.4); crate(S, 1.95, 0.1, 0.3); lantern(S, 0, 1.74, 0.9); S.lamp(0, 2, 1.2, 7);
   if (role) S.spot(role, 0, -0.15, Math.PI);
+  if (role === "shop") { g.on(L.planks).box(-0.05, 2.5, -0.6, 0.05, 3.2, -0.5, wd); signLamp(S, "shop", 0, 3.6, -0.55, 0.4); }
 }
 export function fence(S, pts) { for (let i = 1; i < pts.length; i++) { const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / 2.2)); for (let k = 0; k < n; k++) { const x = ax + (bx - ax) * (k + 0.5) / n, z = az + (bz - az) * (k + 0.5) / n, h = l / n / 2; S.go(x, z, Math.atan2(-(bz - az), bx - ax)); S.g.on(L.planks).box(-h - 0.06, -0.4, -0.06, -h + 0.06, 1.05, 0.06, 0x7a5c3e).box(-h, 0.38, -0.03, h, 0.5, 0.03, 0x8a6a48).box(-h, 0.74, -0.03, h, 0.86, 0.03, 0x8a6a48); S.solid(-h, -0.4, -0.08, h, 1.0, 0.08, "wood"); } } }
 export function waystone(S, x, z) {
@@ -225,6 +263,7 @@ export function guild(S, x, z, a) {
   for (let i = 0; i <= 4; i++) { const u = -w + 0.3 + i * (w * 2 - 0.6) / 4; S.box(u - 0.18, 0.2, d - 0.5, u + 0.18, h, d - 0.14, wd, L.planks, "wood"); g.box(u - 0.14, 0.22, -d + 0.35, u + 0.14, h, -d + 0.55, wd); } g.on(L.planks).box(-w, h - 0.35, d - 0.5, w, h, d - 0.1, wd); g.quad([-w, 0.225, d], [w, 0.225, d], [w, 0.225, -d], [-w, 0.225, -d], shade(wd, 1.6));
   gable(S, -w, w, -d, d, h, 4.6, 0.8, 0xa83c34, L.tiles, S.R.wall); S.box(-3.4, 0.22, -d + 1.9, 3.4, 1.25, -d + 2.6, shade(wd, 1.2), L.planks, "wood"); g.box(-3.6, 1.25, -d + 1.8, 3.6, 1.35, -d + 2.75, shade(wd, 1.6));
   S.spot("clerk", 0, -d + 1.2, 0); banner(S, -5.2, 4.1, -d + 0.4, 1.7, 2.9, 0xa83c34, "f"); banner(S, 5.2, 4.1, -d + 0.4, 1.7, 2.9, 0xa83c34, "f"); for (const u of [-4, 0, 4]) { lantern(S, u, 3.4, 0.2); S.lamp(u, 3.4, 0.2, 9); }
+  for (const s of [-1, 1]) hangSign(S, "guild", s * (w - 0.3), 3.1, d - 0.14, 0.52);
   // the board, and the paper on it
   onWall(S, 1, 1.4, 1.0, w - 0.4, () => {}); g.on(L.planks).box(-w + 0.4, 1.0, -2.6, -w + 0.55, 2.7, 1.2, shade(wd, 1.3)); g.on(L.linen); for (let i = 0; i < 9; i++) { const z0 = -2.3 + (i % 5) * 0.68, y0 = 1.2 + Math.floor(i / 5) * 0.75; g.quad([-w + 0.57, y0, z0 + 0.46], [-w + 0.57, y0, z0], [-w + 0.57, y0 + 0.6, z0], [-w + 0.57, y0 + 0.6, z0 + 0.46], 0xf2e6c4); } S.spot("board", -w + 1.5, -0.7, Math.PI / 2);
   for (const [u, v] of [[3.6, 1.6], [-2.6, 2.4]]) { S.box(u - 1, 0.85, v - 0.5, u + 1, 0.95, v + 0.5, shade(wd, 1.5), L.planks, "wood"); g.box(u - 0.1, 0.2, v - 0.1, u + 0.1, 0.86, v + 0.1, wd); g.box(u - 1, 0.55, v + 0.75, u + 1, 0.64, v + 1.05, shade(wd, 1.3)); } S.spot("idler", 3.6, 2.6, Math.PI).spot("idler", -2.6, 3.4, Math.PI); flag(S, 0, h + 4.6, 0, 2.6, 0xa83c34);
@@ -288,7 +327,7 @@ const MAKE = {
 };
 function buildDen_(S, p, rnd) { return buildDen(S, p, rnd); } // dens.js and this file lean on each other, so it is asked for late
 const NOTHING = () => {}; // put up elsewhere: the World Tree is tree.js
-export function buildPlace(p, H) { const S = new Site(p, H); (CITY[p.form] || (p.t === "vista" ? VISTA : MAKE[p.t] || NOTHING))(S, p, mulberry(p.seed || hashStr(p.id)), H); return S.done(); }
+export function buildPlace(p, H) { const S = new Site(p, H); (CITY[p.form] || (p.t === "vista" ? VISTA : MAKE[p.t] || NOTHING))(S, p, mulberry(p.seed || hashStr(p.id)), H); fingerpost(S); return S.done(); }
 
 /** A bridge: a stone back over the water, wide enough for a cart and an argument. */
 export function buildBridge(b, H) {

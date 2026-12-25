@@ -1,7 +1,7 @@
 /* The Magic Blades service worker — the shell, cached so it opens at once and plays with no connection.
    Lifted from Hacks (hacks/sw.js), the house pattern: it never takes over by itself, it answers "skip-waiting", and CACHE
    carries the same number as TMB_VERSION in index.html. `node tools/validate.js --shell` writes the list below. */
-var CACHE = "tmb-v10";
+var CACHE = "tmb-v11";
 var SHELL = [
   "./", "./index.html",
   "./assets/fonts/alegreya-500.woff2",
@@ -146,6 +146,7 @@ var SHELL = [
   "./js/craft.js",
   "./js/crowd.js",
   "./js/device.js",
+  "./js/facilities.js",
   "./js/fauna.js",
   "./js/feel.js",
   "./js/finds.js",
@@ -222,6 +223,7 @@ var SHELL = [
   "./js/ui/map.js",
   "./js/ui/menus.js",
   "./js/ui/prompts.js",
+  "./js/ui/seal.js",
   "./js/ui/stage.js",
   "./js/ui/stuff.js",
   "./js/update.js",
@@ -241,6 +243,7 @@ var SHELL = [
   "./js/world/giant.js",
   "./js/world/lore.js",
   "./js/world/places.js",
+  "./js/world/plans.js",
   "./js/world/rail.js",
   "./js/world/railcars.js",
   "./js/world/railcine.js",
@@ -249,6 +252,7 @@ var SHELL = [
   "./js/world/railtimes.js",
   "./js/world/railworks.js",
   "./js/world/sea.js",
+  "./js/world/seals.js",
   "./js/world/shacks.js",
   "./js/world/shackyard.js",
   "./js/world/shade.js",
