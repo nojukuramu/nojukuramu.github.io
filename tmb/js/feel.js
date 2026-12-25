@@ -1,6 +1,6 @@
 /* feel.js — everything a movement leaves behind it: the ribbon after a blade, sparks where it lands, dust where a foot does.
  * None of it decides anything. It listens to the bus and looks at figures, and paints with magicfx's motes. */
-import * as THREE from "three"; import { S, on } from "./state.js"; import { shows } from "./limit.js"; import { save } from "./save.js"; import { scene, Q } from "./gfx.js"; import { mote, shakeAt } from "./magic/magicfx.js"; import { storedIn } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import { height } from "./world/terrain.js"; import { ground } from "./world/geo.js"; import { nudge, sizeOf } from "./camera.js"; import { clamp } from "./util.js";
+import * as THREE from "three"; import { S, on, emit } from "./state.js"; import { shows } from "./limit.js"; import { save } from "./save.js"; import { scene, Q } from "./gfx.js"; import { mote, shakeAt } from "./magic/magicfx.js"; import { storedIn } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import { height } from "./world/terrain.js"; import { ground } from "./world/geo.js"; import { nudge, sizeOf } from "./camera.js"; import { clamp } from "./util.js";
 
 const J = (k) => (Math.random() * 2 - 1) * k, some = (n) => Math.max(n > 0.99 ? 1 : 0, Math.floor(n * Math.min(1.4, Q.motes) + Math.random()));
 /* ---------------- ribbons ---------------- */
@@ -114,7 +114,7 @@ let wind = 0, scrape = 0, lastBr = 0;
 export function update(dt) {
   clock += dt; if (marks) marks.material.uniforms.now.value = clock; const me = S.me; if (me && me.fig && S.mode === "play") {
     const f = me.fig, a = me.act, cut = !f.away && ((a && a.k !== "cast" && a.k !== "inward" && a.t > 0.3 && a.t < 0.64) || me.lunge === 2), sp = Math.hypot(me.vx, me.vz), full = Math.hypot(sp, me.vy); for (const s of ["R", "L"]) { const h = f.hold[s], k = h && h.userData.kind; if (LEN[k] && (s === "R" || k === "daggers") && (cut || ribbons.has("me" + s))) { const e = edge(h); lay("me" + s, e[0], e[1], cut, inkOf(me, h), dt); } else lay("me" + s, null, null, false, 0, dt); }
-    if (f.footfall) { if (me.onGround && !me.sliding) foot(me, f.footfall, sp); f.footfall = 0; }
+    if (f.footfall) { if (me.onGround && !me.sliding) { foot(me, f.footfall, sp); emit("foot", f.footfall); } f.footfall = 0; }
     scrape += dt; if (scrape > 0.035) { scrape = 0; if (me.sliding && me.onGround && sp > 3) scour(me, sp, clamp(sp * 0.26, 0.8, 4), 0.22); else if (me.skid > 0.3 && sp > 1.5) scour(me, sp, 1, 0.18);
       if (me.stepT > 0) echo(me, 0.26, 0.13 * sizeOf(me), 0x7fcfff, 0.34, 0.12); if (me.lunge === 2) { echo(me, 0.2, 0.1 * sizeOf(me), 0xbfe4ff, 0.22, 0.2); if (me.y - height(me.x, me.z) < 0.7) scour(me, full, 1.6, -0.1); }
       // what a launch gathers: the air drawn in, and at the end of it small stones that no longer weigh anything

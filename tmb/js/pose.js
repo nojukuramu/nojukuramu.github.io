@@ -12,16 +12,20 @@
  * back of a walk are a performer's while the feet stay where they were put. Over both go the small things that never stop:
  * breath, where the eyes are, how cold it is, what hurts (`mind`), and last the legs find the ground they are really on.
  *
+ * Whose body it is (a woman's, a man's, a child's) is manner.js, which writes on the same sheet.
+ *
  * Positive x swings a hanging limb forward and leans a spine back. Right arm out is +z, left arm out is -z. What a hand
  * holds points forward from it, so the sum of the x's down an arm is how far the point is raised. */
 import * as THREE from "three";
-import { B } from "./people.js";
+import { B } from "./people.js"; import { flow } from "./cape.js"; import * as manner from "./manner.js"; import { mannerOf, HAND as REACH } from "./manner.js";
 import { load as loadMoves, clip, sample } from "./moves.js"; import { Settle } from "./inertia.js"; import { clamp, damp, lerp, smooth, TAU } from "./util.js";
 
 const N = 22, T = new Float64Array(N * 3), HP = [0, 0, 0], FT = { L: [0, 0, 0, 0], R: [0, 0, 0, 0] };       // foot: ahead, out, up, toe
 const set = (b, x, y, z) => { T[b * 3] = x; T[b * 3 + 1] = y || 0; T[b * 3 + 2] = z || 0; }, add = (b, x, y, z) => { T[b * 3] += x; T[b * 3 + 1] += y || 0; T[b * 3 + 2] += z || 0; };
 const feet = (l, r) => { for (let i = 0; i < 4; i++) { FT.L[i] = l[i] || 0; FT.R[i] = r[i] || 0; } }, footMix = (l, r, k) => { for (let i = 0; i < 4; i++) { FT.L[i] = lerp(FT.L[i], l[i] || 0, k); FT.R[i] = lerp(FT.R[i], r[i] || 0, k); } };
 const mixTo = (P, k) => { for (const b in P) { if (B[b] == null) continue; const i = B[b] * 3, v = P[b]; for (let c = 0; c < 3; c++) T[i + c] = lerp(T[i + c], v[c] || 0, k); } };
+
+manner.borrowTools({ set, add, mixTo, HP, FT, footMix });
 
 /* ---------------------------------------------------------------
    Swings: [gather, contact, follow-through]. sway: the hips' travel, back then in. step: where the feet go.
@@ -109,6 +113,7 @@ const POSES = {
   kneel(t) { HP[1] = -0.42; feet([0.3, 0.0], [-0.26, 0.02, 0.0, -1.0]); mixTo({ armR: [0.7, 0, 0.1], foreR: [0.8], armL: [0.75, 0, -0.1], foreL: [0.7] }, 1); set(B.spine, -0.15 + 0.015 * Math.sin(t * 1.4)); set(B.head, -0.3); },
   dance(t) { const s = Math.sin(t * 4.4), c = Math.cos(t * 4.4), h = Math.sin(t * 2.2); HP[1] = -0.05 - Math.abs(c) * 0.05; HP[0] = s * 0.07; feet([h * 0.12, 0.05, Math.max(0, s) * 0.1], [-h * 0.12, 0.05, Math.max(0, -s) * 0.1]); set(B.hips, 0, h * 0.4, s * 0.12); set(B.chest, 0, -h * 0.45, -s * 0.12); mixTo({ armR: [1.6 + s * 0.6, 0, 0.7], foreR: [1.1 - s * 0.4], armL: [1.6 - s * 0.6, 0, -0.7], foreL: [1.1 + s * 0.4] }, 1); set(B.head, 0.05, h * 0.3, s * 0.1); },
   read(t) { feet([0.03, 0.02], [-0.06, 0.03]); mixTo({ armR: [0.8, 0, -0.18], foreR: [1.35], armL: [0.8, 0, 0.18], foreL: [1.35] }, 1); if (Math.sin(t * 0.5) > 0.97) add(B.foreR, 0.2, 0, 0.4); set(B.spine, -0.06); set(B.head, -0.42, Math.sin(t * 0.7) * 0.12); },
+  ...manner.POSES,
   point(t) { feet([0.12, 0.03], [-0.1, 0.03]); mixTo({ armR: [1.5 + 0.05 * Math.sin(t * 3), 0, 0.25], foreR: [0.08], handR: [0.1], armL: [0.15, 0, -0.55], foreL: [1.45], chest: [0, 0.25, 0] }, 1); set(B.head, 0.02, 0.15); }
 };
 
@@ -119,7 +124,7 @@ const LA = 0.415, LB = 0.42, ANK = 0.085;
 /** Solve a leg for a foot. The knee's answer is taken on the side a knee has. */
 function leg(th, sh, ft, F, side) {
   const y = 0.92 + HP[1] - ANK - F[2], f = F[0] + HP[2], o = F[1] * side - HP[0] , D = clamp(Math.hypot(y, f, o), 0.34, LA + LB - 0.004), k = Math.PI - Math.acos(clamp((LA * LA + LB * LB - D * D) / (2 * LA * LB), -1, 1)), a = Math.atan2(f, Math.max(0.05, y)) + Math.acos(clamp((LA * LA + D * D - LB * LB) / (2 * LA * D), -1, 1));
-  const hip = T[B.hips * 3], roll = T[B.hips * 3 + 2]; T[th * 3] = a - hip; T[th * 3 + 1] = side * -0.06; T[th * 3 + 2] = Math.atan2(o, y) - roll; T[sh * 3] = -Math.max(0.02, k); T[sh * 3 + 1] = T[sh * 3 + 2] = 0; T[ft * 3] = clamp(-(a - k) + F[3], -1.1, 0.9); T[ft * 3 + 1] = 0; T[ft * 3 + 2] = -Math.atan2(o, y) * 0.7;
+  const hip = T[B.hips * 3], roll = T[B.hips * 3 + 2]; T[th * 3] = a - hip; T[th * 3 + 1] = side * -0.06; T[th * 3 + 2] = Math.atan2(o, y) - roll; T[sh * 3] = -Math.max(0.02, k); T[sh * 3 + 1] = T[sh * 3 + 2] = 0; T[ft * 3] = clamp(-(a - k) + F[3], -1.1, 0.9); T[ft * 3 + 1] = (side < 0 ? FT.tl : FT.tr) || 0; T[ft * 3 + 2] = -Math.atan2(o, y) * 0.7;
 }
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), M1x = new THREE.Matrix4(), vT = V(), vS = V(), vD = V(), vE = V(), vP = V(), vU = V(), vL = V(), q5 = Qn(), q6 = Qn(), qi = Qn(), r6 = V(), r7 = V();
 /** Bring the left hand to a point on what the right hand holds. */
@@ -128,6 +133,18 @@ function secondHand(F, along, w) {
   const x = (a * a + d * d - c * c) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x)); vP.set(-0.6, -1, 0.25); vP.addScaledVector(vD, -vP.dot(vD)).normalize(); vE.copy(vS).addScaledVector(vD, x).addScaledVector(vP, h); vU.subVectors(vE, vS).normalize(); vL.copy(vS).addScaledVector(vD, d).sub(vE).normalize();
   q5.setFromUnitVectors(r6.copy(b[6].position).normalize(), vU); qi.copy(q5).invert(); q6.setFromUnitVectors(r7.copy(b[7].position).normalize(), vL.applyQuaternion(qi)); b[5].quaternion.slerp(q5, w); b[6].quaternion.slerp(q6, w);
 }
+
+/** Bring a hand to where manner.js wants it: by some bone (let out to fit whoever it is), or by the ground between the feet. */
+const RB = [], hM = new THREE.Matrix4(), hI = new THREE.Matrix4();
+function reachFor(F) {
+  if (!REACH.length) return; const b = F.bones, S = F.fit, of = (i) => { const M = RB[i] || (RB[i] = new THREE.Matrix4()); b[i].updateMatrix(); const p = PAR[i]; if (p < 0) M.copy(b[i].matrix); else M.multiplyMatrices(of(p), b[i].matrix); return M; };
+  for (const h of REACH) {
+    const o = h.s > 0 ? 8 : 5; if (h.b < 0) vT.set(...h.p).divideScalar(F.scale || 1); else { const s = S && S[h.b]; vT.set(h.p[0] * (s ? s[0] : 1), h.p[1] * (s ? s[1] : 1), h.p[2] * (s ? s[2] : 1)).applyMatrix4(of(h.b)); } hM.copy(of(2)); vT.applyMatrix4(hI.copy(hM).invert());
+    vS.copy(b[o].position); vD.subVectors(vT, vS); const a = b[o + 1].position.length(), c = b[o + 2].position.length() + 0.045, d = clamp(vD.length(), 0.1, a + c - 0.008); vD.normalize(); const x = (a * a + d * d - c * c) / (2 * d), H = Math.sqrt(Math.max(0, a * a - x * x)); vP.set(...h.pole); vP.addScaledVector(vD, -vP.dot(vD)).normalize(); vE.copy(vS).addScaledVector(vD, x).addScaledVector(vP, H); vU.subVectors(vE, vS).normalize(); vL.copy(vS).addScaledVector(vD, d).sub(vE).normalize();
+    q5.setFromUnitVectors(r6.copy(b[o + 1].position).normalize(), vU); qi.copy(q5).invert(); q6.setFromUnitVectors(r7.copy(b[o + 2].position).normalize(), vL.applyQuaternion(qi)); b[o].quaternion.slerp(q5, h.w); b[o + 1].quaternion.slerp(q6, h.w);
+  }
+}
+const PAR = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15];
 
 /* ---------------------------------------------------------------
    The performances over it. Groups: legs (hips too), core (spine to head), and an arm each, since a hand may be busy.
@@ -168,10 +185,10 @@ function choose(F, st, Z, v, walk, run, P, dt) {
   if (st.work) { ask("chop", t * 0.95, 1, 1); return; }
   if (st.crouch) { if (v < 0.6) ask("crouch", t / 3, 1, 1, 1, C ? 0 : 1); else ask("sneak", Z.ph, 0, 0.9, 0.9, C ? 0 : 0.9); return; }
   if (still > 0.5) {
-    const f = st.fidget; if (st.talk) ask("talk", t / 3 + F.scale * 5, 1, 1, 1, C ? 0 : 1, 0.35); else if (f && clip(f.k)) ask(f.k, f.t, 1, 1, 1, C ? 0 : 1, 0.3); else if (st.cold > 0.55 && !C) ask("folded", t / 2.2, 1, 1, 1, 1, 0.5); else if (ho) ask("hollowIdle", t / 1.7 + F.scale * 3, 1, 1, 1, C ? 0 : 1); else ask("idle", t / 2.7 + F.scale * 9, C ? 0.0 : 1, C ? 0 : 1, C ? 0 : 1, C ? 0 : 1, 0.3); return; }
+    const f = st.fidget; if (st.talk) ask("talk", t / 3 + F.scale * 5, 1, 1, 1, C ? 0 : 1, 0.35); else if (f && clip(f.k)) ask(f.k, f.t, 1, 1, 1, C ? 0 : 1, 0.3); else if (st.cold > 0.55 && !C) ask("folded", t / 2.2, 1, 1, 1, 1, 0.5); else if (F.man) return; /* whoever is a person stands as they stand */ else if (ho) ask("hollowIdle", t / 1.7 + F.scale * 3, 1, 1, 1, C ? 0 : 1); else ask("idle", t / 2.7 + F.scale * 9, C ? 0.0 : 1, C ? 0 : 1, C ? 0 : 1, C ? 0 : 1, 0.3); return; }
   // going: the arms and back of whoever walks, jogs or sprints like this, in time with our own feet
-  const arm = C === "spear" || C === "greatsword" || C === "daggers" ? 0 : 1, r = C ? 0 : 1, back = st.fwd < -0.3 ? 0.45 : Math.abs(st.fwd == null ? 1 : st.fwd) < 0.5 ? 0.7 : 1; let k = ho ? "hollowWalk" : F.look && F.look.body > 0.6 ? "stroll" : "walk", k2 = "jog", m = run; if (run > 0.98) { k = "jog"; k2 = "sprint"; m = smooth(6.4, 8.6, v); } const c = clip(k), d = clip(k2); if (!c) return;
-  ask(k, Z.ph + (c.left || 0), 0, back, back * arm, back * r); if (m > 0.02 && d && !ho) { WANT.k2 = k2; WANT.u2 = Z.ph + (d.left || 0); WANT.m = m; }
+  const arm = C === "spear" || C === "greatsword" || C === "daggers" ? 0 : 1, r = C ? 0 : 1, back = st.fwd < -0.3 ? 0.45 : Math.abs(st.fwd == null ? 1 : st.fwd) < 0.5 ? 0.7 : 1; const own = manner.actor(F.man, run); let k = ho ? "hollowWalk" : F.man && F.man.f > 0.5 ? "stroll" : "walk", k2 = "jog", m = run; if (run > 0.98) { k = "jog"; k2 = "sprint"; m = smooth(6.4, 8.6, v); } const c = clip(k), d = clip(k2); if (!c) return;
+  ask(k, Z.ph + (c.left || 0), 0, back * own, back * arm * own, back * r * own); if (m > 0.02 && d && !ho) { WANT.k2 = k2; WANT.u2 = Z.ph + (d.left || 0); WANT.m = m; }
 }
 function perform(F, st, Z, dt) {
   const got = WANT.k && sample(WANT.k, WANT.u, A1), W = Z.w || (Z.w = [0, 0, 0, 0]); if (got && WANT.k2 && sample(WANT.k2, WANT.u2, A2)) { for (let i = 0; i < 17; i++) { qa.fromArray(A1.q, i * 4).slerp(qb.fromArray(A2.q, i * 4), WANT.m).toArray(A1.q, i * 4); } }
@@ -211,7 +228,7 @@ function plant(F, th, sh, ft, dy, tilt) {
 export function pose(F, st, dt) {
   const Z = F.anim || (F.anim = { ph: Math.random(), t: Math.random() * 9, cur: new Float64Array(N * 3), hp: [0, 0, 0], lean: 0, acc: 0, sp: 0, cape: [0.1, 0.1, 0.05], capeV: [0, 0, 0], sq: 0, sqV: 0, air: 0, vy: 0, two: 0, idle: Math.random() * 7, turn: 0, tired: 0, br: 0, sway: 0, swayV: 0, knock: 0, land: 0, was: 0 });
   if (st.frozen) { Z.ice = true; return; }
-  Z.drop = st.ground ? 0 : smooth(9, 17, -(st.vy || 0)); Z.t += dt; const t = Z.t, sp = st.speed || 0, v = sp / (F.scale || 1), mid = sp / Math.sqrt(F.scale || 1), walk = smooth(0.12, 1.0, v), run = smooth(2.4, 5.2, mid), fast = smooth(6.2, 8.2, mid), still = v < 2.4; T.fill(0); E.fill(0); Z.tired = damp(Z.tired, Math.max(st.tired || 0, fast * 0.9, run * 0.45), 0.25, dt); Z.br += dt * (1.6 + Z.tired * 3.4); const br = Math.sin(Z.br); HP[0] = HP[1] = HP[2] = 0; let k = 13, kl = 16; FT.fk = false;
+  Z.drop = st.ground ? 0 : smooth(9, 17, -(st.vy || 0)); Z.t += dt; const t = Z.t, man = mannerOf(F), sp = st.speed || 0, v = sp / (F.scale || 1), mid = sp / Math.sqrt(F.scale || 1), walk = smooth(0.12, 1.0, v), run = smooth(2.4, 5.2, mid), fast = smooth(6.2, 8.2, mid), still = v < 2.4; T.fill(0); E.fill(0); Z.tired = damp(Z.tired, Math.max(st.tired || 0, fast * 0.9, run * 0.45), 0.25, dt); Z.br += dt * (1.6 + Z.tired * 3.4); const br = Math.sin(Z.br); HP[0] = HP[1] = HP[2] = 0; let k = 13, kl = 16; FT.fk = false; FT.tl = FT.tr = 0; REACH.length = 0;
   Z.acc = damp(Z.acc, clamp((sp - Z.sp) / Math.max(dt, 0.004), -40, 40), 9, dt); Z.sp = sp; Z.turn = damp(Z.turn, clamp(st.turn || 0, -2, 2), 8, dt);
   // the gait: a stride's time, how long of it a foot is down, how far that carries it
   const pace = Math.max(v, Math.abs(Z.turn) > 0.25 && v < 0.4 ? 0.9 : 0), duty = lerp(0.62, 0.35, run), T0 = Math.min(v < 5.4 ? lerp(1.08, 0.66, smooth(0.8, 5.4, v)) : lerp(0.66, 0.54, smooth(5.4, 9, v)), 1.12 / Math.max(0.5, v * duty)), dir = st.fwd < -0.5 ? -1 : 1; const p0 = Z.ph; Z.ph = (Z.ph + dt / T0 * smooth(0.05, 0.5, pace) * dir + 1) % 1; const half = Math.min(0.56, v * T0 * duty / 2), ph = Z.ph, c1 = Math.cos(ph * TAU), s1 = Math.sin(ph * TAU);
@@ -220,7 +237,7 @@ export function pose(F, st, dt) {
   if (st.ground && Z.air > 0.12) { Z.sqV -= clamp(-Z.vy * 0.17, 0.25, 2.6); if (Z.vy < -8 && v < 2) Z.land = 1; } Z.land = Math.max(0, Z.land - dt / 0.75); if ((st.stagger || 0) > 0.85 && Z.was <= 0.85 && st.dead == null && !st.act) { Z.knock = 1; Z.blow = Z.blow === "hitHead" ? "hitChest" : "hitHead"; } if (st.act) Z.knock = 0; /* whoever is swinging takes it on the shoulder; it used to wait for the swing to end and lay them flat afterwards */ Z.was = st.stagger || 0; Z.knock = Math.max(0, Z.knock - dt / 0.5); Z.air = st.ground ? 0 : Z.air + dt; Z.vy = st.vy || 0; { const h = Math.min(dt, 0.03); Z.sqV += (-Z.sq * 190 - Z.sqV * 17) * h; Z.sq = clamp(Z.sq + Z.sqV * h, -0.34, 0.06); }
   const step = (u, F_, side) => { u = ((u % 1) + 1) % 1; let f, h = 0, toe = 0; if (u < duty) { const s = u / duty; f = half * (1 - 2 * s); const off = smooth(0.62, 1, s); h = off * lerp(0.05, 0.08, run); toe = -off * lerp(0.35, 0.7, run) + (1 - smooth(0, 0.18, s)) * 0.2 * (1 - run); } else { const s = (u - duty) / (1 - duty); f = -half + 2 * half * (s * s * (3 - 2 * s)) * 1.0; h = Math.sin(Math.PI * Math.pow(s, lerp(1, 0.72, run))) * lerp(0.085, 0.3, run) * Math.max(walk, Z.turn ? 0.6 : 0) + (1 - smooth(0, 0.3, s)) * lerp(0.05, 0.08, run); toe = lerp(-lerp(0.35, 0.7, run), 0.22, smooth(0.1, 0.9, s)); } const w = Math.max(walk, smooth(0.25, 0.8, Math.abs(Z.turn))); F_[0] = f * clamp(st.fwd == null ? 1 : Math.abs(st.fwd) > 0.3 ? 1 : 0.3, 0, 1) + (side < 0 ? 0.03 : -0.05) * (1 - w); F_[1] = lerp(0.03, -0.035 * run, w) + (st.side ? f * st.side * side : 0); F_[2] = h * w; F_[3] = toe * w; };
 
-  const P = !st.act && !st.charge && !st.dash && st.dead == null && st.ground !== false && POSES[st.pose];
+  const C0 = CARRY[st.hold], P = !st.act && !st.charge && !st.dash && st.dead == null && st.ground !== false && POSES[st.pose]; Z.pt = P && P === Z.pose ? Z.pt + dt : 0; if (man) man.gape = false;
   if (st.dead == null) Z.fall = null; else if (Z.fall == null) Z.fall = F.hitA == null || Math.abs(F.hitA) < 1.2 ? (Math.random() < 0.72 ? 0 : 2) : Math.abs(F.hitA) > 2 ? 1 : 2;
   if (st.dead != null) {
     // three ways down: thrown back (the performer's), folded forward over the knees, or turned round by it and laid on a side
@@ -258,14 +275,16 @@ export function pose(F, st, dt) {
     HP[1] = Math.cos((ph - duty / 2) * TAU * 2) * lerp(0.014, -0.034, run) * w - 0.012 - 0.05 * w - run * 0.035 - cr * 0.3 + br * 0.004 * (1 - w); HP[0] = -s1 * lerp(0.022, 0.01, run) * w;
     const lean = clamp(-Z.acc * 0.011, -0.24, 0.2) * (1 - cr * 0.5); set(B.hips, -cr * 0.15 - run * 0.07 - fast * 0.06 + lean * 0.35, -c1 * lerp(0.1, 0.2, run) * w * dir, -s1 * lerp(0.055, 0.035, run) * w); set(B.spine, -0.05 * run - fast * 0.17 - cr * 0.22 + (back ? 0.1 : 0) + lean * 0.5, c1 * 0.1 * w * dir, s1 * 0.03 * w); set(B.chest, -0.03 * w - fast * 0.07 + 0.022 * br * (1 - w), c1 * lerp(0.12, 0.3, run) * w * dir, s1 * 0.02 * w); set(B.neck, fast * 0.08); set(B.head, fast * 0.24 + cr * 0.3 + 0.05 * run - lean * 0.5, -c1 * lerp(0.03, 0.14, run) * w * dir, 0);
     const amp = lerp(0.38, 0.95, run) * w; set(B.armL, -c1 * amp * dir - 0.08 * run, 0, -0.13 - run * 0.1); set(B.armR, c1 * amp * dir - 0.08 * run, 0, 0.13 + run * 0.1); set(B.foreL, 0.18 + run * 1.2 + Math.max(0, -c1 * dir) * lerp(0.3, 0.45, run) * w); set(B.foreR, 0.18 + run * 1.2 + Math.max(0, c1 * dir) * lerp(0.3, 0.45, run) * w);
-    if (w < 0.5 && !cr) {
+    if (man && w > 0.02 && !cr) manner.gait(man, { w, run, fast, c: c1, s: s1, ph, dir, t });
+    if (man && w < 0.5 && !cr && !P && !st.talk) { manner.rest(man, t, (1 - w * 2) * (C0 ? 0.35 : 1), br); if (st.happy || st.wonder > 0.3) add(B.chest, 0.03); }
+    else if (w < 0.5 && !cr) {
       // standing is not stillness: the weight goes from hip to hip, and now and then a body remembers it has shoulders
       const i = 1 - w * 2, sh = Math.sin(t * 0.42 + F.scale * 9), m = (Z.idle + t * 0.11) % 7; HP[0] += sh * 0.03 * i; add(B.hips, 0, 0.08 * i, -sh * 0.06 * i); add(B.spine, 0, 0, sh * 0.05 * i); add(B.chest, 0.02 * br * i, -0.05 * i, sh * 0.02 * i); add(B.head, 0.02 * Math.sin(t * 0.8) * i, 0.14 * Math.sin(t * 0.37) * i, -sh * 0.03 * i); add(B.armL, 0.03 * br * i, 0, -0.03 * i); add(B.armR, 0.03 * br * i, 0, 0.03 * i);
       if (!st.hold && !st.talk && !P) { const q = (a) => { const x = m - a; return x > 0 && x < 1 ? Math.sin(x * Math.PI) ** 0.6 * i : 0; }, a = q(1), b = q(3), c = q(5); if (a > 0.01) mixTo({ armR: [0.35, 0, 0.55], foreR: [1.75], armL: [0.35, 0, -0.55], foreL: [1.75] }, a * 0.9); if (b > 0.01) { mixTo({ armR: [2.1, 0, 0.75], foreR: [2.25] }, b * 0.9); add(B.head, 0.1 * b, -0.25 * b); } if (c > 0.01) { add(B.chest, 0.22 * c); mixTo({ armR: [2.6, 0, 0.7], foreR: [1.2], armL: [2.6, 0, -0.7], foreL: [1.2] }, c * 0.85); add(B.head, 0.2 * c); } }
     }
     if (st.talk && !P) { const a = Math.sin(t * 1.9), b = Math.sin(t * 1.23 + 1), one = smooth(-0.2, 0.5, Math.sin(t * 0.5)); mixTo({ armR: [0.62 + a * 0.22, 0, 0.12 + b * 0.18], foreR: [1.15 + Math.sin(t * 3.1) * 0.35], handR: [0.2 * b] }, 0.85); mixTo({ armL: [0.6 - b * 0.2, 0, -0.14 + a * 0.15], foreL: [1.1 - a * 0.3] }, 0.8 * one); add(B.head, 0.06 * Math.sin(t * 2.9), 0.09 * Math.sin(t * 1.3), 0.05 * b); add(B.chest, 0.02 * a, 0.08 * b); }
     if (st.work) { const u = (t * 1.05) % 1, up = u < 0.6 ? smooth(0, 0.6, u) : 1 - smooth(0.6, 0.72, u); mixTo({ armR: [0.8 + up * 1.7, 0, 0.12], foreR: [0.5 + up * 0.9], armL: [0.9, 0, 0.05], foreL: [0.6] }, 1); add(B.spine, -0.28 + up * 0.22); footMix([0.2, 0.04], [-0.14, 0.05], 1); HP[1] -= 0.05; }
-    if (P) { if (v < 0.3) P(t); else if (st.pose === "carry") POSES.carry(t); }
+    if (P) { if (v < 0.3) { P(t, Z.pt, man || NOBODY, br); if (man && manner.LEAN[st.pose]) manner.LEAN[st.pose](man, t); } else if (st.pose === "carry") POSES.carry(t); }
   }
   /* what the hands are doing over what the legs are doing */
   let two = 0; const hands = !st.swim && !st.climb && !st.mantle && st.dead == null, C = CARRY[st.hold];
@@ -293,7 +312,8 @@ export function pose(F, st, dt) {
   if (st.act && SWINGS[st.act.k]) {
     const W = (OWN[st.hold] && OWN[st.hold][st.act.k]) || SWINGS[st.act.k], u = st.act.t, ground = still && !FT.fk; swing(W, u, ground); if (st.act.k === "spin" || st.act.k === "sweep") add(B.hips, 0, smooth(0.22, 0.62, u) * TAU, 0); if (st.act.k === "sweep" && ground) HP[1] -= 0.3 * smooth(0, 0.25, u) * (1 - smooth(0.7, 1, u)); if (st.act.k === "plunge") { if (!st.ground) mixTo({ legL: [0.95, 0, -0.15], shinL: [-1.5], legR: [0.35, 0, 0.15], shinR: [-1.65], footL: [-0.4], footR: [-0.4] }, smooth(0, 0.28, u)); else HP[1] -= 0.26 * smooth(0.4, 0.47, u) * (1 - smooth(0.7, 1, u)); } else if (st.act.k !== "cast" && st.act.k !== "inward" && ground) add(B.hips, 0, 0, 0); two = TWO[st.hold] != null && st.act.k !== "cast" ? 1 : 0; k = u < 0.33 ? 20 : u < 0.6 ? 48 : 22; kl = ground ? 24 : kl;
   } else if (!C && !st.hold) two = 0;
-  { const w = borrow(st); if (w > 0) { two *= 1 - w; k = Math.max(k, 17); } }
+  if (man) manner.lend(man, st, { t, run, walk, fk: FT.fk });
+  { const w = borrow(st); if (w > 0) { for (const h of REACH) if (h.s < 0 === (HAND.L > 0)) h.w *= 1 - w; } if (w > 0) { two *= 1 - w; k = Math.max(k, 17); } }
   if (st.stagger > 0) { const a = F.hitA || 0, q = st.stagger, f = Math.cos(a), s = Math.sin(a); also(B.spine, 0.3 * q * f, 0, 0.3 * q * s); also(B.chest, 0.35 * q * f, 0.35 * q * s, 0.2 * q * s); also(B.head, -0.3 * q * f, -0.35 * q * s, 0.25 * q * s); also(B.armL, 0.3 * q * f, 0, -0.5 * q); also(B.armR, 0.3 * q * f, 0, 0.5 * q); if (still && !FT.fk) { footMix([-0.16 * f, 0.08], [0.14 * f, 0.1], q); HP[1] -= 0.07 * q; HP[2] += 0.08 * q * f; } k = 24; }
   /* The mind: what goes on whatever the body is busy with, added after everything else. */
   if (st.dead == null) {
@@ -325,8 +345,9 @@ export function pose(F, st, dt) {
   { const on = st.ground !== false && !st.swim && !st.climb && !st.mantle && !st.slide && st.dead == null && !st.sit && Z.knock <= 0 && st.gl != null ? 1 : 0, g = 1 - Math.exp(-16 * dt); Z.gl = (Z.gl || 0) + ((on ? clamp(st.gl, -0.34, 0.34) : 0) - (Z.gl || 0)) * g; Z.gr = (Z.gr || 0) + ((on ? clamp(st.gr, -0.34, 0.34) : 0) - (Z.gr || 0)) * g; Z.tilt = damp(Z.tilt || 0, on ? clamp(st.tilt || 0, -0.5, 0.5) : 0, 10, dt); const low = Math.min(Z.gl, Z.gr, 0); if (Math.abs(Z.gl) + Math.abs(Z.gr) + Math.abs(Z.tilt) > 0.012) { F.bones[0].position.y += low; plant(F, B.legL, B.shinL, B.footL, Z.gl - low, Z.tilt); plant(F, B.legR, B.shinR, B.footR, Z.gr - low, Z.tilt); } }
   /* along on your backside: the body lies to the slope, and both heels are on it, whatever the slope and whoever's legs they are */
   { Z.rise = damp(Z.rise || 0, st.slide ? clamp(st.rise || 0, -0.6, 0.6) : 0, 12, dt); Z.seat = damp(Z.seat || 0, st.slide ? 1 : 0, 18, dt); if (Z.seat > 0.02 && FT.fk && st.slide) { q5.setFromEuler(eu.set(Math.atan(Z.rise), 0, 0)); F.bones[0].quaternion.premultiply(q5); seat(F, B.legR, B.shinR, B.footR, 0.085, Z.rise, Z.seat); seat(F, B.legL, B.shinL, B.footL, 0.13, Z.rise, Z.seat); } }
+  reachFor(F);
   Z.two = damp(Z.two, two, 14, dt); if (Z.two > 0.02 && TWO[st.hold] != null) { Z.along = damp(Z.along == null ? TWO[st.hold] : Z.along, st.act ? Math.max(TWO[st.hold], -0.14) : TWO[st.hold], 16, dt); secondHand(F, Z.along, Z.two); }
-  { const p = F.bones[0].position, S = Z.settle || (Z.settle = new Settle(17, { far: 0.75, each: { 0: 3, 8: 1.3, 9: 1.3, 10: 1.3 } })), h = Z.hq || (Z.hq = { x: p.x, y: p.y, z: p.z, ox: 0, oy: 0, oz: 0 }); if (dt > 0.25 || !S.live) h.ox = h.oy = h.oz = 0; else if (cut) { h.ox = h.x - p.x; h.oy = h.y - p.y; h.oz = h.z - p.z; } const secs = st.act || st.dash || st.step || st.dodge != null || st.stagger > 0.6 ? 0.13 : other ? 0.24 : Math.max(0.13, WANT.quick * 1.6), q = Math.exp(-dt * 6 / secs); S.run(F.bones, dt, cut, secs); h.ox *= q; h.oy *= q; h.oz *= q; h.x = p.x += h.ox; h.y = p.y += h.oy; h.z = p.z += h.oz; }
+  { const p = F.bones[0].position, S = Z.settle || (Z.settle = new Settle(17, { far: 0.75, each: { 0: 3, 8: 1.3, 9: 1.3, 10: 1.3 } })), h = Z.hq || (Z.hq = { x: p.x, y: p.y, z: p.z, ox: 0, oy: 0, oz: 0 }); if (dt > 0.25 || !S.live) h.ox = h.oy = h.oz = 0; else if (cut) { h.ox = h.x - p.x; h.oy = h.y - p.y; h.oz = h.z - p.z; } const secs = st.act || st.dash || st.step || st.dodge != null || st.stagger > 0.6 ? 0.13 : other ? (P && manner.LAST[st.pose] || Z.idled ? 0.5 : 0.24) : Math.max(0.13, WANT.quick * 1.6), q = Math.exp(-dt * 6 / secs); S.run(F.bones, dt, cut, secs); Z.idled = !!P && !!manner.LAST[st.pose]; h.ox *= q; h.oy *= q; h.oz *= q; h.x = p.x += h.ox; h.y = p.y += h.oy; h.z = p.z += h.oz; }
   /* which way is down, for whatever hangs from the back and the head */
   vU.set(0, 1, 0); qa.copy(F.bones[0].quaternion).multiply(F.bones[1].quaternion).multiply(F.bones[2].quaternion); vU.applyQuaternion(qa); const lay = clamp(Math.atan2(vU.z, vU.y), -1.25, 0.7), roll = clamp(-Math.atan2(vU.x, vU.y), -0.8, 0.8); vU.set(0, 1, 0); qa.multiply(F.bones[3].quaternion).multiply(F.bones[4].quaternion); vU.applyQuaternion(qa); const nod = clamp(Math.atan2(vU.z, vU.y), -1.2, 0.9);
   { const h = Math.min(dt, 0.03), want = clamp(-Z.turn * 0.3 * (0.4 + run) - (st.side || 0) * 0.12 * walk, -0.6, 0.6) + Math.sin(t * 1.7) * 0.02 * (1 + (st.wind || 0)); Z.swayV += ((want - Z.sway) * 60 - Z.swayV * 7) * h; Z.sway += Z.swayV * h; }
@@ -334,8 +355,10 @@ export function pose(F, st, dt) {
   const push = clamp(sp * 0.1 + Z.acc * 0.012 + (st.ground ? 0 : -(st.vy || 0) * 0.09) + (st.glide ? 0.55 : 0), -0.1, st.glide ? 1.5 : 1.25) + 0.05 + (st.wind || 0) * 0.07 * (1 + Math.sin(t * 2.1)); for (let i = 0; i < 3; i++) { const want = push * [0.85, 0.35, 0.22][i] + Math.sin(t * (4 + sp * 0.8) - i * 1.1) * (0.02 + sp * 0.006); Z.capeV[i] += ((want - Z.cape[i]) * 70 - Z.capeV[i] * 9) * Math.min(dt, 0.033); Z.cape[i] += Z.capeV[i] * Math.min(dt, 0.033); F.bones[17 + i].rotation.set(-Math.max(-0.05, Z.cape[i]) - (i === 0 ? lay * 0.85 : 0), 0, (i === 0 ? -roll * 0.8 : 0) + Z.sway * [0.5, 0.45, 0.35][i]); }
   // the cloak opened: stiff, wide, swept back, beating a little at the tips
   { const w = Z.wing = damp(Z.wing || 0, st.wings != null ? 1 : st.glide ? 0.55 : 0, 9, dt); for (let i = 0; i < 3; i++) { const b = F.bones[17 + i], q = i === 0 ? 1 + w * 2.1 : 1 + w * 0.22; b.scale.set(q, 1, 1); if (w > 0.02 && st.wings != null) b.rotation.x += ((i ? 0.06 : -0.12) + Math.sin(t * 9 - i) * 0.03 - b.rotation.x) * w; } }
+  if (F.cape) flow(F, st, dt, Z.wing);
   F.bones[20].rotation.set(-Z.cape[0] * 0.55 - nod * 0.75, 0, -s1 * 0.07 * walk + Z.lean + Z.sway * 0.6); F.bones[21].rotation.set(-Z.cape[1] * 0.8, 0, -s1 * 0.12 * walk + Z.sway * 0.8);
   /* the face lives */
-  F.blink -= dt; if (F.blink < 0) F.blink = 2 + Math.random() * 4; const mood = st.dead != null ? 1 : st.stagger > 0.3 || st.limp > 0.75 && Math.sin(t * 0.8) > 0.4 ? 4 : F.blink < 0.11 ? 1 : st.talk && Math.sin(t * 11) > 0 ? 5 : st.act || st.charge > 0 || st.dash ? 3 : st.happy || st.wonder > 0.35 || st.pose === "cheer" || st.pose === "dance" ? 2 : 0; F.setMood(mood);
+  F.blink -= dt; if (F.blink < 0) F.blink = 2 + Math.random() * 4; const mood = st.dead != null ? 1 : st.stagger > 0.3 || st.limp > 0.75 && Math.sin(t * 0.8) > 0.4 ? 4 : F.blink < 0.11 ? 1 : st.talk && Math.sin(t * 11) > 0 || man && man.gape ? 5 : st.act || st.charge > 0 || st.dash ? 3 : st.happy || st.wonder > 0.35 || P && manner.GLAD[st.pose] ? 2 : 0; F.setMood(mood);
 }
+const NOBODY = { f: 0, m: 1, k: 0, beat: 0 };
 export const POSE_NAMES = Object.keys(POSES);
