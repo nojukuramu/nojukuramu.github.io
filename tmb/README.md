@@ -100,6 +100,8 @@ node tools/riddles.mjs            # every kind of sealed thing dealt and solved,
 node tools/caches.mjs build      # where things were left, and that each scene can be built
 ```
 
+The picture can be drawn small and enlarged with FidelityFX Super Resolution 1 (Settings, Graphics, Upscaling; [`js/fsr.js`](js/fsr.js)). It is off until it is asked for.
+
 `window.TMB_VERSION` in `index.html` and `CACHE` in `sw.js` carry one number; raising both publishes an update.
 
 Scans and fonts: [`assets/textures/CREDITS.md`](assets/textures/CREDITS.md). Sounds: [`assets/sounds/CREDITS.md`](assets/sounds/CREDITS.md).

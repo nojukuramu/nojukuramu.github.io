@@ -149,6 +149,7 @@ var SHELL = [
   "./js/finds.js",
   "./js/foes.js",
   "./js/folk.js",
+  "./js/fsr.js",
   "./js/gaits.js",
   "./js/gather.js",
   "./js/gfx.js",
