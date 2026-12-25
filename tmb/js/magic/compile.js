@@ -34,12 +34,12 @@ export function emptyPage(name) { return { name: name || "", marks: [] }; }
 export function cleanPage(p) {
   const num = (v, a, b, d) => (typeof v === "number" && isFinite(v) ? clamp(v, a, b) : d);
   const out = { name: String((p && p.name) || "").replace(/[<>&]/g, "").slice(0, 28), marks: [] };
-  const lines = (l, n) => (Array.isArray(l) ? l.slice(0, n).map((q) => [num(q && q[0], -1.8, 1.8, 0), num(q && q[1], -1.8, 1.8, 0)]) : []), hand = (m, o) => { if (m.q != null) o.q = num(m.q, 0, 1, 0.8); if (Array.isArray(m.ink)) { const k = m.ink.slice(0, 8).map((s) => lines(s, 28)).filter((s) => s.length > 1); if (k.length) o.ink = k; } return o; }; // your own lines (hand.js)
+  const lines = (l, n) => (Array.isArray(l) ? l.slice(0, n).map((q) => [num(q && q[0], -1.8, 1.8, 0), num(q && q[1], -1.8, 1.8, 0)]) : []), hand = (m, o) => { if (m.w === 2) o.w = 2; if (m.q != null) o.q = num(m.q, 0, 1, 0.8); if (Array.isArray(m.ink)) { const k = m.ink.slice(0, 8).map((s) => lines(s, 40)).filter((s) => s.length > 1); if (k.length) o.ink = k; } return o; }; // your own lines (hand.js)
   if (p && typeof p.id === "string") out.id = p.id.slice(0, 16);
   if (!p || !Array.isArray(p.marks)) return out;
   for (const m of p.marks.slice(0, 90)) {
     if (!m || typeof m !== "object") continue;
-    if (m.k === "ring") out.marks.push(Object.assign({ k: "ring", x: num(m.x, -1.2, 1.2, 0), y: num(m.y, -1.2, 1.2, 0), r: num(m.r, 0.05, 1.1, 0.5), q: num(m.q, 0, 1, 0.8) }, Array.isArray(m.ink) && m.ink.length > 5 ? { ink: lines(m.ink, 44) } : null));
+    if (m.k === "ring") out.marks.push(Object.assign({ k: "ring", x: num(m.x, -1.2, 1.2, 0), y: num(m.y, -1.2, 1.2, 0), r: num(m.r, 0.05, 1.1, 0.5), q: num(m.q, 0, 1, 0.8) }, Array.isArray(m.ink) && m.ink.length > 5 ? Object.assign({ ink: lines(m.ink, 72) }, m.w === 2 ? { w: 2 } : null) : null));
     else if (m.k === "sig" && SIGILS[m.id]) out.marks.push(hand(m, { k: "sig", id: m.id, x: num(m.x, -1.2, 1.2, 0), y: num(m.y, -1.2, 1.2, 0), s: num(m.s, 0.01, 0.8, 0.12) }));
     else if (m.k === "sign" && SIGNS[m.id]) out.marks.push(hand(m, { k: "sign", id: m.id, x: num(m.x, -1.2, 1.2, 0), y: num(m.y, -1.2, 1.2, 0), s: num(m.s, 0.01, 0.8, 0.08) }));
     else if ((m.k === "path" || m.k === "fig") && Array.isArray(m.pts) && m.pts.length > 2) out.marks.push({ k: m.k, pts: m.pts.slice(0, 40).map((q) => [num(q && q[0], -1.3, 1.3, 0), num(q && q[1], -1.3, 1.3, 0)]) });
@@ -218,7 +218,7 @@ function untidy(page, root) {
     // weight either side of the line you aim along; a sign with a direction means to be where it is
     let side = 0, w = 0;
     for (const m of [...j.signs, ...j.sigs]) { if (m.id === "throw") continue; side += m.s * (m.x - j.ring.x) / j.ring.r; w += m.s; }
-    for (const m of [...j.signs, ...j.sigs]) { const v = m.q == null ? 1 : m.q; mq += v; mn++; shaky += Math.max(0, 0.6 - v); } // a sigil or a sign that is only nearly right says only nearly that
+    for (const m of [...j.signs, ...j.sigs]) { const v = m.q == null ? 1 : m.q; mq += v; mn++; shaky += Math.max(0, 0.45 - v); } // a sigil or a sign that is only nearly right says only nearly that
     if (w) off += Math.abs(side / w) > 0.12 ? side / w : 0;
   }
   return { q: q / all.length, off: off / all.length, worst: Math.min(...all.map((j) => j.ring.q)), hand: mn ? mq / mn : 1, shaky, own };
@@ -229,7 +229,7 @@ function untidy(page, root) {
  * only nearly all of what is poured into it, and the rest goes where it likes. A fair hand is quite safe: this begins where a page is plainly bad.
  */
 export function hazard(u, warn) {
-  const why = [], ring = Math.max(0, 0.68 - u.worst) * 1.15, lean = Math.max(0, Math.abs(u.off) - 0.2) * 1.3, ink = Math.min(0.4, (warn.stray || 0) * 0.07 + (warn.loose || 0) * 0.1), shake = Math.min(0.5, (u.shaky || 0) * 0.55), torn = warn.some((w) => w.startsWith("Two forms")) ? 0.1 : 0;
+  const why = [], ring = Math.max(0, 0.55 - u.worst) * 1.15, lean = Math.max(0, Math.abs(u.off) - 0.2) * 1.3, ink = Math.min(0.4, (warn.stray || 0) * 0.07 + (warn.loose || 0) * 0.1), shake = Math.min(0.5, (u.shaky || 0) * 1.1), torn = warn.some((w) => w.startsWith("Two forms")) ? 0.1 : 0;
   if (ring > 0.02) why.push("the ring is not round"); if (shake > 0.02) why.push("the signs are badly made"); if (lean > 0.02) why.push("it leans"); if (ink > 0.02) why.push("there is loose ink on it"); if (torn) why.push("it asks for two forms"); return { risk: Math.round(clamp(ring + shake + lean + ink + torn, 0, 0.9) * 100) / 100, why };
 }
 /**
@@ -241,12 +241,12 @@ export function compile(page) {
   const root = parse(page, warn);
   if (!root) return { ok: false, warn: ["Draw a ring to close the sentence."], strain: strainOf(page), cost: 0, time: 0, bill, text: "An open page.", lean: 0, tidy: 0, risk: 0, why: [] };
   const N = node(root, 0, warn, bill), u = untidy(page, root);
-  const waste = (1 - u.q) * 0.2 + (1 - u.hand) * 0.15 + Math.min(1, Math.abs(u.off) * 2) * 0.13;
+  const waste = (1 - u.q) * 0.2 + (1 - u.hand) * 0.1 + Math.min(1, Math.abs(u.off) * 2) * 0.13;
   if (waste > 0.02) bill.push({ what: "spilled", v: N.cost * waste, depth: 0 });
   // so much through so few lines: past CROWD the lines themselves take a share, and the share grows
   const plain = N.cost * (1 + waste), past = Math.max(0, plain - CROWD), crowd = past * past / (past + CROWD); if (crowd >= 0.05) bill.push({ what: "crowded lines", v: crowd, depth: 0 });
   const strain = strainOf(page), cost = r1(plain + crowd), H = hazard(u, warn);
-  const fine = u.own && u.q > 0.93 && u.hand > 0.93; // a page drawn true by somebody who took the trouble answers sooner
+  const fine = u.own && u.q > 0.9 && u.hand > 0.9; // a page drawn true by somebody who took the trouble answers sooner
   const time = Math.round((0.22 + Math.min(1.2, plain * 0.008) + strain * 0.02 + N.gather) * (fine ? 0.88 : 1) * 100) / 100;
   return { ok: true, root: N, when: N.when, vessel: N.vessel, strain, cost, time, bill, warn, text: describe(N), lean: clamp(u.off, -1, 1), tidy: u.q, risk: H.risk, why: H.why, hand: u.hand, fine };
 }

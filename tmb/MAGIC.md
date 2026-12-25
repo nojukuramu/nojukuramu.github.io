@@ -121,8 +121,8 @@ A circle is a function. It is read **from the centre outwards**, like everything
 - **Signs**, between the middle and the rim, say the rest. A sign's **size is how much**, and for a sign
   that has a direction **where it stands is which way**: the top of the page is where you aim. Two
   throws side by side add; two throws face to face cancel, and what they threw hangs in the air.
-- **The hand.** Everything on a page is drawn, and stays as it was drawn. A line is helped a little towards what it was meant for. What is left
-  over is waste, and past a point it is danger (section 16). A compass and a ruler hold a pen truer than a hand can. A page drawn true all
+- **The hand.** Everything on a page is drawn, and stays as it was drawn. A line is tidied: its shake goes, its corners are found, and half
+  its lean. What is left over is waste, and past a point it is danger (section 16). A compass and a ruler hold a pen truer than a hand can. A page drawn true all
   through wakes an eighth sooner: nothing in it has to be guessed at.
 - **Balance.** Signs have weight. A page heavy on one side throws to that side and spills.
 - **Joined circles.** A smaller ring touching the rim of another is *then what*. It runs where the
