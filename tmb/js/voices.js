@@ -19,7 +19,7 @@ const MAKE = {
   bowl: (r, f) => sines(r, 4.5, [[f, 0.7, 2.2], [f * 1.004, 0.4, 2.4], [f * 2.71, 0.3, 0.9], [f * 5.13, 0.14, 0.35], [f * 8.2, 0.07, 0.12]], (t) => Math.min(1, t * 160)),
   glass: (r, f) => sines(r, 4.4, [[f, 0.5, 0, 0.0012], [f * 1.003, 0.4, 0], [f * 2.002, 0.16, 0], [f * 3.01, 0.05, 0]], swell(0.55, 1.6)),
   thumb: (r, f) => sines(r, 1.8, [[f, 0.9, 0.5], [f * 2, 0.14, 0.3], [f * 6.27, 0.2, 0.06]], (t) => Math.min(1, t * 300)), // tines over a hollow box
-  moan(r, f) { const o = sines(r, 6, [[f, 0.4, 0, 0.004], [f * 1.011, 0.34, 0, 0.003], [f * 1.498, 0.18, 0], [f * 2.03, 0.12, 0, 0.006], [f * 3.02, 0.06, 0]], swell(2.8, 1.2)); return o; }
+  moan(r, f) { const o = sines(r, 6, [[f * 0.9965, 0.4, 0, 0.004], [f * 1.0035, 0.36, 0, 0.003], /* two that rub, one each side of the note, so that it is the note they rub about */ [f * 1.498, 0.18, 0], [f * 2.03, 0.12, 0, 0.006], [f * 3.02, 0.06, 0]], swell(2.8, 1.2)); return o; }
 };
 /** What each has notes for, how loud, how long to speak, how long to let go (music.js, P), and bend: how far below its note a string starts. */
 export const VOICES = {
