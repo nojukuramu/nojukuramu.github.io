@@ -1,17 +1,20 @@
 /* fsr.js — a small picture made large, and hard to tell from one that was large to begin with.
  *
- * This is AMD's FidelityFX Super Resolution 1, both passes, written out for WebGL 2 from ffx_fsr1.h (its licence is below). It was chosen over CAS,
- * which only sharpens, over a plain stretch, which is what gfx.js did and still does with this off, and over FSR 2 and later, which want to
- * know how everything moved since the last picture and a card that a browser cannot ask for.
+ * Two ways of it, both AMD's, written out for WebGL 2 from ffx_fsr1.h and ffx_cas.h (their licence is below): FidelityFX Super Resolution 1, and
+ * Contrast Adaptive Sharpening, which can enlarge as it sharpens. FSR 2 and later want to know how everything moved since the last picture, and a
+ * card that a browser cannot ask for. With this off gfx.js stretches the picture and puts a little edge back, as it always did.
  *
  *   EASU  twelve texels round each new pixel. It asks which way the edge there runs and how much of an edge it is, and stretches its
  *         filter along it: so a roof line stays a line and does not become a staircase.
  *   RCAS  five texels. As much sharpening as can be had without anything going brighter or darker than what was beside it.
  *
- * Fitted to here: there is no textureGather in WebGL 2, so the twelve are fetched one by one; and what goes in is the finished picture, after the film
- * and the grade, in the numbers a screen wants, since both passes judge by eye. gfx.js owns the targets. Nothing in the other apps does this.
+ *   CAS   twelve texels, once, and nothing after it. It does not look for edges, so slanting lines are rougher than EASU's; but it is one pass and
+ *         not two, and at full size it is the kindest sharpening there is: least where there is most contrast already.
  *
- * FidelityFX Super Resolution 1.0: Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved. Permission is hereby granted, free of
+ * Fitted to here: there is no textureGather in WebGL 2, so the twelve are fetched one by one; and what goes in is the finished picture, after the film
+ * and the grade, in the numbers a screen wants, since FSR judges by eye. CAS wants light and not looks, and squares them, near enough. gfx.js owns the targets. Nothing in the other apps does this.
+ *
+ * FidelityFX Super Resolution 1.0, Copyright (c) 2021, and FidelityFX CAS, Copyright (c) 2020, Advanced Micro Devices, Inc. All rights reserved. Permission is hereby granted, free of
  * charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without
  * restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
  * Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and
@@ -21,7 +24,7 @@
  * CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 /** How large the picture is drawn, across, for each setting: AMD's own steps. */
-export const RATIO = [1, 0.77, 0.67, 0.59, 0.5];
+export const RATIO = [1, 0.77, 0.67, 0.59, 0.5, 1]; // the last is full size: no enlarging, only the sharpening
 
 /** t: the small picture. small, big: their sizes in pixels. */
 export const EASU = `uniform highp sampler2D t; uniform vec2 small, big;
@@ -52,3 +55,16 @@ export const RCAS = `uniform highp sampler2D t; uniform float sharp;
     vec3 lo = min(min(b, d), min(f, h)), hi = max(max(b, d), max(f, h)), under = min(lo, e) / max(4.0 * hi, 1e-4), over = (1.0 - max(hi, e)) / min(4.0 * lo - 4.0, -1e-4), k = max(-under, over);
     float lobe = max(-0.1875, min(max(k.r, max(k.g, k.b)), 0.0)) * sharp; vec3 c = (lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0);
     gl_FragColor = vec4(c + (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5) / 255.0, 1.0); }`;
+
+/** t: the small picture (or one of full size). small, big: their sizes. sharp: 0 to 1. One pass. */
+export const CAS = `uniform highp sampler2D t; uniform vec2 small, big; uniform float sharp;
+  vec3 px(ivec2 p) { vec3 c = texelFetch(t, clamp(p, ivec2(0), ivec2(small) - 1), 0).rgb; return c * c; }
+  float amp(float lo, float hi) { return sqrt(clamp(min(lo, 1.0 - hi) / max(hi, 1e-4), 0.0, 1.0)); }
+  void main() {
+    vec2 pp = floor(gl_FragCoord.xy) * small / big + 0.5 * small / big - 0.5, fp = floor(pp); pp -= fp; ivec2 at = ivec2(fp);
+    vec3 b = px(at + ivec2(0, -1)), c = px(at + ivec2(1, -1)), e = px(at + ivec2(-1, 0)), f = px(at), g = px(at + ivec2(1, 0)), h = px(at + ivec2(2, 0)), i = px(at + ivec2(-1, 1)), j = px(at + ivec2(0, 1)), k = px(at + ivec2(1, 1)), l = px(at + ivec2(2, 1)), n = px(at + ivec2(0, 2)), o = px(at + ivec2(1, 2));
+    vec4 lo = vec4(min(min(min(b.g, e.g), min(f.g, g.g)), j.g), min(min(min(c.g, f.g), min(g.g, h.g)), k.g), min(min(min(f.g, i.g), min(j.g, k.g)), n.g), min(min(min(g.g, j.g), min(k.g, l.g)), o.g)), hi = vec4(max(max(max(b.g, e.g), max(f.g, g.g)), j.g), max(max(max(c.g, f.g), max(g.g, h.g)), k.g), max(max(max(f.g, i.g), max(j.g, k.g)), n.g), max(max(max(g.g, j.g), max(k.g, l.g)), o.g));
+    vec4 w = vec4(amp(lo.x, hi.x), amp(lo.y, hi.y), amp(lo.z, hi.z), amp(lo.w, hi.w)) * (-1.0 / mix(8.0, 5.0, sharp)), s = vec4((1.0 - pp.x) * (1.0 - pp.y), pp.x * (1.0 - pp.y), (1.0 - pp.x) * pp.y, pp.x * pp.y) / (0.03125 + hi - lo), q = w * s;
+    float qf = q.y + q.z + s.x, qg = q.x + q.w + s.y, qj = q.x + q.w + s.z, qk = q.y + q.z + s.w;
+    vec3 v = ((b + e) * q.x + (c + h) * q.y + (i + n) * q.z + (l + o) * q.w + f * qf + g * qg + j * qj + k * qk) / (2.0 * (q.x + q.y + q.z + q.w) + qf + qg + qj + qk);
+    gl_FragColor = vec4(sqrt(clamp(v, 0.0, 1.0)) + (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5) / 255.0, 1.0); }`;
