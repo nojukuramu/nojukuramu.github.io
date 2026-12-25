@@ -11,9 +11,9 @@
  *
  * Pure. */
 
-import { SIGILS, SIGNS } from "./signs.js";
+import { SIGILS, SIGNS } from "./signs.js"; import { refine } from "./hand.js";
 
-const N = 32;
+const N = 32, FIT = 0.9;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const strokeLen = (s) => { let l = 0; for (let i = 1; i < s.length; i++) l += dist(s[i - 1], s[i]); return l; };
 
@@ -77,14 +77,16 @@ for (const s in SIGNS) TEMPLATES.push({ k: "sign", id: s, c: cloud(SIGNS[s].stro
  * What do these strokes say? { k: "sig"|"sign", id, score 0..1, x, y, s } or null.
  * `s` is half the drawing's larger side, the same measure a mark on the page keeps.
  */
-export function recognize(strokes, only) {
+export function recognize(strokes, only, fast) {
   const good = strokes.filter((s) => s.length > 1);
   if (!good.length) return null;
   const c = cloud(good), rank = [];
   for (const t of TEMPLATES) { if (only && only !== t.k) continue; rank.push([greedy(c, t.c), t]); }
   rank.sort((a, b) => a[0] - b[0]);
+  // a cloud does not know that a leaning triangle is a triangle. Of the likeliest few, the one that fits best once it has been leaned to suit (hand.js) is what was meant
+  if (!fast && rank.length > 1) { const l = rank.slice(0, 5).filter((q) => q[0] < rank[0][0] * 1.7 + 0.2); if (l.length > 1) { for (const q of l) q[2] = q[0] / 3.6 + (1 - refine(q[1].k, q[1].id, good).q) * FIT; l.sort((a, b) => a[2] - b[2]); rank.splice(0, l.length, ...l); } }
   const [d, t] = rank[0], score = Math.max(0, 1 - d / 3.6);
-  if (score < 0.36) return null;
+  if (score < 0.28) return null; // a rough one is still read: what it costs to be rough is the page's business (hand.js)
   const b = bounds(good);
   return { k: t.k, id: t.id, score, next: rank[1] && rank[1][1].id, x: b.cx, y: b.cy, s: b.size / 2 };
 }
@@ -101,7 +103,7 @@ export function split(strokes) {
   for (let j = 1; j <= n; j++) {
     for (let i = Math.max(0, j - 5); i < j; i++) {
       if (!best[i]) continue; const g = strokes.slice(i, j); if (lone(g)) continue;
-      const r = recognize(g), len = L.slice(i, j).reduce((a, b) => a + b, 0), v = best[i].v + (r ? r.score : 0.1) * len / all - (i ? 0.07 : 0);
+      const r = recognize(g, null, true), len = L.slice(i, j).reduce((a, b) => a + b, 0), v = best[i].v + (r ? r.score : 0.1) * len / all - (i ? 0.07 : 0);
       if (!best[j] || v > best[j].v) best[j] = { v, g: [...best[i].g, g] };
     }
   }
@@ -123,8 +125,8 @@ export function ringOf(stroke, minR) {
   for (let i = 1; i < N; i++) { let d = Math.atan2(p[i][1] - cy, p[i][0] - cx) - Math.atan2(p[i - 1][1] - cy, p[i - 1][0] - cx); if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; turn += d; }
   for (let i = 2; i < N - 2; i++) { const a = Math.atan2(p[i][1] - p[i - 2][1], p[i][0] - p[i - 2][0]), c = Math.atan2(p[i + 2][1] - p[i][1], p[i + 2][0] - p[i][0]); let d = Math.abs(a - c); if (d > Math.PI) d = TAU - d; corner = Math.max(corner, d); }
   const gap = dist(p[0], p[N - 1]) / r;
-  if (dev > 0.16 || Math.abs(turn) < 4.9 || corner > 1.35) return null;
-  return { x: cx, y: cy, r, q: Math.max(0.15, Math.min(1, 1.12 - dev * 6 - Math.max(0, gap - 0.15) * 0.5)), gap, closed: gap < 0.55 };
+  if (dev > 0.18 || Math.abs(turn) < 4.9 || corner > 1.35) return null;
+  return { x: cx, y: cy, r, q: Math.max(0.15, Math.min(1, 1.12 - dev * 6 - Math.max(0, gap - 0.15) * 0.5)), gap, closed: gap < 0.75 };
 }
 const TAU = Math.PI * 2;
 

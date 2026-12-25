@@ -1,17 +1,17 @@
 /* hand.js — what a hand drew, and the tools that help it.
  *
  * The recogniser (recognize.js) says what a drawing was meant to be. It used to be swapped for a perfect one, and there was a stamp that
- * skipped the drawing altogether, so nobody's page was ever theirs. Now what you drew is what is on the page: a little straighter, a third
- * of the way to what it was meant for, and no more. How near it came is its trueness, `q`, and that is what a page wastes or loses by.
+ * skipped the drawing altogether, so nobody's page was ever theirs. Now what you drew is what is on the page, tidied: its corners
+ * found, its shake gone, and half of its lean taken out, and no more. How near it came is its trueness, `q`, and that is what a page wastes or loses by.
  *
  * What makes a line truer than a hand can is a thing to draw against: a ruler, or a compass. They are laid down and the pen is run along
  * them. They hold the pen; they do not move it.
  *
  * Pure, and the same for the book and for the air. */
-import { SIGILS, SIGNS } from "./signs.js"; import { bounds, simplify } from "./recognize.js"; import { clamp, TAU } from "../util.js";
+import { SIGILS, SIGNS } from "./signs.js"; import { bounds } from "./recognize.js"; import { clamp, TAU } from "../util.js";
 
-/** How far towards the shape it was meant to be a line is helped, and how near a tool the pen has to be to be held by it. */
-export const HELP = 0.35, GRIP = 0.075;
+/** How much of where your line went is kept, and how near a tool the pen has to be to be held by it. */
+export const KEEP = 0.45, GRIP = 0.075;
 const defOf = (k, id) => (k === "sig" ? SIGILS : SIGNS)[id], r3 = (v) => Math.round(v * 1000) / 1000;
 /** The lines of a mark, in its own box: your own, or the book's for what nobody drew by hand. */
 export const strokesOf = (m) => m.ink || defOf(m.k, m.id).strokes;
@@ -24,23 +24,46 @@ function nearest(p, strokes) {
   let b = null, bd = Infinity; for (const s of strokes) for (let i = 1; i < s.length; i++) { const a = s[i - 1], c = s[i], ux = c[0] - a[0], uy = c[1] - a[1], l = ux * ux + uy * uy || 1e-9, t = clamp(((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / l, 0, 1), x = a[0] + ux * t, y = a[1] + uy * t, d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; b = [x, y]; } } return [b, bd];
 }
 const spread = (s, n) => { const o = []; let l = 0; for (let i = 1; i < s.length; i++) l += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]); const step = l / n || 1; let left = 0; for (let i = 1; i < s.length; i++) { const a = s[i - 1], b = s[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let t = left; t < d; t += step) o.push([a[0] + (b[0] - a[0]) * t / d, a[1] + (b[1] - a[1]) * t / d]); left = Math.max(0, left + Math.ceil(Math.max(0, d - left) / step) * step - d); } o.push(s[s.length - 1]); return o; };
+/* The best stretch, tilt and shift that lays the points `P` on the points `Q`, by least squares: x' = a·x + b·y + c, twice over. */
+function lean(P, Q) {
+  let n = 0, x = 0, y = 0, u = 0, v = 0; for (let i = 0; i < P.length; i++) { n++; x += P[i][0]; y += P[i][1]; u += Q[i][0]; v += Q[i][1]; } x /= n; y /= n; u /= n; v /= n; let xx = 1e-3, xy = 0, yy = 1e-3, xu = 1e-3, yu = 0, xv = 0, yv = 1e-3;
+  for (let i = 0; i < P.length; i++) { const a = P[i][0] - x, b = P[i][1] - y, c = Q[i][0] - u, d = Q[i][1] - v; xx += a * a; xy += a * b; yy += b * b; xu += a * c; yu += b * c; xv += a * d; yv += b * d; } const D = xx * yy - xy * xy || 1e-9; return [(xu * yy - yu * xy) / D, (yu * xx - xu * xy) / D, u, (xv * yy - yv * xy) / D, (yv * xx - xv * xy) / D, v, x, y];
+}
+const bend = (M, p) => [M[0] * (p[0] - M[6]) + M[1] * (p[1] - M[7]) + M[2], M[3] * (p[0] - M[6]) + M[4] * (p[1] - M[7]) + M[5]];
+/* The book's curves are written down in a few straight bits. Where a line only turns a little it was meant to be round, and where it turns a lot, a corner. */
+function rounded(l) {
+  if (l.length < 5 || l.length > 13) return l; const o = [l[0]]; for (let i = 1; i < l.length - 1; i++) { const a = l[i - 1], b = l[i], c = l[i + 1]; let t = Math.abs(Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0])); if (t > Math.PI) t = TAU - t; if (t > 1.15) o.push(b); else for (const k of [[a, 0.27], [a, 0.1], [c, 0.1], [c, 0.27]]) { const m = k[1] < 0.2 ? [b[0] + (a[0] + c[0] - 2 * b[0]) * 0.07 + (k[0][0] - b[0]) * k[1], b[1] + (a[1] + c[1] - 2 * b[1]) * 0.07 + (k[0][1] - b[1]) * k[1]] : [b[0] + (k[0][0] - b[0]) * k[1], b[1] + (k[0][1] - b[1]) * k[1]]; o.push(m); } } o.push(l[l.length - 1]); return o;
+}
+/** The corners of a shape and enough between them to bend it by. */
+function joints(l) { l = rounded(l); if (l.length > 18) return l; let len = 0; for (let i = 1; i < l.length; i++) len += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); const step = Math.max(0.2, len / (34 - l.length)), o = [l[0]]; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], n = Math.max(1, Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 1; k <= n; k++) o.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } return o; }
 /**
  * Strokes on the page that were read as { k, id }: the mark they make. { k, id, x, y, s, q, ink }.
- * q, 0..1, is how true it is after it has been helped: how far your line is from the shape, and how much of the shape you left out.
+ *
+ * Nudging your line towards the nearest bit of the shape was tried first, and made it worse: near a corner the nearest bit is on the wrong
+ * side of it, and a third of the way there is a kink. So it goes the other way about. The shape is laid over what you drew, leaning and
+ * stretching as you did; half of that lean is taken out; and then it is bent, smoothly, some of the way out to where your line went. It has
+ * the corners it ought to have, none of the shake, and it is still recognisably yours.
+ *
+ * q, 0..1, is how true it is. How you leaned costs little. A shake as wide as a pen is nothing at all.
  */
 export function refine(k, id, strokes) {
-  const b = bounds(strokes), s = Math.max(b.size / 2, 1e-4), t0 = defOf(k, id).strokes, tb = bounds(t0), ts = tb.size / 2, T = t0.map((l) => l.map((p) => [(p[0] - tb.cx) / ts, (p[1] - tb.cy) / ts])), U = strokes.map((l) => l.map((p) => [(p[0] - b.cx) / s, (p[1] - b.cy) / s]));
-  let err = 0, n = 0, miss = 0, m = 0; const ink = U.slice(0, 7).map((l) => simplify(l, 26).map((p) => { const [q] = nearest(p, T); return [r3(p[0] + (q[0] - p[0]) * HELP), r3(p[1] + (q[1] - p[1]) * HELP)]; }));
-  for (const l of ink) for (const p of spread(l, 24)) { err += nearest(p, T)[1]; n++; } for (const l of T) for (const p of spread(l, 16)) { miss += nearest(p, ink)[1]; m++; }
-  return { k, id, x: b.cx, y: b.cy, s: clamp(s, 0.02, 0.8), q: r3(clamp(1.1 - (err / n * 0.6 + miss / m * 0.4) * 7, 0.1, 1)), ink };
+  const b = bounds(strokes), s = Math.max(b.size / 2, 1e-4), t0 = defOf(k, id).strokes, tb = bounds(t0), ts = tb.size / 2, T = t0.map((l) => l.map((p) => [(p[0] - tb.cx) / ts, (p[1] - tb.cy) / ts])), U = strokes.map((l) => l.map((p) => [(p[0] - b.cx) / s, (p[1] - b.cy) / s])), P = T.flatMap((l) => spread(l, 28)), D = U.flatMap((l) => spread(l, 30));
+  let M = [1, 0, 0, 0, 1, 0, 0, 0]; for (let i = 0; i < 6; i++) { const L = T.map((l) => l.map((p) => bend(M, p))), A = [], B = []; for (const p of P) { A.push(p); B.push(nearest(bend(M, p), U)[0]); } const back = invert(M); for (const p of D) { A.push(back(nearest(p, L)[0])); B.push(p); } M = lean(A, B); const det = M[0] * M[4] - M[1] * M[3]; if (!(det > 0.35 && det < 2.4) || Math.abs(M[1]) + Math.abs(M[3]) > 0.9) { M = [1, 0, 0, 0, 1, 0, 0, 0]; break; } }
+  const L = T.map((l) => l.map((p) => bend(M, p))); let err = 0, miss = 0; for (const p of D) err += Math.min(0.6, nearest(p, L)[1]); for (const p of P) miss += Math.min(0.6, nearest(bend(M, p), U)[1]); err = err / D.length * 0.5 + miss / P.length * 0.5; const skew = Math.abs(M[0] - 1) + Math.abs(M[4] - 1) + Math.abs(M[1]) + Math.abs(M[3]);
+  const ink = T.map((l) => { const J = joints(l), at = J.map((p) => bend(M, p)), off = at.map((p) => { const [q, d] = nearest(p, U), c = d > 0.3 ? 0.3 / d : 1; return [(q[0] - p[0]) * c, (q[1] - p[1]) * c]; }), W = J.length > 6 ? 2 : 1; return J.map((p, i) => { let x = 0, y = 0, n = 0; for (let j = Math.max(0, i - W); j <= Math.min(J.length - 1, i + W); j++) { const w = 1 / (1 + Math.abs(i - j)); x += off[j][0] * w; y += off[j][1] * w; n += w; } return [r3((p[0] + at[i][0]) / 2 + x / n * KEEP), r3((p[1] + at[i][1]) / 2 + y / n * KEEP)]; }); });
+  return { k, id, x: b.cx, y: b.cy, s: clamp(s, 0.02, 0.8), q: r3(clamp(1.03 - Math.max(0, err - 0.02) * 6.5 - skew * 0.17, 0.1, 1)), ink, w: 2 };
 }
-/** A closed stroke that ringOf() called a ring: the same, a third rounder, and with your own line kept. */
+const invert = (M) => { const D = M[0] * M[4] - M[1] * M[3] || 1e-9; return (p) => { const x = p[0] - M[2], y = p[1] - M[5]; return [(M[4] * x - M[1] * y) / D + M[6], (M[0] * y - M[3] * x) / D + M[7]]; }; };
+/** A closed stroke that ringOf() called a ring: the same, with the shake gone and half the wobble, and shut. */
 export function refineRing(ring, stroke) {
-  const o = simplify(stroke, 40), R = (p) => Math.hypot(p[0] - ring.x, p[1] - ring.y); let dev = 0; const ink = o.map((p) => { const d = R(p) || 1e-6, to = d + (ring.r - d) * HELP; dev += Math.abs(to - ring.r); return [r3((p[0] - ring.x) / d * to / ring.r), r3((p[1] - ring.y) / d * to / ring.r)]; });
-  const e = ink[ink.length - 1], gap = Math.hypot(e[0] - ink[0][0], e[1] - ink[0][1]); ink.push(ink[0].slice()); return { k: "ring", x: ring.x, y: ring.y, r: clamp(ring.r, 0.05, 1.1), q: r3(clamp(1.1 - dev / o.length / ring.r * 8 - Math.max(0, gap - 0.15) * 0.5, 0.15, 0.97)), ink };
+  const N = 64, R = new Array(N).fill(0), C = new Array(N).fill(0); for (const p of spread(stroke, 160)) { const x = p[0] - ring.x, y = p[1] - ring.y, i = ((Math.round(Math.atan2(y, x) / TAU * N) % N) + N) % N; R[i] += Math.hypot(x, y) / ring.r; C[i]++; }
+  const has = R.map((v, i) => (C[i] ? v / C[i] : null)); let lost = 0, dev = 0; for (const v of has) if (v == null) lost++; else dev += Math.abs(v - 1); dev /= Math.max(1, N - lost); const out = has.map((_, i) => { let v = 0, n = 0; for (let j = -4; j <= 4; j++) { const q = has[(i + j + N) % N], w = 5 - Math.abs(j); if (q != null) { v += (q - 1) * w; n += w; } } return n ? v / n : 0; }), ink = []; for (let i = 0; i <= N; i++) { const a = (i % N) / N * TAU, d = 1 + clamp(out[i % N], -0.2, 0.2) * 0.5; ink.push([r3(Math.cos(a) * d), r3(Math.sin(a) * d)]); }
+  return { k: "ring", x: ring.x, y: ring.y, r: clamp(ring.r, 0.05, 1.1), q: r3(clamp(1.02 - Math.max(0, dev - 0.012) * 5.5 - Math.max(0, lost / N - 0.1) * 0.5, 0.15, 0.97)), ink, w: 2 };
 }
+/** A page drawn before that was put right: its marks are read again out of their own lines. */
+export function renew(page) { if (page && page.marks) page.marks = page.marks.map((m) => { if (!m.ink || m.w === 2) return m; const n = m.k === "ring" ? refineRing(m, roundOf(m)) : refine(m.k, m.id, laid(m)); n.q = Math.max(n.q, m.q || 0); return n; }); return page; }
 /** In a word. */
-export const trueness = (q) => (q > 0.93 ? "True." : q > 0.8 ? "A good hand." : q > 0.62 ? "It will do." : q > 0.45 ? "Shaky. It may slip." : "Badly drawn. It is not safe.");
+export const trueness = (q) => (q > 0.9 ? "True." : q > 0.75 ? "A good hand." : q > 0.55 ? "It will do." : q > 0.42 ? "Shaky. It may slip." : "Badly drawn. It is not safe.");
 
 /* ---------------------------------------------------------------
    Tools. { k: "ruler", a: [x, y], b: [x, y] } or { k: "compass", x, y, r }
