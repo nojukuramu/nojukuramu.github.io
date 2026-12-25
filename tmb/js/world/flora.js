@@ -15,7 +15,7 @@ import * as THREE from "three";
 import { Geo, mixc, shade, rgb } from "../mesh.js";
 import { paint, U, CLOUD_GLSL } from "../paint.js";
 import { PHONE, scene, Q } from "../gfx.js";
-import { on } from "../state.js";
+import { S, on } from "../state.js";
 import { groundTex, TEX, away, height } from "./terrain.js";
 import { box } from "./brush.js";
 import { L, TEXU } from "../surfaces.js";
@@ -136,9 +136,12 @@ let world = null; export const setWorld = (w) => { world = w; };
 let lawns = [];
 /* A flower stands where a blade would: the same wrapping patch and the same wind, but its own stalk and five petals. They come
    in drifts, four to seven centimetres across, and shrink away under the camera, where one would fill the screen. */
-const FLOWER = `float drift = vn2(w * 0.16) * 0.65 + vn2(w * 0.55 + 7.0) * 0.35, keep = step(0.62 - mead * 0.12, drift) * step(0.45, g.g) * smoothstep(1.3, 2.8, length(vec3(w.x, g.r + 0.3, w.y) - cameraPosition)) * fade;
+/* Each land has a flower of its own, most of what grows there, and two that keep it company. few: how much less of any there is. */
+const PETALS = { hearth: [0xd8482e, 0xf0e6cc, 0x7a86d8, 0], tide: [0xa496d8, 0xf2f0ea, 0xe89a86, 0.02], gale: [0x9cc4ea, 0xf6f4f0, 0xe6d27a, 0.01], stone: [0xb8709c, 0xd89a3c, 0xe8dcc4, 0.05], lumen: [0xf8f4e8, 0xf0cc6a, 0xb4d0f0, -0.03], dusk: [0x6cc0b4, 0x9a84c0, 0xb8c0a0, 0.1], scar: [0xc06a94, 0x6a5a78, 0x8a7898, 0.16] };
+const pet = [0, 1, 2].map((i) => new THREE.Color(PETALS.hearth[i])), few = { value: 0 }, petC = new THREE.Color();
+const FLOWER = `float drift = vn2(w * 0.16) * 0.65 + vn2(w * 0.55 + 7.0) * 0.35, keep = step(0.62 - mead * 0.12 + uFew, drift) * step(0.45, g.g) * smoothstep(1.3, 2.8, length(vec3(w.x, g.r + 0.3, w.y) - cameraPosition)) * fade;
           float up = (0.24 + off.z * 0.2) * smoothstep(0.4, 0.8, g.g) * (1.0 - press * 0.6), size = (0.027 + 0.017 * off.w) * keep * (1.0 + d * 0.012); vec2 tip2 = lean * 0.07 + blow * up * 0.9; float ca = cos(a), sa = sin(a);
-          float hue = fract(floor(vn2(w * 0.05 + 3.0) * 5.0) * 0.37 + step(0.85, off.w) * 0.3); vec3 pet = hue < 0.3 ? vec3(0.9, 0.88, 0.8) : hue < 0.5 ? vec3(0.9, 0.6, 0.1) : hue < 0.75 ? vec3(0.4, 0.36, 0.8) : vec3(0.82, 0.3, 0.42);
+          float hue = fract(floor(vn2(w * 0.05 + 3.0) * 5.0) * 0.37 + step(0.85, off.w) * 0.3); vec3 pet = hue < 0.52 ? uPet[0] : hue < 0.78 ? uPet[1] : uPet[2];
           vec3 q3 = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca); q3.xz += (lean * 0.5) * -q3.y; q3.y += dot(q3.xz, lean) * 0.5;
           if (color.r < 0.5) { transformed = vec3(w.x, g.r - 0.02, w.y) + vec3(position.x * ca * 0.004, 0.0, position.x * sa * 0.004) * (1.0 + d * 0.1) + vec3(tip2.x, up, tip2.y) * vec3(t * t, t, t * t); vColor = soil * 1.1; }
           else { transformed = vec3(w.x + tip2.x, g.r - 0.02 + up, w.y + tip2.y) + q3 * size; vColor = color.g < 0.5 ? vec3(0.85, 0.5, 0.06) : pet * color.b; }
@@ -158,7 +161,7 @@ function makeGrass() {
   for (const P of lawns) { for (const o of [...P.tiles.values(), ...P.free]) { scene.remove(o); o.geometry.dispose(); } P.g.dispose(); P.m.dispose(); }
   lawns = []; const q = Q.grass; if (!q) return;
   if (q < 0.2) { lawns = [patch(44, 3.6, "broad"), patch(44, 0.35, "flower")]; return; } // a few broad blades close by: a field is not a carpet even here
-  lawns = [patch(q > 1 ? 118 : q > 0.5 ? 96 : 72, 13 * Math.min(1.7, q), "blade"), patch(q > 1 ? 72 : 56, 2.6 * Math.min(1.2, q) * (PHONE ? 0.5 : 1), "flower"), patch(q > 1 ? 42 : q > 0.5 ? 34 : 24, 34 * Math.min(1.5, q) * (PHONE ? 0.6 : 1), "under")];
+  lawns = [patch(q > 1 ? 118 : q > 0.5 ? 96 : 72, 13 * Math.min(1.7, q), "blade"), patch(q > 1 ? 72 : 56, 2.6 * Math.min(1.2, q) * (PHONE ? 0.5 : 1), "flower"), patch(q > 1 ? 42 : q > 0.5 ? 34 : 19, 34 * Math.min(1.5, q) * (PHONE ? 0.6 : 1), "under")];
 }
 /** One patch, so wide, so many to the square metre. It is laid in tiles that all share one scattering of blades, turned and flipped so nobody sees it
  *  repeat. A tile behind you is never sent to the card at all, one far off is sent only the blades that would have shown (they are kept in the order
@@ -172,9 +175,9 @@ function patch(S2, thick, kind) {
   g.setAttribute("off", new THREE.InstancedBufferAttribute(off, 4));
   const m = paint({ double: true, rim: 0, lawn: true, cel: 0 }), prev = m.onBeforeCompile;
   m.onBeforeCompile = (sh) => {
-    prev(sh); sh.uniforms.ground = { value: groundTex }; sh.uniforms.eye = U.eye; sh.uniforms.uFwd = U.fwd;
+    prev(sh); sh.uniforms.ground = { value: groundTex }; sh.uniforms.eye = U.eye; sh.uniforms.uFwd = U.fwd; sh.uniforms.uPet = { value: pet }; sh.uniforms.uFew = few;
     sh.vertexShader = sh.vertexShader.replace("void main() {", `uniform vec2 uCloudy; uniform highp sampler2D uNoise; float vn3(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return textureLod(uNoise, (i + f + 0.5) * 0.00390625, 0.0).r; } /* out of the same card as the ground asks: worked out afresh the numbers differ, and blades stood dark in the sun */ ${CLOUD_GLSL.replace(/\bvn\(/g, "vn3(")}
-void main() {`).replace("#include <common>", `#include <common>\nattribute vec4 off; varying float vShade; uniform vec3 sunDir, glowCol; uniform float uNight; uniform highp sampler2D ground; /* highp: three packed colours in one number. Left unsaid, a phone reads it at half precision, and the grass is black, or shines */ uniform vec3 eye; uniform vec3 uFwd;
+void main() {`).replace("#include <common>", `#include <common>\nattribute vec4 off; varying float vShade; uniform vec3 uPet[3]; uniform float uFew; uniform vec3 sunDir, glowCol; uniform float uNight; uniform highp sampler2D ground; /* highp: three packed colours in one number. Left unsaid, a phone reads it at half precision, and the grass is black, or shines */ uniform vec3 eye; uniform vec3 uFwd;
       float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float vn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + 1.0), f.x), f.y); }
       vec4 gt(ivec2 c) { return texelFetch(ground, c & ${TEX - 1}, 0); }
       vec4 lay(vec2 w) { vec2 p = w * 0.5, b = floor(p), f = p - b; ivec2 c = ivec2(b); vec4 a = gt(c), x = gt(c + ivec2(1, 0)), z = gt(c + ivec2(0, 1)); float h = a.r + (x.r - a.r) * f.x + (z.r - a.r) * f.y;
@@ -183,7 +186,7 @@ void main() {`).replace("#include <common>", `#include <common>\nattribute vec4 
         vec2 tile = vec2(modelMatrix[3].x, modelMatrix[3].z); vShade = 0.0; { vec2 ti = floor(tile / ${T.toFixed(4)} + 0.5), o2 = off.xy; if (mod(ti.x, 2.0) > 0.5) o2.x = ${T.toFixed(4)} - o2.x; if (mod(ti.y, 2.0) > 0.5) o2.y = ${T.toFixed(4)} - o2.y; if (mod(ti.x + ti.y * 2.0, 3.0) > 1.5) o2 = o2.yx; vec2 w = tile + o2; vec2 ew = w - eye.xz + uFwd.xy * 7.0; if (dot(ew, uFwd.xy) < uFwd.z * length(ew)) transformed = vec3(0.0, -999.0, 0.0); /* not in sight: ask no more about it */ else {
           ${flower ? "" : `vec2 ci = floor(w / 1.15), cc = (ci + 0.2 + 0.6 * vec2(h2(ci), h2(ci + 17.3))) * 1.15, out2 = w - cc; float ck = h2(ci + 5.1); w -= out2 * ${under ? "0.1" : "0.3"} * step(0.2, ck); out2 /= max(length(out2), 0.05);`}
           vec4 g = lay(w); float d = length(w - eye.xz), fade = 1.0 - smoothstep(${(S2 * 0.3).toFixed(1)}, ${(S2 * 0.49).toFixed(1)}, d);
-          float clump = sin(w.x * 0.7) * cos(w.y * 0.6) * 0.2 + 0.75${flower ? "" : " + (ck - 0.5) * 0.45"}, stalk = ${flower || under ? "0.0" : "step(0.967, fract(off.z * 31.7)) * smoothstep(0.35, 0.6, vn3(w * 0.035 + 9.0))"}; float tall = ${under ? "(0.13 + off.z * 0.15)" : "(0.26 + off.z * 0.42) * (1.0 + stalk * 0.75)"} * clump * smoothstep(off.w * 0.5, off.w * 0.5 + 0.3, g.g) * (0.35 + 0.65 * fade) * step(0.12, g.g) * step(off.w, 0.35 + fade); float wide = (${under ? "0.011 + 0.008 * off.z + d * 0.0011" : "0.018 + 0.013 * off.w + d * 0.0014"}) * (1.0 - 0.45 * stalk); ${kind === "broad" ? "wide *= 2.7;" : ""}
+          float clump = sin(w.x * 0.7) * cos(w.y * 0.6) * 0.2 + 0.75${flower ? "" : " + (ck - 0.5) * 0.45"}, stalk = ${flower || under ? "0.0" : "step(0.967, fract(off.z * 31.7)) * smoothstep(0.35, 0.6, vn3(w * 0.035 + 9.0))"}; float tall = ${under ? "(0.13 + off.z * 0.15)" : "(0.26 + off.z * 0.42) * (1.0 + stalk * 0.75)"} * clump * ${flower || kind === "broad" ? "smoothstep(off.w * 0.5, off.w * 0.5 + 0.3, g.g)" : "smoothstep(ck * 0.42 + off.w * 0.18, ck * 0.42 + off.w * 0.18 + 0.1, g.g)" /* towards a path whole tufts are missing, and those there are stand at their height: grass that only shrinks looks mown */} * (0.35 + 0.65 * fade) * step(0.12, g.g) * step(off.w, 0.35 + fade); float wide = (${under ? "0.011 + 0.008 * off.z + d * 0.0011" : "0.018 + 0.013 * off.w + d * 0.0014"}) * (1.0 - 0.45 * stalk); ${kind === "broad" ? "wide *= 2.7;" : ""}
           float a = off.w * 40.0; vec2 side = vec2(cos(a), sin(a)), lean = vec2(-side.y, side.x); float t = position.y; ${flower ? "" : `lean = normalize(lean + out2 * 1.1 + 1e-4); side = vec2(lean.y, -lean.x);
           { vec2 v = normalize(w - cameraPosition.xz + 1e-4), f = vec2(v.y, -v.x); side = normalize(side + f * (dot(side, f) < 0.0 ? -0.8 : 0.8) + 1e-4); }`}
           vec2 blow = uWind.xy * uWind.z * (0.35 + 0.4 * sin(uTime * 1.6 + dot(w, vec2(0.18, 0.13))) + 0.12 * sin(uTime * 5.0 + off.z * 30.0)); float gu = gustAt(w); blow += uGust.xy * gu * 1.25; float sheen = smoothstep(0.52, 0.86, vn3(w * vec2(0.055, 0.075) - uWind.xy * uTime * 0.42)) * min(uWind.z, 1.4); blow += uWind.xy * sheen * 0.4;
@@ -202,6 +205,7 @@ void main() {`).replace("#include <common>", `#include <common>\nattribute vec4 
 function lawnMesh(P) { const g = new THREE.InstancedBufferGeometry(); for (const k in P.g.attributes) g.setAttribute(k, P.g.attributes[k]); g.setIndex(P.g.index); const o = new THREE.Mesh(g, P.m); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), P.T); o.receiveShadow = Q.shadow > 0; /* on every machine that has shadows: lit blades standing in dark shade are the first thing the eye goes to */ scene.add(o); return o; }
 /** Every frame: which tiles are in reach of the eye, and how much of each. ease 0..1: less, when the machine is short of breath. */
 export function lawn(x, z, ease) {
+  { const p = PETALS[S.mood && S.mood.realm] || PETALS.hearth; pet.forEach((c, i) => c.lerp(petC.set(p[i]), 0.02)); few.value += (p[3] - few.value) * 0.02; }
   for (const P of lawns) {
     const { T, S2 } = P, R = S2 * 0.49, i0 = Math.floor((x - R) / T), i1 = Math.floor((x + R) / T), j0 = Math.floor((z - R) / T), j1 = Math.floor((z + R) / T);
     for (const [k, o] of P.tiles) if (o.ti < i0 || o.ti > i1 || o.tj < j0 || o.tj > j1) { P.tiles.delete(k); o.visible = false; P.free.push(o); }

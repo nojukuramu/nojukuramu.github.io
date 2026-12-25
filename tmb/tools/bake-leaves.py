@@ -27,11 +27,17 @@ def tone(v):
     """What is light leans warm and what is dark leans cool, a little: the shade of a leaf is another colour, not less of the same one."""
     k = max(-1.0, min(1.0, (v - 1) * 2)); return tuple(int(max(0, min(255, 127 * v * m))) for m in (1 + .07 * k, 1 + .02 * k, 1 - .12 * k)) + (255,)
 
+REL = {}
+def relief(d, pts, nx, ny, v):
+    """The same leaf on a second sheet: which way this half of it leans (R, G), and how it shines (B: waxier on top of the heap than under it)."""
+    if id(d) not in REL: im = Image.new("RGB", (C * K, C * K), (128, 128, 150)); REL[id(d)] = (im, ImageDraw.Draw(im), d)
+    REL[id(d)][1].polygon(pts, fill=(int(128 + 118 * nx), int(128 + 118 * ny), int(max(70, min(230, 150 - (v - 1) * 160)))))
 def leaf(d, shape, x, y, a, size, v):
     """One leaf from its stem, pointing along a: the half of it that faces up is lighter."""
     c, s = math.cos(a), math.sin(a); at = lambda t, w: ((x + (c * t - s * w) * size) * K, (y + (s * t + c * w) * size) * K)
     up = -1 if c > 0 else 1                                                                       # which side of the rib is the sky's
-    for side, k in ((-up, .86), (up, 1.1)): d.polygon([at(t, 0) for t, _ in shape[::len(shape) - 1]] + [at(t, w * side) for t, w in reversed(shape)], fill=tone(v * k))
+    for side, k in ((-up, .86), (up, 1.1)):
+        pts = [at(t, 0) for t, _ in shape[::len(shape) - 1]] + [at(t, w * side) for t, w in reversed(shape)]; d.polygon(pts, fill=tone(v * k)); relief(d, pts, -s * side * .7 + c * .25, -(c * side * .7 + s * .25), v)
 
 def tufts(kind, seed, n, each, size, reach=.33, droop=0.0):
     """A bough's worth: tufts from the back to the front, each a fan of leaves opening outward and a little upward."""
@@ -71,17 +77,18 @@ def bough(seed):
             for side in (-1, 1):
                 q = a + side * (.82 - .42 * t) + rnd.uniform(-.13, .13); l = 46 * (1 - .5 * t) * min(1, .35 + t * 3) * rnd.uniform(.85, 1.1); X, Y = x + math.cos(q) * l, y + math.sin(q) * l
                 if not (6 < X < C - 6 and 6 < Y < C - 6): continue
-                w = 2.6; nx, ny = -math.sin(q) * w, math.cos(q) * w; d.polygon([((x + nx) * K, (y + ny) * K), ((x - nx) * K, (y - ny) * K), (X * K, Y * K)], fill=tone(b * (.78 + .42 * t) + rnd.uniform(-.1, .1) + (.09 if side * math.cos(a) < 0 else -.04)))
+                w = 2.6; nx, ny = -math.sin(q) * w, math.cos(q) * w; pts = [((x + nx) * K, (y + ny) * K), ((x - nx) * K, (y - ny) * K), (X * K, Y * K)]; relief(d, pts, math.cos(q) * .6, -math.sin(q) * .6, b); d.polygon(pts, fill=tone(b * (.78 + .42 * t) + rnd.uniform(-.1, .1) + (.09 if side * math.cos(a) < 0 else -.04)))
     return im
 
 def main():
     cells = [tufts("oak", 1, 26, 17, 52), tufts("round", 2, 28, 18, 43), tufts("birch", 3, 32, 14, 33, .36, .5), hang("willow", 4, 13, 74),
              bough(5), tufts("maple", 6, 25, 13, 54), tufts("ivy", 7, 26, 14, 48), tufts("shrub", 8, 27, 18, 44)]
-    out = Image.new("RGBA", (C * 4, C * 2))
+    out, rel = Image.new("RGBA", (C * 4, C * 2)), Image.new("RGB", (C * 4, C * 2), (128, 128, 150))
+    for i, (im, _, _) in enumerate(REL.values()): rel.paste(im.resize((C, C), Image.BOX), (i % 4 * C, i // 4 * C))
     for i, c in enumerate(cells):
         a = np.asarray(c.resize((C, C), Image.BOX)).astype(float); al = a[..., 3] / 255; m = al > .5; rgb = a[..., :3] / 255
         solid = al > .97; rat = rgb / rgb[solid].mean(); idx = nd.distance_transform_edt(~solid, return_distances=False, return_indices=True); rat = rat[idx[0], idx[1]]      # colour bled outwards: no dark rims in the mipmaps
         print(["oak", "round", "birch", "willow", "pine", "maple", "ivy", "shrub"][i], "covers", round(float(m.mean()), 2))
         out.paste(Image.fromarray((np.dstack([np.clip(rat * .5, 0, 1), al]) * 255).astype("uint8"), "RGBA"), (i % 4 * C, i // 4 * C))
-    out.save(OUT, quality=84, alpha_quality=92, exact=True, method=6)
+    rel.save(OUT.replace(".webp", "_n.webp"), quality=70, method=6); out.save(OUT, quality=84, alpha_quality=92, exact=True, method=6)
 if __name__ == "__main__": main()

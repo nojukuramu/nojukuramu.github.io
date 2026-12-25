@@ -92,13 +92,19 @@ def facet():
     """What is inside a cut stone: planes, each its own brightness, with bright seams."""
     (a, b), i = cells(26, 14); t = np.random.default_rng(15).random(26)[i]; q = np.random.default_rng(16).random((26, 2))[i] - .5; seam = np.clip(1 - (b - a) / 5, 0, 1); g = (X / S * q[..., 0] + Y / S * q[..., 1]); g = g * 3 % 1; return .44 + (t - .5) * .34 + (g - .5) * .1 + seam * .2, t * 1.0 + g * .5, .5
 
+def material(h, rough, metal=0., wear=.14, deep=1.):
+    """The rest of what a surface is, read off its height: how much sky gets into each hollow of it (R), how rough it is, worn smoother where it stands up and left rough
+    where nothing touches it (G), and whether it is a metal (B)."""
+    lo, hi = np.percentile(h, (2, 98)); z = np.clip((h - lo) / max(hi - lo, 1e-6), 0, 1); hollow = np.clip(blur(z, 3) - z, 0, 1) * .8 + np.clip(blur(z, 11) - z, 0, 1) * .9; ao = np.clip(1 - hollow * 1.15 * deep, .25, 1); g = np.clip(rough + (.5 - z) * 2 * wear + noise(5, None, 900) * .015 + noise(30, None, 901) * .03, .06, 1)
+    return (np.dstack([ao, g, np.full_like(z, metal)]) * 255).astype("uint8")
+MADE = [(.27, 1.), (.22, 1.), (.32, 1.), (.34, 0.), (.6, 0.), (.55, 0.), (.72, 0.), (.4, 0.), (.1, 0.)]                             # how rough, whether metal
 LAYERS = [steel, gilt, mail, scales, hide, plume, weave, bone, facet]
 if __name__ == "__main__":
-    col, nor = Image.new("RGB", (S, S * len(LAYERS))), Image.new("RGB", (S, S * len(LAYERS)))
+    col, nor, mat = (Image.new("RGB", (S, S * len(LAYERS))) for _ in range(3))
     for i, f in enumerate(LAYERS):
-        c, h, k = f(); c = c - c.mean() + .497; k *= 1.6; gx, gy = np.roll(h, 1, 1) - np.roll(h, -1, 1), np.roll(h, 1, 0) - np.roll(h, -1, 0); v = np.dstack([gx * k, -gy * k, np.ones_like(h)]); v /= np.linalg.norm(v, axis=2, keepdims=True)
+        c, h, k = f(); mat.paste(Image.fromarray(material(h, *MADE[i])), (0, i * S)); c = c - c.mean() + .497; k *= 1.6; gx, gy = np.roll(h, 1, 1) - np.roll(h, -1, 1), np.roll(h, 1, 0) - np.roll(h, -1, 0); v = np.dstack([gx * k, -gy * k, np.ones_like(h)]); v /= np.linalg.norm(v, axis=2, keepdims=True)
         col.paste(Image.fromarray((np.clip(np.dstack([c] * 3), 0, 1) * 255).astype("uint8")), (0, i * S)); nor.paste(Image.fromarray(((v * .5 + .5) * 255).astype("uint8")), (0, i * S))
-    col.save(f"{OUT}/crafted.webp", quality=80, method=6); nor.save(f"{OUT}/crafted_n.webp", quality=66, method=6); print([os.path.getsize(f"{OUT}/crafted{x}.webp") // 1024 for x in ("", "_n")], "KB")
+    col.save(f"{OUT}/crafted.webp", quality=80, method=6); nor.save(f"{OUT}/crafted_n.webp", quality=66, method=6); mat.save(f"{OUT}/crafted_m.webp", quality=70, method=6); print([os.path.getsize(f"{OUT}/crafted{x}.webp") // 1024 for x in ("", "_n", "_m")], "KB")
     if len(sys.argv) > 1:
         p = Image.new("RGB", (S * 5, S * 4))
         for i in range(len(LAYERS)): b = (0, i * S, S, i * S + S); p.paste(col.crop(b), (i % 5 * S, i // 5 * 2 * S)); p.paste(nor.crop(b), (i % 5 * S, (i // 5 * 2 + 1) * S))

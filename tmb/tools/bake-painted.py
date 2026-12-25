@@ -7,7 +7,8 @@ colour of its own; then the middle ones, a lit edge above and to the left and a 
 somewhere to rest. Shade is cool and light is warm, never black and never white.
 
 Everything tiles, takes the place in surfaces.webp that the scan of it had, and is kept as a ratio (js/surfaces.js): what is written here is
-"so many times the vertex colour", and `encode` undoes the curve the shader puts on it. Linen, leather, beaten metal and fur stay as they were."""
+"so many times the vertex colour", and `encode` undoes the curve the shader puts on it. Beside the colour go its relief (surfaces_n) and what it is made
+of (surfaces_m: how shut in, how rough, whether metal), which paint.js lights as a material and not as a picture of one. Linen, leather, beaten metal and fur stay as they were."""
 import os, sys
 import numpy as np
 from PIL import Image, ImageDraw
@@ -24,12 +25,22 @@ def washes(seed, big=60, small=16, amt=.07):
     """The ground a painter lays in first: two sizes of soft patch, the small one with an edge to it, as if put down with a wide flat brush."""
     a, b = noise(big, None, seed), noise(small * 1.7, small, seed + 1); return a * amt * .7 + (step(-.1, .25, b) - .5) * amt + (step(.7, 1.0, b) - .25) * amt * .7
 
-def cells(pts, sx=1.0, sy=1.0, warp=None):
-    """Which point is nearest, round the edges too; how far off its border is, in pixels; and where in it this is."""
-    n = len(pts); x, y = (X, Y) if warp is None else (X + warp[0], Y + warp[1]); D = np.empty((n, S, S), np.float32); U, V = np.empty_like(D), np.empty_like(D)
-    for i, (px, py) in enumerate(pts): u = (x - px + S / 2) % S - S / 2; v = (y - py + S / 2) % S - S / 2; U[i], V[i], D[i] = u, v, np.hypot(u * sx, v * sy)
-    o = np.argsort(D, 0)[:2]; a, b = (np.take_along_axis(D, o[k:k + 1], 0)[0] for k in (0, 1)); g = lambda A: np.take_along_axis(A, o[:1], 0)[0]
-    return o[0], (b - a) / 2, g(U), g(V)
+def cells(pts, sx=1.0, sy=1.0, warp=None, join=None):
+    """Which stone this is, round the edges of the tile too; how far off its border, in pixels, measured square to the line half way between two points, so that every
+    joint is one width; and where in it this is. `join`: the same number for points that make one stone between them."""
+    n = len(pts); g = np.arange(n) if join is None else np.asarray(join); x, y = (X, Y) if warp is None else (X + warp[0], Y + warp[1]); U, V = np.empty((n, S, S), np.float32), np.empty((n, S, S), np.float32)
+    for i, (px, py) in enumerate(pts): U[i] = ((x - px + S / 2) % S - S / 2) * sx; V[i] = ((y - py + S / 2) % S - S / 2) * sy
+    D = U * U + V * V; a = D.argmin(0); at = lambda A, i: np.take_along_axis(A, i[None], 0)[0]; ua, va, da = at(U, a), at(V, a), at(D, a); e = np.full((S, S), 1e9)
+    for i in range(n): du, dv = ua - U[i], va - V[i]; l = np.hypot(du, dv); e = np.minimum(e, np.where(g[a] == g[i], 1e9, (D[i] - da) / (2 * np.maximum(l, 1e-3))))
+    return g[a], e, ua / sx, va / sy
+def pairs(p, k, seed):
+    """Put k pairs of neighbours together, so that among the stones there are some twice the size."""
+    j = np.arange(len(p)); r = np.random.default_rng(seed); done = set()
+    for i in r.permutation(len(p)):
+        if len(done) >= 2 * k: break
+        if i in done: continue
+        d = ((p - p[i] + S / 2) % S - S / 2) ** 2; o = [q for q in d.sum(1).argsort()[1:] if q not in done]; j[o[0]] = j[i]; done |= {i, o[0]}
+    return j
 def spread(n, seed, rounds=6):
     """Points put down at random and then made to stand further apart, so that no stone is a sliver."""
     r = np.random.default_rng(seed); p = r.random((n, 2)) * S; q = r.random((9000, 2)) * S
@@ -40,18 +51,18 @@ def spread(n, seed, rounds=6):
     return p
 def courses(rows, per, seed, gap=0., wob=0., vary=.3, half=.5):
     """Blocks laid in courses, each row set over by half: which one, how far from its edge, and where in it (-1..1). `vary`: how unlike in length they are."""
-    r = np.random.default_rng(seed); w1, w2 = noise(30, None, seed + 5) * wob, noise(30, None, seed + 6) * wob; h = S / rows; yy = (Y + w1) % S; row = np.floor(yy / h).astype(int) % rows; idx, e, u = np.zeros((S, S), int), np.zeros((S, S)), np.zeros((S, S)); wd = np.ones((S, S))
+    r = np.random.default_rng(seed); w1, w2 = noise(30, None, seed + 5) * wob, noise(30, None, seed + 6) * wob; hs = 1 + (r.random(rows) - .5) * 1.1 * vary; hs = hs / hs.sum() * S; top = np.concatenate([[0], np.cumsum(hs)]); yy = (Y + w1) % S; row = np.clip(np.searchsorted(top, yy.ravel(), 'right').reshape(S, S) - 1, 0, rows - 1); h = hs[row]; idx, e, u = np.zeros((S, S), int), np.zeros((S, S)), np.zeros((S, S)); wd = np.ones((S, S))
     for k in range(rows):
         l = 1 + (r.random(per) - .5) * 2 * vary; l = l / l.sum() * S; cut = np.concatenate([[0], np.cumsum(l)]); x = (X + w2 + (k % 2) * half * S / per + (r.random() * 20 if vary else 0)) % S; i = np.clip(np.searchsorted(cut, x.ravel(), "right").reshape(S, S) - 1, 0, per - 1); m = row == k
         idx[m] = (k * per + i)[m]; a = x - cut[i]; b = cut[i + 1] - x; e[m] = np.minimum(a, b)[m]; u[m] = ((a - b) / (a + b))[m]; wd[m] = (a + b)[m]
-    v = yy / h % 1; ey = np.minimum(v, 1 - v) * h; return idx, e - gap, ey - gap, u, v * 2 - 1, wd, h
+    v = (yy - top[row]) / h; ey = np.minimum(v, 1 - v) * h; return idx, e - gap, ey - gap, u, v * 2 - 1, wd, h
 def rounded(ex, ey, r):
     """How deep inside a block with its corners taken off, in pixels."""
     a, b = np.maximum(r - ex, 0), np.maximum(r - ey, 0); return np.where((ex < r) & (ey < r), r - np.hypot(a, b), np.minimum(ex, ey))
 
 def stones(idx, e, seed, bevel=9, gap=3.0, vary=.13, mortar=.52, facet=0., u=None, v=None, face=.05):
     """Any set of stones, painted: a colour to each, a face that is not quite flat, a lit top-left edge and a dark bottom-right one, and cool mortar between."""
-    r = np.random.default_rng(seed); n = int(idx.max()) + 1; val, wm = 1 + (r.random(n) - .5) * 2 * vary, (r.random(n) - .5) * 1.5; h = step(0, bevel, e - gap); H = blur(h, 1.1); gx, gy = np.gradient(H, axis=1), np.gradient(H, axis=0); lit = (gx + gy * 1.25) * bevel; inside = step(gap - 1, gap + 1, e)
+    r = np.random.default_rng(seed); n = int(idx.max()) + 1; val, wm = 1 + (r.random(n) - .5) * 2 * vary, (r.random(n) - .5) * 1.5; e = e - step(1.35, 1.6, noise(6, None, seed + 20)) * 5.5 - np.maximum(noise(3.5, None, seed + 21) - 1, 0) * .8; h = step(0, bevel, e - gap); H = blur(h, 1.1); gx, gy = np.gradient(H, axis=1), np.gradient(H, axis=0); lit = (gx + gy * 1.25) * bevel; inside = step(gap - 1, gap + 1, e)
     m = val[idx] + washes(seed + 3, 34, 11, face) + np.clip(lit, 0, 1) * .2 - np.clip(-lit, 0, 1) * .24
     if facet: q = r.random((n, 2)) - .5; m = m + (u * q[idx][..., 0] + v * q[idx][..., 1]) * facet
     c = tint(m, wm[idx] + np.clip(lit, -1, 1) * .7); mo = tint(mortar + noise(9, None, seed + 9) * .035, np.full((S, S), -.9)); return c * inside[..., None] + mo * (1 - inside[..., None]), H * 5 + washes(seed + 3, 34, 11, .3), .55
@@ -83,7 +94,10 @@ def grass():
 def soil():
     c, h = tint(1 + washes(10, 50, 20, .15), noise(30, None, 11) * .35), noise(18, None, 12) * .35; return *pebbles(c, h, 120, 13, 2.5, 8), .6
 def rock():
-    p = spread(17, 20); w = (noise(26, None, 21) * 9, noise(26, None, 22) * 9); i, e, u, v = cells(p, 1, 1.25, w); return planes(i, e, u, v, 23, .5, 6)
+    
+    """One mass, cut by the weather into big planes that turn different ways, with smaller ones knocked off their corners; a crack or two, and no outline round anything."""
+    w = (noise(9, None, 21) * 2, noise(9, None, 22) * 2); i, e, u, v = cells(spread(9, 20, 2), 1, 1.15, w); j, e2, u2, v2 = cells(spread(26, 24, 1), 1.1, .9, w); r = np.random.default_rng(23); q, q2, t, t2 = r.random((9, 2)) - .5, r.random((26, 2)) - .5, r.random(9) - .5, r.random(26) - .5; some = (r.random(26) < .45)[j]
+    f = t[i] * .34 + (u * q[i][..., 0] + v * q[i][..., 1]) / 260 + some * (t2[j] * .3 + (u2 * q2[j][..., 0] + v2 * q2[j][..., 1]) / 260); brow = (1 - step(0, 5, e)) * step(0, 40, -v); a = noise(38, None, 25); crack = (1 - step(.02, .05, np.abs(a))) * step(.2, .9, noise(50, None, 26)); m = 1 + blur(f, .7) + brow * .16 - crack * .3 + washes(27, 40, 15, .08); return tint(m, f * 3 + brow * .5 - crack), f * 7 - crack * 1.5, .6
 def planes(i, e, u, v, seed, tilt, cut, vary=.1):
     """Living rock: planes that each catch the light their own way, the edges between them picked out where they face up and lost where they do not."""
     r = np.random.default_rng(seed); n = i.max() + 1; q, t = r.random((n, 2)) - .5, r.random(n) - .5; f = (u * q[i][..., 0] + v * q[i][..., 1]) / 60 * tilt; edge = 1 - step(0, cut, e); up = step(-10, 26, -v); m = 1 + t[i] * 2 * vary + f + washes(seed + 1, 40, 15, .1) + edge * (up * .3 - .13)
@@ -108,9 +122,9 @@ def leafy():
 
 # ---------------- streets and walls
 def cobble(): i, ex, ey, u, v, w, h = courses(9, 8, 100, 0, 3.4, .22); return stones(i, rounded(ex, ey, 17), 101, 11, 2.8, .13, .56)
-def paving(): i, e, u, v = cells(spread(23, 110, 9), 1, 1, (noise(20, None, 111) * 3, noise(20, None, 112) * 3)); return stones(i, e, 113, 9, 3.2, .1, .58, .0016, u, v)
+def paving(): p = spread(30, 110, 2); i, e, u, v = cells(p, 1, 1, (noise(20, None, 111) * 3, noise(20, None, 112) * 3), pairs(p, 8, 114)); return stones(i, e, 113, 8, 2.9, .11, .58, .0014, u, v)
 def rubble():
-    r = spread(40, 120, 3); i, e, u, v = cells(r, .82, 1.2, (noise(16, None, 121) * 3, noise(16, None, 122) * 3)); return stones(i, e, 123, 9, 3.4, .16, .62, .002, u, v)
+    p = spread(46, 120, 2); i, e, u, v = cells(p, .82, 1.2, (noise(16, None, 121) * 3, noise(16, None, 122) * 3), pairs(p, 12, 124)); return stones(i, e, 123, 8, 2.8, .15, .62, .0016, u, v)
 def ashlar(): i, ex, ey, u, v, w, h = courses(8, 5, 130, 0, 1.4, .3); return stones(i, rounded(ex, ey, 9), 131, 8, 2.0, .1, .62, .05, u, v, .06)
 def plaster():
     """A wall gone over with a wide trowel, and once, in one corner, not gone over again."""
@@ -129,24 +143,37 @@ def slate():
     i, ex, ey, u, v, w, h = courses(11, 10, 170, 0, .8, .22); r = np.random.default_rng(171); n = i.max() + 1; t, wm, drop = r.random(n) - .5, r.random(n) - .5, r.random(n); y = (v + 1) / 2; side = 1 - step(.8, 2.6, ex); m = 1 + t[i] * .3 - (1 - step(0, .26, y)) * .36 + step(.86, .95, y) * .14 - side * .3 + washes(172, 24, 9, .06); return blur3(tint(m, wm[i] * 1.5 - side * .5)), y * 2.2 + step(0, 3, ex), .6
 def bark():
     """Ridges that part and meet again, running up: three tones and a lit side."""
-    x = X + noise(24, 70, 180) * 15 + noise(8, 34, 181) * 3; a = np.sin(x / S * 2 * np.pi * 9 + noise(16, 60, 182) * 1.1); m = .82 + step(-.5, -.3, a) * .14 + step(.1, .3, a) * .14 + step(.72, .84, a) * .12 + washes(183, 30, 14, .05); g = np.gradient(blur(a, 1.5), axis=1); return tint(m + np.clip(g * 1.3, -.14, .14), a * .5), a * 1.6, .6
-def pinebark(): i, e, u, v = cells(spread(46, 190, 4), 1.7, .72, (noise(14, 30, 191) * 4, noise(14, None, 192) * 4)); return stones(i, e, 193, 8, 2.6, .13, .56, .003, u, v)
+    x = X + noise(24, 70, 180) * 15 + noise(8, 34, 181) * 3; a = np.sin(x / S * 2 * np.pi * 12 + noise(16, 60, 182) * 1.5); cut = (1 - step(.0, .1, np.abs(noise(7, 60, 184)))) * step(-.2, .2, noise(30, 40, 185)); m = .88 + step(-.35, .05, a) * .2 - cut * .16 + washes(183, 30, 14, .06); g = np.gradient(blur(a, 1.5), axis=1); return tint(m + np.clip(g * 1.3, -.14, .14), a * .5), a * 1.6, .6
+def pinebark(): 
+    """Long plates standing up the trunk, their edges curling, warm on the face and dark between."""
+    p = spread(44, 190, 2); i, e, u, v = cells(p, 2.5, .55, (noise(10, 40, 191) * 5, noise(20, 10, 192) * 5), pairs(p, 10, 194)); return stones(i, e, 193, 7, 2.2, .12, .6, .004, u, v)
 def thatch():
     v, w, on = dabs(3000, 200, lambda r, i: (blade(r.random() * S, r.random() * S, 1.57 + r.normal() * .09, 60 + r.random() * 60, 1.8 + r.random() * 1.8, r.normal() * 3), .8 + .22 * i + r.normal() * .1, (i - .4) + r.normal() * .3)); lap = Y / S * 4 % 1; return tint(blur(v, .5) * (1 - (1 - step(0, .16, lap)) * .22), w), on * 1.6, .5
 def smooth(): return tint(1 + washes(210, 40, 16, .07), noise(30, None, 211) * .3), noise(20, None, 212) * .3, .4
 
+def material(h, rough, metal=0., wear=.14, deep=1.):
+    """The rest of what a surface is, read off its height: how much sky gets into each hollow of it (R), how rough it is, worn smoother where it stands up and left rough
+    where nothing touches it (G), and whether it is a metal (B)."""
+    lo, hi = np.percentile(h, (2, 98)); z = np.clip((h - lo) / max(hi - lo, 1e-6), 0, 1); hollow = np.clip(blur(z, 3) - z, 0, 1) * .8 + np.clip(blur(z, 11) - z, 0, 1) * .9; ao = np.clip(1 - hollow * 1.15 * deep, .25, 1); g = np.clip(rough + (.5 - z) * 2 * wear + noise(5, None, 900) * .015 + noise(30, None, 901) * .03, .06, 1)
+    return (np.dstack([ao, g, np.full_like(z, metal)]) * 255).astype("uint8")
+ROUGH = {0: .84, 1: .93, 2: .7, 3: .74, 4: .88, 5: .92, 6: .5, 7: .5, 8: .86, 9: .66, 10: .72, 11: .68, 12: .46, 13: .42, 14: .84, 15: .84, 16: .92, 17: .88, 18: .78, 19: .7, 20: .46, 21: .34, 22: .88, 23: .5}
+def old(i, col):
+    """The four that were not painted: their height is taken from how light they are."""
+    a = np.asarray(col.crop((0, i * S, S, i * S + S)).convert("L")).astype(float) / 255; return i, material(blur(a, 1), ROUGH[i], 1. if i == 21 else 0., .04, .5 if i == 21 else .18) # shallow: read any deeper, the weave of a shirt is dirt
 DRAWN = {0: grass, 1: soil, 2: rock, 3: cliff, 4: sand, 5: road, 6: snow, 7: cobble, 8: plaster, 9: planks, 10: rubble, 11: ashlar, 12: tiles, 13: slate, 14: bark, 15: pinebark, 17: thatch, 18: leafy, 19: smooth, 23: paving}
 _t = np.linspace(0, 1.99, 4000); _m = _t * _t * (.62 + .38 * _t)
 def encode(c): return np.interp(np.clip(c, 0, 3.4), _m, _t) * .5                                        # js/surfaces.js, ratio(), the other way
 def one(i):
-    c, h, k = DRAWN[i](); c = c / c.mean((0, 1)); h = h * k * 1.5; gx, gy = np.roll(h, 1, 1) - np.roll(h, -1, 1), np.roll(h, 1, 0) - np.roll(h, -1, 0); v = np.dstack([gx, -gy, np.full_like(h, 2.2)]); v /= np.linalg.norm(v, axis=2, keepdims=True); return i, (np.clip(encode(c), 0, 1) * 255).astype("uint8"), ((v * .5 + .5) * 255).astype("uint8")
+    c, h, k = DRAWN[i](); c = c / c.mean((0, 1)); h = h * k * 1.5; gx, gy = np.roll(h, 1, 1) - np.roll(h, -1, 1), np.roll(h, 1, 0) - np.roll(h, -1, 0); v = np.dstack([gx, -gy, np.full_like(h, 2.2)]); v /= np.linalg.norm(v, axis=2, keepdims=True); return i, (np.clip(encode(c), 0, 1) * 255).astype("uint8"), ((v * .5 + .5) * 255).astype("uint8"), material(h, ROUGH[i])
 if __name__ == "__main__":
     from concurrent.futures import ProcessPoolExecutor
-    col, nor = Image.open(f"{OUT}/surfaces.webp").convert("RGB"), Image.open(f"{OUT}/surfaces_n.webp").convert("RGB")
+    col, nor, mat = Image.open(f"{OUT}/surfaces.webp").convert("RGB"), Image.open(f"{OUT}/surfaces_n.webp").convert("RGB"), Image.new("RGB", (S, S * 24))
     with ProcessPoolExecutor(3) as ex:
-        for i, c, n in ex.map(one, DRAWN): col.paste(Image.fromarray(c), (0, i * S)); nor.paste(Image.fromarray(n), (0, i * S))
+        for i, c, n, m in ex.map(one, DRAWN): col.paste(Image.fromarray(c), (0, i * S)); nor.paste(Image.fromarray(n), (0, i * S)); mat.paste(Image.fromarray(m), (0, i * S))
+    for i in range(24):
+        if i not in DRAWN: mat.paste(Image.fromarray(old(i, col)[1]), (0, i * S))
     if len(sys.argv) > 1:
         p = Image.new("RGB", (6 * 400, 4 * 400))
         for i in range(24): p.paste(col.crop((0, i * S, S, i * S + S)).resize((396, 396), Image.LANCZOS), (i % 6 * 400, i // 6 * 400))
         p.save(sys.argv[1] + "/painted-proof.png")
-    col.save(f"{OUT}/surfaces.webp", quality=82, method=6); nor.save(f"{OUT}/surfaces_n.webp", quality=66, method=6); print([os.path.getsize(f"{OUT}/surfaces{x}.webp") // 1024 for x in ("", "_n")], "KB")
+    col.save(f"{OUT}/surfaces.webp", quality=82, method=6); nor.save(f"{OUT}/surfaces_n.webp", quality=66, method=6); mat.save(f"{OUT}/surfaces_m.webp", quality=70, method=6); print([os.path.getsize(f"{OUT}/surfaces{x}.webp") // 1024 for x in ("", "_n", "_m")], "KB")

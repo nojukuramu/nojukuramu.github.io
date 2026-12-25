@@ -26,6 +26,7 @@ export const DIALS = [
   { id: "tex", label: "Surfaces", kind: "pick", opts: [[256, "Small"], [512, "Full"]], at: [256, 256, 512, 512, 512] },
   { id: "paint", label: "Paint", kind: "pick", opts: [[0, "Simple"], [1, "Full"]], at: [0, 0, 1, 1, 1] },
   { id: "relief", label: "Surface relief", kind: "flag", at: [0, 0, 1, 1, 1] },
+  { id: "pbr", label: "Materials (PBR)", kind: "flag", at: [0, 0, 1, 1, 1] },
   { id: "grass", label: "Grass", kind: "pick", opts: [[0, "Off"], [0.12, "Tufts"], [0.3, "Sparse"], [0.6, "Medium"], [1, "Thick"], [1.7, "Meadow"], [2.4, "Sea of grass"]], at: [0.12, 0.3, 0.6, 1, 1.7] },
   { id: "post", label: "Glow and film", kind: "pick", opts: [[0, "Off"], [1, "Glow"], [2, "Glow and sun rays"]], at: [0, 0, 1, 2, 2] },
   { id: "grade", label: "Colour grade", kind: "pick", opts: [[4, "Fantasy"], [5, "Faded legend"], [6, "Vivid"], [1, "Living"], [2, "Storybook"], [3, "Dramatic"], [0, "Plain film"]], at: [4, 4, 4, 4, 4] },

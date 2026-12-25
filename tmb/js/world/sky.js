@@ -216,7 +216,7 @@ const HAZE = new THREE.Color(0xffd9a0), HAZE_T = new THREE.Color(0x9ab8cc), GLIM
 const ODDS = {
   hearth: { cloudless: 9, cloudy: 15, overcast: 6, mist: 6, fog: 4, haze: 7, wind: 6, drizzle: 6, rain: 8, storm: 4, sunshower: 6, glimmer: 3 }, tide: { cloudless: 6, cloudy: 13, overcast: 8, mist: 8, fog: 8, haze: 2, wind: 8, drizzle: 10, rain: 11, storm: 8, sunshower: 8, glimmer: 2 },
   gale: { cloudless: 9, cloudy: 11, overcast: 5, mist: 3, fog: 5, wind: 24, drizzle: 3, rain: 6, storm: 7, sunshower: 5, snowfall: 10, glimmer: 3 }, stone: { cloudless: 9, cloudy: 11, overcast: 8, mist: 3, fog: 4, haze: 14, wind: 20, drizzle: 4, rain: 6, storm: 5, snowfall: 6, glimmer: 2 },
-  lumen: { cloudless: 14, cloudy: 11, overcast: 2, mist: 8, fog: 3, haze: 20, wind: 4, drizzle: 3, rain: 3, storm: 2, sunshower: 7, glimmer: 6 }, dusk: { cloudy: 8, overcast: 16, mist: 14, fog: 20, wind: 2, drizzle: 14, rain: 12, storm: 7, glimmer: 4 },
+  lumen: { cloudless: 14, cloudy: 11, overcast: 2, mist: 8, fog: 3, haze: 20, wind: 4, drizzle: 3, rain: 3, storm: 2, sunshower: 7, glimmer: 6 }, dusk: { cloudy: 8, overcast: 16, mist: 13, fog: 18, wind: 2, drizzle: 12, rain: 12, storm: 7, glimmer: 4 },
   scar: { cloudy: 12, overcast: 16, mist: 5, fog: 8, haze: 6, wind: 26, storm: 3, glimmer: 9 }
 };
 function roll(x, z) {
