@@ -71,7 +71,7 @@ export function stew(l) {
   const D = DISHES[potKey(l)], kinds = Object.keys(seen); return { nm: D ? D[0] : !top.length ? "Grey gruel" : EFFECT[top[0]][0] + " " + (food ? (kinds.length > 2 ? "stew" : "supper") : kinds.length > 2 ? "philtre" : "tea"), line: D ? D[1] : top.length ? "" : "It cancelled itself out. Something in it argued with something else.", meal: !!food, m, words, left: Math.round((food ? 420 : 240) + l.length * 45 + wild * 60), dud: !top.length };
 }
 /** Draughts are the one thing with a fixed recipe, because the bottle is a fixed size. */
-export const DRAUGHTS = { life: [["herb", 2], ["berry", 1]], mana: [["dust", 2], ["berry", 1]] };
+export const DRAUGHTS = { life: [["herb", 2], ["berry", 1]], mana: [["dust", 2], ["berry", 1]], slow: [["dust", 2], ["reed", 1], ["tidelily", 1]] };
 export const potHint = (l) => { const w = {}; for (const k of l) for (const e in TASTE[k]) if (EFFECT[e] && TASTE[k][e] > 0) w[e] = 1; for (const [a, b] of AGAINST) if (w[a] && w[b]) return `${EFFECT[a][0]} and ${EFFECT[b][0].toLowerCase()} fight in the pot.`; const n = Object.keys(w); return n.length ? "Smells " + n.slice(0, 3).map((e) => EFFECT[e][0].toLowerCase()).join(", ") + "." : "Smells of water."; };
 
 /* ---------------------------------------------------------------

@@ -110,6 +110,9 @@ export function legible(i) { const t = compile(pageOf(i)).text, a = inkLeft(i); 
 /** A steadier hand than yours was meant to hold this: what it costs you over the odds, and how much longer it takes. */
 export const strange = (i, lvl) => (i.src ? Math.max(0, RANK[rankOf(i.src)].lvl - lvl) * 0.025 : 0);
 
+/** A groove fills before anything comes out of the end of it, and the deeper it is worn the more that takes: what a rank adds to the price. Your own pages have none. */
+export const GROOVE = [0, 0, 0.05, 0.1, 0.18, 0.28], deep = (i) => (i.src ? 1 + GROOVE[rankOf(i.src)] : 1);
+
 /* ---------------- finding them ---------------- */
 /* How likely each rank is, by how bad the country is: the middle of the bell walks up the ranks as the level does. */
 export function rankFor(lvl, luck, rnd) { let mid = 0; while (mid < 5 && RANK[mid + 1].lvl <= lvl) mid++; const q = rnd() - (luck || 0) * 0.16; return clamp(q < 0.05 ? mid + 1 : q < 0.42 ? mid : q < 0.8 ? mid - 1 : mid - 2, 0, 5); }

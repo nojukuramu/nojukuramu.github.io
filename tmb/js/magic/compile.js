@@ -20,6 +20,7 @@ import { SIGILS, SIGNS } from "./signs.js";
 export const GRAVITY = 19;               // movement.js's, so a thrown stone and a jumping body agree
 export const MAX_SPEED = 95;
 const THROW_J = 1500, THROW_MANA = 4;
+export const CROWD = 30;                 // the mana a page can pass without its lines minding
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -230,8 +231,10 @@ export function compile(page) {
   const N = node(root, 0, warn, bill), u = untidy(page, root);
   const waste = (1 - u.q) * 0.2 + Math.min(1, Math.abs(u.off) * 2) * 0.13;
   if (waste > 0.02) bill.push({ what: "spilled", v: N.cost * waste, depth: 0 });
-  const strain = strainOf(page), cost = r1(N.cost * (1 + waste));
-  const time = Math.round((0.22 + Math.min(1.2, cost * 0.008) + strain * 0.02 + N.gather) * 100) / 100;
+  // so much through so few lines: past CROWD the lines themselves take a share, and the share grows
+  const plain = N.cost * (1 + waste), past = Math.max(0, plain - CROWD), crowd = past * past / (past + CROWD); if (crowd >= 0.05) bill.push({ what: "crowded lines", v: crowd, depth: 0 });
+  const strain = strainOf(page), cost = r1(plain + crowd);
+  const time = Math.round((0.22 + Math.min(1.2, plain * 0.008) + strain * 0.02 + N.gather) * 100) / 100;
   return { ok: true, root: N, when: N.when, vessel: N.vessel, strain, cost, time, bill, warn, text: describe(N), lean: clamp(u.off, -1, 1), tidy: u.q };
 }
 /** The substance of a node, looked up rather than carried, so a node can cross a wire as plain numbers. */

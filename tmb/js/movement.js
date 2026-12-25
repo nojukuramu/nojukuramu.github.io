@@ -40,6 +40,7 @@
  *   - look and go are two directions. The body turns to face where it is going (`yaw`), so running
  *     sideways climbs the wall beside you, while the lunge and the rope still go where you look
  *     (`look`). The acceleration sees the same wished-for direction either way, so strafing is intact;
+ *   - the lunge can be told its legs and its magic apart (o.melee.legs, .full): a launch with nothing behind it is only a good jump;
  *   - water: past the chest you swim, up and down with your look, and climb out over a ledge;
  *   - the sail: hold jump on the way down and the cloak holds the air (o.glide 1);
  *   - the wings: a better cloak (o.glide 2), and sprint while sailing, opens it. This is Minecraft's elytra to the
@@ -628,10 +629,14 @@ function release(W, p, m) {
       dir = [d[0] / l, d[1] / l, d[2] / l];
     }
   }
-  const spd = m.speed * f;
-  if (stuck) { p.vx = dir[0] * spd; p.vy = dir[1] * spd; p.vz = dir[2] * spd; }
+  const spd = m.speed * f, c = 0.35 + 0.65 * p.lungeCharge;
+  if (m.legs) {
+    // legs push off whatever you are stood on as well as the way you look; the stronger the magic, the less they have to say about it
+    const l = m.legs * c * (stuck ? 1 : 0.6), hop = stuck ? l * 0.4 * Math.max(0, 1 - spd / m.full) : 0, k = spd + l * 0.65, o = stuck ? 0 : 0.5;
+    p.vx = p.vx * o + dir[0] * k + p.lnx * hop; p.vy = p.vy * o + dir[1] * k + p.lny * hop; p.vz = p.vz * o + dir[2] * k + p.lnz * hop;
+  } else if (stuck) { p.vx = dir[0] * spd; p.vy = dir[1] * spd; p.vz = dir[2] * spd; }
   else { p.vx = p.vx * 0.5 + dir[0] * spd; p.vy = p.vy * 0.5 + dir[1] * spd; p.vz = p.vz * 0.5 + dir[2] * spd; }
-  p.lunge = L_DASH; p.lungeT = m.dash; p.lungePower = f;
+  p.lunge = L_DASH; p.lungeT = m.dash; p.lungePower = m.full ? Math.min(1.35, Math.hypot(p.vx, p.vy, p.vz) / m.full) : f;
   p.lungeDir = dir;
   if (p.vy > 0.5) p.onGround = false;
   p.ev.push("lunge");
@@ -649,7 +654,7 @@ function lungeInput(W, p, held, dt, m) {
     p.lungeT += dt;
     p.lungeCharge = Math.min(1, p.lungeT / m.charge);
     if (!p.lungeStuck) stick(W, p);
-    if (!held || p.lungeT > PM.lungeMaxHold) release(W, p, m);
+    if (!held || p.lungeT > (m.hold || PM.lungeMaxHold)) release(W, p, m);
   } else if (p.lunge === L_DASH) {
     p.lungeT -= dt;
     if (p.lungeT <= 0) { p.lunge = L_IDLE; p.lungeCd = PM.lungeCooldown; }

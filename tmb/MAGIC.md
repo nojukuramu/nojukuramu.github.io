@@ -2,7 +2,7 @@
 
 Written before the interpreter, and the interpreter obeys it. If the game and this page disagree,
 one of them is a bug. `js/magic/substance.js` is sections 2 and 3, `js/magic/compile.js` is sections 4
-to 6, `js/scripts.js` is section 14, `js/magic/react.js` and `js/magic/parcels.js` are section 7, `js/magic/nature.js` and `js/magic/fields.js` are
+to 6, `js/scripts.js` is section 14, `js/magic/launch.js` is section 15, `js/magic/react.js` and `js/magic/parcels.js` are section 7, `js/magic/nature.js` and `js/magic/fields.js` are
 section 8, and `tools/validate.js` draws every
 magic in section 1 and checks that it does what section 1 says.
 
@@ -165,6 +165,10 @@ lifts the limit.
 | breaking | a quarter more |
 | gathering | *back*: an eighth off for each second waited, down to a half |
 | an untidy ring, a lopsided page | up to a third more |
+| crowded lines | past 30 mana, `x²/(x+30)` more, where `x` is what is over |
+
+**Crowded lines.** All of it goes through the same ink. A little passes without the lines minding. A great deal heats them, and the loss
+grows faster than what is sent, as it does in any wire. A small magic pays nothing for this; a dragon pays a quarter again.
 
 Then your own nature: gear and attributes make mana go further outside (Arcana) or inside (Resonance).
 
@@ -311,6 +315,8 @@ redrawn for as long as you like.
 - What can still be read can be copied out by hand on a canvas of your own, or traced by an inscriber: ranks E to C.
 - A groove was worn by a particular hand. Until yours is as steady the magic slops against its sides: up to a fortieth more mana for
   each level you are short, and slower.
+- A groove fills before anything comes out of the end of it, and the deeper it is worn the more that takes: from a twentieth more at C to
+  over a quarter at S, whoever you are. A copy in fresh ink has no groove, and pays only its bill.
 - A script is cast from the hand that holds it. One with a *when* on it (Hurt, Brink, Strike) is listening for as long as it is held.
 - One that was made to lie on steel goes into the steel, if there is any in the other hand.
 - What is sent along a path has left your hand as surely as if it were thrown. It does not touch you, and its head strikes with its whole
@@ -319,5 +325,28 @@ redrawn for as long as you like.
 **The six pages.** Orsolay drew before she forged. The door had to be held by something that would never sleep, and she drew six dragons,
 one for each thing the world is made of, on six sheets of dawnweave. Each did something, and none of it was guarding a door. So she
 made swords, which do not have opinions, and folded each page round the hilt of the sword it had become.
+
+## 15. Leaving the ground
+
+*What you throw throws you* (law 2). A launch is that sentence with somebody braced in the middle of it. There are three things to leave on.
+
+- **Legs.** A somewhat better jump, and a poor blow at the end of it. They cost breath and nothing else.
+- **What is in your boots.** Magic shut under you pushes when you do. Boots count whole, the body a third, the rest hardly. Speed is the root of
+  energy, so twice the mana is not twice the launch, and at best this is two fifths of what the weapon could do. The launch takes up to a fifth
+  of what was in them. A stone set in boots does a little of it every time, on three of your own mana.
+- **What you cast while you were braced.** Feet planted, a throw does not move you: it presses you into what you stand on, and is given back
+  when you let go. All of it is kept if you threw it *behind* you, most of it thrown ahead, a quarter if it went off where you aimed, over
+  there. What you shut inside yourself is counted as being inside.
+
+How hard a substance pushes is asked of the substance. Air, charge, steam and repulsion throw you; heat swells; levity makes you less to throw;
+stone and water are only something to kick against. And **what is in the boots and what you cast are poured together first**, by section 3:
+
+- Fire in the boots and water from the hand is **steam**, which beats either. Fire and air in balance is **charge**.
+- Light and dark is **null**, and you stay where you are.
+
+Whoever you go through is touched by what you left on, and struck by how fast you were going.
+
+**Mana comes back slowly**, and slower for whoever is casting or being hit. So a fight is mostly spent on what you brought to it: boots filled
+beforehand, a circle ready in the hand, and a *deep draught* drunk on the doorstep, which gives back more than a blue one but takes most of a minute.
 
 Everything a player finds in this game that is not on this page, they invented.

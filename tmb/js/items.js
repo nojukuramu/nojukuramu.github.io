@@ -78,7 +78,9 @@ export const MATS = {
   gemf: ["Ember stone", "Warm in the pocket. Do not sit on it.", 34, 2, "gem"], gemw: ["Tide stone", "There is a wave in it that never lands.", 34, 2, "gem"], gema: ["Gale stone", "It hums when the window is open.", 34, 2, "gem"], geme: ["Hill stone", "Heavier than it has any right to be.", 34, 2, "gem"], geml: ["Dawn stone", "Throws no shadow, which is worth checking.", 40, 2, "gem"], gemd: ["Dusk stone", "It is a little further away than it looks.", 40, 2, "gem"]
 };
 export const GEM_EL = { gemf: "f", gemw: "w", gema: "a", geme: "e", geml: "l", gemd: "d" };
-export const POTIONS = { life: ["Red draught", "Tastes of iron and apology.", 18], mana: ["Blue draught", "Tastes of the second before rain.", 16] };
+export const POTIONS = { life: ["Red draught", "Tastes of iron and apology.", 18], mana: ["Blue draught", "Tastes of the second before rain.", 16], slow: ["Deep draught", "Drink it before. During will do. Afterwards is only sad.", 26] };
+/** The deep draught: for how many seconds, and what comes back in each, of the most you hold and besides. All told, half as much again as a blue one. */
+export const SIP = { time: 45, part: 0.015, flat: 1 };
 
 let uid = 1; const newId = () => Date.now().toString(36) + (uid++).toString(36);
 export const make = (k, t, r, o) => Object.assign({ id: newId(), k, t: t | 0, r: r | 0, up: 0 }, o || {});
@@ -141,7 +143,7 @@ export function derive(h) {
   const worn = setsOn(h.eq); for (const k in worn) if (worn[k] > 1) sum[SETS[k].temper] += worn[k] > 3 ? 7 : 3;
   const F = focus(sum), P = Object.fromEntries(TEMPERS.map((k) => [k, sum[k] * F[k]])), L = h.lvl, carry = (24 + L * 0.4 + P.bulwark * 0.9) * (worn.orc > 1 ? 1.2 : 1), load = w / carry, heavy = clamp((load - 0.35) / 0.65, 0, 1.4);
   const soft = (v, k) => v / (v + k);
-  const o = { wardF: 0, wardC: 0, drift: h.eq.cloak ? (h.eq.cloak.sail ? 0.4 : h.eq.cloak.glide || 1) : 1, sets: worn, sum, focus: F, eff: P, weight: w, carry, load, maxHp: Math.round(90 + L * 9 + P.bulwark * 7 + P.blade * 1.6 + P.grace * 1.8), maxMana: Math.round(100 + 15 * Object.keys(h.blades || {}).length + L * 3.5 + P.arcane * 4.4 + P.grace * 2.4), manaRegen: 3.6 + L * 0.05 + P.arcane * 0.075 + P.grace * 0.11, maxStam: 100 + P.hunt * 1.5 + P.shadow, armour: arm * (0.75 + 0.25 * F.bulwark) + P.bulwark * 0.7,
+  const o = { wardF: 0, wardC: 0, drift: h.eq.cloak ? (h.eq.cloak.sail ? 0.4 : h.eq.cloak.glide || 1) : 1, sets: worn, sum, focus: F, eff: P, weight: w, carry, load, maxHp: Math.round(90 + L * 9 + P.bulwark * 7 + P.blade * 1.6 + P.grace * 1.8), maxMana: Math.round(100 + 15 * Object.keys(h.blades || {}).length + L * 3.5 + P.arcane * 4.4 + P.grace * 2.4), manaRegen: 1.5 + L * 0.02 + P.arcane * 0.032 + P.grace * 0.048, maxStam: 100 + P.hunt * 1.5 + P.shadow, armour: arm * (0.75 + 0.25 * F.bulwark) + P.bulwark * 0.7,
     melee: 1 + L * 0.02 + P.blade * 0.027 + P.shadow * 0.009, bow: 1 + L * 0.02 + P.hunt * 0.03 + P.shadow * 0.006, out: (1 + L * 0.018 + P.arcane * 0.033) * (0.7 + 0.3 * F.arcane), in: 1 + L * 0.012 + P.grace * 0.024 + P.bulwark * 0.005, launch: 1 + P.blade * 0.002 + P.shadow * 0.0025, crit: 0.05 + 0.42 * soft(P.shadow + P.hunt * 0.3, 70), haste: 0.28 * soft(P.shadow + P.blade * 0.25, 60) - heavy * 0.12, speed: 1 + 0.13 * soft(P.shadow, 50) - heavy * 0.14, quiet: 0.75 * soft(P.shadow, 45) * (1 - heavy * 0.6), castTime: 1 - 0.32 * soft(P.arcane, 60) + heavy * 0.35, mend: 1 + P.grace * 0.018,
     airHold: Math.round((6 + L * 0.22 + P.arcane * 0.07) * 10) / 10, skinHold: Math.round((5.5 + L * 0.2 + P.grace * 0.06) * 10) / 10 };
   /* sets, and whatever you have had to eat */
