@@ -3,8 +3,8 @@
 Written before the interpreter, and the interpreter obeys it. If the game and this page disagree,
 one of them is a bug. `js/magic/substance.js` is sections 2 and 3, `js/magic/compile.js` is sections 4
 to 6, `js/scripts.js` is section 14, `js/magic/launch.js` is section 15, `js/magic/react.js` and `js/magic/parcels.js` are section 7, `js/magic/nature.js` and `js/magic/fields.js` are
-section 8, and `tools/validate.js` draws every
-magic in section 1 and checks that it does what section 1 says.
+section 8, `js/magic/aloft.js` is section 17, `js/magic/outline.js` is section 18, and `tools/validate.js` draws every
+magic in section 1 and checks that it does what section 1 says. `tools/mana.mjs` does the same for what follows what, the sky and the drawn shape.
 
 **There is no list of spells in the interpreter.** Nothing that runs a circle has heard of a fireball. There are drawings other
 people made, and they are read by the same eyes as yours (section 14).
@@ -49,6 +49,11 @@ the same questions. The questions that keep coming back are the language.
 | **Blizzard** | water, fire *inverted*, air | me | mist, wide | held | long | now | |
 | **Last breath** | light | me | *in the vessel* | | | when nearly dead | |
 | **Spell-eater** | any | me | dome | held | long | now | what it stops becomes strength |
+| **Rain** | fire; *then* water + air; *then* fire inverted | where I aim; there; far above it | pillar, mist, mist | held | long, long, a moment | one after another | the sky does it |
+| **Thunder out of a cloud** | the same, and then fire = air | above | mist | held | | | the sky does it |
+| **Opened sky** | water *inverted*, then fire | where I aim, far above | mist | | | | it is a fine day |
+| **Gate that comes to you** | earth, then *what is left of it* | hand | wheel, then wall | rolls | till somebody is near | | it stands |
+| **Stone fruit** | earth, with fire *shut in it* | hand | orb | thrown | till it breaks, however it breaks | | the fire gets out |
 | **Sword of stored fire** | whatever is in the sword | the sword | blade | thrown | | now | the enchantment leaves as a phenomenon |
 
 Seven questions, then: **what, how much, where, what form, how it moves, how long, when** — and an
@@ -108,6 +113,10 @@ lava from fifty-fifty, and the names in the page's margin are only labels on the
    costs less than half, and the boulder is gone.
 7. **Opposites spend each other.** Hot meets cold, light meets dark: amounts cancel, whatever is over
    goes on, and the remains (steam, null) go into the world.
+8. **What is left over is where the next begins.** Nothing that ends is gone. Its matter, its heat and its motion go to the ring that takes them up, less a tenth at
+   the door; if none does, the ground has them (section 8); and what the ground does not have, the air does (section 17).
+
+A strong magic is a large ring. A great one is a short sentence. Power is bought with mana, and grammar with cloth, and only the second says anything that has not been said.
 
 ## 5. The circle
 
@@ -128,8 +137,15 @@ A circle is a function. It is read **from the centre outwards**, like everything
 - **Balance.** Signs have weight. A page heavy on one side throws to that side and spills.
 - **Joined circles.** A smaller ring touching the rim of another is *then what*. It runs where the
   first one ends, and it is a whole sentence of its own, with its own rings touching it.
+  - **With no sigil in it**, it has nothing of its own to say what *of*, and goes on with what the last one left (law 8): all of it if that one's time ran out, two fifths if
+    it landed, a quarter if it burst, and a tenth less at the door. It pays for what it does and not for the stuff. Two such rings on one rim share it.
+  - **With a *when* in it**, it asks about the magic it hangs from and not about you: *Strike*, has that hit somebody; *Touch*, is anybody near it; *Hurt*, has it been struck;
+    *Brink*, is it nearly spent; *Swing*, has it begun to fall; *Pulse*, again and again while it lasts. With no sigil as well, the thing itself becomes the next thing.
+  - **Drawn wholly inside** another ring, touching nothing, it is shut *within* it. It has to be carried, so the outer one flies slower; and it gets out however that ends.
+    What hangs on the rim is only reached if the first comes to its own end, and is lost if somebody quenches it.
+- **Whose mark it is.** Where two joined rings overlap, a mark belongs to the ring it is the right size for. A ring touching two rims belongs to the nearer.
 - **The figure pen** draws a form freehand: the outline is the form, and its points are how sharp it
-  is. **The path pen** draws a motion freehand: the line is where it flies.
+  is. With *Wall*, *Pillar* or *Mist* beside it, it stands (section 18). **The path pen** draws a motion freehand: the line is where it flies.
 
 ### The signs
 
@@ -173,10 +189,13 @@ lifts the limit.
 | breaking | a quarter more |
 | gathering | *back*: an eighth off for each second waited, down to a half |
 | an untidy ring, signs badly made, a lopsided page | up to half as much again |
-| crowded lines | past 30 mana, `x²/(x+30)` more, where `x` is what is over |
+| crowded lines | in each ring, past 30 mana, `x²/(x+30)` more, where `x` is what is over |
+| a joined ring that runs again and again | each time |
 
-**Crowded lines.** All of it goes through the same ink. A little passes without the lines minding. A great deal heats them, and the loss
-grows faster than what is sent, as it does in any wire. A small magic pays nothing for this; a dragon pays a quarter again.
+**Crowded lines.** All that a ring pours goes through that ring's own ink. A little passes without the lines minding. A great deal heats them, and the loss
+grows faster than what is sent, as it does in any wire. A small magic pays nothing for this; a dragon pays a quarter again. A joined ring has lines of its own, so a
+hundred of mana through one ring costs a hundred and forty-nine, and through four costs a hundred. What stops you hanging rings for ever is strain, and that a page can
+only keep hold of two dozen things at once.
 
 Then your own nature: gear and attributes make mana go further outside (Arcana) or inside (Resonance).
 
@@ -389,5 +408,58 @@ the same stuff, and nobody is holding it.
 - What has got away is **nobody's**. It has no friends. The mana is spent all the same.
 
 There are pages like that about, copied out for years by people who ought to have known better. They are strong, and cheap, and they are not safe.
+
+## 17. The sky
+
+The air is matter in two storeys, and it is in the world like everything else. There is no circle for rain. There is warm air, which goes up; there is water in it, which goes with it;
+and there is cold, up there, which it gathers on. `js/magic/aloft.js`.
+
+**Five numbers and a wind.** Water *low*, in the air you stand in. Water *high*. How *unsteady* the air is: warm below or cold above makes it so, warm above or cold below settles
+it. *Seeds*, which are frost and dust. *Charge*. Rain, cloud and fog are not among them. They are what the air cannot hold, and are worked out, as lava is (section 3). The names of the
+weather are labels on a map too: each is an air that blows in, and one that nobody touches stays exactly as it came.
+
+**Everything gives itself to the air**, a tenth in a second while it lasts, which is what the bill calls *lasting*, and the rest when it ends. A cloud gives freely and a lump
+hardly at all, being mostly inside. Low down, heat lifts; thirty metres up it is a lid. A fire on a lake is a kettle. A meadow on fire is a fire.
+
+- **In order, or not at all.** Fire, then fog, then rime above it: on a fair day it rains in half a minute, for under forty of mana. The same three backwards do nothing, as the cold had
+  nothing up there to work on. So does any one of them, however large: two hundred and forty of water thrown at the sky is a wet field.
+- **Dry air has nothing to give**, whoever asks. Where it was going to rain, a very little will do.
+- **Charge** is parted where ice and rain rub past each other going up. When there is enough, it lets go. More can be put there, if there is cloud to keep it apart in, and what is there can
+  be *taken*.
+- **Lightning has whoever stands highest** for how near they are: a tree, a tower, a wall you raised, or you on a ridge. It does not look for metal, but metal carries it further in
+  (section 8). It says where, a moment before. It is nobody's, and has no friends.
+- **To open a sky**: dry it, blow it away, or warm it, and those are three different things. Dried, it is gone. Blown, it is somebody else's. Warmed, the water is all still there, and it will be back. Cold
+  brings it down on your head and then it is thinner. To lift a *fog*, light a fire at the foot of it. To make a drizzle into a storm, do the same.
+- **It forgets** in a minute or two, as the ground does.
+- **It was somebody's.** Rain that was called had been on its way somewhere. The land up the wind goes short by it for about a day: less water in the air, and fewer wet days. Nobody keeps an account but the ditches.
+
+Under a roof, or under ground, it is not the sky's air, and you may burn what you like.
+
+## 18. The drawn shape
+
+A figure is a noun. The form sign beside it is how it stands. `js/magic/outline.js`.
+
+- **By itself** it lies flat and is thrown, with the top of the page going first, and it touches whom its outline touches. A hoop can go round somebody.
+- **With Wall** it is seen from the front, and stands on its lowest edge. Go round a doorway with the pen and there is a doorway.
+- **With Pillar** it is a plan, seen from above with the top of the page away from you, and it comes up out of the ground.
+- **With Mist** it is a plan that the cloud keeps to: a moat, a lane, a letter ten metres long.
+
+**The ring closes the sentence, and the line closes the shape.** A line brought back to its beginning goes round something solid. One left well open is only itself, a fence, and the gap is how one gets in. Where a line crosses itself there is a hole.
+
+The mana buys so much stuff, whatever is drawn. What is thin therefore goes further, up to a point. What is nearly all edge is got at from every side: a star of lava crusts sooner than a disc, and a
+snowflake gives itself to the sky better than a snowball.
+
+Forms that are not on this list do not say how a thing stands, and the figure flies. A wall that is *thrown* stands where it comes down.
+
+## 19. What was argued
+
+The last three sections were argued out before they were written, by three who did not agree: one who had read about other people's magic, one who had read about weather, and one who had to make it work on a telephone.
+
+- *Given up:* a toll on handing unlike things to each other, which changed pages that people already had. The rim as a clock, on which a ring two degrees left of the top runs last and one two degrees right of
+  it runs first. A ring hung on two others, waiting for both, as rings touch two rims by accident. Eight drifting skies, of which only one is ever over you. A ledger that only added, in which order could not matter.
+- *Kept, from other people's books, as ideas and not as words:* that how two rings meet is grammar (Kamome Shirahama's *Witch Hat Atelier*); that a link costs, and that what is lost goes somewhere (Patrick Rothfuss);
+  that a carrier has a payload and a condition (*Noita*); that the grand thing is cheap steps in order, and the sky pays; and that rain here may be drought there (Ursula K. Le Guin).
+- *Kept, from the weather:* a lid, a level where water gathers, the heat that gives back, and the cold downdraught that puts a storm out; seeding, which works on a cloud and not on a clear sky; burning fuel along a runway to lift fog, which was done.
+- *Never:* a sign called Rain.
 
 Everything a player finds in this game that is not on this page, they invented.

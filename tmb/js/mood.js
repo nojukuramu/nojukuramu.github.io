@@ -41,7 +41,7 @@ function survey(x, y, z) {
 }
 export function update(dt) {
   const me = S.mode === "play" ? S.me : null, c = me || S.cam, H = S.clock, w = S.weather; look -= dt; if (look < 0) { look = 0.5; survey(c.x, c.y || 0, c.z); }
-  T.night = 1 - smooth(5, 6.6, H) * (1 - smooth(18.9, 20.4, H)); T.dawn = clamp(1 - Math.abs(H - 6.2) / 1.3, 0, 1); T.dusk = clamp(1 - Math.abs(H - 18.6) / 1.5, 0, 1); T.wet = w.rain; T.storm = w.kind === "storm" ? w.rain : 0; T.wind = clamp(w.gust * 0.45 + M.high * 0.35, 0, 1);
+  T.night = 1 - smooth(5, 6.6, H) * (1 - smooth(18.9, 20.4, H)); T.dawn = clamp(1 - Math.abs(H - 6.2) / 1.3, 0, 1); T.dusk = clamp(1 - Math.abs(H - 18.6) / 1.5, 0, 1); T.wet = w.rain; T.storm = (w.storm || 0) * w.rain; T.wind = clamp(w.gust * 0.45 + M.high * 0.35, 0, 1);
   T.near = T.fight = T.boss = 0; if (me) for (const f of S.foes) { if (f.dead || f.asleep) continue; const d = Math.hypot(f.x - me.x, f.z - me.z); if (d > 60) continue; const on_ = !!(f.foe || f.target) || !["idle", "back"].includes(f.state); if (on_ && d < 45) { T.fight = Math.max(T.fight, smooth(45, 18, d) * (f.elite || f.boss || f.lord ? 1 : 0.8)); if (f.boss || f.lord) T.boss = 1; } else if (!on_) T.near = Math.max(T.near, smooth(40, 12, d)); }
   T.danger = me ? clamp((M.level - (me.lvl || 1) + 1) / 8, 0, 1) * (1 - safety(c.x, c.z)) : 0; T.hurt = me ? clamp(1 - me.hp / Math.max(1, me.maxHp) * 1.7, 0, 1) : 0; T.speed = me ? clamp(Math.hypot(me.vx, me.vz) / 22, 0, 1) : 0; T.air = me && !me.onGround ? clamp(T.air + dt * 0.5, 0, 1) : 0;
   peace = T.fight > 0.1 || me && me.dead ? 0 : peace + dt; T.calm = clamp((peace - 4) / 21, 0, 1); if (T.fight > 0.1) M.calm = Math.min(M.calm, 0.1);

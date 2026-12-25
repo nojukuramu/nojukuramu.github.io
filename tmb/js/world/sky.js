@@ -17,7 +17,7 @@ import * as air from "./air.js"; import { makeSea, updateSea } from "./sea.js";
 import { S, on, emit } from "../state.js"; import { shows } from "../limit.js";
 import { height } from "./terrain.js";
 import { clamp, damp, smooth } from "../util.js";
-import { realmAt } from "./geo.js";
+import { realmAt } from "./geo.js"; import * as aloft from "../magic/aloft.js";
 
 export const DAY = 24 * 60;            // seconds in a day
 /* hour, sky top, horizon, sunlight, its strength, shade, its strength, the glow round the sun */
@@ -116,7 +116,9 @@ export function update(dt, x, y, z, fixed) {
   if (!fixed) { S.clock += dt * 24 / DAY; if (S.clock >= 24) { S.clock -= 24; S.day++; emit("dawnless", S.day); } }
   const w = S.weather, M = S.mood; w.left -= dt; place(dt, x, z, fixed);
   if (w.left < 0 && S.net.role !== "guest") roll(x, z);
-  w.rain = damp(w.rain, w.want, w.want > w.rain ? 0.25 : 0.12, dt); w.cloud = damp(w.cloud, w.wantCloud, 0.2, dt); { const K = KINDS[w.kind] || KINDS.clear; for (const k in SLOW) w[k] = damp(w[k], K[k] || 0, SLOW[k], dt); }
+  { // the day's own weather, and on top of it whatever anybody has done to the air (magic/aloft.js). What falls where it is cold is snow
+    const K = KINDS[w.kind] || KINDS.clear, L = aloft.look(K, x, z), cold = K.snow || L.fall > K.rain + 0.02 && Math.max(M.snow, M.high - 0.35) > 0.35, to = { over: L.over, fog: L.fog, blow: L.blow, haze: K.haze || 0, snow: cold ? L.fall : 0, glim: K.glim || 0 };
+    w.want = cold ? 0 : L.fall; w.wantCloud = L.cloud; w.storm = Math.max(w.kind === "storm" ? 1 : 0, L.storm); w.rain = damp(w.rain, w.want, w.want > w.rain ? 0.25 : 0.12, dt); w.cloud = damp(w.cloud, w.wantCloud, 0.2, dt); for (const k in SLOW) w[k] = damp(w[k], to[k], SLOW[k], dt); }
   w.gust = 0.7 + 0.5 * Math.sin(S.time * 0.21) * Math.sin(S.time * 0.13 + 2) + w.rain * 0.8 + w.blow * 0.7 + M.high * 0.35 - w.fog * 0.35; w.flash = Math.max(0, w.flash - dt * 4);
   U.wet.value = clamp(Math.max(U.wet.value, w.rain * 1.25) - (w.rain > 0.1 ? 0 : dt / 90), 0, 1); U.white.value = clamp(U.white.value + (w.snow > 0.3 ? w.snow * dt / 55 : -dt / 70 * (1 + 2 * w.rain)), 0, 1); // the road stays wet a minute and a half after the rain has gone
   const h = S.clock; let i = 0; while (HOURS[i + 1][0] <= h && i < HOURS.length - 2) i++;
@@ -147,8 +149,8 @@ export function update(dt, x, y, z, fixed) {
     const gold2 = Math.max(M.dawn, M.dusk), wash = U.wet.value * (1 - clamp(w.rain * 2, 0, 1)); VEIL.sun = clamp(0.13 + 1.0 * w.fog + 0.55 * w.haze + 0.5 * w.glim + 0.32 * M.wood * (1 - M.high) + 0.3 * gold2 + 0.3 * wash + 0.25 * night + 0.25 * way.x, 0, 1.5) * (1 - 0.88 * w.over) * (1 - M.under); VEIL.lamp = 0.03 + 0.1 * w.fog + 0.05 * w.rain + 0.03 * w.haze + 0.04 * w.glim + 0.025 * M.dawn + 0.05 * way.z + 0.03 * w.snow; }
   air.update(dt); updateSea(dt);
   // a storm shows itself before it arrives: light with no sound, low down, always from the same side
-  farF.z = Math.max(0, farF.z - dt * 3.5); if (w.kind === "storm" && w.rain < 0.8 || M.scar > 0.5) { if (Math.random() < dt * 0.22) { const a = Math.atan2(-w.wind[1], -w.wind[0]) + (Math.random() - 0.5) * 0.9; farF.set(Math.cos(a), Math.sin(a), 0.7 + Math.random() * 0.6); if (w.rain > 0.35) emit("thunder", x + farF.x * 380, z + farF.y * 380); } }
-  if (w.rain > 0.75 && Math.random() < dt * 0.05) { w.flash = 1; emit("thunder", x + (Math.random() - 0.5) * 400, z + (Math.random() - 0.5) * 400); }
+  farF.z = Math.max(0, farF.z - dt * 3.5); if (w.kind === "storm" && w.rain < 0.8 || w.storm > 0.3 && w.storm < 1 || M.scar > 0.5) { if (Math.random() < dt * 0.22) { const a = Math.atan2(-w.wind[1], -w.wind[0]) + (Math.random() - 0.5) * 0.9; farF.set(Math.cos(a), Math.sin(a), 0.7 + Math.random() * 0.6); if (w.rain > 0.35) emit("thunder", x + farF.x * 380, z + farF.y * 380); } }
+  if (fixed && w.rain > 0.75 && Math.random() < dt * 0.05) { w.flash = 1; emit("thunder", x + (Math.random() - 0.5) * 400, z + (Math.random() - 0.5) * 400); } // in a scene. Out in the world the cloud has to earn it: aloft.js
 }
 /* The grade, by the hour and by whose land it is: [gain r g b, lift r g b, saturation, contrast]. */
 const BY_REALM = { hearth: [1.03, 1.0, 0.96, 0.004, 0.0, 0.004, 1.04, 0.05], tide: [0.97, 1.02, 1.04, 0, 0.006, 0.012, 1.03, 0.03], gale: [1.0, 1.02, 1.03, 0.004, 0.006, 0.012, 0.98, 0.0], stone: [1.02, 0.99, 0.95, 0.006, 0.003, 0.002, 0.93, 0.12], lumen: [1.07, 1.02, 0.92, 0.014, 0.008, 0, 1.08, 0.0], dusk: [0.9, 0.95, 1.03, 0.004, 0.004, 0.02, 0.8, 0.16], scar: [1.0, 0.92, 1.07, 0.014, 0.0, 0.026, 0.86, 0.2] };
@@ -220,12 +222,13 @@ const ODDS = {
   scar: { cloudy: 12, overcast: 16, mist: 5, fog: 8, haze: 6, wind: 26, storm: 3, glimmer: 9 }
 };
 function roll(x, z) {
-  const w = S.weather, o = ODDS[realmAt(x, z)] || ODDS.hearth, M = S.mood, was = w.kind; let r = Math.random() * 100, kind = "clear"; for (const k in o) if ((r -= o[k]) < 0) { kind = k; break; }
+  const w = S.weather, o = ODDS[realmAt(x, z)] || ODDS.hearth, M = S.mood, was = w.kind; const dry = 1 - 0.8 * aloft.parched(realmAt(x, z)); let r = Math.random() * 100, kind = "clear"; for (const k in o) if ((r -= o[k] * (KINDS[k].rain || KINDS[k].snow ? dry : 1)) < 0) { kind = k; break; }
   if (KINDS[was] && KINDS[was].rain > 0.2 && Math.random() < 0.3) kind = Math.random() < 0.5 ? "mist" : "sunshower"; // it seldom just stops
   if (M.fight > 0.3 && KINDS[kind].fog > 0.3) kind = "cloudy"; if (KINDS[kind].rain && Math.max(M.snow, M.high - 0.35) > 0.3) kind = "snowfall";
   w.left = (kind === "glimmer" ? 110 : 140) + Math.random() * 260; set(kind); const a = Math.random() * 6.28; w.wind = [Math.cos(a) * 0.6, Math.sin(a) * 0.6];
 }
 export function set(kind) { const w = S.weather, q = KINDS[kind] || KINDS.clear; w.kind = KINDS[kind] ? kind : "clear"; w.want = q.rain; w.wantCloud = q.cloud; }
+on("thunder", (x, z, y) => { if (y != null) { const d = Math.hypot(x - S.cam.x, z - S.cam.z); S.weather.flash = Math.max(S.weather.flash, clamp(1.2 - d / 500, 0, 1)); } });
 /** All of it at once, for a scene, a test or a photograph. */
 export function force(kind) { set(kind); const w = S.weather, q = KINDS[w.kind]; w.rain = q.rain; w.cloud = q.cloud; for (const k in SLOW) w[k] = q[k] || 0; U.white.value = w.snow; w.left = 1e9; }
 export const hourName = () => { const h = S.clock; return h < 5 ? "Deep night" : h < 7 ? "Dawn" : h < 11 ? "Morning" : h < 14 ? "Noon" : h < 18 ? "Afternoon" : h < 20 ? "Dusk" : "Night"; };

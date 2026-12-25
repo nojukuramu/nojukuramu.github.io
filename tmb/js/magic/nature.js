@@ -9,14 +9,18 @@
  * `p.warm` is how many degrees a parcel is from what its mixture alone would be. Nothing here names a spell.
  *
  * Pure: parcels in, parcels changed. It and parcels.js hold hands: each only calls the other while the game runs. */
-import { S, emit } from "../state.js"; import { substance, blend } from "./substance.js"; import { drop, raise, spawnCloud, blast, parcels } from "./parcels.js"; import { touch } from "./react.js"; import * as fields from "./fields.js"; import { clamp } from "../util.js";
+import { S, emit } from "../state.js"; import { substance, blend } from "./substance.js"; import { drop, raise, spawnCloud, blast, parcels, lost } from "./parcels.js"; import { shapeOf } from "./outline.js"; import { touch } from "./react.js"; import * as fields from "./fields.js"; import { newTrace } from "../world/brush.js"; import { clamp } from "../util.js";
 
-const TURN = 0.2, RAIN = { w: 1 };
+const TURN = 0.2, RAIN = { w: 1 }, TR = newTrace();
 let W = null; export const setWorld = (w) => { W = w; };
 /** How warm the air is, in degrees. The world says; a flat test world is a mild afternoon. */
 export const clime = (x, z) => (W && W.clime ? W.clime(x, z) : 18);
-/** How hard it rains on this very spot: none under a roof. */
-const rainOn = () => (S.weather && S.weather.rain > 0.05 ? S.weather.rain * (1 - clamp((S.mood && S.mood.under) || 0, 0, 1)) : 0);
+/** Is there anything over this spot, within a house's height? */
+export const roofed = (x, y, z) => { if (!W || !W.trace) return false; W.trace(x, y + 0.6, z, x, y + 13, z, 0.05, 0.05, 0.05, TR); return TR.fraction < 1; };
+/** How hard it rains on a thing: none under a roof, and it is asked of the thing and not of whoever is looking. */
+function rainOn(p) { const v = S.weather ? S.weather.rain : 0; return v > 0.05 && !covered(p) ? v : 0; }
+/** Is this thing, or this person, under a roof? Remembered most of a second. What stands is asked from its own top. */
+export function covered(p) { if (!(p.roofT > S.time)) { p.roofT = S.time + 0.7; let y = p.y; if (p.brushes) for (const b of p.brushes) y = Math.max(y, b.max[1]); p.roof = roofed(p.x, y, p.z); } return p.roof; }
 /** What a parcel weighs against a change: much of a dense thing is slow to warm and slow to cool. */
 const holds = (p) => Math.max(1.5, p.q * Math.max(0.3, Math.sqrt(p.s.dens)));
 const matter = (m) => Math.max(0, m.f) + Math.max(0, m.w) + Math.max(0, m.a) + Math.max(0, m.e) + Math.max(0, -m.f);
@@ -32,9 +36,9 @@ export function weather(p, dt) {
   if (w && w.blow > 0.05 && N.form === "mist" && !p.follow && !N.path && !N.orbit && s.dens < 0.7) { const k = 1.9 * w.blow * (w.gust || 1) * (1 - s.dens) * dt; p.x += w.wind[0] * k; p.z += w.wind[1] * k; }
   p.turn = (p.turn || 0) + dt; if (p.turn < TURN) return; const t = p.turn; p.turn = 0;
   const m = matter(s.mix); if (m < 0.15) return;
-  const rain = rainOn(), air = clime(p.x, p.z), hot = s.T > air; let warm = p.warm || 0;
+  const rain = rainOn(p), air = clime(p.x, p.z), hot = s.T > air; let warm = p.warm || 0;
   // mana keeps a thing at its own heat fairly well; hard weather gets in
-  const rate = 4.5 * (1 + (hot ? 8 * rain + Math.max(0, -air) / 2.5 : Math.max(0, air - 30) / 3)) * (1 + Math.hypot(p.vx, p.vy, p.vz) / 12) * m / clamp(Math.cbrt(p.q / 10), 0.6, 3), d = air - s.T + Math.round(warm / 10) * 10 - warm; // substance() counts in tens; this must not
+  const rate = 4.5 * (1 + (hot ? 8 * rain + Math.max(0, -air) / 2.5 : Math.max(0, air - 30) / 3)) * (1 + Math.hypot(p.vx, p.vy, p.vz) / 12) * m * (p.N.fig ? shapeOf(p.N).skin : 1) / clamp(Math.cbrt(p.q / 10), 0.6, 3), d = air - s.T + Math.round(warm / 10) * 10 - warm; // substance() counts in tens; this must not
   warm += clamp(d, -rate * t, rate * t);
   if (s.T < 500 && !s.molten && s.heat < 0.3) { const c = fields.at(p.x, p.z); if (c && (c.burn > 0 || c.hot > 0) && p.y - c.y < p.r + 1.6) warm += 150 * t / Math.max(0.6, Math.cbrt(p.q / 10)); }
   p.warm = clamp(warm, -1300, 1300);
@@ -91,7 +95,7 @@ export const dusty = (p) => p.form === "mist" && p.s.dust > 0.3 && p.s.wet < 0.1
 const FLASH = { f: 0.8, a: 0.2 };
 /** All of a dust cloud, at once. by: whoever's fire it was answers for it; a fire in the grass is whoever made the dust's. */
 export function flashover(p, spark) {
-  const q = p.q * 1.3 + (spark ? spark.q * 0.4 : 0), who = spark || p; p.state = "gone"; drop(p); emit("ended", p, false); emit("flashover", p.x, p.y, p.z, p.r);
+  const q = p.q * 1.3 + (spark ? spark.q * 0.4 : 0), who = spark || p; lost(p); emit("ended", p, false); emit("flashover", p.x, p.y, p.z, p.r);
   blast(p.x, p.y, p.z, Math.max(p.r * 1.15, 1.5 + Math.cbrt(q)), substance(FLASH), q, { by: who.by, out: who.out, mercy: p.N.mercy && who.N.mercy, m: 14 });
 }
 /** How hard the air rises here, m/s²: over burning ground, over lava, through anything hot that hangs. For whoever has a sail. */

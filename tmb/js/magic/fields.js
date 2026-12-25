@@ -8,7 +8,7 @@ import { S, emit } from "../state.js";
 import { touch } from "./react.js";
 import { substance } from "./substance.js";
 import { box } from "../world/brush.js";
-import { clime } from "./nature.js";
+import { clime, roofed } from "./nature.js"; import { smoulder } from "./aloft.js";
 
 export const CELL = 2;
 export const cells = new Map();
@@ -79,9 +79,10 @@ export function update(dt) {
   acc += dt; if (acc < 0.25) return;
   const t = acc; acc = 0;
   const rain = S.weather ? S.weather.rain : 0, wind = S.weather ? S.weather.wind : [0.4, 0.2];
+  let lit = 0, fx = 0, fz = 0; for (const c of cells.values()) if (c.burn > 0 || c.hot > 0) { lit++; fx += c.x; fz += c.z; } if (lit) smoulder(fx / lit, fz / lit, lit, t);
   for (const c of [...cells.values()]) {
     c.heat *= Math.exp(-t * 0.5); c.wet = Math.max(0, c.wet - t * 0.03); c.hot = Math.max(0, c.hot - t);
-    if (rain > 0.2) { c.wet = Math.min(1, c.wet + rain * t * 0.12); if (c.burn > 0 && c.wet > 0.45) { c.burn = 0; c.ash = 1; } }
+    if (rain > 0.2 && !(c.roof == null ? (c.roof = roofed(c.x, c.y, c.z)) : c.roof)) { c.wet = Math.min(1, c.wet + rain * t * 0.12); if (c.burn > 0 && c.wet > 0.45) { c.burn = 0; c.ash = 1; } }
     if (c.slick > 0) { c.slick -= t; if (c.slick <= 0) c.wet = Math.max(c.wet, 0.3); } else if (c.wet > 0.2 && c.burn <= 0 && !deep(c) && clime(c.x, c.z) < -2) glaze(c, 12); // up in the snow a puddle does it by itself
     if (c.ice) { c.iceT -= t; if (c.iceT <= 0) { W.remove(c.ice); c.ice = null; emit("thawed", c); } }
     if (c.burn > 0) {

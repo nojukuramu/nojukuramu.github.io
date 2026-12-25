@@ -20,6 +20,8 @@ export const HAND = {
   haste: 0.91, sunspear: 0.9, pour: 0.89, drink: 0.9,
   // whose trade is a true line
   wall: 0.96, millwheel: 0.95, spark: 0.97, icelance: 0.95, teeth: 0.94, splinter: 0.98, flameblade: 0.94, ember: 0.95, thorns: 0.92, lifeline: 0.97, latefire: 0.97, eater: 0.98, pillar: 0.98, comet: 0.96, undertow: 0.96, glassgarden: 0.98, frostwyrm: 0.94, quietword: 0.93,
+  // a student with a slate; a professor who had been shown up by her; laundresses, by night; a drover; a pastry-cook; two masons and a shepherd who watched them
+  acre: 0.86, longway: 0.97, washday: 0.81, gatecomes: 0.84, stonefruit: 0.83, archway: 0.96, sheepfold: 0.85,
   // Orsolay, in the order she drew them
   firedragon: 0.97, dragon: 0.99, galedragon: 0.98, earthdragon: 0.99, dawndragon: 1, nightdragon: 1,
   // and these

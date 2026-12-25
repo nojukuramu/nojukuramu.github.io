@@ -265,8 +265,9 @@ Form is free: lance, edge, wall, dome, all one price. (Mist outstays its welcome
 Many is as good as free. The whole is fifteen in the hundred dearer than one large piece, and there are three of it, or five. But hang a joined ring from it, and each of the five carries that ring, and pays for it, five times over. This is how the Astronomy tower was lost.
 Take is better than free. Stone from a boulder, water from a pond, flame from a hearth: four-tenths of the price of making it. The boulder is then gone. Apologise to whoever was sitting on it.`,
 `*What pays you back.* One sign only: Gather. For each second you stand waiting, an eighth comes off the bill, down to a half; and what you get at the end is stronger, not weaker. Four seconds is the most that pays. After that you are merely posing.
-Two plain Gathers make a little over three seconds. The great circles all have them. The Falling Star is seventy-seven of stuff and forty of height; it leaves the yard at seventy-two, and then the lines, past thirty of mana, keep a share, and a growing one. Ninety-seven. I have the receipt framed.
-*Waste.* An untidy ring may cost a fifth more. A page with all its signs on one side throws to that side, and may cost an eighth. I see these two on the accounts of the first year every week: ten and fifteen in the hundred, spilled on the floor and swept up by Jessop.`,
+Two plain Gathers make a little over three seconds. The great circles all have them. The Falling Star is seventy-seven of stuff and forty of height; it leaves the yard at seventy-two, and then the lines, past thirty of mana, keep a share, and a growing one. Ninety-five. I have the receipt framed.
+Each ring keeps its own share. Two of twenty-five lose nothing. One of fifty loses eight.
+*Waste.* An untidy ring may cost a fifth more. A page with all its signs on one side throws to that side, and may cost an eighth. I see these two every week, spilled on the floor and swept up by Jessop.`,
 `*Where you are standing.* The same circle has two other prices, and neither is written on the page.
 Drawn upon the air, it costs an eighth more than upon skin or steel, and takes above half as long again to wake. Have your daily circles put on something.
 And the land has opinions: a kind place takes off as much as three-tenths, and a cross one adds half that. See Speight, whose boots I also pay for.
@@ -341,17 +342,23 @@ It mends *anyone*. It also takes hold of the feet of whoever is not your friend,
 They are both writing papers.`
     ] },
   { id: "ring_11", at: "ring", kind: "treatise", title: "A Grammar of After", by: "Odile Farrant, Rector", year: "Quiet 292", blurb: "Joined rings, pointed corners, and things that arrive as something else.", page: "latefire",
-    fig: [{ on: 0, page: "meteor", cap: "The small ring at the foot has nothing to say until the large one has finished." }, { on: 3, page: "latefire", cap: "Turn stands close by the fire. The fire is running late." }],
+    fig: [{ on: 0, page: "meteor", cap: "The small ring at the foot has nothing to say until the large one has finished." }, { on: 6, page: "latefire", cap: "Turn stands close by the fire. The fire is running late." }],
     pages: [
 `Every sentence may be followed by another. Let a smaller ring touch the rim of a larger, and it means: *and then.* It is a whole sentence with its own middle and its own signs, and it wakes where the first one comes to an end, facing the way the first was going.
 If the first was thrown, the second begins where it lands. If the first was held, when it fades. If the first was shut inside a vessel, the two go together, since a thing indoors has no end that anybody could stand beside.
-Several rings may touch one rim. They take their turns clockwise from the top. And they may have rings of their own. I have seen five deep, on a table-cloth, and we all moved to another table.`,
+Several rings may touch one rim, and they all wake together. And they may have rings of their own. I have seen five deep, on a table-cloth, and we all moved to another table.`,
 `It is cheap to say *and then*. A small ring a little under half the size, touching a thrown stone, adds two of mana to fourteen. But each ring you hang costs the page *room*: two of strain for the ring itself, on top of every mark within it, and that, not mana, is what will stop you. Skin will bear five or six when you are young. A decent sword, four.
 So be brief. The best joined ring I know says only: fire, all at once. It is the difference between a stone and a stone with an opinion.
 Beware of *Many* in the first ring. Each of the five things you throw carries the whole of what follows. It will be what you asked for. It is nearly always what you asked for.`,
 `*Of figures and paths.* The figure pen draws a form by hand, and the outline is the thing. People take pains over its beauty. The world looks only at its sharpest corner.
-Measure that corner. If it is narrower than twenty-four degrees, the figure is as keen as any Lance. Up to sixty-three it will still go through a man and trouble the man behind him. A square corner stops in the first thing it meets. The rest of your drawing, the wings, the little face, makes no difference whatever, and I would not dream of telling you to leave it out.
+Measure that corner. If it is narrower than twenty-four degrees, the figure is as keen as any Lance. Up to sixty-three it will still go through a man and trouble the man behind him. A square corner stops in the first thing it meets. The wings touch whomever they pass over. The little face makes no difference whatever, and I would not dream of telling you to leave it out.`,
+`*Of figures that stand.* A figure left to itself is thrown, and flies flat with the top of the page going first. But put a form beside it, and the form says how it *stands*. With Wall you have drawn a thing seen from the front: go round a doorway and there is a doorway. With Pillar you have drawn a floor-plan, and up it comes. With Mist it lies upon the ground, and keeps to the line.
+Shut the line and it is solid. Leave its ends well apart and only the line is, and the gap is how one gets in. A pen, a moat, a lane.
 The path pen draws a flight. The first point is your hand. A thing upon a path does not fall and is not hurried: it takes its whole life about it, so if you want it quick, do not Bind it.`,
+`*Of what is left over.* I was sixty before I noticed this, and it had been on every page I ever marked.
+Hang on the rim a ring with *no sigil in it*. For years I put a red line through these. It says how, and never says of what. But there is always a what: there is whatever the last ring left. All of it, if its time ran out. Two-fifths, if it landed, for the ground has had the rest. A quarter, if it burst. Less a tenth at the door, as ever. So a stone may roll, and then stand up as a wall, and it is one stone, and you have paid for one stone.`,
+`*Of asking.* Put a *when* on a hanging ring, and it does not ask about you. It asks about the thing it hangs from. Has that struck somebody? Is anybody near it? Has it been hit? Is it nearly spent? Has it begun to fall?
+And a ring drawn altogether *inside* another, touching nothing, is shut in it like a stone in a plum. It has to be carried. It comes out when the plum is opened, and does not mind who by. I have asked the kitchen to stop putting this to the test.`,
 `*Of coming in late.* For some years I believed that a circle had one moment, and that all its sigils were in it together. Turn says otherwise. Set it close beside a sigil, and that one is late. The magic sets out *without* it, being whatever the others make, and part-way there the last one comes in at the door, out of breath, and it is all a different thing.
 The circle taught here is earth and fire, with Turn beside the fire. It leaves the hand as stone. A little over a quarter of a second later, some five paces off, it is lava. A larger Turn is later.
 What is it *for*? Weather and other people's magic cannot get into a thing that has not finished arriving. A pool of lava held in a thunderstorm is crusted over in four seconds. Bring its fire in late, and it lies as quiet stone for four, and only then begins.`,
@@ -983,6 +990,11 @@ You do not water a field with a circle. *You look after the ditch with it.* When
 And when the grass is on fire you go straight for the *strip in front*.
 *That is five pages, and it comes to under eighty mana, and the water does its own walking.*
 Carried. The student was seen to rub out her slate.`,
+`*Any other business.* The student asked leave to read a letter. It was very short. It said that we had spent two evenings asking how to carry water to a field, and nobody had asked how it generally got there.
+It is lying about in the air. That is what a damp morning *is*. It goes up if you warm it from below, as any washing will tell you. High up, it wants something cold to gather on, and then it comes down by itself.
+She has it in three rings: a fire that stands, then fog, then rime thirty metres over that. Thirty-eight of mana. In any other order it is no use whatever, since the cold has nothing up there to work upon. On a day without a cloud it does nothing, because there is nothing to be had.
+*Gaffer Loam* asked whose water it was. The student said she supposed that it had been going somewhere.
+It was agreed to leave that out of the minutes.`,
 `*Any other business.* The elder Hobb said that his land by the Kiln side was *sour* to water. It always had been. His father used to say that you had to ask it twice. The student got quite excited and said that there was a man with a thermometer who would pay to be told that.
 Gaffer Loam said that he would tell him for nothing. *Every field leans.* You find out which way it wants to go, and plant that. Barley where it is warm. Cress where it is wet. In the field where nothing will come, you put a bench. He said that he would have thought they knew it, up at the lake.
 *The student* asked if she might stop on until the harvest. It was put to the vote.

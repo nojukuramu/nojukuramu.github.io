@@ -14,6 +14,11 @@ const wavy = []; for (let i = 0; i <= 18; i++) wavy.push([Math.sin(i / 18 * Math
 const prowl = wavy.map(([x, y]) => [x * 0.22, y]);
 const dagger = [[0, -1], [0.22, 0.2], [0.55, 0.3], [0.18, 0.42], [0.14, 1], [-0.14, 1], [-0.18, 0.42], [-0.55, 0.3], [-0.22, 0.2]];
 
+/* What a pen can go round: a wall with an arch in it, and a pen for sheep, left open towards whoever drew it. */
+const archway = [[-1, 1], [-1, -0.9], [-0.7, -1], [0.7, -1], [1, -0.9], [1, 1], [0.36, 1], [0.36, -0.1], [0.2, -0.4], [0, -0.5], [-0.2, -0.4], [-0.36, -0.1], [-0.36, 1], [-1, 1]];
+const pen = []; for (let i = 0; i <= 20; i++) { const a = (200 + i * 16) * Math.PI / 180; pen.push([Math.sin(a), -Math.cos(a)]); }
+/* A ring drawn wholly inside another is shut in it. */
+function within(page, x, y, r, sig, signs) { page.marks.push({ k: "ring", x, y, r, q: 1 }, { k: "sig", id: sig, x, y, s: r * 0.3 }); for (const [id, deg, s] of signs) { const a = deg * Math.PI / 180; page.marks.push({ k: "sign", id, x: x + Math.sin(a) * r * 0.76, y: y - Math.cos(a) * r * 0.76, s: r * 0.17 * s }); } return page; }
 /* Loose ink: marks where no ring can hear them. */
 function badly(page, l) { for (const [id, x, y] of l) page.marks.push({ k: "sign", id, x, y, s: 0.09 }); return page; }
 
@@ -91,6 +96,14 @@ export const PRIMER = {
   millwheel: { tier: 2, page: write("Runaway Millstone", { r: 0.56, sig: "e", signs: [["throw", 0, 1.9], ["wheel", 180, 1.1], ...mirror("draw", 90, 0.4)] }), lore: "It was going downhill when they last saw it, and they had stopped laughing." },
   teeth:     { tier: 2, page: write("Winter's Teeth", { r: 0.55, sig: [["w", 1.2], ["f", 0.75]], signs: [["fangs", 180, 1.2], ["invert", 270, 0.8, 0.5], ["throw", 0, 0.8]] }), lore: "The ground has a mouth. It is not often opened." },
   pursing:   { tier: 2, page: write("Purse String", { r: 0.56, sig: [["d", 1], ["a", 0.5]], signs: [["afar", 0, 1], ["noose", 180, 1.2], ["burst", 180, 0.8, 0.45], ...mirror("draw", 90, 0.4)] }), lore: "Everybody into the middle, please." },
+  // one thing after another: nothing in these is large, and none of them is called what it does until it has done it
+  acre:      { tier: 3, page: write("Rain, in Three Parts", { x: -0.38, y: 0.4, r: 0.5, sig: "f", signs: [["afar", 0, 1], ["pillar", 180, 1.2], ...mirror("bind", 90, 0.6)], kids: [[0, { at: [-0.3, -0.42], r: 0.36, sig: "wa", signs: [["mist", 180, 1.2], ["bind", 0, 1.2]], kids: [[90, { at: [0.31, -0.5], r: 0.28, sig: "f", signs: [["mist", 180, 1.2], ["above", 0, 2], ["invert", 90, 1, 0.55]] }]] }]] }), lore: "Warm it, wet it, and frighten it. Then stand well back and be patient." },
+  longway:   { tier: 4, page: write("The Long Way Round", { x: -0.44, y: 0.42, r: 0.48, sig: "f", signs: [["afar", 0, 1], ["pillar", 180, 1.2], ...mirror("bind", 90, 0.6)], kids: [[0, { at: [-0.44, -0.4], r: 0.36, sig: "wa", signs: [["mist", 180, 1.2], ["bind", 0, 1.2]], kids: [[90, { at: [0.17, -0.52], r: 0.28, sig: "f", signs: [["mist", 180, 1.2], ["above", 0, 2], ["invert", 90, 1, 0.55]], kids: [[150, { at: [0.52, 0.02], r: 0.38, sig: "fa", signs: [["mist", 180, 1.2], ["above", 0, 1.8], ["hold", 270, 1], ["bind", 90, 0.8]] }]] }]] }]] }), lore: "You can make lightning. Or you can make a sky that has to." },
+  washday:   { tier: 2, page: write("Washing Day", { y: -0.12, r: 0.58, sig: "w", signs: [["afar", 0, 1], ["mist", 180, 1.2], ["above", 90, 2], ["invert", 300, 1, 0.5]], kids: [[180, { r: 0.3, sig: "f", signs: [["mist", 180, 1.2], ["bind", 90, 1.2]] }]] }), lore: "The council of Galespire has never found out who. Everybody's sheets were dry." },
+  gatecomes: { tier: 2, page: write("The Gate Comes to You", { y: -0.12, r: 0.58, sig: "e", signs: [["throw", 0, 1.8], ["wheel", 270, 1]], kids: [[180, { r: 0.27, sig: [], signs: [["wall", 180, 1.2], ["touch", 90, 1], ["bind", 270, 1]] }]] }), lore: "It rolls up to them, and stops, and stands. That is all it has to say." },
+  stonefruit:{ tier: 2, page: within(write("Stone Fruit", { r: 0.62, sig: [["e", 1]], signs: [["throw", 0, 2], ["draw", 180, 0.6]] }), 0.31, 0.06, 0.2, "f", [["burst", 180, 1.3]]), lore: "Mind the pip." },
+  archway:   { tier: 2, page: write("A Door, With Wall", { r: 0.62, sig: [["e", 1.1]], signs: [["wall", 180, 1], ...mirror("bind", 120, 0.6)], fig: archway }), lore: "Anybody can shut people out. It takes a mason to let some of them in." },
+  sheepfold: { tier: 1, page: write("The Sheepfold", { r: 0.62, sig: [["e", 1.1]], signs: [["pillar", 180, 1], ...mirror("bind", 120, 0.6)], fig: pen }), lore: "The gap is for the sheep. If you have wolves, stand in it." },
   // drawn badly, and kept anyway. `bad`: nobody ought to be surprised
   nearly:    { tier: 1, bad: 1, page: write("Fireball, Nearly", { r: 0.62, q: 0.16, sig: [["f", 1.3]], signs: [["throw", 0, 1.2], ["burst", 180, 1.4]] }), lore: "He got it right eleven times out of twenty, and is remembered for the others." },
   homework:  { tier: 1, bad: 1, page: badly(write("Homework", { r: 0.6, q: 0.32, sig: "fa", signs: [["afar", 0, 1], ["above", 180, 1.3], ["lance", 90, 1.3], ["draw", 70, 1.1]] }), [["hold", -0.95, -0.9], ["pulse", 0.9, 0.95]]), lore: "Marked, in red: see me. Under it, in another hand: he can't." },

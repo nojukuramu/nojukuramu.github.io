@@ -73,6 +73,14 @@ async function moves(a, b) {
   });
   check("one thing cut short by any other, " + r.n + " ways, and no limb jumps", Math.max(r.most, r.wet) < 0.8 && !r.bad, r.most.toFixed(3) + " rad, " + r.at + ", " + r.bad + " not numbers"); console.log("       the most a limb turned in a frame: " + r.most.toFixed(3) + " rad (" + r.at + ")" + ", going into water " + r.wet.toFixed(3) + (r.worst ? "; the worst of them: " + r.worst : "")); check("news heard twice, late or out of order changes nothing", r.twice && r.late && r.over && r.next, JSON.stringify(r)); check("with nothing heard they slow down and stand", r.still < 0.2, r.still); check("and nonsense is not believed", r.sane);
 }
+/** A chain said by one is the same chain to the other, joints and all; the sky is one sky; and lightning is heard of by both before it comes. */
+async function chains(a, b) {
+  const get = (q) => q.evaluate(async () => { window.PAR = await import("./js/magic/parcels.js"); window.AIR = await import("./js/magic/aloft.js"); window.CO = await import("./js/magic/compile.js"); window.BUS = await import("./js/state.js"); window.PRIM = (await import("./js/magic/primer.js")).PRIMER; window.LEAD = 0; BUS.on("leader", () => { window.LEAD++; }); window.SAY = (k) => { const m = BUS.S.me, c = CO.compile(PRIM[k].page), x = { by: m, x: m.x, y: m.y + 1.3, z: m.z - 0.5, dx: 0, dy: 0.05, dz: -1, tx: m.x, ty: m.y, tz: m.z - 14, out: 1, in: 1, slot: "air" }; PAR.run(c.root, x); BUS.emit("cast", { c, page: PRIM[k].page }, x); }; }); await get(a); await get(b);
+  await a.evaluate(() => { window.HEARD = {}; BUS.on("born", (p) => { if (p.by && p.by.remote) HEARD[p.form + (p.N.fig ? "+" : "")] = JSON.stringify(p.N.kids.map((k) => [k.carry, k.within, k.when, k.share > 0, k.kids.length])); }); });
+  await b.evaluate(() => { SAY("gatecomes"); SAY("stonefruit"); SAY("sheepfold"); SAY("acre"); }); const ok = await until(a, () => HEARD.wheel && HEARD.orb && HEARD["pillar+"] && HEARD.pillar, null, 12000), h = await a.evaluate(() => HEARD); check("a friend's chain comes across with its joints", ok && h.wheel === '[[true,false,"touch",true,0]]' && h.orb === '[[false,true,null,false,0]]' && h.pillar === '[[false,false,null,false,1]]', JSON.stringify(h));
+  await a.evaluate(() => { PAR.clear(); AIR.sky.s.high = 1.6; AIR.sky.s.tilt = 7; }); check("the host's sky is the guest's", await until(b, () => AIR.sky.s.high > 1.1 && AIR.sky.s.tilt > 3, null, 8000), await b.evaluate(() => JSON.stringify(AIR.sky.s)));
+  await b.evaluate(() => { window.LEAD = 0; }); await a.evaluate(() => { const m = BUS.S.me; AIR.foretell(m.x + 40, m.z + 40); }); check("and lightning is foretold to both", await until(b, () => window.LEAD > 0, null, 8000)); await a.evaluate(() => AIR.clear());
+}
 /** The host does the killing; what is checked is that the friend sees the same thing and is paid for it. */
 async function wilds(a, b) {
   const both = (f, x) => Promise.all([a.evaluate(f, x), b.evaluate(f, x)]), end = () => a.evaluate(() => { const S = TMB.S; for (const q of S.foes.slice()) if (!q.dead) { q.soak = (v) => v; q.asleep = q.immortal = false; q.hurt(1e9, "blow", S.me, { tick: true }); } });
@@ -99,7 +107,7 @@ async function wilds(a, b) {
     check("the code finds them", await B.page.evaluate((c) => window.TMB_DEBUG.net.join(c).then(() => true, (e) => e.message), code) === true);
     check("each sees the other, by name", (await until(A.page, () => [...window.TMB_DEBUG.S.friends.values()].some((f) => f.name === "Bo"))) && (await until(B.page, () => [...window.TMB_DEBUG.S.friends.values()].some((f) => f.name === "Ada"))));
     if (process.argv.includes("--wilds")) await wilds(A.page, B.page); else {
-    await moves(A.page, B.page);
+    await moves(A.page, B.page); await chains(A.page, B.page);
     await A.page.evaluate(() => { const D = window.TMB_DEBUG, m = D.S.me; D.S.noWild = true; D.w = D.foes.spawn("wolf", m.x + 5, m.z + 5, 1); D.w.hurt(1, "blow", null); });
     check("a creature of the host's appears for the guest", await until(B.page, () => window.TMB_DEBUG.S.foes.some((f) => f.nid && f.foe === "wolf")));
     await B.page.evaluate(() => { const D = window.TMB_DEBUG, f = D.S.foes.find((q) => q.nid); f.hurt(8, "blow", D.S.me, {}); });
