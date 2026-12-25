@@ -60,6 +60,18 @@ export function refineRing(ring, stroke) {
   const has = R.map((v, i) => (C[i] ? v / C[i] : null)); let lost = 0, dev = 0; for (const v of has) if (v == null) lost++; else dev += Math.abs(v - 1); dev /= Math.max(1, N - lost); const out = has.map((_, i) => { let v = 0, n = 0; for (let j = -4; j <= 4; j++) { const q = has[(i + j + N) % N], w = 5 - Math.abs(j); if (q != null) { v += (q - 1) * w; n += w; } } return n ? v / n : 0; }), ink = []; for (let i = 0; i <= N; i++) { const a = (i % N) / N * TAU, d = 1 + clamp(out[i % N], -0.2, 0.2) * 0.5; ink.push([r3(Math.cos(a) * d), r3(Math.sin(a) * d)]); }
   return { k: "ring", x: ring.x, y: ring.y, r: clamp(ring.r, 0.05, 1.1), q: r3(clamp(1.02 - Math.max(0, dev - 0.012) * 5.5 - Math.max(0, lost / N - 0.1) * 0.5, 0.15, 0.97)), ink, w: 2 };
 }
+/**
+ * A page as somebody of such a hand would have drawn it: `true_` 0..1, and always the same for the same seed. Every mark leans and wanders by as
+ * much as refine() would have marked it down for. For the pages other people wrote (scribes.js), who had good days and bad ones too.
+ */
+export function inHandOf(page, true_, seed) {
+  let z = seed % 2147483646 + 1; const r = () => (z = z * 16807 % 2147483647) / 2147483647, g = () => r() + r() + r() - 1.5, day = (1 - true_) * 0.35, aim = () => clamp(true_ + g() * day, 0.08, 1);
+  return Object.assign({}, page, { marks: page.marks.map((m) => {
+    if (m.pts) return m; const ring = m.k === "ring", q = ring && m.q < 0.9 ? m.q : aim(), e = q > 0.995 ? 0 : (1 - q) * 0.2, f = r() * TAU, h = r() * TAU, u = 2 + Math.floor(r() * 2);
+    if (ring) { const ink = []; for (let i = 0; i <= 64; i++) { const a = (i % 64) / 64 * TAU, d = 1 + e * (0.7 * Math.sin(a * u + f) + 0.4 * Math.sin(a * 5 + h)); ink.push([r3(Math.cos(a) * d), r3(Math.sin(a) * d)]); } return Object.assign({}, m, { q: r3(q), ink, w: 2 }); }
+    const a = g() * e * 1.4, c = Math.cos(a), s = Math.sin(a), sx = 1 + g() * e, sy = 1 + g() * e; let n = 0; const ink = defOf(m.k, m.id).strokes.map((l) => { const ox = g() * e * 0.8, oy = g() * e * 0.8; return joints(l).map(([x, y]) => { n++; const X = x * sx + ox + Math.sin(n * 0.55 + f) * e * 0.75, Y = y * sy + oy + Math.cos(n * 0.47 + h) * e * 0.75; return [r3(X * c - Y * s), r3(X * s + Y * c)]; }); }); return Object.assign({}, m, { q: r3(q), ink, w: 2 });
+  }) });
+}
 /** A page drawn before that was put right: its marks are read again out of their own lines. */
 export function renew(page) { if (page && page.marks) page.marks = page.marks.map((m) => { if (!m.ink || m.w === 2) return m; const n = m.k === "ring" ? refineRing(m, roundOf(m)) : refine(m.k, m.id, laid(m)); n.q = Math.max(n.q, m.q || 0); return n; }); return page; }
 /** In a word. */

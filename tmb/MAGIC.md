@@ -123,7 +123,8 @@ A circle is a function. It is read **from the centre outwards**, like everything
   throws side by side add; two throws face to face cancel, and what they threw hangs in the air.
 - **The hand.** Everything on a page is drawn, and stays as it was drawn. A line is tidied: its shake goes, its corners are found, and half
   its lean. What is left over is waste, and past a point it is danger (section 16). A compass and a ruler hold a pen truer than a hand can. A page drawn true all
-  through wakes an eighth sooner: nothing in it has to be guessed at.
+  through does **all** of what it says, and wakes an eighth sooner. A good hand loses hardly anything; a middling one a fifth; a poor one half;
+  and below a certain point it is not a sentence any more, and breaks.
 - **Balance.** Signs have weight. A page heavy on one side throws to that side and spills.
 - **Joined circles.** A smaller ring touching the rim of another is *then what*. It runs where the
   first one ends, and it is a whole sentence of its own, with its own rings touching it.
@@ -337,6 +338,9 @@ redrawn for as long as you like.
   each level you are short, and slower.
 - A groove fills before anything comes out of the end of it, and the deeper it is worn the more that takes: from a twentieth more at C to
   over a quarter at S, whoever you are. A copy in fresh ink has no groove, and pays only its bill.
+- Not everybody who wrote a page could draw. A professor, a mason or a glazier draws true, a miller does not, and what has been copied out by grandmothers
+  for four hundred years is as good as the last grandmother. A sealed page does as much as its lines do, whoever holds it: a fair copy in your own
+  hand may well be better. Orsolay's are perfect, or as near as makes no matter.
 - A script is cast from the hand that holds it. One with a *when* on it (Hurt, Brink, Strike) is listening for as long as it is held.
 - One that was made to lie on steel goes into the steel, if there is any in the other hand.
 - What is sent along a path has left your hand as surely as if it were thrown. It does not touch you, and its head strikes with its whole
@@ -376,6 +380,8 @@ the same stuff, and nobody is holding it.
 
 - **What makes a page dangerous**: a ring that is not round, signs badly made, a page that leans, ink lying outside every ring, two forms asked for at once. A
   fair hand is quite safe; the danger begins where a page is plainly bad, and the grimoire says how many times in a hundred.
+- **It weakens before it goes.** The truer a page the more of itself it is, from all of it down to a tenth. Under a fifth true there is nothing
+  there to read, and it goes wrong every time.
 - **What it is on** can be asked for more than it holds, up to three fifths more, and the more it is asked for the likelier it goes. So can
   you: a script worn by a hand twelve levels steadier than yours begins to slip.
 - **What happens** is by how bad it was. It comes apart, weak and crooked. Or it gets away, in pieces, every way at once. Or it bursts: in your
