@@ -10,7 +10,7 @@ function pluck(rate, f, sec, bright, hold, body) {
   const at = Math.floor(N * 0.18), was = loop.slice(); for (let i = 0; i < N; i++) loop[i] -= was[(i + at) % N] * 0.7; // struck a fifth of the way along, not in the middle
   const loss = Math.pow(0.001, 1 / (f * hold)); let p = 0, b1 = 0, b2 = 0; for (let i = 0; i < n; i++) { const q = (p + 1) % N, v = loop[p]; loop[p] = (v * 0.5 + loop[q] * 0.5) * loss; p = q; b1 += (v - b1) * 0.06; b2 += (b1 - b2) * 0.06; o[i] = v + (b1 - b2) * body; } o.rate = f * (N - 0.5); /* the loop is a whole number long and a note is not: played back at this it is in tune */ return o;
 }
-function sines(rate, sec, parts, env) { const n = Math.floor(rate * sec), o = new Float32Array(n); for (const [f, a, d, w] of parts) { let ph = R() * TAU; for (let i = 0; i < n; i++) { const t = i / rate; ph += TAU * f * (1 + (w || 0) * Math.sin(t * 31) * Math.min(1, t * 1.5)) / rate; o[i] += Math.sin(ph) * a * (d ? Math.exp(-t / d) : 1); } } for (let i = 0; i < n; i++) o[i] *= env(i / rate, sec); return o; }
+function sines(rate, sec, parts, env) { const n = Math.floor(rate * sec), o = new Float32Array(n); for (const [f, a, d, w] of parts) { let ph = 0; /* all from the same moment: where two notes rub, starting them anywhere made the pitch a matter of luck */ for (let i = 0; i < n; i++) { const t = i / rate; ph += TAU * f * (1 + (w || 0) * Math.sin(t * 31) * Math.min(1, t * 1.5)) / rate; o[i] += Math.sin(ph) * a * (d ? Math.exp(-t / d) : 1); } } for (let i = 0; i < n; i++) o[i] *= env(i / rate, sec); return o; }
 const swell = (up, down) => (t, s) => Math.min(1, t / up) * Math.min(1, (s - t) / down);
 /* who: how they are made, given a pitch */
 const MAKE = {
@@ -19,7 +19,7 @@ const MAKE = {
   bowl: (r, f) => sines(r, 4.5, [[f, 0.7, 2.2], [f * 1.004, 0.4, 2.4], [f * 2.71, 0.3, 0.9], [f * 5.13, 0.14, 0.35], [f * 8.2, 0.07, 0.12]], (t) => Math.min(1, t * 160)),
   glass: (r, f) => sines(r, 4.4, [[f, 0.5, 0, 0.0012], [f * 1.003, 0.4, 0], [f * 2.002, 0.16, 0], [f * 3.01, 0.05, 0]], swell(0.55, 1.6)),
   thumb: (r, f) => sines(r, 1.8, [[f, 0.9, 0.5], [f * 2, 0.14, 0.3], [f * 6.27, 0.2, 0.06]], (t) => Math.min(1, t * 300)), // tines over a hollow box
-  moan(r, f) { const o = sines(r, 6, [[f, 0.4, 0, 0.004], [f * 1.011, 0.34, 0, 0.003], [f * 1.498, 0.18, 0], [f * 2.03, 0.12, 0, 0.006], [f * 3.02, 0.06, 0]], swell(2.8, 1.2)); return o; }
+  moan(r, f) { const o = sines(r, 6, [[f * 0.9965, 0.4, 0, 0.004], [f * 1.0035, 0.36, 0, 0.003], /* two that rub, one each side of the note, so that it is the note they rub about */ [f * 1.498, 0.18, 0], [f * 2.03, 0.12, 0, 0.006], [f * 3.02, 0.06, 0]], swell(2.8, 1.2)); return o; }
 };
 /** What each has notes for, how loud, how long to speak, how long to let go (music.js, P), and bend: how far below its note a string starts. */
 export const VOICES = {
