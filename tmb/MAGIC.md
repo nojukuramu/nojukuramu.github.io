@@ -121,6 +121,9 @@ A circle is a function. It is read **from the centre outwards**, like everything
 - **Signs**, between the middle and the rim, say the rest. A sign's **size is how much**, and for a sign
   that has a direction **where it stands is which way**: the top of the page is where you aim. Two
   throws side by side add; two throws face to face cancel, and what they threw hangs in the air.
+- **The hand.** Everything on a page is drawn, and stays as it was drawn. A line is helped a little towards what it was meant for. What is left
+  over is waste, and past a point it is danger (section 16). A compass and a ruler hold a pen truer than a hand can. A page drawn true all
+  through wakes an eighth sooner: nothing in it has to be guessed at.
 - **Balance.** Signs have weight. A page heavy on one side throws to that side and spills.
 - **Joined circles.** A smaller ring touching the rim of another is *then what*. It runs where the
   first one ends, and it is a whole sentence of its own, with its own rings touching it.
@@ -168,7 +171,7 @@ lifts the limit.
 | turning, a strand | a seventh more each |
 | breaking | a quarter more |
 | gathering | *back*: an eighth off for each second waited, down to a half |
-| an untidy ring, a lopsided page | up to a third more |
+| an untidy ring, signs badly made, a lopsided page | up to half as much again |
 | crowded lines | past 30 mana, `x²/(x+30)` more, where `x` is what is over |
 
 **Crowded lines.** All of it goes through the same ink. A little passes without the lines minding. A great deal heats them, and the loss
@@ -371,7 +374,7 @@ beforehand, a circle ready in the hand, and a *deep draught* drunk on the doorst
 A shape that is only nearly right holds only nearly all of what is poured into it (laws 1 and 3). The rest does not vanish. It is out, it is
 the same stuff, and nobody is holding it.
 
-- **What makes a page dangerous**: a ring that is not round, a page that leans, ink lying outside every ring, two forms asked for at once. A
+- **What makes a page dangerous**: a ring that is not round, signs badly made, a page that leans, ink lying outside every ring, two forms asked for at once. A
   fair hand is quite safe; the danger begins where a page is plainly bad, and the grimoire says how many times in a hundred.
 - **What it is on** can be asked for more than it holds, up to three fifths more, and the more it is asked for the likelier it goes. So can
   you: a script worn by a hand twelve levels steadier than yours begins to slip.
