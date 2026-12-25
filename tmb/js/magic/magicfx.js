@@ -5,7 +5,7 @@
  * Particles live on the graphics card: a slot is written once, when a mote is born, with where it starts and how it
  * moves, and the shader does the rest of its life. */
 import * as THREE from "three";
-import { S, on } from "../state.js"; import { scene, camera, Q, lamps, breath } from "../gfx.js"; import { U, AIR, NOISE_GLSL, airUniforms } from "../paint.js"; import { L } from "../surfaces.js"; import { paint } from "../paint.js";
+import { S, on } from "../state.js"; import { scene, camera, Q, lamps, breath, VEIL, HALOS } from "../gfx.js"; import { U, AIR, NOISE_GLSL, airUniforms } from "../paint.js"; import { L } from "../surfaces.js"; import { paint } from "../paint.js";
 import { Geo, rgb, mixc } from "../mesh.js"; import { parcels, pillarHeight } from "./parcels.js"; import { cells } from "./fields.js"; import { substance } from "./substance.js"; import { SIGILS } from "./signs.js"; import { laid, roundOf } from "./hand.js"; import * as tr from "./trails.js"; import { TAU, clamp, smooth } from "../util.js"; import { lampsNear, smokesNear } from "../world/towns.js"; import { height } from "../world/terrain.js";
 
 /* ---------------- motes ---------------- */
@@ -267,10 +267,16 @@ export function update(dt) {
 }
 const spring = (u) => (u >= 1 ? 1 : 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2)); // up fast, a little past, and settles
 const UPV = new THREE.Vector3(0, 1, 0), FLAMES = 70, FIRE = substance({ f: 1 }), LAVA = substance({ f: 1, e: 1 }), STEAM = substance({ f: 0.4, w: 0.6 }); let steady = [], chimneys = [], smokeT = 0;
+/* What glows in thick air (gfx.js, light in the air): many more of them than there are real lamps, since a halo costs next to nothing. */
+const near = []; function halos(gl, night) {
+  near.length = 0; if (Q.shafts && VEIL.lamp > 0.01) { for (const g of gl) near.push([g.k * 0.5 + 0.4, g]); for (const l of steady) { const k = (l.dark ? 1 : night) * (l.k || 1); if (k > 0.2 && (!l.dark || Math.abs(l.y - S.cam.y) < 7)) near.push([k, l]); }
+    for (const e of near) e[2] = e[0] / (9 + (e[1].x - S.cam.x) ** 2 + (e[1].y - S.cam.y) ** 2 + (e[1].z - S.cam.z) ** 2); near.sort((a, b) => b[2] - a[2]); }
+  HALOS.forEach((h, i) => { const e = near[i]; if (!e) { h.at.w = 0; return; } const l = e[1], last = near.length > HALOS.length ? Math.min(1, (e[2] / near[HALOS.length][2] - 1) * 2.5) : 1; /* the last in the queue comes in by degrees and not with a blink */ h.at.set(l.x, l.y, l.z, Math.min(5, e[0]) * last); h.c.set(l.c || 0xffb45e); });
+}
 /* The nearest and brightest get the few real lamps there are: spells first, then the lanterns of whatever town this is. */
 function lights(dt, gl) {
-  for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t -= dt; if (f.t <= 0) flashes.splice(i, 1); else gl.push({ x: f.x, y: f.y, z: f.z, c: f.c, k: f.k * f.t * 4 }); } if (!lamps.length) return;
-  const night = U.night.value; steady.length = 0; lampsNear(S.cam.x, S.cam.z, 34, steady); for (const l of steady) { const k = 2.4 * (l.dark ? 1 : night) * (l.k || 1); if (k > 0.2 && (l.dark ? Math.abs(l.y - S.cam.y) < 7 : night > 0.2)) gl.push({ x: l.x, y: l.y, z: l.z, c: l.c || 0xffb45e, k, steady: 1 }); } /* dark: under a hill, where it is always night */
+  for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t -= dt; if (f.t <= 0) flashes.splice(i, 1); else gl.push({ x: f.x, y: f.y, z: f.z, c: f.c, k: f.k * f.t * 4 }); } if (!lamps.length && !Q.shafts) return;
+  const night = U.dark.value; steady.length = 0; lampsNear(S.cam.x, S.cam.z, Q.shafts ? 75 : 34, steady); halos(gl, night); if (!lamps.length) return; for (const l of steady) { if (Math.abs(l.x - S.cam.x) > 34 || Math.abs(l.z - S.cam.z) > 34) continue; const k = 2.4 * (l.dark ? 1 : night) * (l.k || 1); if (k > 0.2 && (l.dark ? Math.abs(l.y - S.cam.y) < 7 : night > 0.2)) gl.push({ x: l.x, y: l.y, z: l.z, c: l.c || 0xffb45e, k, steady: 1 }); } /* dark: under a hill, where it is always night */
   for (const g of gl) g.d = g.k / (4 + (g.x - S.cam.x) ** 2 + (g.y - S.cam.y) ** 2 + (g.z - S.cam.z) ** 2); gl.sort((a, b) => b.d - a.d);
   for (let i = 0; i < lamps.length; i++) { const l = lamps[i], g = gl[i]; if (!g) { l.intensity *= Math.exp(-dt * 9); continue; } l.position.set(g.x, g.y, g.z); l.color.set(g.c); l.intensity = Math.min(26, g.k * 5) * (g.steady ? 1 : 0.85 + R() * 0.3); l.distance = 9 + Math.min(16, g.k * 1.4); } void camera; void mixc; void L;
 }

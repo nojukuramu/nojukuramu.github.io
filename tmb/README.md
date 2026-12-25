@@ -89,10 +89,26 @@ browsers and steps aside; after that only your name, look, position and magic pa
 
 Models are code or sculpture; there is nothing drawn in a modelling program. Weapons ([`js/arms.js`](js/arms.js)), armour
 ([`js/people.js`](js/people.js)), buildings and props are written; beasts are cut out of a solid by `tools/bake-beasts.py` and
-`tools/bake-fauna.py`. All of them are dressed from one array of surfaces ([`js/surfaces.js`](js/surfaces.js)): scans of the land, and nine that
+`tools/bake-fauna.py`. All of them are dressed from one array of surfaces ([`js/surfaces.js`](js/surfaces.js)): the land and its buildings, and nine that
 were drawn for the game by `tools/bake-crafted.py`. Every inn, smith, shop, inscriber, healer, guild, coach, waystone, station and library has one picture and one colour ([`js/facilities.js`](js/facilities.js)), and
 the maps, the compass, the lamps at the doors, the posts in the squares and the seals over the roofs ([`js/world/seals.js`](js/world/seals.js)) all take it from there. What is written on a sword, a cloak, a waystone or a golem is always the grimoire's own
 signs ([`js/marks.js`](js/marks.js)), so whoever has learned to draw a circle can read them.
+
+## How it looks
+
+An anime background with drawn people in front of it, and never loud. The colours go through three hands: the film (`FILM` in [`js/paint.js`](js/paint.js)), the hour's and the land's
+grade ([`js/world/sky.js`](js/world/sky.js)), and the look over both (`LOOK`): shade tinted and not merely darkened, leaf green drawn from lime to sage, the loudest colours hushed and skin let be.
+Settings, Graphics, Colour grade has them: Fantasy is what everybody gets, Faded legend is quieter still, Vivid is for those who want it.
+Far things lose their own colour to the air before they are hidden by it, and a softening glass lies over the bright parts, as it has over anime since there was film.
+
+- **Surfaces** are painted, not photographed: stone, streets, walls, roofs, ground and bark by `tools/bake-painted.py`, leaves by `tools/bake-leaves.py`, steel and cloth by `tools/bake-crafted.py`. Each has its colour, relief, roughness, occlusion and whether it is metal, and is lit as a material (GGX), so rain makes a street shine.
+- **Grass** grows in tufts, with a finer layer under it close by, a sheen the wind drives, and the sun through its tips; each land has a flower of its own ([`js/world/flora.js`](js/world/flora.js)).
+- **Weather**, fourteen kinds at any hour, some likelier in one land than another: `KINDS` and `ODDS` in [`js/world/sky.js`](js/world/sky.js). Snow settles. Lamps and windows go by how dark it is and not by the clock.
+- **Light in the air**: beams from the sun or the moon wherever something stands in their way, seen in fog, haze, woods and low sun, and a glow round lamps and spells ([`js/gfx.js`](js/gfx.js)).
+- **Music**: one player in each land who is heard nowhere else ([`js/voices.js`](js/voices.js)), and other hands for the tune by night.
+
+What was looked at: notes on miHoYo's talk about Genshin Impact's console pipeline ("fresh, bright, clean and anime-like"), Kuro Games on Wuthering Waves (grading strong enough to read as a filter,
+and care for gradients), Ghost of Tsushima's clumped grass and few plants to a place, how Genshin gives a region its own instruments and Breath of the Wild its silences, and 80.lv on painting stone.
 
 ## Checks
 
@@ -115,4 +131,4 @@ The picture can be drawn small and enlarged with FidelityFX Super Resolution 1 o
 
 `window.TMB_VERSION` in `index.html` and `CACHE` in `sw.js` carry one number; raising both publishes an update.
 
-Scans and fonts: [`assets/textures/CREDITS.md`](assets/textures/CREDITS.md). Sounds: [`assets/sounds/CREDITS.md`](assets/sounds/CREDITS.md).
+Textures and fonts: [`assets/textures/CREDITS.md`](assets/textures/CREDITS.md). Sounds: [`assets/sounds/CREDITS.md`](assets/sounds/CREDITS.md).

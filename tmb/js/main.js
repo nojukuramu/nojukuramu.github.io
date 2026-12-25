@@ -14,14 +14,14 @@ const progress = (t, k) => { const l = $("loadLine"), b = $("loadBar"); if (l &&
 export const world = makeWorld(terrain.height); world.fuel = terrain.fuel;
 /* How warm the air is, for magic that is out in it: colder up a mountain (the snow lies from about 130 m), by night and in the rain; the Scar never cooled. */
 world.leans = (mix) => ley.price(mix) < 0.92;
-world.clime = (x, z) => { const h = terrain.height(x, z), c = S.clock; return 18 - Math.min(34, Math.max(0, h - 88) * 0.45) - (c < 6 || c > 20 ? 5 : 0) - 3 * S.weather.rain + 14 * (S.mood.scar || 0); };
+world.clime = (x, z) => { const h = terrain.height(x, z), c = S.clock; return 18 - Math.min(34, Math.max(0, h - 88) * 0.45) - (c < 6 || c > 20 ? 5 : 0) - 3 * S.weather.rain - 9 * (S.weather.snow || 0) + 14 * (S.mood.scar || 0); };
 const clock = makeClock(TICK, 8), TR = newTrace(); let last = 0, frameAt = 0, saveT = 20, half = 0, fxs = { hurt: 0, warp: 0, veil: [0, 0, 0, 0] };
 
 /* ---------------------------------------------------------------
    Opening
    --------------------------------------------------------------- */
 async function start() {
-  loadSettings(); progress("Waking the forge", 0.05); gfx.init($("gl")); TEXU.relief.value = gfx.Q.relief; orient.init();
+  loadSettings(); progress("Waking the forge", 0.05); gfx.init($("gl")); TEXU.relief.value = gfx.Q.relief; TEXU.pbr.value = gfx.Q.pbr; orient.init();
   progress("Unrolling the scans", 0.15); const tex = loadSurfaces(gfx.Q.tex, true); const acted = Promise.all([moves.load(), import("./body.js").then((m) => m.ready && m.ready()).catch(() => { /* the drawn body stands in */ })]);
   terrain.init(); flora.setWorld(world); flora.init(); sky.init(); towns.init(world); par.setWorld(world); cam.init(world); mood.init(world); void wilds.init(world); foes.setWorld(world); fx.init(); audio.init(); input.init(); touchUi.init(); hud.init(); forge.init(); net.init(); menus.init({ newGame, load, quit, travel: (p, c, how) => travel(p, 0, how), checkUpdate: () => upd.checkNow(), net: Object.assign({}, net, { join: (c) => net.join(c).then(() => { if (S.ui) menus.close(); }, (e) => { joinErr = String(e && e.message || e); emit("say", joinErr); }), state: () => { const q = net.status(); return { role: q.role, code: q.code, status: q.state || joinErr, peers: q.friends || [], error: "" }; } }) });
   await tex; await acted; progress("Raising the hills", 0.5); titleAt(); await settle(); progress("", 1); $("loading").classList.add("gone"); setTimeout(() => $("loading").remove(), 900); requestAnimationFrame(frame); menus.open("title"); const j = new URLSearchParams(location.search).get("join"); if (j) menus.open("coop", j);
@@ -96,7 +96,7 @@ on("realm", (r) => { const h = H.hero; if (!h || !REALMS[r] || !REALMS[r].toll |
 /* The figure you are making, stood in front of the title. */
 let model = null, joinErr = ""; on("previewLook", (L) => { if (model) { model.dispose(); model = null; } if (!L) return; model = makeFigure(L, H.outfit(I.starter())); model.grip("R", weaponMesh("sword", 0, I.lookOf(I.make("sword", 0, 0)))); gfx.scene.add(model.root); });
 function standModel(dt) { if (!model) return; const c = gfx.camera, d = new THREE.Vector3(-0.82, -0.98, -2.9).applyQuaternion(c.quaternion).add(c.position); model.root.position.copy(d); model.root.rotation.y = c.rotation.y + Math.PI + 0.25 + Math.sin(S.time * 0.4) * 0.25; pose(model, { speed: 0, ground: true, hold: "sword", happy: Math.sin(S.time * 0.5) > 0.7, wind: 0.6 }, dt); }
-on("turned", () => gfx.size(true)); on("quality", () => { TEXU.relief.value = gfx.Q.relief; const s = TEXU.surf.value && TEXU.surf.value.image.width; if (s && s > 1 && s !== gfx.Q.tex) loadSurfaces(gfx.Q.tex, true); });
+on("turned", () => gfx.size(true)); on("quality", () => { TEXU.relief.value = gfx.Q.relief; TEXU.pbr.value = gfx.Q.pbr; const s = TEXU.surf.value && TEXU.surf.value.image.width; if (s && s > 1 && s !== gfx.Q.tex) loadSurfaces(gfx.Q.tex, true); });
 addEventListener("pagehide", () => H.keep()); document.addEventListener("visibilitychange", () => { if (document.hidden) H.keep(); });
 window.TMB = { SV: save, PR: PRIMER, S, H, gfx, terrain, towns, story, foes, folk, par, quests, menus, forge, net, step, travel, newGame, load, I, sky, input, fx };
 /* for tools/mp-e2e.js: into the world with no telling and no lessons */
