@@ -1,8 +1,8 @@
 # The Magic Blades
 
 A third-person fantasy sandbox where magic is something you write. A ring closes the sentence, a sigil says what, the signs
-round it say how; an interpreter reads the drawing and hands plain physics to the world. There is no list of spells in the
-code. There is a continent, twelve kilometres across, and a story lying on every part of it.
+round it say how; an interpreter reads the drawing and hands plain physics to the world. It has no list of spells, only
+drawings, yours and other people's. There is a continent, twelve kilometres across, and a story lying on every part of it.
 
 Plain JavaScript and three.js: no build step, no accounts, playable offline once installed, on a computer or a phone.
 
@@ -13,7 +13,8 @@ questions they all answer, six elements as physical facts, seven laws, and the c
 `tools/validate.js` draws every page in [`js/magic/primer.js`](js/magic/primer.js) and checks the world does what the
 document says.
 
-- **Draw** freehand in the grimoire, or stamp. Or press T and draw on the air.
+- **Draw** freehand in the grimoire, or stamp, on a blank canvas: bought, found or stretched yourself, and the better it is the more it holds. Or press T and draw on the air, which keeps nothing.
+- **Magic Scripts**, sixty of them, ranked E to S, each with an author and a story ([`js/scripts.js`](js/scripts.js)): other people's circles, found in chests, behind sealed things, in hoards and in the backs of books, or given ([`js/finds.js`](js/finds.js)). They are items. Their lines are locked in the cloth, and the stronger one is the more its ink has faded. The physics of that is [MAGIC.md, section 14](MAGIC.md). The six dragons come with the six Blades.
 - **Outside or inside.** The same fire thrown is a fireball; shut in your arms it is strength; shut in a sword it is a sword
   that burns. *Release* and *Absorb* turn one into the other.
 - **Mixtures are computed.** Fire and earth past 480° melt. Water and inverted fire freeze. Fire and air in balance are lightning.
@@ -26,6 +27,8 @@ document says.
 - Inscribe circles on weapons, armour and skin, and have them run on a strike, a swing, a wound, or your last breath.
 
 ## You
+
+Two hands and a belt. The six slots along the bottom hold things, not spells; the one that is chosen is in your main hand, and anything can be in the off hand. Each hand has its own trigger, which does what the thing in it does: a sword strikes, a script is cast, a shield parries, a hook is thrown. Drag things about in the bag, or point at one and press a number. Pick anything to read what it is, what it does and where it came from ([`js/tales.js`](js/tales.js)); work in the journal and on the board opens the same way ([`js/briefs.js`](js/briefs.js)).
 
 No classes. Six tempers on a wheel ([`js/items.js`](js/items.js)): neighbours work together, opposites do not, and gear leans
 you further the more you upgrade it. Dying drops what you wear and carry where you fell.

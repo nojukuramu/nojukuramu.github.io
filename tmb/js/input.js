@@ -4,9 +4,12 @@
  * notch is a press one tick long with a tick off after it, a crouch is cut when you ask to run, and auto-run holds until
  * a move key. Reduced: one latch (auto sprint) in place of hold/toggle/mixed for four actions. Upgraded: things that are
  * pressed rather than held go out on the bus as "action", so the menus, a phone and a gamepad all say the same words. */
-import { S, emit, on } from "./state.js"; import { save } from "./save.js"; import { ACTIONS } from "./controls.js"; import { B } from "./movement.js"; import { hero } from "./hero.js"; import { hand } from "./device.js"; import { clamp } from "./util.js";
+import { S, emit, on } from "./state.js"; import { save } from "./save.js"; import { ACTIONS } from "./controls.js"; import { B } from "./movement.js"; import { hero, verb, useHand } from "./hero.js"; import { hand } from "./device.js"; import { clamp } from "./util.js";
 
-const HELD = new Set(["forward", "back", "left", "right", "jump", "crouch", "sprint", "autorun", "fire", "aim", "hook", "dash", "parry"]);
+const HELD = new Set(["forward", "back", "left", "right", "jump", "crouch", "sprint", "autorun", "fire", "aim", "hook", "dash", "parry", "cast"]);
+/* The two triggers, and whose hand each is in. What one does is whatever that hand is holding (hero.js verb()): three of those are held down and
+ * so are part of the command; the rest are done with once, when it is pressed. */
+const HAND = { fire: "main", cast: "off" }, LASTS = new Set(["fire", "hook", "parry"]), spent = new Set(), once = (a) => { spent.delete(a); if (HAND[a] && !LASTS.has(verb(HAND[a]))) { spent.add(a); /* done with until it is let go, whatever is in the hand by then */ useHand(HAND[a]); return true; } return false; };
 const down = new Set(), edges = new Set(), pad = { held: new Set(), fwd: 0, side: 0, was: [] };
 let capture = null, wheelQ = [], wheelNow = null, wheelGap = false, autoRun = false, cut = false, lastRun = false, lastSlide = false, dropped = false;
 export const touchState = { fwd: 0, side: 0, held: new Set(), run: false, autorun: false };
@@ -21,7 +24,7 @@ export function unlock() { quiet = true; if (locked()) document.exitPointerLock(
 export const playing = () => S.mode === "play" && !S.ui && !S.paused;
 export const autoRunning = () => autoRun; export function setAutoRun(v) { autoRun = !!v; }
 
-function begin(a) { if (playing()) emit("pressed", a); if (!playing()) { if (S.ui && ["bag", "book", "map", "journal"].includes(a)) emit("action", a); return; } if (HELD.has(a)) edges.add(a); else emit("action", a); }
+function begin(a) { if (playing()) emit("pressed", a); if (!playing()) { if (S.ui && ["bag", "book", "map", "journal"].includes(a)) emit("action", a); return; } if (once(a)) return; if (HELD.has(a)) edges.add(a); else emit("action", a); }
 function press(code) { if (down.has(code)) return; down.add(code); for (const a of actionsFor(code)) begin(a); }
 function release(code) { down.delete(code); }
 export function touchPress(id) { if (id === "menu") return emit("action", "menu"); if (HELD.has(id)) touchState.held.add(id); begin(id); }
@@ -38,7 +41,7 @@ export function buildCmd() {
   // asking to run stands you up; a crouch pressed at a run is a slide and stays one
   const run = moving && (held("sprint") || touchState.run || autoRun || save.settings.autoSprint), sliding = !!(S.me && S.me.sliding); if (!held("crouch")) cut = false; if (edges.has("crouch")) cut = false; else if (run && (edges.has("sprint") || !lastRun || (lastSlide && !sliding))) cut = true; lastRun = run; lastSlide = sliding;
   const bow = !!hero && hero.eq.weapon && hero.eq.weapon.k === "bow", aim = held("aim"); S.aiming = aim && !!bow; let b = 0;
-  if (held("jump")) b |= B.JUMP; if (held("crouch") && !cut) b |= B.CROUCH; if (run || held("sprint")) b |= B.SPRINT; if (held("fire")) b |= B.FIRE; if (aim && !bow) b |= B.LUNGE; if (held("hook")) b |= B.HOOK; if (held("dash")) b |= B.DASH; if (held("parry") || aim && bow && edges.has("aim")) b |= B.PARRY;
+  for (const a of spent) if (!held(a)) spent.delete(a); const does = [held("fire") && !spent.has("fire") ? verb("main") : "", held("cast") && !spent.has("cast") ? verb("off") : ""]; if (held("jump")) b |= B.JUMP; if (held("crouch") && !cut) b |= B.CROUCH; if (run || held("sprint")) b |= B.SPRINT; if (does.includes("fire")) b |= B.FIRE; if (aim && !bow) b |= B.LUNGE; if (held("hook") || does.includes("hook")) b |= B.HOOK; if (held("dash")) b |= B.DASH; if (held("parry") || does.includes("parry") || aim && bow && edges.has("aim")) b |= B.PARRY;
   edges.clear(); const drop = dropped; dropped = false; return { fwd, side, buttons: b, drop };
 }
 
@@ -70,7 +73,7 @@ export function init() {
   addEventListener("mousedown", (e) => { if (capture) { e.preventDefault(); caught("Mouse" + e.button); return; } if (S.mode === "scene") { emit("action", "skip"); return; } if (!playing()) return; if (!locked()) { if (e.target === gl && !touching) lock(); return; } if (e.button === 1) e.preventDefault(); press("Mouse" + e.button); }, true);
   addEventListener("mouseup", (e) => release("Mouse" + e.button)); addEventListener("contextmenu", (e) => { if (S.mode === "play" && !typing(e.target)) e.preventDefault(); });
   addEventListener("mousemove", (e) => { if (locked() && playing()) look(e.movementX || 0, e.movementY || 0); });
-  addEventListener("wheel", (e) => { hand("keys"); const c = e.deltaY < 0 ? "WheelUp" : "WheelDown"; if (capture) { e.preventDefault(); caught(c); return; } if (!playing() || !locked()) return; e.preventDefault(); for (const a of actionsFor(c)) { emit("pressed", a); if (HELD.has(a)) { if (wheelQ.length < 6) wheelQ.push(a); } else emit("action", a); } }, { passive: false });
+  addEventListener("wheel", (e) => { hand("keys"); const c = e.deltaY < 0 ? "WheelUp" : "WheelDown"; if (capture) { e.preventDefault(); caught(c); return; } if (!playing() || !locked()) return; e.preventDefault(); for (const a of actionsFor(c)) { emit("pressed", a); if (once(a)) continue; if (HELD.has(a)) { if (wheelQ.length < 6) wheelQ.push(a); } else emit("action", a); } }, { passive: false });
   // the browser lets the pointer go on Escape before any key arrives: that is the menu, unless we did it
   document.addEventListener("pointerlockchange", () => { if (locked()) { quiet = false; return; } letGo(); if (!quiet && playing()) emit("action", "menu"); quiet = false; });
 }

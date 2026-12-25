@@ -273,10 +273,10 @@ export const VIGNETTES = [
   { at: "sword", in: "", name: "The Unpaid Bill", text: "The sword is plain and the tag on it reads: 'To: the Hero. For: one (1) sword. OVERDUE.' It has been sent to four heroes, and come back." }
 ];
 export const CHAINS = {
-  map: { name: "The Cartographer", total: 7, end: "Iona Fenn was right about one thing. You have stood in seven of her places now, and if you lay them on a map and join them up, they make a circle, with the Scar as its sigil. The whole continent has been drawn by somebody.", gift: { coin: 900, page: "take" } },
+  map: { name: "The Cartographer", total: 7, end: "Iona Fenn was right about one thing. You have stood in seven of her places now, and if you lay them on a map and join them up, they make a circle, with the Scar as its sigil. The whole continent has been drawn by somebody.", gift: { coin: 900, page: "meteor" } },
   letters: { name: "Tam and Wren", total: 5, end: "They never met. You have carried the whole of it now, both sides, and the next time you pass a post you notice a new letter in it, addressed to you: 'Thank you for reading them in the right order.'", gift: { coin: 400 } },
   smith: { name: "Orsolay, Who Made the Blades", total: 6, end: "Six swords, and what each one cost. There was a seventh. She broke it herself, before it could ask.", gift: { coin: 1500, item: "seventh" } },
-  lamps: { name: "The Lantern Children", total: 5, end: "Forty lamps in Lantern Row, and a rota nobody misses. The oldest name on the rota is Bettany.", gift: { coin: 500, page: "lantern" } }
+  lamps: { name: "The Lantern Children", total: 5, end: "Forty lamps in Lantern Row, and a rota nobody misses. The oldest name on the rota is Bettany.", gift: { coin: 500, page: "fireflies" } }
 };
 /** Names for land with nothing on it but its shape. */
 export const RAVINES = ["Widow's Cut", "The Long Wound", "Echo Gully", "The Throat", "Saint Orrin's Stitch", "Kestrel Drop", "The Unzipping", "Gallowglass", "The Quiet Fall", "Marrowgate", "Dwarrow's Regret", "The Whispering Cleft"];

@@ -14,7 +14,7 @@
  * is made of gear you upgraded and points you spent. focus() below is the whole of the rule.
  *
  * Pure. */
-import { clamp, mulberry } from "./util.js";
+import { clamp, mulberry } from "./util.js"; import { PRIMER } from "./magic/primer.js"; import { cleanPage } from "./magic/compile.js"; import { CANVAS, RANK, rankOf, looksOf, pageOf } from "./scripts.js";
 
 export const TEMPERS = ["bulwark", "blade", "shadow", "hunt", "arcane", "grace"];
 export const TEMPER = {
@@ -36,7 +36,7 @@ export function focus(sum) {
 /* ---------------- what there is ---------------- */
 export const RARITY = [["Common", "#b9b4a8"], ["Fine", "#6fbf78"], ["Rare", "#4f9be8"], ["Relic", "#b17bf0"], ["Legend", "#f0b23c"]];
 export const SLOTS = ["weapon", "second", "head", "chest", "hands", "feet", "cloak"];
-export const SLOT_NAME = { weapon: "Weapon", second: "Second weapon", head: "Head", chest: "Body", hands: "Hands", feet: "Feet", cloak: "Cloak" };
+export const SLOT_NAME = { weapon: "Main hand", second: "Off hand", head: "Head", chest: "Body", hands: "Hands", feet: "Feet", cloak: "Cloak" };
 const METAL = [["Iron", 0x8a8d96, 0x7a5a3a], ["Steel", 0xb8c2d0, 0x8a6a40], ["Tideforged", 0x8fbccc, 0xc0a860], ["Skysteel", 0xc4d4f4, 0xd8b45a], ["Bladeglass", 0xe8f0ff, 0xf0c860]], HIDE = [["Hide", 0x7a5a42, 0x5a4030], ["Boiled", 0x5f4232, 0x8a6a44], ["Wyrmhide", 0x3f6a5c, 0xa08a50], ["Nightskin", 0x3a3450, 0x9a86c8], ["Gauntling", 0x2c2a3c, 0xc8d0f0]], CLOTH = [["Homespun", 0xa8967a, 0x7a6448], ["Wool", 0x5a7aa0, 0xd8ccb0], ["Silk", 0x8a4a78, 0xe8c878], ["Moonsilk", 0x4a56a0, 0xd8e0f8], ["Dawnweave", 0xf0e6d0, 0xe8b440]];
 export const BASE = {
   sword: { slot: "weapon", name: "Sword", mat: METAL, tempers: { blade: 4 }, dmg: 15, w: 3, line: "The honest answer." },
@@ -52,9 +52,12 @@ export const BASE = {
   leather_head: { slot: "head", name: "Cap", style: "leather", mat: HIDE, tempers: { hunt: 2, shadow: 1 }, arm: 2.5, w: 1 }, leather_chest: { slot: "chest", name: "Jerkin", style: "leather", mat: HIDE, tempers: { shadow: 3, hunt: 3 }, arm: 7, w: 3.5 }, leather_hands: { slot: "hands", name: "Bracers", style: "leather", mat: HIDE, tempers: { hunt: 3 }, arm: 2, w: 0.8 }, leather_feet: { slot: "feet", name: "Soft Boots", style: "leather", mat: HIDE, tempers: { shadow: 3 }, arm: 2, w: 1 },
   robe_head: { slot: "head", name: "Hood", style: "robe", mat: CLOTH, tempers: { arcane: 3 }, arm: 1, w: 0.4 }, robe_chest: { slot: "chest", name: "Robe", style: "robe", mat: CLOTH, tempers: { arcane: 6 }, arm: 3, w: 1.5 }, robe_hands: { slot: "hands", name: "Wraps", style: "cloth", mat: CLOTH, tempers: { arcane: 3 }, arm: 0.8, w: 0.3 }, robe_feet: { slot: "feet", name: "Slippers", style: "robe", mat: CLOTH, tempers: { arcane: 3 }, arm: 0.8, w: 0.4 },
   vest_head: { slot: "head", name: "Circlet", style: "cloth", mat: METAL, tempers: { grace: 3 }, arm: 1.2, w: 0.4 }, vest_chest: { slot: "chest", name: "Vestment", style: "cloth", mat: CLOTH, tempers: { grace: 5, bulwark: 1 }, arm: 5, w: 2.4 }, vest_hands: { slot: "hands", name: "Ribbon Wraps", style: "cloth", mat: CLOTH, tempers: { grace: 3 }, arm: 1, w: 0.3 }, vest_feet: { slot: "feet", name: "Pilgrim Boots", style: "cloth", mat: HIDE, tempers: { grace: 3 }, arm: 1.6, w: 1 },
-  cloak: { slot: "cloak", name: "Cloak", style: "cloth", mat: CLOTH, tempers: {}, arm: 1.5, w: 1, line: "Hold jump on the way down. At +5, or with air drawn into it, or cut by Vantry, sprint opens it into wings." }
+  cloak: { slot: "cloak", name: "Cloak", style: "cloth", mat: CLOTH, tempers: {}, arm: 1.5, w: 1, line: "Hold jump on the way down. At +5, or with air drawn into it, or cut by Vantry, sprint opens it into wings." },
+  /* things for a hand that are neither worn nor swung (scripts.js). A script is { src } off the primer, or { page } of your own; canvases stack, { n }. */
+  script: { slot: "hand", name: "Magic Script", mat: CANVAS.map((c) => [c.name, c.col, 0x7a5a3a]), tempers: {}, w: 0.2, line: "A sentence, and something to keep it on." }, canvas: { slot: "hand", name: "Canvas", mat: CANVAS.map((c) => [c.name, c.col, 0x7a5a3a]), tempers: {}, w: 0.1, line: "Nothing, so far." }
 };
-export const KINDS = Object.keys(BASE);
+export const KINDS = Object.keys(BASE).filter((k) => BASE[k].slot !== "hand"); // what can be rolled, forged and sold by the piece
+export const isArm = (i) => !!(i && typeof i === "object" && BASE[i.k] && BASE[i.k].slot === "weapon"), isPaper = (i) => !!(i && (i.k === "script" || i.k === "canvas")), STACK = 20;
 /* The tether by its make: how far it goes. Throwing it and hanging from it both cost, mana and breath alike (hero.js). */
 export const TETHER = { reach: [20, 24, 28, 33, 38], toss: [11, 14], hang: [9, 13], rest: 1.3 };
 /* What each weapon does when used. lunge is Hacks' lunge (movement.js o.melee); the rest is this game's. */
@@ -79,9 +82,12 @@ export const POTIONS = { life: ["Red draught", "Tastes of iron and apology.", 18
 
 let uid = 1; const newId = () => Date.now().toString(36) + (uid++).toString(36);
 export const make = (k, t, r, o) => Object.assign({ id: newId(), k, t: t | 0, r: r | 0, up: 0 }, o || {});
-export function clean(i) { if (!i || !BASE[i.k]) return null; return { id: String(i.id || newId()).slice(0, 20), k: i.k, t: clamp(i.t | 0, 0, 4), r: clamp(i.r | 0, 0, 4), up: clamp(i.up | 0, 0, 10), nm: typeof i.nm === "string" ? i.nm.slice(0, 40) : undefined, gem: typeof i.gem === "number" ? i.gem : undefined, el: i.el, sail: i.sail ? 1 : undefined, extra: i.extra && typeof i.extra === "object" ? Object.fromEntries(Object.entries(i.extra).filter(([k, v]) => TEMPERS.includes(k) && typeof v === "number").map(([k, v]) => [k, clamp(v, 0, 12)])) : undefined, page: i.page || undefined,
+/** A script out of the primer, or one of your own on such a canvas; and blank canvases. */
+export const scriptOf = (src) => { const l = looksOf(src); return make("script", l.t, l.r, { src }); }; export const ownScript = (page, t) => make("script", t, 0, { page: cleanPage(page) }); export const canvasOf = (t, n) => make("canvas", t, t, { n: n || 1 });
+function cleanPaper(i) { const o = { id: String(i.id || newId()).slice(0, 20), k: i.k, t: clamp(i.t | 0, 0, 4), r: clamp(i.r | 0, 0, 4), up: 0 }; if (i.k === "canvas") return Object.assign(o, { r: o.t, n: clamp(i.n | 0, 1, STACK) }); if (typeof i.src === "string" && Object.hasOwn(PRIMER, i.src)) return Object.assign(o, looksOf(i.src), { src: i.src }); return i.page && Array.isArray(i.page.marks) ? Object.assign(o, { r: 0, page: cleanPage(i.page) }) : null; }
+export function clean(i) { if (!i || !BASE[i.k]) return null; if (isPaper(i)) return cleanPaper(i); return { id: String(i.id || newId()).slice(0, 20), k: i.k, t: clamp(i.t | 0, 0, 4), r: clamp(i.r | 0, 0, 4), up: clamp(i.up | 0, 0, 10), nm: typeof i.nm === "string" ? i.nm.slice(0, 40) : undefined, gem: typeof i.gem === "number" ? i.gem : undefined, el: i.el, sail: i.sail ? 1 : undefined, extra: i.extra && typeof i.extra === "object" ? Object.fromEntries(Object.entries(i.extra).filter(([k, v]) => TEMPERS.includes(k) && typeof v === "number").map(([k, v]) => [k, clamp(v, 0, 12)])) : undefined, page: i.page || undefined,
   set: SETS[i.set] ? i.set : undefined, sock: GEM_EL[i.sock] ? i.sock : undefined, ink: i.ink ? clamp(i.ink | 0, 1, 4) : undefined, by: typeof i.by === "string" ? i.by.replace(/[<>&"]/g, "").slice(0, 18) : undefined, glide: typeof i.glide === "number" ? clamp(i.glide, 0.3, 1) : undefined, dye: Array.isArray(i.dye) && i.dye.length === 2 && i.dye.every(Number.isFinite) ? i.dye.map((c) => c & 0xffffff) : undefined, of: MATS[i.of] ? i.of : undefined }; }
-export const nameOf = (i) => (i.nm || BASE[i.k].mat[i.t][0] + " " + BASE[i.k].name) + (i.up ? " +" + i.up : "");
+export const nameOf = (i) => (i.k === "script" ? pageOf(i).name || "Untitled page" : i.k === "canvas" ? CANVAS[i.t].name + (i.n > 1 ? " × " + i.n : "") : i.nm || BASE[i.k].mat[i.t][0] + " " + BASE[i.k].name) + (i.up ? " +" + i.up : "");
 export const WINGS_AT = 5;
 const scale = (i) => (1 + i.t * 0.6) * (1 + i.r * 0.11) * (1 + i.up * 0.085);
 export const damageOf = (i) => (BASE[i.k].dmg || 0) * scale(i), armourOf = (i) => (BASE[i.k].arm || 0) * scale(i);
@@ -90,7 +96,7 @@ export function temperOf(i) { const o = {}, k = 1 + i.t * 0.55 + i.r * 0.25 + i.
 /** How much of a page it can hold. */
 export const INKS = [null, ["Glow ink", 1], ["Night-blooming ink", 2.2], ["Heart ink", 3.6], ["Golden ink", 5.5]];
 export const holds = (i) => Math.round((3.8 + i.t * 1.7 + i.r * 1.8 + i.up * 0.25 + (i.ink ? INKS[i.ink][1] : 0)) * 10) / 10;
-export const priceOf = (i) => Math.round((14 + (BASE[i.k].dmg || 0) * 1.8 + (BASE[i.k].worth || 0) * 2.6 + (BASE[i.k].arm || 0) * 2.6) * Math.pow(2.5, i.t) * Math.pow(1.75, i.r) * (1 + i.up * 0.22));
+export const priceOf = (i) => (i.k === "canvas" ? CANVAS[i.t].cost * (i.n || 1) : i.k === "script" ? (i.src ? RANK[rankOf(i.src)].worth : Math.round(CANVAS[i.t].cost * 0.8)) : Math.round((14 + (BASE[i.k].dmg || 0) * 1.8 + (BASE[i.k].worth || 0) * 2.6 + (BASE[i.k].arm || 0) * 2.6) * Math.pow(2.5, i.t) * Math.pow(1.75, i.r) * (1 + i.up * 0.22)));
 /** What a thing is made of, by its class and its metal: what a smith needs to go on improving it. */
 export const STUFF = { metal: ["copper", "ore", "silver", "skyiron", "crownshard"], hide: ["hide", "slimegel", "stinger", "scale", "dragonheart"], cloth: ["flax", "feather", "silk", "frostlily", "goldsap"], wood: ["wood", "bone", "heartwood", "amber", "goldsap"] };
 export const classOf = (k) => { const m = BASE[k].mat; return m === METAL ? "metal" : m === HIDE ? "hide" : m === CLOTH ? "cloth" : "wood"; };
@@ -131,7 +137,7 @@ export function setsOn(eq) { const n = {}; for (const s of SLOTS) { const i = eq
 /* ---------------- what it all makes of you ---------------- */
 /** h: { lvl, pts: {temper: n}, eq: {slot: item} } */
 export function derive(h) {
-  const sum = Object.fromEntries(TEMPERS.map((k) => [k, (h.pts[k] || 0) + 0.5])); let arm = 0, w = 0; for (const s of SLOTS) { const i = h.eq[s]; if (!i) continue; if (s === "second" && BASE[i.k].slot === "weapon") { w += BASE[i.k].w * 0.5; continue; } const t = temperOf(i); for (const k in t) sum[k] += t[k]; arm += armourOf(i); w += BASE[i.k].w; }
+  const sum = Object.fromEntries(TEMPERS.map((k) => [k, (h.pts[k] || 0) + 0.5])); let arm = 0, w = 0; for (const s of SLOTS) { const i = h.eq[s]; if (!i || s === "second" && i === h.eq.weapon) continue; if (s === "second" && BASE[i.k].slot === "weapon") { w += BASE[i.k].w * 0.5; continue; } const t = temperOf(i); for (const k in t) sum[k] += t[k]; arm += armourOf(i); w += BASE[i.k].w; }
   const worn = setsOn(h.eq); for (const k in worn) if (worn[k] > 1) sum[SETS[k].temper] += worn[k] > 3 ? 7 : 3;
   const F = focus(sum), P = Object.fromEntries(TEMPERS.map((k) => [k, sum[k] * F[k]])), L = h.lvl, carry = (24 + L * 0.4 + P.bulwark * 0.9) * (worn.orc > 1 ? 1.2 : 1), load = w / carry, heavy = clamp((load - 0.35) / 0.65, 0, 1.4);
   const soft = (v, k) => v / (v + k);

@@ -4,7 +4,7 @@
  * The lessons are not staged. They are cast like anybody's magic, by parcels.js, with Mercy on them, and what the two clouds
  * become is whatever nature.js says two such clouds become. The buildings are world/academies.js; the books and the people's
  * words are world/academia.js, fetched when the game starts and hung on S.academia for whoever asks. */
-import * as THREE from "three"; import { S, on, emit } from "./state.js"; import { hero, me, learn, giveXp, refresh, keep } from "./hero.js"; import { scene, Q } from "./gfx.js"; import { paint } from "./paint.js"; import { Geo } from "./mesh.js"; import { L } from "./surfaces.js"; import { places, placeById } from "./world/geo.js"; import { up } from "./world/towns.js";
+import * as THREE from "three"; import { S, on, emit } from "./state.js"; import { hero, me, giveScript, owns, giveXp, refresh, keep } from "./hero.js"; import { scene, Q } from "./gfx.js"; import { paint } from "./paint.js"; import { Geo } from "./mesh.js"; import { L } from "./surfaces.js"; import { places, placeById } from "./world/geo.js"; import { up } from "./world/towns.js";
 import { compile, write } from "./magic/compile.js"; import { PRIMER } from "./magic/primer.js"; import * as par from "./magic/parcels.js"; import { freshState } from "./magic/react.js"; import { TAU } from "./util.js";
 
 const schools = places.filter((p) => p.t === "academy"); let A = null, near = null, props = null, t = 0, next = 3, turn = 0, mat = null;
@@ -45,7 +45,7 @@ const FELLOW = { ring: "Mana comes back to you a tenth faster.", edge: "Skin and
 /** Turned to page n (from 0). The last page of a book, and the last book of a library, are worth something. */
 export function turned(b, n) {
   if (!hero.books) hero.books = {}; const was = mark(b.id); if (was < 0) return ""; if (n < b.pages.length - 1) { hero.books[b.id] = Math.max(was, n + 1); return ""; }
-  hero.books[b.id] = -1; giveXp(30 + hero.lvl * 7); let say = ""; if (b.page && PRIMER[b.page] && !hero.pages.some((p) => p.id === b.page)) { learn(PRIMER[b.page].page, b.page); say = PRIMER[b.page].page.name + " is in your grimoire."; }
+  hero.books[b.id] = -1; giveXp(30 + hero.lvl * 7); let say = ""; if (b.page && PRIMER[b.page] && !owns(b.page)) { giveScript(b.page); say = "Folded into the back cover is a script: " + PRIMER[b.page].page.name + ". The librarian says to keep it."; }
   const k = b.at, D = A.ACADEMIES[k]; if (readIn(k) >= shelf(k).length && !hero.flags["fellow_" + k]) { hero.flags["fellow_" + k] = S.day; hero.free += 2; refresh(); emit("deed", ["Fellow of " + D.name.replace(/^The /, "the "), FELLOW[k], 0]); say = "You have read all of it. " + FELLOW[k]; }
   keep(); return say;
 }

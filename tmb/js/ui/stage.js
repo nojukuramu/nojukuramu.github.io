@@ -3,7 +3,7 @@
  * The world's own renderer draws them into a target off to one side and the pixels are carried to an ordinary canvas. A
  * second WebGL context would have meant every surface in memory twice, and phones only allow so many. Thumbnails are made
  * one a frame while a page is open and kept, so a bag of forty things opens at once and fills in. */
-import { toApp } from "../orient.js"; import * as THREE from "three"; import * as gfx from "../gfx.js"; import { U } from "../paint.js"; import { makeFigure, defaultLook } from "../people.js"; import { weaponMesh } from "../arms.js"; import { pose } from "../pose.js"; import { lookOf, BASE } from "../items.js"; import { itemIcon } from "./icons.js"; import { h } from "../util.js";
+import { toApp } from "../orient.js"; import * as THREE from "three"; import * as gfx from "../gfx.js"; import { U } from "../paint.js"; import { makeFigure, defaultLook } from "../people.js"; import { weaponMesh } from "../arms.js"; import { pose } from "../pose.js"; import { lookOf, BASE } from "../items.js"; import { itemIcon } from "./icons.js"; import { picture } from "../paper.js"; import { h } from "../util.js";
 let set = null, cam = null, key = null; const targets = new Map(), box = new THREE.Box3(), V = new THREE.Vector3(), clearWas = new THREE.Color();
 function build() {
   set = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 0.05, 40); key = new THREE.DirectionalLight(0xfff0d8, 3.3); const rim = new THREE.DirectionalLight(0x9fc0ff, 1.5); rim.position.set(-2, 2.2, 3); set.add(key, key.target, rim, new THREE.HemisphereLight(0xe8e6ff, 0x8a7058, 2.1));
@@ -43,7 +43,7 @@ const idOf = (i) => i.k + JSON.stringify(lookOf(i));
 function work() { busy = false; const t0 = performance.now(); while (queue.length && performance.now() - t0 < 7) { const [id, item, im] = queue.shift(); if (!im.isConnected) continue; let u = kept.get(id); if (!u) { try { u = take(item); } catch (e) { console.warn("[tmb] no picture of " + item.k, e.message); u = "none"; } if (kept.size > 260) kept.delete(kept.keys().next().value); kept.set(id, u); } const fill = (e) => { if (u !== "none") { e.innerHTML = `<img alt="" src="${u}">`; e.classList.add("got"); } }; fill(im); for (let i = queue.length; i--;) if (queue[i][0] === id) fill(queue.splice(i, 1)[0][2]); } if (queue.length) next(); }
 function next() { if (!busy) { busy = true; requestAnimationFrame(work); } }
 /** The picture of an item: its glyph now, its portrait as soon as there is one. */
-export function thumb(item) { const id = idOf(item), u = kept.get(id), s = h("span", "pic" + (u && u !== "none" ? " got still" : ""), u && u !== "none" ? `<img alt="" src="${u}">` : itemIcon(item.k)); if (!u && gfx.renderer) { queue.push([id, item, s]); next(); } return s; }
+export function thumb(item) { if (item.k === "script" || item.k === "canvas") return h("span", "pic got still paper", `<img alt="" src="${picture(item)}">`); const id = idOf(item), u = kept.get(id), s = h("span", "pic" + (u && u !== "none" ? " got still" : ""), u && u !== "none" ? `<img alt="" src="${u}">` : itemIcon(item.k)); if (!u && gfx.renderer) { queue.push([id, item, s]); next(); } return s; }
 
 /* ---------------- people ---------------- */
 /** Head and shoulders of somebody standing in the world. False if there is nobody to draw. */

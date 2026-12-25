@@ -13,7 +13,7 @@ const thumb = (cls, inner) => `<span class="ptouch ${cls}">${inner}</span>`, STI
 export function glyph(a) {
   const d = device(); if (a === "parry" && (d === "touch" || d === "pad" && padOf(save.settings.pad, a) == null)) a = "aim"; // a tap of the button that launches is a parry
   if (d === "touch") { if (a === "move") return thumb("", STICK); if (a === "look") return thumb("", DRAG); const m = /^m([1-6])$/.exec(a); if (m) return thumb("slot", m[1]); const b = TOUCH.find((q) => q.id === a); return thumb("t-" + a, icon({ use: "hand", book: "book", bag: "bag", map: "map" }[a] || (b && b.icon) || "hand")); }
-  if (d === "pad") { if (a === "move") return '<span class="ppad">L</span>'; if (a === "look") return '<span class="ppad">R</span>'; const i = padOf(save.settings.pad, a); if (i != null) return `<span class="ppad p${i}">${PADNAME[i]}</span>`; if (/^m[1-6]$/.test(a)) return glyph("next") + glyph("cast"); }
+  if (d === "pad") { if (a === "move") return '<span class="ppad">L</span>'; if (a === "look") return '<span class="ppad">R</span>'; const i = padOf(save.settings.pad, a); if (i != null) return `<span class="ppad p${i}">${PADNAME[i]}</span>`; if (/^m[1-6]$/.test(a)) return glyph("next"); }
   if (a === "move") return `<span class="wasd">${["forward", "left", "back", "right"].map((k) => cap(bound(k))).join("")}</span>`; if (a === "look") return mouse("move");
   const c = bound(a); return c ? cap(c) : `<kbd class="none">not set</kbd>`;
 }
