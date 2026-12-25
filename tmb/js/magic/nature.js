@@ -9,7 +9,7 @@
  * `p.warm` is how many degrees a parcel is from what its mixture alone would be. Nothing here names a spell.
  *
  * Pure: parcels in, parcels changed. It and parcels.js hold hands: each only calls the other while the game runs. */
-import { S, emit } from "../state.js"; import { substance, blend } from "./substance.js"; import { drop, raise, spawnCloud } from "./parcels.js"; import { touch } from "./react.js"; import * as fields from "./fields.js"; import { clamp } from "../util.js";
+import { S, emit } from "../state.js"; import { substance, blend } from "./substance.js"; import { drop, raise, spawnCloud, blast, parcels } from "./parcels.js"; import { touch } from "./react.js"; import * as fields from "./fields.js"; import { clamp } from "../util.js";
 
 const TURN = 0.2, RAIN = { w: 1 };
 let W = null; export const setWorld = (w) => { W = w; };
@@ -38,6 +38,7 @@ export function weather(p, dt) {
   warm += clamp(d, -rate * t, rate * t);
   if (s.T < 500 && !s.molten && s.heat < 0.3) { const c = fields.at(p.x, p.z); if (c && (c.burn > 0 || c.hot > 0) && p.y - c.y < p.r + 1.6) warm += 150 * t / Math.max(0.6, Math.cbrt(p.q / 10)); }
   p.warm = clamp(warm, -1300, 1300);
+  if (dusty(p)) { const c = fields.at(p.x, p.z); if (c && (c.burn > 0 || c.hot > 0) && p.y - c.y < p.r + 2) { flashover(p, null); return; } }
   if (rain) {
     if (s.heat > 0.1) p.q *= Math.exp(-0.16 * rain * s.heat * t);
     else if (s.wet > 0.3) p.q = Math.min(p.q0 * 1.5, p.q * (1 + 0.05 * rain * t));
@@ -62,7 +63,7 @@ export function settle(p) {
 /* ---------------------------------------------------------------
    Two magics, poured together
    --------------------------------------------------------------- */
-const loose = (p) => !p.late && p.form !== "dome" && !p.follow && !p.brushes && !p.N.orbit && !p.N.absorb && !p.N.bare;
+const loose = (p) => !p.late && p.form !== "dome" && !p.follow && !p.brushes && !p.N.orbit && !p.N.absorb && !p.N.bare && !["breath", "noose", "fangs"].includes(p.form);
 /** Would these two make a third thing? Its substance if so. Two that only make more of one of themselves stay apart. */
 export function brew(a, b) {
   if (!loose(a) || !loose(b)) return null;
@@ -80,6 +81,24 @@ export function fuse(a, b, s) {
   k.life = Math.max(k.life, k.age + Math.min(12, o.life - o.age)); k.hits.clear(); k.by = lead.by; k.team = lead.team; k.out = (k.out * k.q + o.out * o.q) / (k.q + o.q);
   k.N = Object.assign({}, k.N, { kids: [...k.N.kids, ...o.N.kids], burst: Math.max(k.N.burst || 0, o.N.burst || 0), mercy: k.N.mercy && o.N.mercy });
   o.state = "gone"; drop(o); emit("turned", k, was); emit("fused", k, was, o.s);
+}
+
+/* ---------------------------------------------------------------
+   Air that burns, and air that rises
+   --------------------------------------------------------------- */
+/** A hanging cloud of dry dust. */
+export const dusty = (p) => p.form === "mist" && p.s.dust > 0.3 && p.s.wet < 0.12 && p.s.T < 200 && p.q > 1.5;
+const FLASH = { f: 0.8, a: 0.2 };
+/** All of a dust cloud, at once. by: whoever's fire it was answers for it; a fire in the grass is whoever made the dust's. */
+export function flashover(p, spark) {
+  const q = p.q * 1.3 + (spark ? spark.q * 0.4 : 0), who = spark || p; p.state = "gone"; drop(p); emit("ended", p, false); emit("flashover", p.x, p.y, p.z, p.r);
+  blast(p.x, p.y, p.z, Math.max(p.r * 1.15, 1.5 + Math.cbrt(q)), substance(FLASH), q, { by: who.by, out: who.out, mercy: p.N.mercy && who.N.mercy, m: 14 });
+}
+/** How hard the air rises here, m/s²: over burning ground, over lava, through anything hot that hangs. For whoever has a sail. */
+export function updraught(x, y, z) {
+  let v = 0; for (const c of fields.cells.values()) if (c.burn > 0 || c.hot > 0) { const d = Math.hypot(c.x - x, c.z - z), h = y - c.y; if (d < 5 && h > -1 && h < 26) v += (c.hot > 0 ? 1.1 : 0.7) * (1 - d / 5) * (1 - h / 26); }
+  for (const p of parcels) if (p.state === "live" && p.s.heat > 0.15 && (p.hold || p.form === "mist" || p.form === "pillar")) { const d = Math.hypot(p.x - x, p.z - z), h = y - p.y, R = p.r + 3; if (d < R && h > -1 && h < 24) v += p.s.heat * Math.min(p.q, 40) * 0.3 * (1 - d / R) * (1 - h / 24); }
+  return Math.min(16, v * 2.2);
 }
 
 /* ---------------------------------------------------------------

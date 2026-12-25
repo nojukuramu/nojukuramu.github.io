@@ -13,14 +13,14 @@ import { subOf, GRAVITY, MAX_SPEED } from "./compile.js";
 import { substance, blend } from "./substance.js";
 import { touch, infuse, storedIn, against, WORN } from "./react.js";
 import { newTrace, box, prism } from "../world/brush.js";
-import * as fields from "./fields.js"; import * as nature from "./nature.js";
+import * as fields from "./fields.js"; import * as nature from "./nature.js"; import * as shapes from "./shapes.js";
 import { clamp } from "../util.js";
 
 export const parcels = [];
 let W = null, nextId = 1;
 const TR = newTrace(), LIMIT = 90;
 /** W: { trace, height(x,z), add(brush), remove(brush), water?(x,z), clime?(x,z), leans?(mix) } */
-export function setWorld(w) { W = w; fields.setWorld(w); nature.setWorld(w); }
+export function setWorld(w) { W = w; fields.setWorld(w); nature.setWorld(w); shapes.setWorld(w); }
 export function clear() { for (const p of parcels) if (p.brushes) for (const b of p.brushes) W.remove(b); parcels.length = 0; }
 
 /* ---------------------------------------------------------------
@@ -140,7 +140,7 @@ function spawn(N, s, mix, q, x, y, z, dx, dy, dz, c, phase) {
     id: nextId++, state: "live", N, s, mix, q, q0: q, by: c.by, team: c.by.team, out: c.out || 1, c, form: N.form,
     x, y, z, px: x, py: y, pz: z, vx: dx * N.speed, vy: dy * N.speed, vz: dz * N.speed, dx, dy, dz,
     r: N.size, m: Math.max(0.2, q * s.dens), age: 0, life: N.life, hits: new Map(), tick: 0, phase: phase || 0,
-    late: 0, tied: null, yaw: Math.atan2(-c.dx, -c.dz), warm: 0, hold: N.hold && !N.speed, brushes: null, trail: null, tr: 0
+    late: 0, tied: null, yaw: Math.atan2(-c.dx, -c.dz), warm: 0, hold: N.hold && (!N.speed || !!shapes.OWN[N.form]), brushes: null, trail: null, tr: 0
   };
   if (N.from) { p.s = s = substance(N.from); p.mix = N.from; p.m = Math.max(0.2, q * s.dens); p.late = N.speed || !N.hold ? 0.14 + 0.2 * N.late : N.life * clamp(0.22 * N.late, 0.1, 0.8); }
   if (N.tie) { for (let i = parcels.length - 1; i >= 0; i--) { const o = parcels[i]; if (o.state === "live" && o.N.tie && o.by === c.by && Math.hypot(o.x - x, o.z - z) < 30) { p.tied = o; break; } } }
@@ -220,6 +220,7 @@ function step(p, dt) {
   p.age += dt; p.px = p.x; p.py = p.y; p.pz = p.z;
   if (p.follow) { p.x = p.follow.x; p.y = p.follow.y; p.z = p.follow.z; }
   /* motion */
+  const own = !N.path && !N.orbit && shapes.OWN[p.form]; if (own) { own(p, dt); if (p.state === "live" && (p.age > p.life || p.q < 0.3)) end(p); return; }
   if (N.path) along(p, dt);
   else if (N.orbit) {
     const c = N.where === "aim" ? p.c : null, a = p.phase * Math.PI * 2 + p.age * (2.2 + N.orbit), R = 1.1 + p.r + N.orbit * 0.5;
@@ -394,7 +395,7 @@ export function ward(b, amount, from) {
 export function cut(by, dir, reach, arc) {
   let n = 0; const v = storedIn(by, "weapon"), t = v && substance(v.mix), hx = by.x, hy = by.y + (by.h || 1.8) * 0.6, hz = by.z;
   for (const p of parcels) {
-    if (p.state !== "live" || p.team === by.team || p.hold || p.trail || p.form === "mist" || p.form === "dome" || p.brushes || (p.cutBy && p.cutBy === by.act)) continue;
+    if (p.state !== "live" || p.team === by.team || p.hold || shapes.OWN[p.form] && p.form !== "wheel" || p.trail || p.form === "mist" || p.form === "dome" || p.brushes || (p.cutBy && p.cutBy === by.act)) continue;
     const dx = p.x - hx, dy = p.y - hy, dz = p.z - hz, d = Math.hypot(dx, dy, dz); if (d > reach + p.r + 0.5) continue; if (d > 0.7 && (dx * dir[0] + dz * dir[2]) / (Math.hypot(dx, dz) || 1) < Math.cos(Math.min(3.1, arc / 2 + 0.25))) continue;
     p.cutBy = by.act; const s = p.s; let how = "";
     if (t && s.name === t.name) { v.q += p.q * 0.5; v.t = Math.min(v.full + 12, v.t + 4); how = "drunk"; p.state = "gone"; }
@@ -430,6 +431,8 @@ function meet(a, b, dt) {
   if (d > reach(a) + reach(b)) return;
   const key = a.id * 100000 + b.id, first = !(a.met && a.met.has(key)); (a.met = a.met || new Set()).add(key);
   const s = a.s, t = b.s, k = first ? 1 : dt * 2;
+  // dust in the air is a great deal of edge and not much stuff: a spark in it, and all of it burns at once
+  if (first) for (const [x, y] of [[a, b], [b, a]]) if (nature.dusty(x) && (y.s.heat > 0.2 || y.s.charge > 0.25) && y.q > 0.8) { nature.flashover(x, y); return; }
   // hot against wet or cold, light against dark: amounts cancel, and what is left over goes on
   const hot = (x) => x.heat, quench = (x) => (x.wet * 0.8 + x.cold + (x.frozen ? 0.6 : 0)), nullify = (x) => x.nul;
   let spend = 0, steam = 0, nul = 0;

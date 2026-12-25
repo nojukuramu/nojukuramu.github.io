@@ -60,7 +60,7 @@ export function touch(b, s, q, o) {
   if (s.wet > 0.02) { st.wet = clamp(st.wet + s.wet * q * 0.09 / size, 0, 1.2); if (st.burn > 0) { st.burn = 0; emit("quenched", b); } st.T += (20 - st.T) * clamp(s.wet * q * 0.05, 0, 1); }
   if (s.dry > 0.1) st.wet = Math.max(0, st.wet - s.dry * q * 0.12 / size);
   /* charge walks through what is wet */
-  if (s.charge > 0.04) { hurt(s.charge * q * 3 * k * (1 + 0.6 * clamp(st.wet, 0, 1) + (I ? Math.min(0.4, I.wet * 0.03) : 0)), "charge"); st.stun = Math.max(st.stun, Math.min(1.1, s.charge * q * 0.035) / size * ((b.boss || b.lord) ? 0.3 : 1)); st.arc = 0.35; }
+  if (s.charge > 0.04) { const iron = 1 + 0.45 * clamp(b.metal || 0, 0, 1); /* plate is a very good road, all the way in */ hurt(s.charge * q * 3 * k * iron * (1 + 0.6 * clamp(st.wet, 0, 1) + (I ? Math.min(0.4, I.wet * 0.03) : 0)), "charge"); st.stun = Math.max(st.stun, Math.min(1.1, s.charge * q * 0.035) / size * ((b.boss || b.lord) ? 0.3 : 1)); st.arc = 0.35; }
   /* being hit by something */
   if (o.ke) {
     let v = o.ke / 100 * (0.22 + s.rigid * (0.8 + (o.sharp || 0) * 0.7)) * Math.sqrt(k);

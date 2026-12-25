@@ -64,7 +64,7 @@ function parse(page, warn) {
   if (rest.size) warn.push("A ring that touches no other ring says nothing. Let it touch the rim.");
   // a joined ring's place clockwise from the top is its turn
   for (const j of joined) j.kids.sort((a, b) => turn(j.ring, a.ring) - turn(j.ring, b.ring));
-  let stray = 0;
+  let stray = 0; warn.loose = rest.size;
   for (const m of page.marks) {
     if (m.k === "ring") continue;
     let x = m.x, y = m.y;
@@ -74,7 +74,7 @@ function parse(page, warn) {
     if (!home) { stray++; continue; }
     if (m.k === "sig") home.sigs.push(m); else if (m.k === "sign") home.signs.push(m); else home[m.k] = m;
   }
-  if (stray) warn.push(stray === 1 ? "One mark lies outside every ring and is only ink." : stray + " marks lie outside every ring and are only ink.");
+  warn.stray = stray; if (stray) warn.push(stray === 1 ? "One mark lies outside every ring and is only ink." : stray + " marks lie outside every ring and are only ink.");
   return joined[0];
 }
 const turn = (P, m) => { const a = Math.atan2(m.x - P.x, -(m.y - P.y)); return a < 0 ? a + Math.PI * 2 : a; };
@@ -98,7 +98,9 @@ export function figureOf(pts) {
 /* ---------------------------------------------------------------
    One ring: seven answers
    --------------------------------------------------------------- */
-const FORMS = ["lance", "edge", "wall", "dome", "mist", "pillar", "serpent"];
+const FORMS = ["lance", "edge", "wall", "dome", "mist", "pillar", "serpent", "wheel", "fangs", "breath", "noose"];
+/** Forms that go about by themselves (shapes.js). */
+export const SELF = { fangs: 1, breath: 1, noose: 1 };
 const WHENS = ["strike", "swing", "hurt", "touch", "brink", "pulse"];
 
 function node(j, depth, warn, bill) {
@@ -132,8 +134,8 @@ function node(j, depth, warn, bill) {
   if (j.fig) { fig = figureOf(j.fig.pts); form = "figure"; }
   const dense = sub.dens * (1 + 0.35 * draw), mass = Math.max(0.2, each * dense), c = Math.cbrt(each / 10);
   const swell = 1.35 - 0.4 * Math.min(1, dense / 2.5), fs = form === "orb" ? 1 : Math.max(0.6, has[form] || 1);
-  const size = form === "mist" ? 2.3 * c * fs : form === "dome" ? 2.0 * c * fs : form === "wall" ? 2.3 * c * fs : form === "pillar" ? 1.0 * c * fs : (form === "figure" ? 0.55 : 0.27) * c * swell;
-  const sharp = form === "lance" ? 1 : form === "edge" ? 0.8 : form === "figure" ? fig.sharp : form === "serpent" ? 0.45 : 0.1;
+  const size = form === "mist" ? 2.3 * c * fs : form === "dome" ? 2.0 * c * fs : form === "wall" ? 2.3 * c * fs : form === "pillar" ? 1.0 * c * fs : form === "wheel" ? 0.55 * c * fs : form === "fangs" ? 0.3 * c * fs : form === "breath" ? 0.7 * c * fs : form === "noose" ? 0.9 * c * fs : (form === "figure" ? 0.55 : 0.27) * c * swell;
+  const sharp = form === "lance" ? 1 : form === "edge" ? 0.8 : form === "figure" ? fig.sharp : form === "serpent" ? 0.45 : form === "fangs" ? 0.95 : form === "wheel" ? 0.5 : 0.1;
 
   // where
   const where = has.afar ? "aim" : has.vessel ? "vessel" : "hand";
@@ -145,14 +147,14 @@ function node(j, depth, warn, bill) {
   for (const [s, p] of at.throw || []) { const a = turn(R, s); vx += Math.sin(a) * p; vy += Math.cos(a) * p; paid += p; }
   const push = Math.hypot(vx, vy), cancelled = paid > 0.5 && push < 0.2;
   const speed = push >= 0.2 ? Math.min(MAX_SPEED, Math.sqrt(2 * THROW_J * push / (mass * 1))) : 0;
-  const hold = !!has.hold || cancelled || !!j.path || !!has.orbit || form === "wall" || form === "pillar" || form === "dome" || (form === "mist" && !height);
+  const hold = !!has.hold || cancelled || !!j.path || !!has.orbit || form === "wall" || form === "pillar" || form === "dome" || !!SELF[form] || (form === "mist" && !height);
   const aim = push >= 0.2 ? [vx / push, vy / push] : [0, 1];
 
   // how long
   const vessel = !!has.vessel, bind = has.bind || 0;
   const wait = (has.wait || 0) * 0.9, gather = (has.gather || 0) * 1.6;
   const sips = has.absorb && !speed && (form === "orb" || form === "mist"); // an open mouth keeps what it takes in as long as a vessel would
-  const life = vessel || sips ? 12 + bind * 24 : (form === "mist" ? 3 : hold || speed === 0 ? 2.5 : 5) + bind * 8;
+  const life = vessel || sips ? 12 + bind * 24 : form === "fangs" ? 1.6 + bind : form === "breath" ? 1.5 + bind * 2.5 : form === "noose" ? 1.4 + bind * 1.6 : (form === "mist" ? 3 : hold || speed === 0 ? 2.5 : 5) + bind * 8;
 
   const N = {
     depth, mix: M, bare, sub: null, name: sub.name, key: sub.key, Q: each, total: n > 1 ? Q * 1.15 : Q, n, mass, size, form, sharp,
@@ -169,7 +171,7 @@ function node(j, depth, warn, bill) {
   if (paid) cost += line("throwing", THROW_MANA * paid);
   if (height) cost += line("height", Math.min(40, mass * n * GRAVITY * height / 1100));
   if (vessel || sips) cost += line("keeping it in", N.total * Math.max(0, life - 12) / 50);
-  else if (life > 5 || (hold && life > 2.5)) cost += line("lasting", N.total * 0.1 * (life - 2));
+  else if (life > 5 || (hold && life > 2.5 && form !== "noose" && form !== "fangs")) cost += line("lasting", N.total * 0.1 * (life - 2));
   if (N.seek) cost += line("seeking", N.total * 0.17);
   if (N.orbit) cost += line("circling", N.total * 0.1);
   if (N.path) cost += line("the path", N.total * 0.1);
@@ -217,9 +219,17 @@ function untidy(page, root) {
     for (const m of [...j.signs, ...j.sigs]) { if (m.id === "throw") continue; side += m.s * (m.x - j.ring.x) / j.ring.r; w += m.s; }
     if (w) off += Math.abs(side / w) > 0.12 ? side / w : 0;
   }
-  return { q: q / all.length, off: off / all.length };
+  return { q: q / all.length, off: off / all.length, worst: Math.min(...all.map((j) => j.ring.q)) };
 }
 
+/**
+ * How likely a page is to get away from whoever says it, 0..1, and why (MAGIC.md, section 16). A shape that is only nearly right holds
+ * only nearly all of what is poured into it, and the rest goes where it likes. A fair hand is quite safe: this begins where a page is plainly bad.
+ */
+export function hazard(u, warn) {
+  const why = [], ring = Math.max(0, 0.68 - u.worst) * 1.15, lean = Math.max(0, Math.abs(u.off) - 0.2) * 1.3, ink = Math.min(0.4, (warn.stray || 0) * 0.07 + (warn.loose || 0) * 0.1), torn = warn.some((w) => w.startsWith("Two forms")) ? 0.1 : 0;
+  if (ring > 0.02) why.push("the ring is not round"); if (lean > 0.02) why.push("it leans"); if (ink > 0.02) why.push("there is loose ink on it"); if (torn) why.push("it asks for two forms"); return { risk: Math.round(clamp(ring + lean + ink + torn, 0, 0.9) * 100) / 100, why };
+}
 /**
  * Read a page. { ok, root, when, vessel, strain, cost, time, bill, warn, text, lean, tidy }.
  * `cost` and `time` are before the caster's own nature is counted.
@@ -227,15 +237,15 @@ function untidy(page, root) {
 export function compile(page) {
   const warn = [], bill = [];
   const root = parse(page, warn);
-  if (!root) return { ok: false, warn: ["Draw a ring to close the sentence."], strain: strainOf(page), cost: 0, time: 0, bill, text: "An open page.", lean: 0, tidy: 0 };
+  if (!root) return { ok: false, warn: ["Draw a ring to close the sentence."], strain: strainOf(page), cost: 0, time: 0, bill, text: "An open page.", lean: 0, tidy: 0, risk: 0, why: [] };
   const N = node(root, 0, warn, bill), u = untidy(page, root);
   const waste = (1 - u.q) * 0.2 + Math.min(1, Math.abs(u.off) * 2) * 0.13;
   if (waste > 0.02) bill.push({ what: "spilled", v: N.cost * waste, depth: 0 });
   // so much through so few lines: past CROWD the lines themselves take a share, and the share grows
   const plain = N.cost * (1 + waste), past = Math.max(0, plain - CROWD), crowd = past * past / (past + CROWD); if (crowd >= 0.05) bill.push({ what: "crowded lines", v: crowd, depth: 0 });
-  const strain = strainOf(page), cost = r1(plain + crowd);
+  const strain = strainOf(page), cost = r1(plain + crowd), H = hazard(u, warn);
   const time = Math.round((0.22 + Math.min(1.2, plain * 0.008) + strain * 0.02 + N.gather) * 100) / 100;
-  return { ok: true, root: N, when: N.when, vessel: N.vessel, strain, cost, time, bill, warn, text: describe(N), lean: clamp(u.off, -1, 1), tidy: u.q };
+  return { ok: true, root: N, when: N.when, vessel: N.vessel, strain, cost, time, bill, warn, text: describe(N), lean: clamp(u.off, -1, 1), tidy: u.q, risk: H.risk, why: H.why };
 }
 /** The substance of a node, looked up rather than carried, so a node can cross a wire as plain numbers. */
 export const subOf = (N) => N.sub || (N.sub = substance(N.mix));
@@ -245,8 +255,8 @@ export function bareNode(N) { const o = Object.assign({}, N, { sub: null }); o.k
 /* ---------------------------------------------------------------
    The page read back, in words
    --------------------------------------------------------------- */
-const FORM_WORD = { orb: "an orb", lance: "a lance", edge: "a crescent edge", wall: "a wall", dome: "a dome", mist: "a cloud", pillar: "a pillar", serpent: "a serpent", figure: "a figure of your own drawing" };
-const FORM_WORDS = { orb: "orbs", lance: "lances", edge: "crescent edges", wall: "walls", dome: "domes", mist: "clouds", pillar: "pillars", serpent: "serpents", figure: "figures of your own drawing" };
+const FORM_WORD = { orb: "an orb", lance: "a lance", edge: "a crescent edge", wall: "a wall", dome: "a dome", mist: "a cloud", pillar: "a pillar", serpent: "a serpent", wheel: "a wheel", fangs: "a row of fangs", breath: "a breath", noose: "a noose", figure: "a figure of your own drawing" };
+const FORM_WORDS = { orb: "orbs", lance: "lances", edge: "crescent edges", wall: "walls", dome: "domes", mist: "clouds", pillar: "pillars", serpent: "serpents", wheel: "wheels", fangs: "rows of fangs", breath: "breaths", noose: "nooses", figure: "figures of your own drawing" };
 const WHEN_WORD = { strike: "When the weapon lands a hit, ", swing: "Each time the weapon swings, ", hurt: "When something hurts you, ", touch: "It lies in wait. When something comes near, ", brink: "When you are nearly dead, ", pulse: "" };
 const NUM = ["", "", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
@@ -268,13 +278,13 @@ export function describe(N) {
     if (N.where === "aim") t += ", where you aim";
     if (N.height) t += `, ${Math.round(N.height)} m up`;
     if (N.around) t += ", on every side";
-    if (N.speed) { const [x, y] = N.aim; t += `, thrown ${y < -0.7 ? "behind you" : x < -0.7 ? "left" : x > 0.7 ? "right" : x < -0.3 ? "ahead to the left" : x > 0.3 ? "ahead to the right" : "ahead"} at ${Math.round(N.speed)} m/s`; }
+    if (SELF[N.form]) t += { fangs: ", coming up out of the ground", breath: ", pouring from the hand", noose: ", drawing shut" }[N.form]; else if (N.speed) { const [x, y] = N.aim; t += `, thrown ${y < -0.7 ? "behind you" : x < -0.7 ? "left" : x > 0.7 ? "right" : x < -0.3 ? "ahead to the left" : x > 0.3 ? "ahead to the right" : "ahead"} at ${Math.round(N.speed)} m/s`; }
     else if (N.path) t += ", flying the path you drew";
     else if (N.orbit) t += ", circling";
     else if (N.hold) t += ", held";
     else if (N.height) t += ", falling";
     if (N.seek) t += ", seeking";
-    if (N.hold || N.life > 5) t += `, for ${r1(N.life)} seconds`;
+    if (N.hold && N.form !== "fangs" || N.life > 5) t += `, for ${r1(N.life)} seconds`;
     if (N.burst) t += ", bursting at the end";
     if (N.shatter) t += `, breaking into ${NUM[N.shatter]} where it lands`;
     if (N.tie) t += ", tied to the last you tied";

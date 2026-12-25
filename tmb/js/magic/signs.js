@@ -41,6 +41,10 @@ export const SIGNS = {
   mist:    { q: "form", name: "Mist", strokes: [wave(-0.4), wave(0.4)], help: "Spreads out: a cloud, a breath, a pool." },
   pillar:  { q: "form", name: "Pillar", strokes: [[[-0.6, -0.95], [0.6, -0.95]], [[0, -0.95], [0, 0.95]], [[-0.6, 0.95], [0.6, 0.95]]], help: "A column from the ground up." },
   serpent: { q: "form", name: "Serpent", strokes: [[[0.6, -0.75], [0.2, -0.98], [-0.35, -0.92], [-0.6, -0.55], [-0.4, -0.2], [0.35, 0.15], [0.6, 0.5], [0.35, 0.9], [-0.2, 0.98], [-0.6, 0.75]]], help: "A long body with a head, that swims through the air." },
+  wheel:   { q: "form", name: "Wheel", strokes: [arc(-0.35, 0, 0.62, Math.PI * 0.5, Math.PI * 1.5, 9).map(([x, y]) => [x, y * 1.5]), arc(0.35, 0, 0.62, -Math.PI * 0.5, Math.PI * 0.5, 9).map(([x, y]) => [x, y * 1.5]), [[-0.97, 0], [0.97, 0]]], help: "Rolls along the ground, faster downhill, and over whoever is there." },
+  fangs:   { q: "form", name: "Fangs", strokes: [[[-0.95, 0.5], [-0.63, -0.7], [-0.32, 0.5], [0, -0.7], [0.32, 0.5], [0.63, -0.7], [0.95, 0.5]], [[-0.95, 0.85], [0.95, 0.85]]], help: "A row of points that comes up out of the ground, one after another." },
+  breath:  { q: "form", name: "Breath", strokes: [[[-0.9, 0], [0.9, -0.9]], [[-0.9, 0], [0.9, 0]], [[-0.9, 0], [0.9, 0.9]]], help: "Pours out of your hand, and goes where you turn, for as long as it lasts." },
+  noose:   { q: "form", name: "Noose", strokes: [[[0, 0.95], [0, 0.3], ...arc(0, -0.32, 0.62, Math.PI / 2, Math.PI * 2.5, 16)]], help: "A ring on the ground that draws shut, and drags in what is inside it." },
   // motion
   throw:   { q: "motion", name: "Throw", strokes: [[[0, 1], [0, -1]], [[-0.6, -0.35], [0, -1], [0.6, -0.35]]], help: "Launches it. Where the sign stands on the ring is which way; the top is where you aim." },
   hold:    { q: "motion", name: "Hold", strokes: [[[-0.7, -0.95], [-0.7, 0.95]], [[0.7, -0.95], [0.7, 0.95]], [[-0.7, 0], [0.7, 0]]], help: "Hangs where it is. Nothing pulls it down." },

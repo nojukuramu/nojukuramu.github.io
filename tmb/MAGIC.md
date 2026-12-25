@@ -38,6 +38,10 @@ the same questions. The questions that keep coming back are the language.
 | **Water dragon** | water | hand | serpent | along a drawn path | long | after gathering | |
 | **Black hole** | dark | where I aim | orb | held | long | after gathering | bursts |
 | **The six dragons** | one element each | hand | serpent | along a drawn path | long | after gathering | |
+| Runaway wheel | earth | hand | wheel | rolls | till it stops | now | |
+| Fangs | water, fire *inverted* | hand | fangs | up, in a row | a moment | now | |
+| Breath | fire | hand | breath | where you turn | a while | now | |
+| Noose | dark + air | where I aim | noose | draws shut | a moment | now | bursts |
 | **Thunder strike** | fire = air, dense | where I aim, far above | lance | falls | an instant | after gathering | bursts |
 | **Comet** | water, fire *inverted* | where I aim, far above | orb, huge | falls | till it lands | after gathering | breaks |
 | **Storm** | fire = air | where I aim, above | lance, many | falls | | pulsing | |
@@ -129,7 +133,7 @@ A circle is a function. It is read **from the centre outwards**, like everything
 |---|---|
 | How much | **Draw** (denser: more mana in the same form), **Many** (split into several), **Take** (use what is lying near) |
 | Where | *(hand)*, **Afar** (where you aim), **Above** (raised; bigger is higher), **Around** (all round you), **Vessel** (inside: whatever the circle is drawn on) |
-| Form | *(orb)*, **Lance**, **Edge**, **Wall**, **Dome**, **Mist**, **Pillar**, **Serpent**, or a figure |
+| Form | *(orb)*, **Lance**, **Edge**, **Wall**, **Dome**, **Mist**, **Pillar**, **Serpent**, **Wheel** (rolls, and likes a hill), **Fangs** (a row out of the ground), **Breath** (from the hand, where you turn), **Noose** (draws shut), or a figure |
 | Motion | **Throw**, **Hold** (hangs where it is), **Seek**, **Orbit**, **Tie** (a strand to the last thing you tied), or a path |
 | Time | **Bind** (lasts), **Wait** (delay before it goes on), **Gather** (slow to wake, cheaper and stronger) |
 | Nature | **Invert**, **Mercy** (spares friends and you), **Burst** (all of it at once when it ends), **Shatter** (breaks into pieces that fly on), **Turn** (the nearest sigil comes in late) |
@@ -212,6 +216,14 @@ stands solid are not poured into anything.
 - Lava in deep water is a stepping stone for a while, and heat in any water is steam.
 - What is *taken* is gone: the boulder, the puddle, the flame. A lake, the rain and the snow do not notice.
 
+**The air takes part.**
+
+- **Dust burns all at once.** Earth ground fine and hung in air is nearly all edge. Alone it hides you. Touched by a flame, a spark or
+  a grass fire it goes off, and harder than the fire that lit it.
+- **Hot air goes up.** Over burning grass, lava, or a cloud or pillar of anything hot, whoever has a cloak open is carried with it. So a fire
+  is also a way up a cliff.
+- **Metal is a road.** Charge goes further into whoever is in plate, up to half as much again: a knight, a Warden, or you.
+
 ## 9. The lie of the land
 
 Mana is not spread evenly. `js/magic/ley.js` reads how much a place has, and which way it leans, off what the place is.
@@ -223,6 +235,8 @@ Mana is not spread evenly. `js/magic/ley.js` reads how much a place has, and whi
   the opposite. Water and fire, air and earth, light and dark.
 - Casting draws a place down, and mana comes back slowly to whoever stands on thin ground. It fills in about two minutes. The next
   field over is still full.
+- **It remembers what was said.** What you cast hangs about for a minute or two and leans the place its way: the third fire is cheaper than the
+  first, and water there dearer. Prepare the ground, and then fight on it. It leans for whoever comes next as well.
 - It is richest under the World Tree, rich in the Scar, in woods and on holy ground, and a little thin in towns.
 
 ## 10. Inside
@@ -280,6 +294,9 @@ A blow is a mass with a speed, and there may be something shut in it. When two m
   What is shut in it adds to one or the other by what it is. Air drawn thin, ice, crystal, a current, clean light, a hot wire: keener. Stone, water,
   gravity, repulsion, slag: heavier. Mud is no good to an edge at all. Mixtures do some of both. A keen blade does not notice some of the armour; a heavy one
   throws and staggers.
+- **How it was made.** Ground *keen* it is quicker and lighter, ground *heavy* the other way about; drawn *long* it reaches, *short* it is quick. These
+  are trades, and none is best. What it was *put out in* is how fast the heat was taken: brine and snow are fast, and leave steel hard and
+  fine; oil and honey are slow, and leave it some give; and a flower in the water leaves a little of what the flower is.
 - **The stronger has its way.** How hard each was struck, and how much is shut in each, added together. Much the stronger, a keen blade cuts through
   the other and a heavy one knocks it out of the hand. Near enough equal, both stop. Much the weaker, the guard goes and some of the blow arrives.
 - **On time counts half as much again**, and never less than a stop.
@@ -348,5 +365,20 @@ Whoever you go through is touched by what you left on, and struck by how fast yo
 
 **Mana comes back slowly**, and slower for whoever is casting or being hit. So a fight is mostly spent on what you brought to it: boots filled
 beforehand, a circle ready in the hand, and a *deep draught* drunk on the doorstep, which gives back more than a blue one but takes most of a minute.
+
+## 16. A bad hand
+
+A shape that is only nearly right holds only nearly all of what is poured into it (laws 1 and 3). The rest does not vanish. It is out, it is
+the same stuff, and nobody is holding it.
+
+- **What makes a page dangerous**: a ring that is not round, a page that leans, ink lying outside every ring, two forms asked for at once. A
+  fair hand is quite safe; the danger begins where a page is plainly bad, and the grimoire says how many times in a hundred.
+- **What it is on** can be asked for more than it holds, up to three fifths more, and the more it is asked for the likelier it goes. So can
+  you: a script worn by a hand twelve levels steadier than yours begins to slip.
+- **What happens** is by how bad it was. It comes apart, weak and crooked. Or it gets away, in pieces, every way at once. Or it bursts: in your
+  hand, or sometimes where it was going. What was meant to go inside you goes in crooked.
+- What has got away is **nobody's**. It has no friends. The mana is spent all the same.
+
+There are pages like that about, copied out for years by people who ought to have known better. They are strong, and cheap, and they are not safe.
 
 Everything a player finds in this game that is not on this page, they invented.

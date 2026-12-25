@@ -14,8 +14,9 @@ export function lends(s) {
   const heft = s.rigid * (s.frozen || s.crystal > 0.3 ? 0.35 : 1) + s.gravity * 0.9 + s.repel * 0.9 + s.wet * 0.5 + (s.molten ? 0.5 : 0) + s.pull * 0.45 + s.mud * 0.4; return [clamp(keen, -0.5, 1), clamp(heft, 0, 1)];
 }
 /** A weapon of this kind with v = { mix, q } in it, or nothing. */
-export function edge(kind, v) {
-  const [s0, b0] = MAKE[kind] || MAKE.fists; if (!v || !(v.q > 0.2)) return { sharp: s0, blunt: b0, dSharp: 0, dBlunt: 0, q: 0, s: null, way: "" };
+export function edge(kind, v, cut) {
+  let [s0, b0] = MAKE[kind] || MAKE.fists; if (cut) { s0 = s0 > 0.02 ? clamp(s0 + cut.sharp, 0, 1.1) : s0; b0 = Math.max(0, b0 + cut.blunt); } // cut: how it was ground (items.js cutOf)
+  if (!v || !(v.q > 0.2)) return { sharp: s0, blunt: b0, dSharp: 0, dBlunt: 0, q: 0, s: null, way: "" };
   const s = substance(v.mix), [a, b] = lends(s), k = 1 - Math.exp(-v.q / 16), sharp = Math.max(0, s0 * (1 + a * k * 0.9) + (s0 > 0.02 ? a * k * 0.12 : 0)), blunt = b0 * (1 + b * k * 1.1) + b * k * 0.25, x = sharp - s0, y = blunt - b0;
   return { sharp, blunt, dSharp: x, dBlunt: y, q: v.q, s, way: Math.max(x, y) < 0.08 ? "" : x > y ? "keen" : "heavy" };
 }
