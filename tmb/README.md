@@ -94,6 +94,17 @@ were drawn for the game by `tools/bake-crafted.py`. Every inn, smith, shop, insc
 the maps, the compass, the lamps at the doors, the posts in the squares and the seals over the roofs ([`js/world/seals.js`](js/world/seals.js)) all take it from there. What is written on a sword, a cloak, a waystone or a golem is always the grimoire's own
 signs ([`js/marks.js`](js/marks.js)), so whoever has learned to draw a circle can read them.
 
+## How it looks
+
+An anime background with drawn people in front of it, and never loud. The colours go through three hands: the film (`FILM` in [`js/paint.js`](js/paint.js)), the hour's and the land's
+grade ([`js/world/sky.js`](js/world/sky.js)), and the look over both (`LOOK`): shade tinted and not merely darkened, leaf green drawn from lime to sage, the loudest colours hushed and skin let be.
+Settings, Graphics, Colour grade has them: Fantasy is what everybody gets, Faded legend is quieter still, Vivid is for those who want it.
+Far things lose their own colour to the air before they are hidden by it; a softening glass lies over the bright parts, as it has over anime since there was film; photographs of
+grass, bark and stone are laid on at half strength, as a wash. Grass grows in tufts, with a finer layer under it close by, a sheen the wind drives, and the sun through its tips ([`js/world/flora.js`](js/world/flora.js)).
+
+What was looked at: miHoYo's talk on Genshin Impact's console pipeline ("fresh, bright, clean and anime-like"), Kuro Games on Wuthering Waves (grading strong enough to read as a filter, and care for
+gradients), Ghost of Tsushima's clumped grass, and how animated films tint their shade.
+
 ## Checks
 
 ```

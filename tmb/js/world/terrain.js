@@ -32,7 +32,7 @@ const pending = () => waiting.size + slow.length + come.length;
 function gridIndex(m) { const ix = m * m > 65535 ? new Uint32Array((m - 1) * (m - 1) * 6) : new Uint16Array((m - 1) * (m - 1) * 6); let k = 0; for (let j = 0; j < m - 1; j++) for (let i = 0; i < m - 1; i++) { const a = j * m + i, b = a + 1, c = a + m, d = c + 1; ix[k++] = a; ix[k++] = c; ix[k++] = b; ix[k++] = b; ix[k++] = c; ix[k++] = d; } return new THREE.BufferAttribute(ix, 1); }
 /** The same grid with every other row and column left out, its rim kept: a far tile for a quarter of the triangles. */
 function thinIndex(m) { const at = [0]; for (let i = 1; i < m - 1; i += 2) at.push(i); if (at[at.length - 1] !== m - 2) at.push(m - 2); at.push(m - 1); const ix = []; for (let j = 0; j < at.length - 1; j++) for (let i = 0; i < at.length - 1; i++) { const a = at[j] * m + at[i], b = at[j] * m + at[i + 1], c = at[j + 1] * m + at[i], d = at[j + 1] * m + at[i + 1]; ix.push(a, c, b, b, c, d); } return new THREE.BufferAttribute(new Uint16Array(ix), 1); }
-/* The scans, laid by how much of each the ground says there is, and traded by how high each stands: grass gives way in
+/* The surfaces, laid by how much of each the ground says there is, and traded by how high each stands: grass gives way in
    tufts, cobbles keep their joints, a road is worn at its edges. Grass is laid twice, at two sizes and turned, and the two
    traded by a slow noise, or the eye finds the tile. Cliffs take their beds from the side, never stretched, in bands of
    colour. Past a few hundred metres it is one look from overhead: nobody can see the rest, and it is most of the screen. */
@@ -55,12 +55,12 @@ const LAND = `
       #endif
       if (two < 0.99) c = lay(0.0, vWorld, tdx, tdy, upN, 0.5); if (two > 0.01) c = mix(c, lay(0.0, rp, rx, ry, upN, 0.35), two); vec3 g = c;
       if (soil > 0.01) c = mix(c, lay(18.0, vWorld, tdx, tdy, upN, 0.6), soil); if (sand > 0.01) c = mix(c, lay(4.0, vWorld, tdx, tdy, upN, 0.6), sand);
-      if (road > 0.01) { vec3 r = lay(5.0, vWorld, tdx, tdy, upN, 0.8); float ruts = smoothstep(0.75, 0.95, q.w) * 0.12; c = mix(c, r * (1.0 - ruts * vn(vWorld.xz * 0.7)), smoothstep(0.25, 0.75, road + (dot(r, vec3(0.33)) - dot(g, vec3(0.33))) * 0.35)); }
-      if (town > 0.01) { float pv = smoothstep(0.56, 0.6, patchy + fray * 0.15); vec3 t = pv < 0.99 ? lay(7.0, vWorld, tdx, tdy, upN, 1.0) : vec3(1.0); if (pv > 0.01) t = mix(t, lay(23.0, vWorld, tdx, tdy, upN, 1.0), pv); float dirt = smoothstep(0.62, 0.9, fine * 0.6 + big * 0.5); c = mix(c, mix(t, t * vec3(0.78, 0.72, 0.6), dirt), town); }
+      if (road > 0.01) { vec3 r = lay(5.0, vWorld, tdx, tdy, upN, 0.8); float ruts = smoothstep(0.75, 0.95, q.w) * 0.12; c = mix(c, r * (1.0 - ruts * vn(vWorld.xz * 0.7)), smoothstep(0.25, 0.75, road + (dot(r, vec3(0.33)) - dot(g, vec3(0.33))) * 0.35)); float lip = road * (1.0 - road) * 4.0; c *= mix(vec3(1.0), vec3(0.8, 0.79, 0.84), lip * lip * 0.75); } // turf stands a finger higher than a path, and its shade falls along the edge
+      if (town > 0.01) { float pv = smoothstep(0.56, 0.6, patchy + fray * 0.15); vec3 t = pv < 0.99 ? lay(7.0, vWorld, tdx, tdy, upN, 1.0) : vec3(1.0); if (pv > 0.01) t = mix(t, lay(23.0, vWorld, tdx, tdy, upN, 1.0), pv); float dirt = smoothstep(0.55, 0.85, fine * 0.35 + big * 0.7); float join = pv * (1.0 - pv) * 4.0; t *= 1.0 - join * 0.35; /* a kerb between two sorts of paving */ t *= 0.93 + 0.14 * smoothstep(0.35, 0.65, vn(vWorld.xz * 0.13 + 21.0)); c = mix(c, mix(t, t * vec3(0.86, 0.82, 0.76), dirt), town); }
       if (snow > 0.01) c = mix(c, lay(6.0, vWorld, tdx, tdy, upN, 0.5), snow); }
     if (rock > 0.01) { vec3 cl = lay(3.0, vWorld, tdx, tdy, wn, 1.2) * mix(vec3(1.0), lay(2.0, vWorld * 0.31, tdx * 0.31, tdy * 0.31, wn, 0.8), 0.75); float band = vn(vec2(vWorld.y * 0.34 + big * 2.0, 3.0)) * 0.7 + vn(vec2(vWorld.y * 1.3, 9.0)) * 0.3; cl *= mix(vec3(0.8, 0.84, 0.95), vec3(1.2, 1.06, 0.9), band); cl = mix(cl, vec3(0.5, 0.85, 0.3) * dot(cl, vec3(0.4)), smoothstep(0.45, 0.75, wn.y + fray * 0.5) * 0.55 * (1.0 - q2.y)); c = mix(c, cl, rock); }
   }
-  diffuseColor.rgb *= mix(mix(vec3(1.0), c, 0.4), c, kk) * (0.9 + 0.2 * big); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.86, 0.97, 0.94), vec3(1.16, 1.05, 0.78), smoothstep(0.3, 0.7, patchy)), (1.0 - q.y) * (1.0 - q2.x) * (1.0 - q2.y));
+  diffuseColor.rgb *= mix(mix(vec3(1.0), c, 0.4), c, kk) * (0.9 + 0.2 * big); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.84, 0.97, 1.0), vec3(1.14, 1.05, 0.84), smoothstep(0.3, 0.7, patchy)), (1.0 - q.y) * (1.0 - q2.x) * (1.0 - q2.y));
   float wet = smoothstep(0.75, 0.15, vWorld.y + (vn(vWorld.xz * 0.6 + uTime * 0.05) - 0.5) * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.56, 0.58), wet); vAux2 = max(wet * step(0.0, vWorld.y) * 0.5, uWet * 0.3 * (1.0 - q.x * 0.5)); }`;
 let nearMat, midMat, farMat, nearIx, midIx;
 const near = new Map(), mid = new Map();

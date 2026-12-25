@@ -1,7 +1,7 @@
-/* surfaces.js — the scans everything is dressed in, and the shader that lays them on.
+/* surfaces.js — what everything is dressed in, and the shader that lays it on.
  *
- * Two dozen surfaces in one array texture and their relief in another (assets/textures, baked by
- * tools/bake-textures.py from CC0 scans). Nothing in the game has texture coordinates except leaves: a surface is
+ * Two dozen surfaces in one array texture and their relief in another (assets/textures). They were photographs once; now all but
+ * four are painted, by tools/bake-painted.py, and those four (linen, leather, beaten metal, fur) are what is left of tools/bake-textures.py. Nothing in the game has texture coordinates except leaves: a surface is
  * laid on by where the point is: from the three axes on anything rounded, and square to the wall or down the slope of
  * the roof on anything built, so tiles run the way rain does and bricks lie level whichever way a house is turned. So a wall built in code, a boulder and a sleeve all take
  * stone, moss or linen without being unwrapped. A scan is kept as a ratio about its own average, so the vertex

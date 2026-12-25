@@ -1,13 +1,13 @@
 /* flora.js — what grows: trees, stones, bushes and grass.
  *
- * A tree is scanned bark on a trunk that forks, and a crown of cards, each a cluster of real leaves of its own
- * kind (surfaces.js; assets/textures/leaves.webp). The cards are lit as one round thing — their normals point out
- * from the middle of the crown, not from the card — which is what makes scanned leaves read as painted foliage
+ * A tree is scanned bark on a trunk that forks, and a crown of cards, each a bough of drawn leaves of its own
+ * kind (tools/bake-leaves.py; assets/textures/leaves.webp). The cards are lit as one round thing — their normals point out
+ * from the middle of the crown, not from the card — which is what makes a heap of cards read as painted foliage
  * instead of as litter. There are three of each: the whole tree close by, one on half the cards for the next rings
  * out, and beyond that a stand of plain ones, broadleaf or pine, that share a single shape and are told by a number
  * which leaf and which colour to wear — so a hillside of six kinds is two things to draw, not six.
  *
- * The grass follows you: one patch of blades that wraps, each asking the ground texture (terrain.js) how high it
+ * The grass follows you: patches of blades that wrap, each asking the ground texture (terrain.js) how high it
  * stands and what colour the soil is, so its feet always match the ground it is in. */
 
 import { bakeTree } from "./shade.js";
@@ -24,7 +24,7 @@ import { isShape, leafy, merge, loom, solidsOf } from "./shapes.js";
 import { realmAt } from "./geo.js";
 
 const BARK = { oak: 0x6a4b35, round: 0x73543c, birch: 0xe6e0d4, willow: 0x5d5340, pine: 0x5b4032, gold: 0x8a6a4a, dead: 0x4a4048, dark: 0x3a3036 };
-const LEAF = { oak: [0x5fae3c, 0x2f7a35], round: [0x86c24a, 0x3f8f3e], birch: [0xa9cf5a, 0x5da046], willow: [0x7dbb6a, 0x3c7f55], pine: [0x3f8a56, 0x1f5446], gold: [0xffd24a, 0xd98a2e], dead: [0x6b5a72, 0x3c3046], dark: [0x4f6a5a, 0x26383f] };
+const LEAF = { oak: [0x74ad50, 0x2f6e58], round: [0x98bf5c, 0x3d7f5c], birch: [0xb6cb6c, 0x5a8f62], willow: [0x8dba78, 0x3b7568], pine: [0x4c8c6c, 0x20504f], gold: [0xffd24a, 0xd98a2e], dead: [0x6b5a72, 0x3c3046], dark: [0x4f6a5a, 0x26383f] };
 
 const CARD = { oak: 0, round: 1, birch: 2, willow: 3, pine: 4, gold: 5, dead: 6, dark: 6 };
 /** A cloud of leaves: cards through a ball, lit from the crown's middle, darker underneath and inside. */
@@ -133,11 +133,11 @@ function uproot(c) { for (const m of c.plants || []) { scene.remove(m); if (m.us
 let world = null; export const setWorld = (w) => { world = w; };
 
 /* ---------------- grass ---------------- */
-let grass = null, blooms = null;
+let lawns = [];
 /* A flower stands where a blade would: the same wrapping patch and the same wind, but its own stalk and five petals. They come
    in drifts, four to seven centimetres across, and shrink away under the camera, where one would fill the screen. */
 const FLOWER = `float drift = vn2(w * 0.16) * 0.65 + vn2(w * 0.55 + 7.0) * 0.35, keep = step(0.62 - mead * 0.12, drift) * step(0.45, g.g) * smoothstep(1.3, 2.8, length(vec3(w.x, g.r + 0.3, w.y) - cameraPosition)) * fade;
-          float up = (0.24 + off.z * 0.2) * smoothstep(0.4, 0.8, g.g) * (1.0 - press * 0.6), size = (0.021 + 0.014 * off.w) * keep * (1.0 + d * 0.012); vec2 tip2 = lean * 0.07 + blow * up * 0.9; float ca = cos(a), sa = sin(a);
+          float up = (0.24 + off.z * 0.2) * smoothstep(0.4, 0.8, g.g) * (1.0 - press * 0.6), size = (0.027 + 0.017 * off.w) * keep * (1.0 + d * 0.012); vec2 tip2 = lean * 0.07 + blow * up * 0.9; float ca = cos(a), sa = sin(a);
           float hue = fract(floor(vn2(w * 0.05 + 3.0) * 5.0) * 0.37 + step(0.85, off.w) * 0.3); vec3 pet = hue < 0.3 ? vec3(0.9, 0.88, 0.8) : hue < 0.5 ? vec3(0.9, 0.6, 0.1) : hue < 0.75 ? vec3(0.4, 0.36, 0.8) : vec3(0.82, 0.3, 0.42);
           vec3 q3 = vec3(position.x * ca - position.z * sa, position.y, position.x * sa + position.z * ca); q3.xz += (lean * 0.5) * -q3.y; q3.y += dot(q3.xz, lean) * 0.5;
           if (color.r < 0.5) { transformed = vec3(w.x, g.r - 0.02, w.y) + vec3(position.x * ca * 0.004, 0.0, position.x * sa * 0.004) * (1.0 + d * 0.1) + vec3(tip2.x, up, tip2.y) * vec3(t * t, t, t * t); vColor = soil * 1.1; }
@@ -150,20 +150,23 @@ function flowerGeo(g) {
   const o = v(0, 0.24, 0, 1, 0, 1), r = [0, 1, 2, 3].map((i) => v(Math.cos(i * 1.571) * 0.26, 0.12, Math.sin(i * 1.571) * 0.26, 1, 0, 1)); for (let i = 0; i < 4; i++) ix.push(o, r[i], r[(i + 1) % 4]);
   g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute("aux", new THREE.Float32BufferAttribute(new Array(p.length).fill(0), 3)); g.setIndex(ix);
 }
+/* Drawn grass is not a scattering of blades but tufts: neighbours lean out from one root, stand to one height and share one tone (what Ghost of Tsushima does
+   with its clumps), turned a little to face you so that none is wasted edge on. Over the field goes a sheen the wind drives, which is most of what
+   says "wind" in an animated meadow; the tips let the sun through when you look into it; and one in thirty is a stalk gone to seed.
+   Close by there is a second layer, short and fine and thick, that covers the ground between them. */
 function makeGrass() {
-  for (const P of [grass, blooms]) if (P) { for (const o of [...P.tiles.values(), ...P.free]) { scene.remove(o); o.geometry.dispose(); } P.g.dispose(); P.m.dispose(); }
-  grass = blooms = null;
-  if (!Q.grass) return;
-  if (Q.grass < 0.2) { grass = patch(44, 3.6, false); blooms = patch(44, 0.35, true); return; } // a few broad blades close by: a field is not a carpet even here
-  grass = patch(Q.grass > 1 ? 118 : Q.grass > 0.5 ? 96 : 72, 11 * Math.min(1.2, Q.grass), false); blooms = patch(Q.grass > 1 ? 72 : 56, 2.2 * Math.min(1.2, Q.grass) * (PHONE ? 0.5 : 1), true);
+  for (const P of lawns) { for (const o of [...P.tiles.values(), ...P.free]) { scene.remove(o); o.geometry.dispose(); } P.g.dispose(); P.m.dispose(); }
+  lawns = []; const q = Q.grass; if (!q) return;
+  if (q < 0.2) { lawns = [patch(44, 3.6, "broad"), patch(44, 0.35, "flower")]; return; } // a few broad blades close by: a field is not a carpet even here
+  lawns = [patch(q > 1 ? 118 : q > 0.5 ? 96 : 72, 13 * Math.min(1.7, q), "blade"), patch(q > 1 ? 72 : 56, 2.6 * Math.min(1.2, q) * (PHONE ? 0.5 : 1), "flower"), patch(q > 1 ? 42 : q > 0.5 ? 34 : 24, 34 * Math.min(1.5, q) * (PHONE ? 0.6 : 1), "under")];
 }
 /** One patch, so wide, so many to the square metre. It is laid in tiles that all share one scattering of blades, turned and flipped so nobody sees it
  *  repeat. A tile behind you is never sent to the card at all, one far off is sent only the blades that would have shown (they are kept in the order
  *  they thin out), each as one triangle: what Ghost of Tsushima does with a compute shader, done with the little a browser has. */
-function patch(S2, thick, flower) {
-  const tiles = Math.max(2, Math.round(S2 / 14)), T = S2 / tiles, n = Math.floor(T * T * thick), g = new THREE.InstancedBufferGeometry(), rnd = mulberry(flower ? 23 : 9);
+function patch(S2, thick, kind) {
+  const flower = kind === "flower", under = kind === "under", tiles = Math.max(2, Math.round(S2 / (under ? 7 : 14))), T = S2 / tiles, n = Math.floor(T * T * thick), g = new THREE.InstancedBufferGeometry(), rnd = mulberry(flower ? 23 : under ? 31 : 9);
   if (flower) flowerGeo(g); else { // a blade: two segments and a tip
-  g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -0.72, 0.5, 0, 0.72, 0.5, 0, 0, 1, 0], 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  g.setAttribute("position", new THREE.Float32BufferAttribute([-0.8, 0, 0, 0.8, 0, 0, -0.78, 0.45, 0, 0.78, 0.45, 0, 0, 1, 0], 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(15).fill(1), 3)); g.setAttribute("aux", new THREE.Float32BufferAttribute(new Array(15).fill(0), 3)); g.setIndex([0, 1, 4, 0, 1, 2, 1, 3, 2, 2, 3, 4]); } // far off it is the first triangle alone
   const off = new Float32Array(n * 4); for (let i = 0; i < n; i++) { off[i * 4] = rnd() * T; off[i * 4 + 1] = rnd() * T; off[i * 4 + 2] = rnd(); off[i * 4 + 3] = (i + rnd()) / n; }
   g.setAttribute("off", new THREE.InstancedBufferAttribute(off, 4));
@@ -171,29 +174,35 @@ function patch(S2, thick, flower) {
   m.onBeforeCompile = (sh) => {
     prev(sh); sh.uniforms.ground = { value: groundTex }; sh.uniforms.eye = U.eye; sh.uniforms.uFwd = U.fwd;
     sh.vertexShader = sh.vertexShader.replace("void main() {", `uniform vec2 uCloudy; uniform highp sampler2D uNoise; float vn3(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return textureLod(uNoise, (i + f + 0.5) * 0.00390625, 0.0).r; } /* out of the same card as the ground asks: worked out afresh the numbers differ, and blades stood dark in the sun */ ${CLOUD_GLSL.replace(/\bvn\(/g, "vn3(")}
-void main() {`).replace("#include <common>", `#include <common>\nattribute vec4 off; varying float vShade; uniform highp sampler2D ground; /* highp: three packed colours in one number. Left unsaid, a phone reads it at half precision, and the grass is black, or shines */ uniform vec3 eye; uniform vec3 uFwd;
+void main() {`).replace("#include <common>", `#include <common>\nattribute vec4 off; varying float vShade; uniform vec3 sunDir, glowCol; uniform float uNight; uniform highp sampler2D ground; /* highp: three packed colours in one number. Left unsaid, a phone reads it at half precision, and the grass is black, or shines */ uniform vec3 eye; uniform vec3 uFwd;
       float h2(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float vn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + 1.0), f.x), f.y); }
       vec4 gt(ivec2 c) { return texelFetch(ground, c & ${TEX - 1}, 0); }
       vec4 lay(vec2 w) { vec2 p = w * 0.5, b = floor(p), f = p - b; ivec2 c = ivec2(b); vec4 a = gt(c), x = gt(c + ivec2(1, 0)), z = gt(c + ivec2(0, 1)); float h = a.r + (x.r - a.r) * f.x + (z.r - a.r) * f.y;
         if (f.x + f.y > 1.0) { float d = gt(c + 1).r; h = d + (z.r - d) * (1.0 - f.x) + (x.r - d) * (1.0 - f.y); } return vec4(h, mix(mix(a.g, x.g, f.x), z.g, f.y * 0.5), a.b, a.a); }`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        vec2 tile = vec2(modelMatrix[3].x, modelMatrix[3].z); vShade = 0.0; { vec2 ti = floor(tile / ${T.toFixed(4)} + 0.5), o2 = off.xy; if (mod(ti.x, 2.0) > 0.5) o2.x = ${T.toFixed(4)} - o2.x; if (mod(ti.y, 2.0) > 0.5) o2.y = ${T.toFixed(4)} - o2.y; if (mod(ti.x + ti.y * 2.0, 3.0) > 1.5) o2 = o2.yx; vec2 w = tile + o2; vec2 ew = w - eye.xz + uFwd.xy * 7.0; if (dot(ew, uFwd.xy) < uFwd.z * length(ew)) transformed = vec3(0.0, -999.0, 0.0); /* not in sight: ask no more about it */ else { vec4 g = lay(w); float d = length(w - eye.xz), fade = 1.0 - smoothstep(${(S2 * 0.3).toFixed(1)}, ${(S2 * 0.49).toFixed(1)}, d);
-          float clump = sin(w.x * 0.7) * cos(w.y * 0.6) * 0.25 + 0.75; float tall = (0.26 + off.z * 0.42) * clump * smoothstep(off.w * 0.5, off.w * 0.5 + 0.3, g.g) * (0.35 + 0.65 * fade) * step(0.12, g.g) * step(off.w, 0.35 + fade); float wide = 0.026 + 0.016 * off.w + d * 0.0013; ${S2 < 50 ? 'wide *= 1.9;' : ''}
-          float a = off.w * 40.0; vec2 side = vec2(cos(a), sin(a)), lean = vec2(-side.y, side.x); float t = position.y;
-          vec2 blow = uWind.xy * uWind.z * (0.35 + 0.4 * sin(uTime * 1.6 + dot(w, vec2(0.18, 0.13))) + 0.12 * sin(uTime * 5.0 + off.z * 30.0)); float gu = gustAt(w); blow += uGust.xy * gu * 1.25;
+        vec2 tile = vec2(modelMatrix[3].x, modelMatrix[3].z); vShade = 0.0; { vec2 ti = floor(tile / ${T.toFixed(4)} + 0.5), o2 = off.xy; if (mod(ti.x, 2.0) > 0.5) o2.x = ${T.toFixed(4)} - o2.x; if (mod(ti.y, 2.0) > 0.5) o2.y = ${T.toFixed(4)} - o2.y; if (mod(ti.x + ti.y * 2.0, 3.0) > 1.5) o2 = o2.yx; vec2 w = tile + o2; vec2 ew = w - eye.xz + uFwd.xy * 7.0; if (dot(ew, uFwd.xy) < uFwd.z * length(ew)) transformed = vec3(0.0, -999.0, 0.0); /* not in sight: ask no more about it */ else {
+          ${flower ? "" : `vec2 ci = floor(w / 1.15), cc = (ci + 0.2 + 0.6 * vec2(h2(ci), h2(ci + 17.3))) * 1.15, out2 = w - cc; float ck = h2(ci + 5.1); w -= out2 * ${under ? "0.1" : "0.3"} * step(0.2, ck); out2 /= max(length(out2), 0.05);`}
+          vec4 g = lay(w); float d = length(w - eye.xz), fade = 1.0 - smoothstep(${(S2 * 0.3).toFixed(1)}, ${(S2 * 0.49).toFixed(1)}, d);
+          float clump = sin(w.x * 0.7) * cos(w.y * 0.6) * 0.2 + 0.75${flower ? "" : " + (ck - 0.5) * 0.45"}, stalk = ${flower || under ? "0.0" : "step(0.967, fract(off.z * 31.7)) * smoothstep(0.35, 0.6, vn3(w * 0.035 + 9.0))"}; float tall = ${under ? "(0.13 + off.z * 0.15)" : "(0.26 + off.z * 0.42) * (1.0 + stalk * 0.75)"} * clump * smoothstep(off.w * 0.5, off.w * 0.5 + 0.3, g.g) * (0.35 + 0.65 * fade) * step(0.12, g.g) * step(off.w, 0.35 + fade); float wide = (${under ? "0.011 + 0.008 * off.z + d * 0.0011" : "0.018 + 0.013 * off.w + d * 0.0014"}) * (1.0 - 0.45 * stalk); ${kind === "broad" ? "wide *= 2.7;" : ""}
+          float a = off.w * 40.0; vec2 side = vec2(cos(a), sin(a)), lean = vec2(-side.y, side.x); float t = position.y; ${flower ? "" : `lean = normalize(lean + out2 * 1.1 + 1e-4); side = vec2(lean.y, -lean.x);
+          { vec2 v = normalize(w - cameraPosition.xz + 1e-4), f = vec2(v.y, -v.x); side = normalize(side + f * (dot(side, f) < 0.0 ? -0.8 : 0.8) + 1e-4); }`}
+          vec2 blow = uWind.xy * uWind.z * (0.35 + 0.4 * sin(uTime * 1.6 + dot(w, vec2(0.18, 0.13))) + 0.12 * sin(uTime * 5.0 + off.z * 30.0)); float gu = gustAt(w); blow += uGust.xy * gu * 1.25; float sheen = smoothstep(0.52, 0.86, vn3(w * vec2(0.055, 0.075) - uWind.xy * uTime * 0.42)) * min(uWind.z, 1.4); blow += uWind.xy * sheen * 0.4;
           vec2 away = w - uMe.xz; float md = length(away); float press = (1.0 - smoothstep(0.25, 1.05, md)) * step(abs(uMe.y - g.r), 1.2);
           vec2 bend = (lean * (0.15 + 0.35 * off.z) + blow) * t * t * tall * 1.1 + away / max(md, 0.05) * press * t * 0.45;
           transformed = vec3(w.x, g.r - 0.03, w.y) + vec3(side.x * position.x * wide, t * tall * (1.0 - press * 0.65), side.y * position.x * wide) + vec3(bend.x, -dot(bend, bend) * 0.5, bend.y); if (tall < 0.03) transformed = vec3(0.0, -999.0, 0.0);
-          float pk = g.b; vec3 soil = vec3(floor(pk / 4096.0), floor(mod(pk, 4096.0) / 64.0), mod(pk, 64.0)) / 63.0; soil = pow(clamp(soil, 0.0, 1.0), vec3(2.1)); float mead = sin(w.x * 0.031 + 2.0) * sin(w.y * 0.027) * 0.5 + 0.5, dry = smoothstep(0.55, 0.95, fract(off.z * 7.3 + mead * 0.5)); vec3 tip = soil * mix(vec3(1.45, 1.42, 0.95), vec3(1.95, 1.55, 0.8), dry * 0.7) + vec3(0.015, 0.03, 0.0); vColor = mix(soil * 0.98, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + gu * t * 0.3);
+          float pk = g.b; vec3 soil = vec3(floor(pk / 4096.0), floor(mod(pk, 4096.0) / 64.0), mod(pk, 64.0)) / 63.0; soil = pow(clamp(soil, 0.0, 1.0), vec3(2.1)); float mead = sin(w.x * 0.031 + 2.0) * sin(w.y * 0.027) * 0.5 + 0.5, dry = smoothstep(0.55, 0.95, fract(off.z * 7.3 + mead * 0.5)); soil *= mix(vec3(0.84, 0.97, 1.0), vec3(1.14, 1.05, 0.84), smoothstep(0.3, 0.7, vn3(w * 0.011 + 3.0) * 0.6 + vn3(w * 0.031) * 0.4)); /* the ground's own drift of warm and cool (terrain.js), or the blades stand on it like something spilt */
+          vec3 tip = soil * mix(vec3(1.42, 1.45, 1.22), vec3(1.85, 1.6, 1.05), dry * 0.6) + vec3(0.015, 0.03, 0.01); ${flower ? "" : "tip *= mix(vec3(0.88, 0.96, 1.04), vec3(1.12, 1.05, 0.9), ck);"} vColor = mix(soil * ${under ? "0.9" : "0.84"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + (gu * 0.3 + sheen * 0.26) * t);
+          { vec3 v = normalize(vec3(w.x, g.r, w.y) - cameraPosition); float thru = max(dot(v, sunDir) * 0.6 + 0.4 * dot(normalize(v.xz + 1e-4), normalize(sunDir.xz + 1e-4)), 0.0); vColor += vColor * vec3(1.0, 0.95, 0.45) * glowCol * thru * thru * t * 0.6 * (1.0 - uNight); }
+          vColor = mix(vColor, vec3(0.5, 0.43, 0.3), stalk * t * 0.62);
           ${flower ? FLOWER : ""} vShade = cloudShade(w - 0.5 * g.r); } } transformed.xz -= tile;`);
   };
-  m.customProgramCacheKey = () => (flower ? "bloom" : "grass") + S2;
-  return { g, m, S2, T, n, flower, tiles: new Map(), free: [] };
+  m.customProgramCacheKey = () => "lawn " + kind + S2;
+  return { g, m, S2, T, n, flower, under, tiles: new Map(), free: [] };
 }
-function lawnMesh(P) { const g = new THREE.InstancedBufferGeometry(); for (const k in P.g.attributes) g.setAttribute(k, P.g.attributes[k]); g.setIndex(P.g.index); const o = new THREE.Mesh(g, P.m); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), P.T); o.receiveShadow = Q.shadow > 1024; scene.add(o); return o; }
+function lawnMesh(P) { const g = new THREE.InstancedBufferGeometry(); for (const k in P.g.attributes) g.setAttribute(k, P.g.attributes[k]); g.setIndex(P.g.index); const o = new THREE.Mesh(g, P.m); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(), P.T); o.receiveShadow = Q.shadow > 0; /* on every machine that has shadows: lit blades standing in dark shade are the first thing the eye goes to */ scene.add(o); return o; }
 /** Every frame: which tiles are in reach of the eye, and how much of each. ease 0..1: less, when the machine is short of breath. */
 export function lawn(x, z, ease) {
-  for (const P of [grass, blooms]) if (P) {
+  for (const P of lawns) {
     const { T, S2 } = P, R = S2 * 0.49, i0 = Math.floor((x - R) / T), i1 = Math.floor((x + R) / T), j0 = Math.floor((z - R) / T), j1 = Math.floor((z + R) / T);
     for (const [k, o] of P.tiles) if (o.ti < i0 || o.ti > i1 || o.tj < j0 || o.tj > j1) { P.tiles.delete(k); o.visible = false; P.free.push(o); }
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
@@ -201,7 +210,7 @@ export function lawn(x, z, ease) {
       if (!o) { o = P.free.pop() || lawnMesh(P); o.ti = i; o.tj = j; o.due = 0; o.matrix.makeTranslation(i * T, 0, j * T); o.matrixWorld.copy(o.matrix); P.tiles.set(k, o); }
       if (--o.due < 0) { o.due = 90 + (i * 7 + j * 3 & 31); let lo = 1e9, hi = -1e9; for (let a = 0; a <= 2; a++) for (let b = 0; b <= 2; b++) { const h = height((i + a / 2) * T, (j + b / 2) * T); lo = Math.min(lo, h); hi = Math.max(hi, h); } const c = (hi - lo) / 2 + 2.5; o.boundingSphere.center.set(T / 2, (lo + hi) / 2 + 0.3, T / 2); o.boundingSphere.radius = Math.hypot(T * 0.72, c); }
       const d = Math.hypot(Math.max(i * T - x, 0, x - (i + 1) * T), Math.max(j * T - z, 0, z - (j + 1) * T)), t = Math.min(1, Math.max(0, (d - S2 * 0.3) / (S2 * 0.19))), fade = 1 - t * t * (3 - 2 * t);
-      o.visible = d < R; const far = d > S2 * 0.2; if (!P.flower) o.geometry.setDrawRange(far ? 0 : 3, far ? 3 : 9); o.geometry.instanceCount = P.flower ? P.n : Math.ceil(P.n * Math.min(1, 0.35 + fade) * ease);
+      o.visible = d < R; const far = d > Math.max(14, S2 * 0.2); if (!P.flower) o.geometry.setDrawRange(far ? 0 : 3, far ? 3 : 9); o.geometry.instanceCount = P.flower ? P.n : Math.ceil(P.n * Math.min(1, 0.35 + fade) * ease);
     }
   }
 }

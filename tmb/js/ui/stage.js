@@ -12,10 +12,10 @@ function build() {
 function shoot(root, c, eye, at, fov) {
   if (!set) build(); const r = gfx.renderer, w = c.width, hh = c.height, id = w + "x" + hh; let t = targets.get(id);
   if (!t) { t = { rt: new THREE.WebGLRenderTarget(w, hh, { samples: 4 }), px: new Uint8Array(w * hh * 4), im: new ImageData(w, hh) }; t.rt.texture.colorSpace = THREE.SRGBColorSpace; t.rt.texture.internalFormat = "RGBA8"; /* or its smoothed copy is another format, and will not resolve */ t.rt.isXRRenderTarget = true; /* the one switch that makes three film-develop a target as it does the screen */ targets.set(id, t); }
-  const home = root.parent, vis = root.visible, night = U.night ? U.night.value : 0, prev = r.getRenderTarget(), al = r.getClearAlpha(), sh = r.shadowMap.enabled, auto = r.shadowMap.autoUpdate; r.getClearColor(clearWas);
-  set.add(root); root.visible = true; if (U.night) U.night.value = 0; cam.fov = fov || 30; cam.aspect = w / hh; cam.position.copy(eye); cam.lookAt(at); cam.updateProjectionMatrix(); key.position.copy(eye).add(V.set(1.6, 2.4, 0)); key.target.position.copy(at); key.target.updateMatrixWorld(); r.shadowMap.autoUpdate = false;
+  const home = root.parent, vis = root.visible, night = U.night ? U.night.value : 0, dark = U.dark.value, prev = r.getRenderTarget(), al = r.getClearAlpha(), sh = r.shadowMap.enabled, auto = r.shadowMap.autoUpdate; r.getClearColor(clearWas);
+  set.add(root); root.visible = true; if (U.night) U.night.value = 0; U.dark.value = 0; cam.fov = fov || 30; cam.aspect = w / hh; cam.position.copy(eye); cam.lookAt(at); cam.updateProjectionMatrix(); key.position.copy(eye).add(V.set(1.6, 2.4, 0)); key.target.position.copy(at); key.target.updateMatrixWorld(); r.shadowMap.autoUpdate = false;
   try { r.setRenderTarget(t.rt); r.setClearColor(0, 0); r.clear(); r.render(set, cam); r.readRenderTargetPixels(t.rt, 0, 0, w, hh, t.px); }
-  finally { r.setRenderTarget(prev); r.setClearColor(clearWas, al); r.shadowMap.autoUpdate = auto; r.shadowMap.enabled = sh; if (U.night) U.night.value = night; root.visible = vis; if (home) home.add(root); else set.remove(root); }
+  finally { r.setRenderTarget(prev); r.setClearColor(clearWas, al); r.shadowMap.autoUpdate = auto; r.shadowMap.enabled = sh; if (U.night) U.night.value = night; U.dark.value = dark; root.visible = vis; if (home) home.add(root); else set.remove(root); }
   const row = w * 4; for (let y = 0; y < hh; y++) t.im.data.set(t.px.subarray((hh - 1 - y) * row, (hh - y) * row), y * row); c.getContext("2d").putImageData(t.im, 0, 0);
 }
 export function dropTargets() { for (const t of targets.values()) t.rt.dispose(); targets.clear(); }
