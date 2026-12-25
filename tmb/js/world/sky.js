@@ -14,7 +14,7 @@ import * as THREE from "three";
 import { scene, sun, hemi, Q, viewFar, followSun, GRADE } from "../gfx.js";
 import { U, AIR, MIST_GLSL, NOISE_TEX, airUniforms } from "../paint.js";
 import * as air from "./air.js"; import { makeSea, updateSea } from "./sea.js";
-import { S, on, emit } from "../state.js";
+import { S, on, emit } from "../state.js"; import { shows } from "../limit.js";
 import { height } from "./terrain.js";
 import { clamp, damp, smooth } from "../util.js";
 import { realmAt } from "./geo.js";
@@ -146,7 +146,7 @@ function grade(dt, x, z, h, night, wet) {
   for (let i = 0; i < 3; i++) T[i] *= 1 + 0.07 * lift - 0.03 * M.fight; T[6] += 0.16 * lift + 0.08 * M.joy - 0.05 * M.fight - 0.3 * M.grief; T[6] *= 1 - 0.55 * M.hurt; T[7] += 0.09 * M.fight + 0.05 * M.boss - 0.03 * M.calm - 0.04 * lift;
   for (let i = 0; i < 8; i++) g8[i] = damp(g8[i], i < 3 || i === 6 ? R[i] * T[i] : R[i] + T[i], 0.8 + 2 * M.fight, dt);
   GRADE.gain.set(g8[0], g8[1], g8[2]); GRADE.lift.set(g8[3], g8[4], g8[5]); GRADE.sat = g8[6]; GRADE.con = g8[7];
-  GRADE.bloom = 1 + 0.5 * lift + 0.2 * M.calm * gold + 0.35 * M.holy + 0.25 * w.fog + (M.realm === "lumen" ? 0.2 : 0); GRADE.rays = land.rays * (1 + 0.6 * M.wood + 0.5 * M.holy + 0.6 * lift + 0.5 * w.fog); const c = EL[M.el] || EL[""], b = M.boss * (0.75 + 0.25 * Math.sin(S.time * 1.7)); GRADE.edge.set(c[0] * b, c[1] * b, c[2] * b, clamp(0.55 * M.fight + 0.5 * M.boss + 0.2 * M.danger * M.night + 0.4 * M.hurt - 0.3 * lift, 0, 1.4));
+  GRADE.bloom = 1 + 0.5 * lift + 0.2 * M.calm * gold + 0.35 * M.holy + 0.25 * w.fog + (M.realm === "lumen" ? 0.2 : 0); const L_ = shows(S.me), beat = L_ && L_ * (0.8 + 0.2 * Math.sin(S.time * (3 + 4 * L_))); GRADE.bloom += 0.5 * beat; GRADE.sat += 0.14 * beat; GRADE.con += 0.05 * beat; GRADE.rays = land.rays * (1 + 0.6 * M.wood + 0.5 * M.holy + 0.6 * lift + 0.5 * w.fog); const c = EL[M.el] || EL[""], b = M.boss * (0.75 + 0.25 * Math.sin(S.time * 1.7)); GRADE.edge.set(c[0] * b, c[1] * b, c[2] * b, clamp(0.55 * M.fight + 0.5 * M.boss + 0.2 * M.danger * M.night + 0.4 * M.hurt - 0.3 * lift, 0, 1.4));
 }
 
 /* ---------------------------------------------------------------

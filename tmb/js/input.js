@@ -4,7 +4,7 @@
  * notch is a press one tick long with a tick off after it, a crouch is cut when you ask to run, and auto-run holds until
  * a move key. Reduced: one latch (auto sprint) in place of hold/toggle/mixed for four actions. Upgraded: things that are
  * pressed rather than held go out on the bus as "action", so the menus, a phone and a gamepad all say the same words. */
-import { S, emit, on } from "./state.js"; import { save } from "./save.js"; import { ACTIONS } from "./controls.js"; import { B } from "./movement.js"; import { hero, verb, useHand } from "./hero.js"; import { hand } from "./device.js"; import { clamp } from "./util.js";
+import { S, emit, on } from "./state.js"; import { save } from "./save.js"; import { ACTIONS } from "./controls.js"; import { B } from "./movement.js"; import { hero, verb, useHand, kindInHand } from "./hero.js"; import { hand } from "./device.js"; import { clamp } from "./util.js";
 
 const HELD = new Set(["forward", "back", "left", "right", "jump", "crouch", "sprint", "autorun", "fire", "aim", "hook", "dash", "parry", "cast"]);
 /* The two triggers, and whose hand each is in. What one does is whatever that hand is holding (hero.js verb()): three of those are held down and
@@ -40,7 +40,7 @@ export function buildCmd() {
   const fwd = autoRun ? 1 : clamp((held("forward") ? 1 : 0) - (held("back") ? 1 : 0) + touchState.fwd + pad.fwd, -1, 1), side = clamp((held("right") ? 1 : 0) - (held("left") ? 1 : 0) + touchState.side + pad.side, -1, 1), moving = Math.hypot(fwd, side) > 0.3;
   // asking to run stands you up; a crouch pressed at a run is a slide and stays one
   const run = moving && (held("sprint") || touchState.run || autoRun || save.settings.autoSprint), sliding = !!(S.me && S.me.sliding); if (!held("crouch")) cut = false; if (edges.has("crouch")) cut = false; else if (run && (edges.has("sprint") || !lastRun || (lastSlide && !sliding))) cut = true; lastRun = run; lastSlide = sliding;
-  const bow = !!hero && hero.eq.weapon && hero.eq.weapon.k === "bow", aim = held("aim"); S.aiming = aim && !!bow; let b = 0;
+  const bow = !!hero && hero.eq.weapon && kindInHand() === "bow", aim = held("aim"); S.aiming = aim && !!bow; let b = 0;
   for (const a of spent) if (!held(a)) spent.delete(a); const does = [held("fire") && !spent.has("fire") ? verb("main") : "", held("cast") && !spent.has("cast") ? verb("off") : ""]; if (held("jump")) b |= B.JUMP; if (held("crouch") && !cut) b |= B.CROUCH; if (run || held("sprint")) b |= B.SPRINT; if (does.includes("fire")) b |= B.FIRE; if (aim && !bow) b |= B.LUNGE; if (held("hook") || does.includes("hook")) b |= B.HOOK; if (held("dash")) b |= B.DASH; if (held("parry") || does.includes("parry") || aim && bow && edges.has("aim")) b |= B.PARRY;
   edges.clear(); const drop = dropped; dropped = false; return { fwd, side, buttons: b, drop };
 }

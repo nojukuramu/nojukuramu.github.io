@@ -6,7 +6,7 @@
  * is mixed from what it is made of, so a page nobody has drawn has one; three rooms to ring in, and an echo, opened and
  * closed by S.mood; blows and voices push the music down a little so they are never lost in it.
  * This file is the desk and everything you do. The air of a place is ambience.js, the score is music.js. */
-import { S, on } from "./state.js"; import { save } from "./save.js"; import { clamp, smooth, damp } from "./util.js"; import { height } from "./world/terrain.js"; import { ground } from "./world/geo.js"; import { substance } from "./magic/substance.js"; import { hspeed } from "./movement.js"; import { hero } from "./hero.js"; import * as amb from "./ambience.js"; import * as music from "./music.js";
+import { S, on } from "./state.js"; import { shows } from "./limit.js"; import { save } from "./save.js"; import { clamp, smooth, damp } from "./util.js"; import { height } from "./world/terrain.js"; import { ground } from "./world/geo.js"; import { substance } from "./magic/substance.js"; import { hspeed } from "./movement.js"; import { hero } from "./hero.js"; import * as amb from "./ambience.js"; import * as music from "./music.js";
 
 
 let ctx = null, master, sfxBus, musicBus, duckG, voiceBus, ambBus, verbSend, wet, world, nW, nB; const buf = {}, asked = {}; let busy = 0; const CROWD = 44;
@@ -113,7 +113,8 @@ function body(dt) {
   // a cloak cracks as it catches the wind
   if (me.gliding || me.wings) { flap -= dt * (0.4 + v * 0.05); if (flap < 0) { flap = 0.5 + R(); sfx("glide", { vol: 0.35 + smooth(5, 40, v) * 0.4 }); play("flag", { vol: 0.16 + smooth(10, 40, v) * 0.2, rate: 1 + v * 0.01 }); } }
   puffed = damp(puffed, (me.onGround && m.speed > 0.35 ? 0.6 : 0) + (me.stam < 25 ? 0.6 : 0) + m.hurt * 0.7, 0.25, dt); breath -= dt; if (puffed > 0.5 && breath < 0) { breath = 6.5; play("pant", { vol: 0.16 * clamp(puffed, 0, 1), rate: 1.08 }); }
-  heart -= dt; if (m.hurt > 0.45 && heart < 0) { heart = 1.05 - 0.5 * m.hurt; play("heart", { vol: 0.5 + m.hurt * 0.5, exact: 1 }); if (m.hurt > 0.7) duck(0.3, 0.3); }
+  const near = shows(me); heart -= dt; if ((m.hurt > 0.45 || near > 0.06) && heart < 0) { const k = Math.max(m.hurt > 0.45 ? m.hurt : 0, near); heart = 1.05 - 0.5 * k - 0.12 * near; play("heart", { vol: 0.25 * near + (m.hurt > 0.45 ? 0.5 + m.hurt * 0.5 : 0.25), exact: 1 }); if (m.hurt > 0.7) duck(0.3, 0.3);
+    if (near > 0.1) { const w = out({ vol: 1 }), f = 55 * (1 + 0.5 * near); if (w) { tone(w, f, f * 1.01, heart + 0.35, "sine", 0.05 + 0.11 * near, 0, { a: 0.25, v: 1 }); if (near > 0.4) tone(w, f * 3, f * 3.02, heart + 0.3, "triangle", 0.018 * near, 0.05, { a: 0.3, v: 1 }); if (near > 0.7) tone(w, f * 6, f * 6.06, heart + 0.2, "sine", 0.012 * near, 0.1, { a: 0.3, v: 1 }); } } }
 }
 let broken = 0;
 export function update(dt) { if (!ctx || ctx.state !== "running") return; dt = Math.min(dt, 0.1); try { body(dt); amb.update(dt); music.update(dt); } catch (e) { if (!broken) { broken = 1; console.warn("[tmb] sound", e); } } }

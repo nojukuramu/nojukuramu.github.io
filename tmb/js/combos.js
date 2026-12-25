@@ -6,7 +6,8 @@
 /** Six for each weapon; a name in SWINGS (pose.js) for each. */
 export const CHAIN = {
   sword: ["slashR", "slashL", "thrust", "slashL", "spin", "over"], greatsword: ["slashR", "slashL", "over", "slashR", "slashL", "reap"], spear: ["thrust", "slashL", "thrust", "slashR", "spin", "rush"],
-  daggers: ["slashR", "slashL", "spin", "thrust", "slashL", "spin"], staff: ["cast", "cast", "slashR", "cast", "cast", "over"], fists: ["slashR", "slashL", "thrust", "slashL", "rise", "over"]
+  daggers: ["slashR", "slashL", "spin", "thrust", "slashL", "spin"], staff: ["cast", "cast", "slashR", "cast", "cast", "over"], axe: ["slashR", "slashL", "over", "slashR", "spin", "over"], rapier: ["thrust", "thrust", "slashL", "thrust", "slashR", "rush"], hammer: ["slashR", "slashL", "over", "reap", "slashL", "over"], glaive: ["slashR", "slashL", "spin", "slashR", "reap", "spin"],
+  sickles: ["slashR", "slashL", "spin", "slashR", "spin", "spin"], sceptre: ["cast", "slashR", "slashL", "cast", "thrust", "over"], fists: ["slashR", "slashL", "thrust", "slashL", "rise", "over"]
 };
 /* time, dmg, reach, arc, knock: times the weapon's own. up: throws what it hits upward, m/s. trip: takes their feet. pour: how much of what is in the weapon
    goes with it. press: how to get it, for the sheet. */

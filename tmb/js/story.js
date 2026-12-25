@@ -3,7 +3,7 @@
  * The opening is flown through the real continent, not a film of it: a list of camera moves with a line under each. The
  * lessons are a list too: what Pip says, and the thing you have to actually do before Pip will say anything else. Nothing
  * is explained that has not just happened, and any of it can be skipped. */
-import { S, emit, on } from "./state.js"; import { hero, me, giveScript, award, equip, all, placeOf, move, moveTo, giveXp, give, giveCoin, cast, plan, stats, keep } from "./hero.js"; import { DRAGON_OF } from "./scripts.js"; import { substance } from "./magic/substance.js"; import * as fields from "./magic/fields.js"; import { height } from "./world/terrain.js"; import { placeById, realmAt, places } from "./world/geo.js"; import * as sky from "./world/sky.js"; import { spawn, clearAll, WARDENS, wake } from "./foes.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { scene } from "./gfx.js"; import { puff, mote } from "./magic/magicfx.js"; import { setMain } from "./quests.js"; import * as I from "./items.js"; import { REALMS } from "./world/places.js"; import { clamp, lerp, smooth, damp, pick, wrapA } from "./util.js"; import { prop } from "./folk.js"; import { up } from "./world/towns.js";
+import { S, emit, on } from "./state.js"; import { hero, me, giveScript, award, equip, all, placeOf, move, moveTo, giveXp, give, giveCoin, cast, plan, stats, keep, answerLimit } from "./hero.js"; import { DRAGON_OF } from "./scripts.js"; import { substance } from "./magic/substance.js"; import * as fields from "./magic/fields.js"; import { height } from "./world/terrain.js"; import { placeById, realmAt, places } from "./world/geo.js"; import * as sky from "./world/sky.js"; import { spawn, clearAll, WARDENS, wake } from "./foes.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { scene } from "./gfx.js"; import { puff, mote } from "./magic/magicfx.js"; import { setMain } from "./quests.js"; import * as I from "./items.js"; import { REALMS } from "./world/places.js"; import { clamp, lerp, smooth, damp, pick, wrapA } from "./util.js"; import { prop } from "./folk.js"; import { up } from "./world/towns.js";
 
 /* ---------------------------------------------------------------
    Scenes
@@ -51,6 +51,9 @@ export function pipTick(dt) {
   pipLight = damp(pipLight, asleep ? 0.55 : 1 + M.wonder * 0.45 + joy * 0.3 - (M.realm === "dusk" ? 0.28 : 0) - M.scar * 0.3 - M.grief * 0.25, 2, dt); pip.f.root.scale.setScalar(0.34 * Math.max(0.5, pipLight)); pip.f.root.position.set(pip.x, pip.y, pip.z); pip.f.root.rotation.y = turned; pip.f.tint.value.set(0.12, 0.2, 0.42, Math.max(0, 1 - pipLight) * 0.8); pip.act = Math.max(0, pip.act - dt); poseBeast(pip.f, { act: pip.act > 0 ? { k: "x", t: 1 - pip.act } : null }, asleep ? dt * 0.3 : dt); if (Math.random() < dt * 5 * pipLight * (asleep ? 0.3 : 1)) mote(pip.x, pip.y, pip.z, 0, -0.2, 0, 1, 0.05, 0.01, 0, 0, 0xffffff, 0x7fd0ff);
 }
 export const say = (t, secs) => { if (pip) pip.act = 0.8; emit("pip", t, secs || Math.max(4, t.length * 0.062)); };
+
+/* Once in a long while (limit.js). It is said nowhere else. */
+on("limitFull", () => { if (pip) pip.act = 0.8; emit("choice", { who: "Pip", steady: true, text: "You've reached Limit Break. You want to use it now?", opts: [["Yes", () => answerLimit(true)], ["Not yet", () => answerLimit(false)]] }); });
 
 /* ---------------------------------------------------------------
    The lessons
