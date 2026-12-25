@@ -9,21 +9,23 @@ Plain JavaScript and three.js: no build step, no accounts, playable offline once
 ## The magic
 
 [`MAGIC.md`](MAGIC.md) is the design, written before the interpreter: common and grand magics taken apart to find the
-questions they all answer, six elements as physical facts, seven laws, and the circle's grammar. The game obeys it, and
+questions they all answer, six elements as physical facts, eight laws, and the circle's grammar. The game obeys it, and
 `tools/validate.js` draws every page in [`js/magic/primer.js`](js/magic/primer.js) and checks the world does what the
 document says.
 
 - **Draw** by hand in the grimoire, with a compass and a ruler to draw against and nothing that draws for you: your own lines stay on the page, tidied but still leaning the way you drew them, and how true they are counts ([`js/magic/hand.js`](js/magic/hand.js)). The page can fill the screen, and be brought nearer, dragged about and fitted back (two fingers, the wheel, or the buttons; F, +, - and 0 on a keyboard). It goes on a blank canvas: bought, found or stretched yourself, and the better it is the more it holds. Or press T and draw on the air, which keeps nothing, with the same two tools.
-- **Magic Scripts**, some seventy of them, ranked E to S, each with an author, a story ([`js/scripts.js`](js/scripts.js)) and that author's own hand, good or bad ([`js/magic/scribes.js`](js/magic/scribes.js)): other people's circles, found in chests, behind sealed things, in hoards and in the backs of books, or given ([`js/finds.js`](js/finds.js)). They are items. Their lines are locked in the cloth, and the stronger one is the more its ink has faded. The physics of that is [MAGIC.md, section 14](MAGIC.md). The six dragons come with the six Blades.
+- **Magic Scripts**, some seventy-five of them, ranked E to S, each with an author, a story ([`js/scripts.js`](js/scripts.js)) and that author's own hand, good or bad ([`js/magic/scribes.js`](js/magic/scribes.js)): other people's circles, found in chests, behind sealed things, in hoards and in the backs of books, or given ([`js/finds.js`](js/finds.js)). They are items. Their lines are locked in the cloth, and the stronger one is the more its ink has faded. The physics of that is [MAGIC.md, section 14](MAGIC.md). The six dragons come with the six Blades.
 - **Outside or inside.** The same fire thrown is a fireball; shut in your arms it is strength; shut in a sword it is a sword
   that burns. *Release* and *Absorb* turn one into the other.
 - **Mixtures are computed.** Fire and earth past 480° melt. Water and inverted fire freeze. Fire and air in balance are lightning.
 - **It goes on being matter.** What you made has its own temperature. Rain crusts lava, a hot place melts an ice wall, water thrown on the snow arrives as ice, and lightning goes through the whole puddle ([`js/magic/nature.js`](js/magic/nature.js)).
-- **What you shut inside you works too**: water inside is spent against fire, fire beside air is a little lightning, and a body can be overfull. Boots, coats and blades have a room each; a filled blade cuts spells out of the air, and *Absorb* and *Release* carry magic in, out and across.
+- **What you shut inside you works too**: water inside is spent against fire, fire beside air is a little lightning, and more than you can hold sets about *you*. A ring joined to it waits in there, and asks whether you have been struck; one with nothing in it moves what is left to your boots, or your blade, by where it hangs on the page, for the page is you. Barrels and boulders have an inside as well. Boots, coats and blades have a room each; a filled blade cuts spells out of the air, and *Absorb* and *Release* carry magic in, out and across.
 - **Two spells that touch are poured together**, whoever cast them, by the same sum as on the page.
+- **Great magic is a chain and not a big ring.** A ring joined to another begins where that one ends; one with no sigil goes on with whatever is left of it, so a rolling stone can stand up as a wall; one drawn inside another is carried in it. The grimoire draws a thread between them ([MAGIC.md, section 5](MAGIC.md)).
+- **The weather is mana physics too.** There is no spell for rain. Warm the low air, give it water, chill what has gone up, in that order, and it rains. Dry a cloud, or blow it off, and the sky opens. Charge it, and it strikes whoever stands highest. The land up the wind goes without ([`js/magic/aloft.js`](js/magic/aloft.js), [section 17](MAGIC.md)).
 - **The land leans.** Water is cheap by a lake and dark is cheap at night; casting draws a place down for a couple of minutes ([`js/magic/ley.js`](js/magic/ley.js)).
 - **Everything is real.** It has mass, falls, pushes, burns grass, freezes lakes you can walk on, and throws you when you throw it.
-- **The figure and path pens** make any outline a form, and any line a flight.
+- **The figure and path pens** make any outline a form, and any line a flight. With *Wall* your outline stands up, doorway and all; with *Pillar* it is a floor-plan that rises, with *Mist* a moat; and a line left open leaves a way in ([`js/magic/outline.js`](js/magic/outline.js)).
 - **A bad hand is dangerous.** A crooked page may come apart, get away or go off in your hand, and the grimoire says how likely that is ([MAGIC.md, section 16](MAGIC.md)).
 - Inscribe circles on weapons, armour and skin, and have them run on a strike, a swing, a wound, or your last breath.
 
@@ -126,6 +128,7 @@ What was looked at: MDN's WebGL best practices (compile in parallel, and never a
 
 ```
 node tools/validate.js           # magic, movement, balance, the continent; --shell rewrites sw.js's file list
+node tools/mana.mjs              # what follows what, the drawn shape and the sky (validate.js runs it too); --sky prints how each kind of day answers
 node tools/e2e.js                # the game in Chromium
 node tools/gallery.mjs <folder>   # every model photographed on contact sheets: arms, armour, beasts, fauna, forms, boxes…; --one "wolf,bear" for one from four sides
 node tools/cuts.mjs              # every movement of a person cut short by every other: does a limb jump?

@@ -16,11 +16,13 @@
 
 import { substance, normal, NOTHING, virtue, VIRTUES } from "./substance.js";
 import { SIGILS, SIGNS } from "./signs.js";
+import { STANCE, shapeOf, isOpen, doorway } from "./outline.js";
 
 export const GRAVITY = 19;               // movement.js's, so a thrown stone and a jumping body agree
 export const MAX_SPEED = 95;
 const THROW_J = 1500, THROW_MANA = 4;
-export const CROWD = 30;                 // the mana a page can pass without its lines minding
+export const CROWD = 30;                 // the mana a ring can pass without its lines minding
+export const BODIES = 24;                // the things one page can keep hold of at once
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -54,15 +56,16 @@ function parse(page, warn) {
   const rings = page.marks.filter((m) => m.k === "ring").map((m) => ({ ring: m, sigs: [], signs: [], path: null, fig: null, kids: [], parent: null }));
   if (!rings.length) return null;
   rings.sort((a, b) => b.ring.r - a.ring.r);
+  /* A ring across a rim is joined to it: *then*. Where it touches two, it belongs to the rim that passes nearest its middle, or six rings in a row would
+     read as three deep, each brushing its grandparent. A ring wholly inside another, touching nothing, is shut in it: *within*. */
   const joined = [rings[0]], rest = new Set(rings.slice(1));
-  for (let i = 0; i < joined.length; i++) {
-    const P = joined[i].ring;
-    for (const c of [...rest]) {
-      const d = Math.hypot(c.ring.x - P.x, c.ring.y - P.y);
-      if (Math.abs(d - P.r) <= c.ring.r + P.r * 0.05) { c.parent = joined[i]; joined[i].kids.push(c); joined.push(c); rest.delete(c); }
-    }
+  while (rest.size) {
+    let from = null, to = null, best = Infinity, shut = false;
+    for (const c of rest) for (const P of joined) { const d = Math.hypot(c.ring.x - P.ring.x, c.ring.y - P.ring.y), gap = Math.abs(d - P.ring.r); if (gap <= c.ring.r + P.ring.r * 0.05 && gap < best) { best = gap; from = P; to = c; } }
+    if (!to) for (const c of rest) for (const P of joined) if (Math.hypot(c.ring.x - P.ring.x, c.ring.y - P.ring.y) < P.ring.r - c.ring.r && P.ring.r - c.ring.r < best) { best = P.ring.r - c.ring.r; from = P; to = c; shut = true; }
+    if (!to) break; to.parent = from; to.within = shut; from.kids.push(to); joined.push(to); rest.delete(to);
   }
-  if (rest.size) warn.push("A ring that touches no other ring says nothing. Let it touch the rim.");
+  if (rest.size) warn.push("A ring that touches no other ring says nothing. Let it touch the rim, or lie wholly inside.");
   // a joined ring's place clockwise from the top is its turn
   for (const j of joined) j.kids.sort((a, b) => turn(j.ring, a.ring) - turn(j.ring, b.ring));
   let stray = 0; warn.loose = rest.size;
@@ -70,13 +73,22 @@ function parse(page, warn) {
     if (m.k === "ring") continue;
     let x = m.x, y = m.y;
     if (m.pts) { x = y = 0; for (const p of m.pts) { x += p[0]; y += p[1]; } x /= m.pts.length; y /= m.pts.length; }
-    let home = null;
-    for (const j of joined) if (Math.hypot(x - j.ring.x, y - j.ring.y) < j.ring.r * 1.06 && (!home || j.ring.r < home.ring.r)) home = j;
+    const home = homeOf(joined, m, x, y);
     if (!home) { stray++; continue; }
     if (m.k === "sig") home.sigs.push(m); else if (m.k === "sign") home.signs.push(m); else home[m.k] = m;
   }
   warn.stray = stray; if (stray) warn.push(stray === 1 ? "One mark lies outside every ring and is only ink." : stray + " marks lie outside every ring and are only ink.");
   return joined[0];
+}
+/**
+ * Which ring a mark is in. Where only one ring has it, that one; where joined rings overlap, the one it was made for: the one it is the right size for, and
+ * lies in the right part of (a sigil in the middle, a sign near the rim). Or a small ring hung at the top of a page would steal its Throw.
+ */
+function homeOf(joined, m, x, y) {
+  const d = (j) => Math.hypot(x - j.ring.x, y - j.ring.y) / j.ring.r; let l = joined.filter((j) => d(j) < 1.06); if (l.length < 2) return l[0] || null;
+  for (const j of l.slice()) for (let q = j; q.parent; q = q.parent) if (q.within) l = l.filter((k) => k !== q.parent); // what is drawn in a shut ring is that ring's
+  const least = Math.min(...l.map((j) => j.ring.r)), sig = m.k === "sig", fits = (j) => (m.s ? Math.abs(Math.log(m.s / (j.ring.r * (sig ? 0.3 : 0.17)))) : 0) + (sig || !m.s ? Math.max(0, d(j) - 0.3) : Math.abs(d(j) - 0.74) * 0.8) + (j.ring.r > least * 1.05 ? 0.12 : 0);
+  return l.reduce((a, j) => (fits(j) < fits(a) ? j : a));
 }
 const turn = (P, m) => { const a = Math.atan2(m.x - P.x, -(m.y - P.y)); return a < 0 ? a + Math.PI * 2 : a; };
 
@@ -85,15 +97,14 @@ export function figureOf(pts) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
   const k = 2 / Math.max(x1 - x0, y1 - y0, 1e-6), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  const out = pts.map((p) => [(p[0] - cx) * k, (p[1] - cy) * k]), n = out.length;
-  let tip = Math.PI, area = 0;
+  const out = pts.map((p) => [(p[0] - cx) * k, (p[1] - cy) * k]); { const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]); for (let i = Math.max(4, Math.floor(out.length * 0.75)); i < out.length; i++) if (far(out[i], out[0]) < 0.14) out.length = i; for (let i = out.length - 1; i > 0 && out.length > 4; i--) if (far(out[i], out[i - 1]) < 0.05) out.splice(i, 1); } /* where the pen was lifted is not a corner */ const n = out.length;
+  let tip = Math.PI;
   for (let i = 0; i < n; i++) {
     const a = out[(i + n - 1) % n], b = out[i], c = out[(i + 1) % n];
-    area += b[0] * c[1] - c[0] * b[1];
     const ux = a[0] - b[0], uy = a[1] - b[1], vx = c[0] - b[0], vy = c[1] - b[1], l = Math.hypot(ux, uy) * Math.hypot(vx, vy);
     if (l > 1e-6) tip = Math.min(tip, Math.acos(clamp((ux * vx + uy * vy) / l, -1, 1)));
   }
-  return { pts: out, sharp: clamp(1.25 - tip / 1.7, 0, 1), area: Math.abs(area) / 2 };
+  return { pts: out, sharp: clamp(1.25 - tip / 1.7, 0, 1), open: isOpen(pts) };
 }
 
 /* ---------------------------------------------------------------
@@ -104,9 +115,19 @@ const FORMS = ["lance", "edge", "wall", "dome", "mist", "pillar", "serpent", "wh
 export const SELF = { fangs: 1, breath: 1, noose: 1 };
 const WHENS = ["strike", "swing", "hurt", "touch", "brink", "pulse"];
 
-function node(j, depth, warn, bill) {
+/* A joined ring's When asks about the magic it hangs from. What has no such moment has nothing to ask. */
+const ASKS = { strike: "hits somebody", touch: "has somebody near it", hurt: "is struck", brink: "is nearly spent", pulse: "lasts", swing: "begins to fall" };
+/** What is left of a thing, and can be handed on, when it ends: the ground takes some of what lands, and a burst leaves little. */
+export const leftOf = (N, landed) => (N.burst ? 0.25 : landed ? (N.shatter ? 0.2 : 0.4) : 1);
+export const TOLL = 0.9, INDOORS = 0.7; // what has been kept to the end of its time is stale, and is what Release would have found there (section 12)
+/** On a page about what is inside, the page is you, seen from behind: a ring with no sigil hung at the top is your head, at the foot your feet, right the blade, left what is on your shoulders. */
+export const placeOn = (P, R) => { const x = R.x - P.x, y = R.y - P.y; return Math.abs(x) > Math.abs(y) ? (x > 0 ? "weapon" : "cloak") : y < 0 ? "head" : "feet"; };
+
+function node(j, depth, warn, bill, up) {
   const R = j.ring, has = {}, at = {};
   for (const s of j.signs) { const p = signPower(s, R); has[s.id] = (has[s.id] || 0) + p; (at[s.id] = at[s.id] || []).push([s, p]); }
+  // what is shut inside has no shape and goes nowhere: these are ink there, and are not charged for
+  const idle = has.vessel ? ["shatter", "seek", "orbit", "tie", "turn", "above", "mercy", "around", "burst", ...FORMS].filter((k) => has[k]).map((k) => { delete has[k]; delete at[k]; return SIGNS[k].name; }) : [];
 
   // what
   const mix = Object.assign({}, NOTHING), inv = (at.invert || []).slice();
@@ -119,11 +140,14 @@ function node(j, depth, warn, bill) {
   let sig = 0;
   for (const q of weights) { mix[q.g.id] += q.w * q.sign; sig += q.w; }
   const bare = !sig;
-  const M = normal(mix), sub = substance(M);
+  // a joined ring with no sigil has nothing of its own to say what of, and goes on with what the last one leaves (law 8)
+  const carry = bare && !!up && !has.release && !has.absorb;
+  const M = carry ? up.mix : normal(mix), sub = substance(M);
 
   // how much
-  const draw = has.draw || 0, take = has.take || 0;
-  const Q = 10 * Math.pow(R.r / 0.5, 2) * (bare ? 0.5 : Math.pow(sig, 0.7)) * (1 + 0.7 * draw);
+  const draw = carry ? 0 : has.draw || 0, take = carry ? 0 : has.take || 0;
+  if (carry && (has.draw || has.take)) warn.push("A ring with no sigil pours nothing of its own. Draw and Take want a sigil.");
+  const Q = carry ? Math.max(0.3, up.each * up.left * TOLL * R.r * R.r / up.bare * (has.vessel && !up.vessel ? 0.78 : 1)) : 10 * Math.pow(R.r / 0.5, 2) * (bare ? 0.5 : Math.pow(sig, 0.7)) * (1 + 0.7 * draw);
   const n = has.many ? clamp(Math.round(1 + 2 * has.many), 2, 9) : 1;
   const each = n > 1 ? Q * 1.15 / n : Q;
 
@@ -132,7 +156,10 @@ function node(j, depth, warn, bill) {
   if (forms.length > 1) warn.push("Two forms in one ring: the larger wins.");
   let form = forms.sort((a, b) => has[b] - has[a])[0] || "orb";
   let fig = null;
-  if (j.fig) { fig = figureOf(j.fig.pts); form = "figure"; }
+  if (j.fig && !has.vessel) { fig = figureOf(j.fig.pts); if (!STANCE[form]) { if (form !== "orb") warn.push(SIGNS[form].name + " does not say how a figure stands, so it flies as drawn. Wall, Pillar and Mist do."); form = "figure"; } }
+  // what is shut within it is made first, for it has to be carried
+  const inner = [], kept = []; for (const k of j.kids) if (k.within && k.sigs.length) inner.push([k, node(k, depth + 1, warn, kept, null)]);
+  const cargo = inner.reduce((a, [, k]) => a + (k.vessel ? 0 : k.mass * k.n), 0);
   const dense = sub.dens * (1 + 0.35 * draw), mass = Math.max(0.2, each * dense), c = Math.cbrt(each / 10);
   const swell = 1.35 - 0.4 * Math.min(1, dense / 2.5), fs = form === "orb" ? 1 : Math.max(0.6, has[form] || 1);
   const size = form === "mist" ? 2.3 * c * fs : form === "dome" ? 2.0 * c * fs : form === "wall" ? 2.3 * c * fs : form === "pillar" ? 1.0 * c * fs : form === "wheel" ? 0.55 * c * fs : form === "fangs" ? 0.3 * c * fs : form === "breath" ? 0.7 * c * fs : form === "noose" ? 0.9 * c * fs : (form === "figure" ? 0.55 : 0.27) * c * swell;
@@ -147,7 +174,7 @@ function node(j, depth, warn, bill) {
   let vx = 0, vy = 0, paid = 0;
   for (const [s, p] of at.throw || []) { const a = turn(R, s); vx += Math.sin(a) * p; vy += Math.cos(a) * p; paid += p; }
   const push = Math.hypot(vx, vy), cancelled = paid > 0.5 && push < 0.2;
-  const speed = push >= 0.2 ? Math.min(MAX_SPEED, Math.sqrt(2 * THROW_J * push / (mass * 1))) : 0;
+  const speed = push >= 0.2 ? Math.min(MAX_SPEED, Math.sqrt(2 * THROW_J * push / (mass + cargo))) : 0;
   const hold = !!has.hold || cancelled || !!j.path || !!has.orbit || form === "wall" || form === "pillar" || form === "dome" || !!SELF[form] || (form === "mist" && !height);
   const aim = push >= 0.2 ? [vx / push, vy / push] : [0, 1];
 
@@ -159,19 +186,23 @@ function node(j, depth, warn, bill) {
 
   const N = {
     depth, mix: M, bare, sub: null, name: sub.name, key: sub.key, Q: each, total: n > 1 ? Q * 1.15 : Q, n, mass, size, form, sharp,
-    fig: fig ? fig.pts : null, where, height, around, aim, speed, hold, seek: has.seek || 0, orbit: has.orbit || 0,
-    path: j.path ? pathOf(j.path.pts, R) : null, life, wait, gather, power: 1 + gather * 0.1, burst: has.burst || 0, from: late.size ? normal(FM) : null, late: late.size ? clamp(lateBy, 0.4, 2.5) : 0, shatter: has.shatter ? clamp(Math.round(2 + has.shatter * 2.4), 3, 8) : 0, tie: has.tie || 0, mercy: !!has.mercy,
+    fig: fig ? fig.pts : null, open: !!fig && fig.open && form !== "figure", carry, indoor: !!up && up.vessel, share: carry ? R.r * R.r / up.bare : 0, within: !!j.within, to: carry && has.vessel && up.vessel ? placeOn(up.ring, R) : "", times: 1, where, height, around, aim, speed, hold, seek: has.seek || 0, orbit: has.orbit || 0,
+    path: j.path && !vessel ? pathOf(j.path.pts, R) : null, life, wait, gather, power: 1 + gather * 0.1, burst: has.burst || 0, from: late.size ? normal(FM) : null, late: late.size ? clamp(lateBy, 0.4, 2.5) : 0, shatter: has.shatter ? clamp(Math.round(2 + has.shatter * 2.4), 3, 8) : 0, tie: has.tie || 0, mercy: !!has.mercy,
     vessel, release: has.release || 0, absorb: has.absorb || 0, take: take > 0, when: null, every: 0, kids: []
   };
   const when = WHENS.filter((w) => has[w]).sort((a, b) => has[b] - has[a])[0];
   if (when) { N.when = when; if (when === "pulse") N.every = clamp(2.2 / has.pulse, 0.6, 5); }
+  if (when && up) {
+    const why = when === "swing" && !up.falls ? "What it hangs from never falls" : "";
+    if (why) { warn.push(why + ", so " + SIGNS[when].name + " has nothing to ask, and it runs at once."); N.when = null; } else if (when === "pulse") N.times = clamp(Math.floor(up.life * 0.98 / N.every), 1, 6);
+  }
 
   // the bill
   const line = (what, v) => { if (Math.abs(v) >= 0.05) bill.push({ what, v, depth }); return v; };
-  let cost = line((take ? "taken " : "") + sub.name, N.total * (take ? 0.4 : 1));
+  let cost = carry ? 0 : line((take ? "taken " : "") + sub.name, N.total * (take ? 0.4 : 1));
   if (paid) cost += line("throwing", THROW_MANA * paid);
   if (height) cost += line("height", Math.min(40, mass * n * GRAVITY * height / 1100));
-  if (vessel || sips) cost += line("keeping it in", N.total * Math.max(0, life - 12) / 50);
+  if (vessel || sips) cost += line("keeping it in", N.total * Math.max(0, life - (carry && vessel ? 0 : 12)) / 50); // what is only moved from room to room has had its first twelve seconds
   else if (life > 5 || (hold && life > 2.5 && form !== "noose" && form !== "fangs")) cost += line("lasting", N.total * 0.1 * (life - 2));
   if (N.seek) cost += line("seeking", N.total * 0.17);
   if (N.orbit) cost += line("circling", N.total * 0.1);
@@ -184,16 +215,27 @@ function node(j, depth, warn, bill) {
   if (N.absorb) cost += line("the shut door", N.total * 0.2);
   if (gather) cost += line("gathering", -cost * Math.min(0.5, gather / 8));
 
-  for (const k of j.kids) N.kids.push(node(k, depth + 1, warn, bill));
-  // a joined ring with no "when" of its own runs where this one ends; one joined to a ward runs with it
-  N.own = cost;
-  N.cost = cost + N.kids.reduce((a, k) => a + k.cost * n, 0);
-  if (n > 1 && N.kids.length) line("each carries the next", N.kids.reduce((a, k) => a + k.cost * (n - 1), 0));
+  // what comes after. Rings with no sigil share what this one leaves, by how large they are drawn
+  const falls = !hold && !vessel, after = { mix: M, each, vessel: vessel || drinksUp(N), ring: R, left: vessel || drinksUp(N) ? INDOORS : leftOf(N, speed > 0 || falls), bare: j.kids.reduce((a, k) => a + (k.sigs.length ? 0 : k.ring.r * k.ring.r), 0) || 1, life, shut: vessel || drinksUp(N), falls: vessel || drinksUp(N) || falls && form !== "wheel" };
+  const made = new Map(inner); if (kept.length) bill.push(...kept);
+  for (const k of j.kids) { const K = made.get(k) || node(k, depth + 1, warn, bill, after); N.kids.push(K); }
+  if (j.within && when) warn.push("What is shut within waits for its shell to open, and asks nothing else."), N.when = null;
+  // each ring's mana goes through that ring's own lines: past CROWD they heat, and take a share that grows
+  N.own = cost; j.own = cost; const past = Math.max(0, cost - CROWD); N.crowd = past * past / (past + CROWD);
+  const runs = N.kids.reduce((a, k) => a + k.cost * k.times, 0);
+  N.cost = cost + runs * n; N.crowds = N.crowd + N.kids.reduce((a, k) => a + k.crowds * k.times, 0) * n;
+  if (N.kids.some((k) => k.times > 1)) line("again and again", N.kids.reduce((a, k) => a + k.cost * (k.times - 1), 0));
+  if (n > 1 && N.kids.length) line("each carries the next", runs * (n - 1));
+  // how many things are in the world at once if everything goes off
+  const copies = around && n < 6 && form !== "dome" && form !== "mist" ? 6 : n; N.bodies = (vessel ? 0 : copies + (N.shatter ? copies * N.shatter : 0)) + copies * N.kids.reduce((a, k) => a + k.bodies * k.times, 0);
   if (N.release && N.absorb) warn.push("A door cannot be open both ways. Put the second in a joined ring.");
+  if (vessel) { if (j.fig) idle.push("a figure"); if (j.path) idle.push("a path"); if (idle.length) warn.push("What is shut inside has no shape and goes nowhere, so " + idle.join(", ") + (idle.length > 1 ? " do" : " does") + " nothing here. Put it on a joined ring."); }
   if (vessel && has.throw) warn.push("What is shut inside a vessel is not thrown. Take Vessel out, or join a second ring with Release.");
-  if (bare && !N.release && !N.absorb && !N.kids.length) warn.push("No sigil: this is bare mana, which hardly touches the world.");
+  if (bare && !carry && !N.release && !N.absorb && !N.kids.length) warn.push("No sigil: this is bare mana, which hardly touches the world.");
   return N;
 }
+/** Absorb with nothing standing up to be struck is a mouth, and leaves nothing outside. */
+const drinksUp = (N) => !!N.absorb && !N.speed && (N.form === "orb" || N.form === "mist");
 /** A drawn path about its ring's middle: x to the right, y ahead, longest reach 1. The first point is where it leaves from. */
 function pathOf(pts, R) {
   const o = pts.map((p) => [(p[0] - pts[0][0]) / R.r, -(p[1] - pts[0][1]) / R.r]);
@@ -221,7 +263,9 @@ function untidy(page, root) {
     for (const m of [...j.signs, ...j.sigs]) { const v = m.q == null ? 1 : m.q; mq += v; mn++; shaky += Math.max(0, 0.45 - v); } // a sigil or a sign that is only nearly right says only nearly that
     if (w) off += Math.abs(side / w) > 0.12 ? side / w : 0;
   }
-  return { q: q / all.length, off: off / all.length, worst: Math.min(...all.map((j) => j.ring.q)), hand: mn ? mq / mn : 1, shaky, own };
+  // a small ring badly drawn is a small danger: thumbs draw those worst, and little goes through them
+  const sum = all.reduce((a, j) => a + (j.own || 0), 0) || 1, worst = Math.min(...all.map((j) => (j.ring.q < 0.55 ? 0.55 - (0.55 - j.ring.q) * Math.min(1, Math.sqrt(1.4 * (j.own || 0) / sum) + 0.15) : j.ring.q)));
+  return { q: q / all.length, off: off / all.length, worst, hand: mn ? mq / mn : 1, shaky, own };
 }
 
 /**
@@ -229,8 +273,8 @@ function untidy(page, root) {
  * only nearly all of what is poured into it, and the rest goes where it likes. A fair hand is quite safe: this begins where a page is plainly bad.
  */
 export function hazard(u, warn) {
-  const why = [], ring = Math.max(0, 0.55 - u.worst) * 1.15, lean = Math.max(0, Math.abs(u.off) - 0.2) * 1.3, ink = Math.min(0.4, (warn.stray || 0) * 0.07 + (warn.loose || 0) * 0.1), shake = Math.min(0.5, (u.shaky || 0) * 1.1), torn = warn.some((w) => w.startsWith("Two forms")) ? 0.1 : 0;
-  if (ring > 0.02) why.push("the ring is not round"); if (shake > 0.02) why.push("the signs are badly made"); if (lean > 0.02) why.push("it leans"); if (ink > 0.02) why.push("there is loose ink on it"); if (torn) why.push("it asks for two forms"); return { risk: Math.round(clamp(ring + shake + lean + ink + torn, 0, 0.9) * 100) / 100, why };
+  const why = [], ring = Math.max(0, 0.55 - u.worst) * 1.15, lean = Math.max(0, Math.abs(u.off) - 0.2) * 1.3, ink = Math.min(0.4, (warn.stray || 0) * 0.07 + (warn.loose || 0) * 0.1), shake = Math.min(0.5, (u.shaky || 0) * 1.1), torn = warn.some((w) => w.startsWith("Two forms")) ? 0.1 : 0, many = Math.min(0.5, Math.max(0, (warn.bodies || 0) - BODIES) * 0.02);
+  if (ring > 0.02) why.push("the ring is not round"); if (shake > 0.02) why.push("the signs are badly made"); if (lean > 0.02) why.push("it leans"); if (ink > 0.02) why.push("there is loose ink on it"); if (torn) why.push("it asks for two forms"); if (many) why.push("it asks for " + warn.bodies + " things at once"); return { risk: Math.round(clamp(ring + shake + lean + ink + torn + many, 0, 0.9) * 100) / 100, why };
 }
 /**
  * How true a page is, all told, 0..1, and how much of what it says it therefore does. Perfect does all of it. A good hand loses hardly
@@ -246,16 +290,23 @@ export function compile(page) {
   const warn = [], bill = [];
   const root = parse(page, warn);
   if (!root) return { ok: false, warn: ["Draw a ring to close the sentence."], strain: strainOf(page), cost: 0, time: 0, bill, text: "An open page.", lean: 0, tidy: 0, risk: 0, acc: 0, does: 0, why: [] };
-  const N = node(root, 0, warn, bill), u = untidy(page, root);
+  const N = node(root, 0, warn, bill, null); warn.bodies = N.bodies; const u = untidy(page, root);
   const waste = (1 - u.q) * 0.2 + (1 - u.hand) * 0.1 + Math.min(1, Math.abs(u.off) * 2) * 0.13;
   if (waste > 0.02) bill.push({ what: "spilled", v: N.cost * waste, depth: 0 });
-  // so much through so few lines: past CROWD the lines themselves take a share, and the share grows
-  const plain = N.cost * (1 + waste), past = Math.max(0, plain - CROWD), crowd = past * past / (past + CROWD); if (crowd >= 0.05) bill.push({ what: "crowded lines", v: crowd, depth: 0 });
+  const plain = N.cost * (1 + waste), crowd = N.crowds * (1 + waste); if (crowd >= 0.05) bill.push({ what: "crowded lines", v: crowd, depth: 0 });
   const strain = strainOf(page), cost = r1(plain + crowd), H = hazard(u, warn), W = worthOf(u, warn); (function weaken(n) { n.power *= W.does; n.mass = Math.max(0.05, n.mass * W.does); n.kids.forEach(weaken); })(N); if (W.acc < BREAKS) { H.risk = 1; H.why.unshift("there is no reading it"); }
   const fine = u.own && u.q > 0.9 && u.hand > 0.9; // a page drawn true by somebody who took the trouble answers sooner
   const time = Math.round((0.22 + Math.min(1.2, plain * 0.008) + strain * 0.02 + N.gather) * (fine ? 0.88 : 1) * 100) / 100;
-  return { ok: true, root: N, when: N.when, vessel: N.vessel, strain, cost, time, bill, warn, text: describe(N), lean: clamp(u.off, -1, 1), tidy: u.q, risk: H.risk, acc: Math.round(W.acc * 100) / 100, does: Math.round(W.does * 100) / 100, why: H.why, hand: u.hand, fine };
+  return { ok: true, root: N, when: N.when, vessel: N.vessel, strain, cost, time, bill, warn, text: describe(N), lean: clamp(u.off, -1, 1), tidy: u.q, risk: H.risk, acc: Math.round(W.acc * 100) / 100, does: Math.round(W.does * 100) / 100, why: H.why, hand: u.hand, fine, parts: partsOf(N) };
 }
+/** What a page is made of, ring by ring: [mix, mana]. The land leans on each by itself. */
+function partsOf(N) { const o = []; (function go(n, k) { o.push([n.mix, Math.max(0.01, n.own * k)]); for (const c of n.kids) go(c, k * n.n * c.times); })(N, 1); return o; }
+/** For the grimoire: which ring hangs on which, and how. [{ a, b, how: "then" | "within", n, when }], a and b the marks. */
+export function joints(page) {
+  const root = parse(page, []), o = [], has = (j, id) => j.signs.some((s) => s.id === id); if (root) (function go(j) { j.kids.forEach((k, i) => { const w = k.signs.filter((s) => WHENS.includes(s.id)); o.push({ a: j.ring, b: k.ring, how: k.within ? "within" : "then", n: j.kids.length > 1 ? i + 1 : 0, when: w.length ? w[0].id : "", to: !k.sigs.length && has(k, "vessel") && has(j, "vessel") ? placeOn(j.ring, k.ring) : "" }); go(k); }); })(root); return o;
+}
+/** The node a figure on the page belongs to, for showing how large it will be. */
+export function figured(page, c) { const root = parse(page, []); let got = null; if (root && c && c.root) (function go(j, N) { if (j.fig && N && N.fig) got = got || { m: j.fig, N }; j.kids.forEach((k, i) => go(k, N && N.kids[i])); })(root, c.root); return got; }
 /** The substance of a node, looked up rather than carried, so a node can cross a wire as plain numbers. */
 export const subOf = (N) => N.sub || (N.sub = substance(N.mix));
 /** The node as another machine should get it. */
@@ -269,9 +320,12 @@ const FORM_WORDS = { orb: "orbs", lance: "lances", edge: "crescent edges", wall:
 const WHEN_WORD = { strike: "When the weapon lands a hit, ", swing: "Each time the weapon swings, ", hurt: "When something hurts you, ", touch: "It lies in wait. When something comes near, ", brink: "When you are nearly dead, ", pulse: "" };
 const NUM = ["", "", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
+const INSIDE = { strike: "whoever holds it hits somebody", touch: "somebody comes near whoever holds it", hurt: "whoever holds it is struck", brink: "it is nearly spent", swing: "whoever holds it begins to fall" }, ON = { head: "the helm", feet: "the boots", weapon: "the blade", cloak: "the cloak" };
 export function describe(N) {
   let t = "";
-  if (N.when) t += N.when === "pulse" ? `Every ${r1(N.every)} seconds, ` : WHEN_WORD[N.when];
+  if (N.when && N.indoor && N.when !== "pulse") t += `When ${INSIDE[N.when]}, `;
+  else if (N.when && N.depth) t += N.when === "pulse" ? `Every ${r1(N.every)} seconds while that lasts, ` : `When that ${ASKS[N.when]}, `;
+  else if (N.when) t += N.when === "pulse" ? `Every ${r1(N.every)} seconds, ` : WHEN_WORD[N.when];
   if (N.gather) t += `after gathering for ${r1(N.gather)} seconds, `;
   const kg = N.mass >= 10 ? Math.round(N.mass) + " kg" : r1(N.mass) + " kg";
   if (N.absorb && !N.speed && (N.form === "orb" || N.form === "mist") && !N.release) return cap(t + `takes in ${N.bare ? "whatever is loose" : "what " + N.name + " there is"} within ${Math.round(3 + 2.5 * N.absorb)} m, up to ${Math.round(N.total * (N.bare ? 5 : 2.5))} of mana, and keeps seven tenths of it inside for ${Math.round(Math.max(12, N.life))} seconds.`);
@@ -279,11 +333,11 @@ export function describe(N) {
   if (N.release && N.vessel === false && N.bare) t += `lets out ${N.release >= 1.5 ? "everything stored, from every room," : N.release < 0.95 ? "part of what is stored" : "what is stored inside"} as ${FORM_WORD[N.form]}`;
   else if (N.vessel) {
     const v = virtue(substance(N.mix), N.Q), got = Object.keys(VIRTUES).filter((k) => v[k] > (k === "regen" ? 0.2 : 0.03)).sort((a, b) => v[b] / (b === "regen" ? 3 : 1) - v[a] / (a === "regen" ? 3 : 1)).slice(0, 3);
-    t += `shuts ${N.name} inside the vessel for ${Math.round(N.life)} seconds`;
+    t += `shuts ${N.carry ? "what is left of it" : N.name} inside ${ON[N.to] || (N.where === "aim" ? (N.when === "strike" ? "whoever that is" : "what you aim at, or you,") : "the vessel")} for ${Math.round(N.life)} seconds`;
     if (got.length) t += ": in a body, " + got.map((k) => VIRTUES[k][0].toLowerCase() + " +" + (k === "regen" ? r1(v[k]) : Math.round(v[k] * 100) + "%")).join(", ");
   } else {
-    const how = N.n > 1 ? `${NUM[N.n]} ${FORM_WORDS[N.form]}` : FORM_WORD[N.form];
-    t += `${N.take ? "takes" : "makes"} ${how} of ${N.from ? substance(N.from).name + " that turns to " + N.name : N.name}, ${kg}${N.n > 1 ? " each" : ""}`;
+    const S = N.form !== "figure" && shapeOf(N), m = S && N.size * S.k, how = (N.n > 1 ? `${NUM[N.n]} ${FORM_WORDS[N.form]}` : FORM_WORD[N.form]), shape = S ? (S.fence ? " along the line you drew" : " in the shape you drew") + (N.form === "wall" && doorway(S.R, 0.9 / m, 1.9 / m) ? ", with a way through it" : "") : "";
+    t += N.carry ? `${N.when === "pulse" ? "a share of what is left of it" : "what is left of it"} ${N.n > 1 ? "parts into" : "goes on as"} ${how}${shape}, about ${kg}${N.n > 1 ? " each" : ""}` : `${N.take ? "takes" : "makes"} ${how} of ${N.from ? substance(N.from).name + " that turns to " + N.name : N.name}${shape}, ${kg}${N.n > 1 ? " each" : ""}`;
     if (N.where === "aim") t += ", where you aim";
     if (N.height) t += `, ${Math.round(N.height)} m up`;
     if (N.around) t += ", on every side";
@@ -302,7 +356,7 @@ export function describe(N) {
   }
   t += ".";
   t = t[0].toUpperCase() + t.slice(1);
-  for (const k of N.kids) t += (k.when ? " " : N.vessel ? " With it, " : N.hold && !N.speed ? " When it ends, " : " Where it lands, ") + (k.when ? describe(k) : lower(describe(k)));
+  for (const k of N.kids) t += (k.when ? " " : k.within ? " Shut inside, and out however that ends: " : N.vessel ? (k.carry ? " When its time is out, " : " With it, ") : N.hold && !N.speed || N.form === "mist" ? " When it ends, " : " Where it lands, ") + (k.when ? describe(k) : lower(describe(k)));
   return t;
 }
 const cap = (s) => s[0].toUpperCase() + s.slice(1), lower = (s) => s[0].toLowerCase() + s.slice(1);
@@ -312,7 +366,7 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1), lower = (s) => s[0].toLowerC
    --------------------------------------------------------------- */
 /**
  * write("Name", { r, sig: "f" | [["f", 1], …], signs: [["throw", degrees, strength], …], kids: [[degrees, spec], …], path, fig })
- * Degrees run clockwise from the top of the page. Sigils sit in the middle, signs two thirds out.
+ * A kid sits with its middle on the rim, `degrees` round, or wherever its own `at: [x, y]` says. Degrees run clockwise from the top of the page. Sigils sit in the middle, signs two thirds out.
  */
 export function write(name, spec) {
   const page = emptyPage(name);
@@ -325,7 +379,7 @@ export function write(name, spec) {
     for (const g of s.signs || []) { const a = g[1] * Math.PI / 180, d = r * (g[3] || 0.76); page.marks.push({ k: "sign", id: g[0], x: x + Math.sin(a) * d, y: y - Math.cos(a) * d, s: r * 0.17 * (g[2] || 1) }); }
     if (s.path) page.marks.push({ k: "path", pts: s.path.map((p) => [x + p[0] * r, y + p[1] * r]) });
     if (s.fig) page.marks.push({ k: "fig", pts: s.fig.map((p) => [x + p[0] * r * 0.3, y + p[1] * r * 0.3]) });
-    for (const [deg, kid] of s.kids || []) { const a = deg * Math.PI / 180; ring(kid, x + Math.sin(a) * r, y - Math.cos(a) * r); }
+    for (const [deg, kid] of s.kids || []) { const a = deg * Math.PI / 180; ring(kid, ...(kid.at || [x + Math.sin(a) * r, y - Math.cos(a) * r])); }
   })(spec, spec.x || 0, spec.y || 0);
   return page;
 }

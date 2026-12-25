@@ -265,8 +265,9 @@ Form is free: lance, edge, wall, dome, all one price. (Mist outstays its welcome
 Many is as good as free. The whole is fifteen in the hundred dearer than one large piece, and there are three of it, or five. But hang a joined ring from it, and each of the five carries that ring, and pays for it, five times over. This is how the Astronomy tower was lost.
 Take is better than free. Stone from a boulder, water from a pond, flame from a hearth: four-tenths of the price of making it. The boulder is then gone. Apologise to whoever was sitting on it.`,
 `*What pays you back.* One sign only: Gather. For each second you stand waiting, an eighth comes off the bill, down to a half; and what you get at the end is stronger, not weaker. Four seconds is the most that pays. After that you are merely posing.
-Two plain Gathers make a little over three seconds. The great circles all have them. The Falling Star is seventy-seven of stuff and forty of height; it leaves the yard at seventy-two, and then the lines, past thirty of mana, keep a share, and a growing one. Ninety-seven. I have the receipt framed.
-*Waste.* An untidy ring may cost a fifth more. A page with all its signs on one side throws to that side, and may cost an eighth. I see these two on the accounts of the first year every week: ten and fifteen in the hundred, spilled on the floor and swept up by Jessop.`,
+Two plain Gathers make a little over three seconds. The great circles all have them. The Falling Star is seventy-seven of stuff and forty of height; it leaves the yard at seventy-two, and then the lines, past thirty of mana, keep a share, and a growing one. Ninety-five. I have the receipt framed.
+Each ring keeps its own share. Two of twenty-five lose nothing. One of fifty loses eight.
+*Waste.* An untidy ring may cost a fifth more. A page with all its signs on one side throws to that side, and may cost an eighth. I see these two every week, spilled on the floor and swept up by Jessop.`,
 `*Where you are standing.* The same circle has two other prices, and neither is written on the page.
 Drawn upon the air, it costs an eighth more than upon skin or steel, and takes above half as long again to wake. Have your daily circles put on something.
 And the land has opinions: a kind place takes off as much as three-tenths, and a cross one adds half that. See Speight, whose boots I also pay for.
@@ -299,7 +300,7 @@ I have written to the Rector asking what the mana in the Scar *is*. I had a very
     fig: [{ on: 3, page: "tieline", cap: "Drawn on the back of a grinding bill." }],
     pages: [
 `Reader Lisle. You will not remember me. I am the one who asked, at the end of your lecture on fading, whether it would hurt a ghost, and you said, *only its feelings.* I have thought of very little else.
-I teach third-form sword at the Whetted School. I am told you want practical numbers. Here is one. A sword with fire in it gives up about a quarter of its fire's worth with each blow, and *does not lose any.* It is not poured out. It is more like introducing somebody at a party. The fire is there until its time is up, however often you hit people. Your book says otherwise on page ninety.
+I teach third-form sword at the Whetted School. I am told you want practical numbers. Here is one. A sword with fire in it gives up about a quarter of its fire's worth with each blow, and is only *three parts in the hundred* the poorer. It is not poured out. It is more like introducing somebody at a party, who comes home a little tired. After thirty blows there is still two-fifths of it. Your book says otherwise on page ninety.
 I liked your book.
 Rhosyn Vey`,
 `Dear Reader. Thank you for the correction to page ninety, and for the slip of paper with my name in the margin. My form have seen it. I will never hear the end of it.
@@ -341,17 +342,23 @@ It mends *anyone*. It also takes hold of the feet of whoever is not your friend,
 They are both writing papers.`
     ] },
   { id: "ring_11", at: "ring", kind: "treatise", title: "A Grammar of After", by: "Odile Farrant, Rector", year: "Quiet 292", blurb: "Joined rings, pointed corners, and things that arrive as something else.", page: "latefire",
-    fig: [{ on: 0, page: "meteor", cap: "The small ring at the foot has nothing to say until the large one has finished." }, { on: 3, page: "latefire", cap: "Turn stands close by the fire. The fire is running late." }],
+    fig: [{ on: 0, page: "meteor", cap: "The small ring at the foot has nothing to say until the large one has finished." }, { on: 6, page: "latefire", cap: "Turn stands close by the fire. The fire is running late." }],
     pages: [
 `Every sentence may be followed by another. Let a smaller ring touch the rim of a larger, and it means: *and then.* It is a whole sentence with its own middle and its own signs, and it wakes where the first one comes to an end, facing the way the first was going.
 If the first was thrown, the second begins where it lands. If the first was held, when it fades. If the first was shut inside a vessel, the two go together, since a thing indoors has no end that anybody could stand beside.
-Several rings may touch one rim. They take their turns clockwise from the top. And they may have rings of their own. I have seen five deep, on a table-cloth, and we all moved to another table.`,
+Several rings may touch one rim, and they all wake together. And they may have rings of their own. I have seen five deep, on a table-cloth, and we all moved to another table.`,
 `It is cheap to say *and then*. A small ring a little under half the size, touching a thrown stone, adds two of mana to fourteen. But each ring you hang costs the page *room*: two of strain for the ring itself, on top of every mark within it, and that, not mana, is what will stop you. Skin will bear five or six when you are young. A decent sword, four.
 So be brief. The best joined ring I know says only: fire, all at once. It is the difference between a stone and a stone with an opinion.
 Beware of *Many* in the first ring. Each of the five things you throw carries the whole of what follows. It will be what you asked for. It is nearly always what you asked for.`,
 `*Of figures and paths.* The figure pen draws a form by hand, and the outline is the thing. People take pains over its beauty. The world looks only at its sharpest corner.
-Measure that corner. If it is narrower than twenty-four degrees, the figure is as keen as any Lance. Up to sixty-three it will still go through a man and trouble the man behind him. A square corner stops in the first thing it meets. The rest of your drawing, the wings, the little face, makes no difference whatever, and I would not dream of telling you to leave it out.
+Measure that corner. If it is narrower than twenty-four degrees, the figure is as keen as any Lance. Up to sixty-three it will still go through a man and trouble the man behind him. A square corner stops in the first thing it meets. The wings touch whomever they pass over. The little face makes no difference whatever, and I would not dream of telling you to leave it out.`,
+`*Of figures that stand.* A figure left to itself is thrown, and flies flat with the top of the page going first. But put a form beside it, and the form says how it *stands*. With Wall you have drawn a thing seen from the front: go round a doorway and there is a doorway. With Pillar you have drawn a floor-plan, and up it comes. With Mist it lies upon the ground, and keeps to the line.
+Shut the line and it is solid. Leave its ends well apart and only the line is, and the gap is how one gets in. A pen, a moat, a lane.
 The path pen draws a flight. The first point is your hand. A thing upon a path does not fall and is not hurried: it takes its whole life about it, so if you want it quick, do not Bind it.`,
+`*Of what is left over.* I was sixty before I noticed this, and it had been on every page I ever marked.
+Hang on the rim a ring with *no sigil in it*. For years I put a red line through these. It says how, and never says of what. But there is always a what: there is whatever the last ring left. All of it, if its time ran out. Two-fifths, if it landed, for the ground has had the rest. A quarter, if it burst. Less a tenth at the door, as ever. So a stone may roll, and then stand up as a wall, and it is one stone, and you have paid for one stone.`,
+`*Of asking.* Put a *when* on a hanging ring, and it does not ask about you. It asks about the thing it hangs from. Has that struck somebody? Is anybody near it? Has it been hit? Is it nearly spent? Has it begun to fall?
+And a ring drawn altogether *inside* another, touching nothing, is shut in it like a stone in a plum. It has to be carried. It comes out when the plum is opened, and does not mind who by. I have asked the kitchen to stop putting this to the test.`,
 `*Of coming in late.* For some years I believed that a circle had one moment, and that all its sigils were in it together. Turn says otherwise. Set it close beside a sigil, and that one is late. The magic sets out *without* it, being whatever the others make, and part-way there the last one comes in at the door, out of breath, and it is all a different thing.
 The circle taught here is earth and fire, with Turn beside the fire. It leaves the hand as stone. A little over a quarter of a second later, some five paces off, it is lava. A larger Turn is later.
 What is it *for*? Weather and other people's magic cannot get into a thing that has not finished arriving. A pool of lava held in a thunderstorm is crusted over in four seconds. Bring its fire in late, and it lies as quiet stone for four, and only then begins.`,
@@ -479,7 +486,7 @@ So: hot, cold, sharp, hungry, rotten, these pass through a blade. Weight does no
 Put light in a sword and hit a hollow with it, and it is the best thing in the armoury. It burns them more than fire would.
 Put light in a sword and hit a *man*, and you will mend him. You will cut him and mend him in the one stroke. Light does not know that you are cross. If your arm is weak and your light is good, he will go home better than he came.
 I do not say this to be funny. The stone in the yard with no name on it is for a graduate of the Ring, a very sweet boy, who had read that light was the strongest. He fought a highwayman for a quarter of an hour. The highwayman came to the funeral. He said that he had never felt so well in his life and he did not know what to do about it.`,
-`*Of filling twice.* A body has three rooms. A blade has one. Pour a second thing into it and the two are mixed, there and then, on your belt. You will not get a sword that is on fire and wet. You will get a sword full of steam, and people will laugh.
+`*Of filling twice.* A body has three rooms. A blade has one. Pour a second thing into it and the two are mixed, there and then, on your belt. You will not get a sword that is on fire and wet. You will get a hiss, and whatever was left over, and people will laugh.
 So mix it on the page, where you can see. *Now, the plain iron trick.* Fire and air, twins, and the cup, in one ring. Leave out the Bind. That is three and two-tenths of strain, and the cheapest sword in the shop will bear it: twelve seconds of lightning, for thirteen of mana. Most fights are shorter than people remember.
 The same filling twice only adds a third. And you may of course have two swords.
 *Null* I tried last, for Dame Ilse. The sword did nothing. But the volunteer had on Stone Skin, Runner's Mark and a small charm of his mother's, and after one tap he had on a shirt.`
@@ -487,7 +494,7 @@ The same filling twice only adds a third. And you may of course have two swords.
   { id: "edge_03", at: "edge", kind: "manual", title: "The Door in the Hilt", by: "Dame Ilse Harrow", year: "Quiet 291", blurb: "How to ask a sword to give back what you put in it.", page: "ember",
     fig: [{ on: 1, page: "ember", cap: "No sigil in the middle. It is asking the sword what it has got." }, { on: 4, page: "pour", cap: "From the arm to the steel." }],
     pages: [
-`Osric will have told you that a blade is not emptied by striking. True. It will burn as brightly on its thirtieth blow as on the first, and then its time will be up and it will go out with nobody any the better for it.
+`Osric will have told you that a blade is hardly emptied by striking. True. It will still be warm at its thirtieth blow, and then its time will be up and it will go out with nobody any the better for it.
 That offends me. I was brought up on a farm.
 So near the end of a fight, or in the middle of a bad one, *open the door*. There is a sign for it, one stroke across and one down: Release. What was shut in the steel steps out, all of it together, as weather. A sword that has been warming its owner's hand for half a minute throws one great edge of fire down the length of the yard, and is just a sword again.
 People who have fought you for thirty seconds believe that they know how long your arm is.`,
@@ -526,7 +533,11 @@ It answers *anything* that hurts. Rosebushes. Your friend's elbow. Do not wear i
 `*Touch* you lay down and walk away from. It is awake after most of a second, so do not stand on it to admire it. It will wait three minutes. You may have four; lay a fifth and the first gives up. It does not mind your friends. It minds anybody else, including the ones you were hoping to surprise with a cake.
 *Brink* has its own book, in the infirmary, and Sister Root's opinion of you is written in the front.
 Now a word from me rather than from the manual. These pages are all promises made by someone calm on behalf of someone who will not be. When you draw one, picture that second person. She is frightened and there is something in her eyes. What would she thank you for?
-It is never the big fire. It is usually a step backwards and a bit of light.`
+It is never the big fire. It is usually a step backwards and a bit of light.`,
+`*And now the good part*, which is not in the old edition, because I only found it out in the spring.
+You can hang a small ring on a page that puts something *inside* you. It does not run. It waits in there with the rest. Give it one of the six and it asks after whoever is carrying it: has she been hit, has she hit somebody, is there anyone near, has she begun to fall.
+Leave the middle of it empty, and it needs no mana of its own. It uses what is in you. So a warm coat may be a warm coat all morning, and at the first rude hand upon it, be everything it has got, all at once.
+Empty, with a cup in it, it only *moves* things. Hang it at the foot of the page for your boots, on the right for your sword arm. My arm was warm, then my feet, and then I toasted a crumpet on the blade. *R.V.*`
     ] },
   { id: "edge_05", at: "edge", kind: "treatise", title: "Cold Iron", by: "Ansgar Holt, sometime of this school", year: "Quiet 283", blurb: "On freezing a man, breaking a man, and which of those you came to do.", page: "splinter",
     fig: [{ on: 0, page: "icelance", cap: "For piercing. It is not for freezing. Write that out." }, { on: 3, page: "splinter", cap: "The same lance, and a sign like a dropped plate." }],
@@ -677,7 +688,7 @@ We have no evidence for this. Fell has asked that it be recorded that he does no
   { id: "edge_12", at: "edge", kind: "letters", title: "Letters from the Lake", by: "P. L. Kept in a boot-box, in order", year: "Quiet 300-303", blurb: "Lent to the library by R. Vey, who says it is for the arithmetic.",
     fig: [{ on: 2, page: "tieline", cap: "The first one drawn. The paper has been folded a good deal." }],
     pages: [
-`Dear Miss Vey. You are right about page ninety, and I am not in the least gracious about it. I had supposed that the fire in a sword is *spent* by the blow, like a coin. You say it is more like introducing somebody at a party. I went down to the yard with a borrowed sword and struck a sandbag thirty times. It was as hot at the last as at the first. Then I had to sit on the sandbag.
+`Dear Miss Vey. You are right about page ninety, and I am not in the least gracious about it. I had supposed that the fire in a sword is *spent* by the blow, like a coin. You say it is more like introducing somebody at a party. I went down to the yard with a borrowed sword and struck a sandbag thirty times. By page ninety it should have been stone cold at the fifth. At the thirtieth it was two-fifths as hot as at the first. Then I had to sit on the sandbag.
 How do you do that every day? I ask as a scholar. My arms have gone.
 I enclose the correction as it will be printed. You will see that I have put your name. I thought about it for a while and could not see any other honest way of doing it.
 P. Lisle, Reader in Substance`,
@@ -983,6 +994,11 @@ You do not water a field with a circle. *You look after the ditch with it.* When
 And when the grass is on fire you go straight for the *strip in front*.
 *That is five pages, and it comes to under eighty mana, and the water does its own walking.*
 Carried. The student was seen to rub out her slate.`,
+`*Any other business.* The student asked leave to read a letter. It was very short. It said that we had spent two evenings asking how to carry water to a field, and nobody had asked how it generally got there.
+It is lying about in the air. That is what a damp morning *is*. It goes up if you warm it from below, as any washing will tell you. High up, it wants something cold to gather on, and then it comes down by itself.
+She has it in three rings: a fire that stands, then fog, then rime thirty metres over that. Thirty-eight of mana. In any other order it is no use whatever, since the cold has nothing up there to work upon. On a day without a cloud it does nothing, because there is nothing to be had.
+*Gaffer Loam* asked whose water it was. The student said she supposed that it had been going somewhere.
+It was agreed to leave that out of the minutes.`,
 `*Any other business.* The elder Hobb said that his land by the Kiln side was *sour* to water. It always had been. His father used to say that you had to ask it twice. The student got quite excited and said that there was a man with a thermometer who would pay to be told that.
 Gaffer Loam said that he would tell him for nothing. *Every field leans.* You find out which way it wants to go, and plant that. Barley where it is warm. Cress where it is wet. In the field where nothing will come, you put a bench. He said that he would have thought they knew it, up at the lake.
 *The student* asked if she might stop on until the harvest. It was put to the vote.

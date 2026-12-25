@@ -109,7 +109,7 @@ function* survey() {
 }
 /** Called by sky.js after the weather is known. */
 export function updateSea(dt) {
-  if (!sea) return; const w = S.weather, c = U.clip0.value; swell.value = damp(swell.value, clamp(0.48 + 0.42 * w.blow + 0.75 * w.rain * (w.kind === "storm" ? 1 : 0.35) + 0.12 * Math.max(0, w.gust - 1), 0.4, 1.5), 0.25, dt);
+  if (!sea) return; const w = S.weather, c = U.clip0.value; swell.value = damp(swell.value, clamp(0.48 + 0.42 * w.blow + 0.75 * w.rain * (0.35 + 0.65 * (w.storm || 0)) + 0.12 * Math.max(0, w.gust - 1), 0.4, 1.5), 0.25, dt);
   if (Q.water > 0 && !c.equals(seen)) { seen.copy(c); if (c.z > c.x) job = survey(); } else if (job) { const t = performance.now(); while (job && performance.now() - t < (S.hurry ? 14 : 1.2)) if (job.next().done) job = null; } const g = Q.water > 0 && stat.open > 6 ? rich : plain; if (sea.geometry !== g) sea.geometry = g;
 }
 /** Still working out the shore? */

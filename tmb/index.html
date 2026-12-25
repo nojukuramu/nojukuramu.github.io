@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="css/touch.css">
 <link rel="stylesheet" href="css/size.css">
 <!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. Bumping it is what publishes an update. -->
-<script>window.TMB_VERSION = "17"; addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.tmbInstall = e; dispatchEvent(new Event("tmb-offer")); }); // js/install.js makes the offer</script>
+<script>window.TMB_VERSION = "18"; addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.tmbInstall = e; dispatchEvent(new Event("tmb-offer")); }); // js/install.js makes the offer</script>
 <script type="importmap">{"imports":{"three":"./vendor/build/three.module.min.js"}}</script>
 <!-- early: written by node tools/validate.js --shell -->
 <link rel="modulepreload" href="js/ambience.js">
@@ -60,6 +60,7 @@
 <link rel="modulepreload" href="js/life.js">
 <link rel="modulepreload" href="js/limit.js">
 <link rel="modulepreload" href="js/lod.js">
+<link rel="modulepreload" href="js/magic/aloft.js">
 <link rel="modulepreload" href="js/magic/compile.js">
 <link rel="modulepreload" href="js/magic/fields.js">
 <link rel="modulepreload" href="js/magic/hand.js">
@@ -67,6 +68,7 @@
 <link rel="modulepreload" href="js/magic/ley.js">
 <link rel="modulepreload" href="js/magic/magicfx.js">
 <link rel="modulepreload" href="js/magic/nature.js">
+<link rel="modulepreload" href="js/magic/outline.js">
 <link rel="modulepreload" href="js/magic/parcels.js">
 <link rel="modulepreload" href="js/magic/primer.js">
 <link rel="modulepreload" href="js/magic/react.js">
