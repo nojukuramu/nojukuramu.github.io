@@ -1,0 +1,31 @@
+/* size.css — how big the hud is. The other sheets draw each piece at one size; this one scales it to the height of the screen, so that it takes the
+   same share of the view on a small phone, a tablet and a wall. --hs is for what is only read, --hb for what a thumb has to hit (js/orient.js works
+   both out), and --pk is what the player has asked for that one piece (js/touch.js). A piece centred by translateX(-50%) grows from its left edge,
+   which is the middle of the screen: from its own middle it would slide sideways. */
+#task, #vit, #compassBox, #clock, #disc, #boss, #toasts, #plate, #purse, #pip, #mid, #coach, #magicName, #use, #swift, #combo, #aim { scale: calc(var(--hs, 1) * var(--pk, 1)); }
+#magic, #touch .tTop { scale: calc(var(--hb, 1) * var(--pk, 1)); }
+#task, #compassBox, #clock, #boss, #use, #swift { transform-origin: 0 0; } #vit, #magic, #magicName, #coach { transform-origin: 0 100%; } #disc, #toasts, #touch .tTop { transform-origin: 100% 0; } #purse, #pip { transform-origin: 100% 100%; } #plate { transform-origin: 50% 0; } #mid { transform-origin: 50% 100%; bottom: 25%; }
+/* what stands on or under another piece keeps its distance at the scale of that piece */
+#clock { top: calc(6px + 51px * var(--hs) + var(--st)); } #boss { top: calc(6px + 76px * var(--hs) + var(--st)); } #hud.disc #toasts { top: calc(12px + 178px * var(--hs) + var(--st)); } #pip { bottom: calc(18px + 96px * var(--hs) + var(--sb)); } #coach { bottom: calc(14px + 94px * var(--hs) + var(--sb)); } #magicName { bottom: calc(14px + 76px * var(--hs) + var(--sb)); }
+/* things picked up, moved to the lower half of a phone: the heap grows up, not down over the belt */
+#toasts.up { flex-direction: column-reverse; transform: translateY(calc(-100% + 34px)); }
+#compass .over { display: none; }
+#use .ptouch, #use kbd, #use .ppad { margin-right: 0.45em; }
+
+/* A thumb's screen on its side, of any height. A tablet used to get a monitor's hud with the buttons on top of it. */
+@container app (max-height: 1100px) and (orientation: landscape) {
+  .touching #hud { --yb: 0px; --yc: 0px; --yp: 0px; } .touching #hud:has(#boss:not([hidden])) { --yb: 50px; } .touching #hud:has(#coach:not([hidden])) { --yc: 38px; } .touching #hud:has(#plate.on) { --yp: 92px; } /* one column under the compass: warden, what to press, a place's name, a word. Each makes room for the one above */
+  .touching :is(#vit, #coach, #pip) { transform-origin: 0 0; } .touching #mid { transform-origin: 50% 0; } .touching #vit { bottom: auto; } .touching #lv { bottom: auto; } .touching :is(#task ul, #clock, #purse) { display: none; } .touching #task { margin-left: 0; } .touching #compass .m svg { width: 11px; height: 11px; }
+  .touching #boss { top: calc(5px + 34px * var(--hs) + var(--st)); width: min(400px, 46cqw); } .touching #boss b { font-size: 19px; } .touching #boss .bar.gilt { height: 26px; margin-top: 1px; }
+  .touching:is(.lay-small, .lay-lefty, .lay-roomy) #coach { bottom: auto; top: calc(5px + (36px + var(--yb)) * var(--hs) + var(--st)); } .touching #plate { top: calc(8px + (40px + var(--yb) + var(--yc)) * var(--hs) + var(--st)) !important; } .touching #mid { bottom: auto; top: calc(8px + (44px + var(--yb) + var(--yc) + var(--yp)) * var(--hs) + var(--st)); }
+  .touching #combo { right: auto; left: 25%; top: 44%; } .touching #combo b { font-size: 40px; } .touching #fps { left: calc(8px + var(--sl)); transform: none; }
+  .touching #use { transform-origin: 100% 0; } .touching.lay-lefty #use { transform-origin: 0 0; } .touching #use .ptouch { display: none; } /* the hand itself is on the glass beside it */
+  .touching:is(.lay-small, .lay-lefty) #vit #buffs { left: calc(100% + 26px); width: var(--room, 120px); } .touching:is(.lay-small, .lay-lefty) #task { top: calc(6px + 47px * var(--hs) + var(--st)); width: 214px; } .touching:is(.lay-small, .lay-lefty) #task p { -webkit-line-clamp: 3; }
+  .touching:is(.lay-small, .lay-lefty) #pip { top: calc(8px + 118px * var(--hs) + var(--st)); } .touching.lay-lefty #pip { transform-origin: 100% 0; } .touching:is(.lay-small, .lay-lefty) #toasts { top: calc(12px + 42px * var(--hb) + var(--st)); }
+  .touching:is(.lay-small, .lay-lefty) #compass .m { font-size: 10px; } .touching:is(.lay-small, .lay-lefty) #plate p { margin: 2px auto; }
+  .touching.lay-roomy #vit { top: calc(8px + var(--st)); width: 230px; padding-left: 50px; } .touching.lay-roomy #lv { width: 58px; height: 58px; top: 6px; } .touching.lay-roomy #lv b { font-size: 22px; } .touching.lay-roomy .bar.gilt { height: 24px; } .touching.lay-roomy #task { top: calc(8px + 80px * var(--hs) + var(--st)); width: 230px; } .touching.lay-roomy #compassBox { width: 34%; height: 38px; } .touching.lay-roomy #compass span { bottom: 11px; } .touching.lay-roomy #toasts { width: 230px; top: calc(12px + 42px * var(--hb) + var(--st)); } .touching.lay-roomy #pip { top: calc(10px + 170px * var(--hs) + var(--st)); }
+}
+@container app (orientation: portrait) and (max-width: 720px) {
+  #vit, #coach { transform-origin: 0 0; } #pip { transform-origin: 100% 0; bottom: auto; } #coach { bottom: auto; } #mid { bottom: 51%; padding: 0 14px; }
+  #task { top: calc(56px + 114px * var(--hs) + var(--st)); } #plate { top: 29%; } #coach { top: calc(364px + var(--st)); } #boss:not([hidden]) { left: auto; right: 12px; transform: none; transform-origin: 100% 0; width: 44vw; top: calc(56px + var(--st)); } #boss b { font-size: 20px; } #boss .bar.gilt { height: 26px; } #hud:has(#boss:not([hidden])) #toasts { top: calc(112px + var(--st)); }
+}

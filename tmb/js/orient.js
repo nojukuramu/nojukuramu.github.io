@@ -32,6 +32,13 @@ const touchDevice = () => matchMedia("(pointer: coarse)").matches || ("ontouchst
 export function appSize() { return turned ? { w: window.innerHeight, h: window.innerWidth } : { w: window.innerWidth, h: window.innerHeight }; }
 /** A point on the screen (clientX, clientY) as a point in the game's frame. */
 export function toApp(x, y) { return turned ? { x: y, y: window.innerWidth - x } : { x, y }; }
+/** How big the hud is, from the height of the screen: `read` for what is only looked at, `press` for what a thumb must hit, which gives way far less.
+ *  The sheets draw the thumbs' hud for a phone 515 high and the other for a monitor 1200 high: smaller on purpose than either usually is. */
+export function hudScale() {
+  const { w, h } = appSize(), m = Math.min(w, h), thumbs = document.body.classList.contains("touching"), s = save.settings, fit = (v, a, z) => Math.max(a, Math.min(z, v)), own = s.hudSize || 1;
+  const base = thumbs || m <= 480 ? fit(m / 515, 0.7, 1.1) : fit(h / 1200, 0.7, 1.8), read = base * own * (s.bigText ? 1.2 : 1), press = (thumbs ? fit(Math.min(m / 412, Math.max(w, h) / 915), 1, 1.3) : base) * own;
+  const st = document.getElementById("app").style; st.setProperty("--hs", read.toFixed(3)); st.setProperty("--hb", press.toFixed(3)); return { read, press };
+}
 /** A rectangle on the screen (getBoundingClientRect) in the game's frame. */
 export function appRect(r) {
   if (!turned) return r;

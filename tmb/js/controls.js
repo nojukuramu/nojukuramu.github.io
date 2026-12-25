@@ -43,5 +43,5 @@ export const PORTRAIT = { dash: [0.74, 0.49], fire: [0.83, 0.74], aim: [0.62, 0.
 export const LAYOUTS = [["small", "Small"], ["roomy", "Large"], ["lefty", "Left-handed"]];
 /** Where a button starts: { x, y, s }. */
 export function startOf(b, lay, tall) { let p = tall ? [...(PORTRAIT[b.id] || [b.x, b.y]), b.s * 1.04] : lay === "roomy" ? ROOMY[b.id] : [b.x, b.y, b.s]; if (lay === "roomy" && tall) p = [p[0], p[1], ROOMY[b.id][2] * 0.88]; return { x: lay === "lefty" ? 1 - p[0] : p[0], y: p[1], s: p[2] }; }
-/* The pieces of the hud that can be moved, sized or put away on a phone: [selector, name, where its size grows from]. */
-export const PIECES = [["#vit", "Life and mana", "0 0"], ["#task", "Task", "0 0"], ["#compassBox", "Compass", "50% 0"], ["#magic", "Belt", "50% 100%"], ["#pip", "Pip", "0 0"], ["#coach", "What to press", "50% 0"], ["#toasts", "What you picked up", "100% 0"], ["#touch .tTop", "Menus", "100% 0"], ["#touch .tStick", "Stick", "50% 50%"]];
+/* The pieces of the hud that can be moved, sized or put away on a phone: [selector, name]; css/size.css says where each grows from. */
+export const PIECES = [["#vit", "Life and mana"], ["#task", "Task"], ["#compassBox", "Compass"], ["#magic", "Belt"], ["#pip", "Pip"], ["#coach", "What to press"], ["#toasts", "What you picked up"], ["#touch .tTop", "Menus"], ["#touch .tStick", "Stick"]];
