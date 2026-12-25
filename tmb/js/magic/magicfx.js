@@ -5,7 +5,7 @@
  * Particles live on the graphics card: a slot is written once, when a mote is born, with where it starts and how it
  * moves, and the shader does the rest of its life. */
 import * as THREE from "three";
-import { S, on } from "../state.js"; import { scene, camera, Q, lamps } from "../gfx.js"; import { U, AIR, NOISE_GLSL, airUniforms } from "../paint.js"; import { L } from "../surfaces.js"; import { paint } from "../paint.js";
+import { S, on } from "../state.js"; import { scene, camera, Q, lamps, breath } from "../gfx.js"; import { U, AIR, NOISE_GLSL, airUniforms } from "../paint.js"; import { L } from "../surfaces.js"; import { paint } from "../paint.js";
 import { Geo, rgb, mixc } from "../mesh.js"; import { parcels, pillarHeight } from "./parcels.js"; import { cells } from "./fields.js"; import { substance } from "./substance.js"; import { SIGILS, SIGNS } from "./signs.js"; import * as tr from "./trails.js"; import { TAU, clamp, smooth } from "../util.js"; import { lampsNear, smokesNear } from "../world/towns.js"; import { height } from "../world/terrain.js";
 
 /* ---------------- motes ---------------- */
@@ -26,13 +26,20 @@ function pool(add) {
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` });
-  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = add ? 12 : 11; scene.add(o); const P = { A, n, i: 0, lo: 1e9, hi: -1, o }; o.onAfterRender = () => { P.lo = 1e9; P.hi = -1; }; return P; // what was written is only forgotten once it has been sent
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = add ? 12 : 11; scene.add(o); const P = { A, n, i: 0, from: 0, wrote: 0, cap: n, o }; o.onAfterRender = () => { P.wrote = 0; }; return P; // what was written is only forgotten once it has been sent
 }
 /** One mote. look: 0 soft 1 spark 2 shard 3 smoke 4 leaf 5 ring 6 flame 7 drop. Bright ones are added to the picture; the rest cover it. */
 export function mote(x, y, z, vx, vy, vz, life, s0, s1, g, look, a, b, alpha, solid) {
-  if (!motes) return; const P = solid ? motes.solid : motes.glow, i = P.i, A = P.A; P.i = (i + 1) % Math.max(200, Math.floor(P.n * Math.min(1, Q.motes))); a = rgb(a); b = rgb(b); if (!Q.post && !solid) alpha = (alpha == null ? 1 : alpha) * 0.7; const k = i * 4; A.pos.array.set([x, y, z, S.time], k); A.vel.array.set([vx, vy, vz, life], k); A.colA.array.set([a[0], a[1], a[2], alpha == null ? 1 : alpha], k); A.colB.array.set([b[0], b[1], b[2], solid ? 0 : 0.6], k); A.how.array.set([s0, s1, g, look], k); P.lo = Math.min(P.lo, i); P.hi = Math.max(P.hi, i);
+  if (!motes) return; const P = solid ? motes.solid : motes.glow, i = P.i, A = P.A; if (!P.wrote++) P.from = i; P.i = (i + 1) % P.cap; a = rgb(a); b = rgb(b); if (!Q.post && !solid) alpha = (alpha == null ? 1 : alpha) * 0.7; const k = i * 4; A.pos.array.set([x, y, z, S.time], k); A.vel.array.set([vx, vy, vz, life], k); A.colA.array.set([a[0], a[1], a[2], alpha == null ? 1 : alpha], k); A.colB.array.set([b[0], b[1], b[2], solid ? 0 : 0.6], k); A.how.array.set([s0, s1, g, look], k);
 }
-function flush() { for (const P of pools) { if (P.hi < 0) continue; for (const k in P.A) { const a = P.A[k]; a.clearUpdateRanges && a.clearUpdateRanges(); a.addUpdateRange ? a.addUpdateRange(P.lo * 4, (P.hi - P.lo + 1) * 4) : (a.updateRange = { offset: P.lo * 4, count: (P.hi - P.lo + 1) * 4 }); a.needsUpdate = true; } } }
+/* Only what was written is sent. The slots go round, so a frame that passes the end sends two short runs, not everything between them. */
+function flush() {
+  for (const P of pools) {
+    const cap = Math.max(200, Math.floor(P.n * Math.min(1, Q.motes)));
+    if (P.wrote) { const n = Math.min(P.wrote, P.cap), one = Math.min(n, P.cap - P.from); for (const k in P.A) { const a = P.A[k]; a.clearUpdateRanges(); a.addUpdateRange(P.from * 4, one * 4); if (n > one) a.addUpdateRange(0, (n - one) * 4); a.needsUpdate = true; } }
+    if (cap !== P.cap) { P.cap = cap; P.i %= cap; P.wrote = 0; } P.o.geometry.instanceCount = cap;
+  }
+}
 const R = () => Math.random(), J = (k) => (Math.random() * 2 - 1) * k, chance = (n) => Math.floor(n * Q.motes) + (R() < (n * Q.motes) % 1 ? 1 : 0);
 
 /* ---------------- a substance let off: the one look everything is made of ---------------- */
@@ -243,7 +250,10 @@ export function update(dt) {
   for (let i = rings.length - 1; i >= 0; i--) { const h = rings[i]; h.age += dt; if (h.age > h.secs) h.done(); if (h.end) h.end += dt; const a = smooth(0, 0.22, h.age), e = h.end ? Math.max(0, 1 - h.end * 4) : 1; h.m.scale.setScalar(h.r * (0.6 + 0.4 * a) * (h.end ? 1 + h.end * 1.6 : 1)); h.m.material.opacity = a * e * (0.75 + 0.25 * h.t); h.m.rotateZ(dt * (0.5 + h.t * 3)); if (!e) { scene.remove(h.m); h.m.material.dispose(); rings.splice(i, 1); } }
   for (let i = bolts.length - 1; i >= 0; i--) { const b = bolts[i]; b.t -= dt; if (b.t > 0) tr.strip(b.pts, { w: Math.min(0.5, 0.06 + b.l * 0.03), a: b.col, b: b.col, alpha: b.t / 0.16 * 0.6, add: 1, rag: 0.1, seed: b.l }); b.m.material.opacity = Math.max(0, b.t / 0.16) * (R() < 0.8 ? 1 : 0.3); if (b.t <= 0) { scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); bolts.splice(i, 1); } }
   // burning ground, burning things, and what people carry inside
-  sheets(dt); for (const c of cells.values()) { if (c.slick > 0 && R() < dt * 2) mote(c.x + J(0.9), c.y + 0.12, c.z + J(0.9), 0, 0.12, 0, 0.9, 0.05, 0.02, 0, 1, 0xffffff, 0xbfeaff, 0.9); if (c.burn > 0 || c.hot > 0) { if (R() < dt * 26 * Q.motes) { const x = c.x + J(1), z = c.z + J(1); puff(c.hot > 0 ? LAVA : FIRE, x, height(x, z) + 0.15, z, 0.2, 0.4, 1, 1); } if (R() < dt * 5) glowers.push({ x: c.x, y: c.y + 0.8, z: c.z, c: 0xff8a3a, k: 2.4 }); } }
+  // A meadow on fire has a budget: past FLAMES patches they share it out, what is far off has fewer and bigger flames, and what is behind you has none. Three hundred
+  // patches at full tilt kept every mote there is alight, and halved the frame rate of a phone for as long as they burned.
+  sheets(dt); let alight = 0; for (const c of cells.values()) if (c.burn > 0 || c.hot > 0) alight++; const share = Math.min(1, FLAMES / Math.max(1, alight)) * breath(); camera.getWorldDirection(V1); const fx = V1.x, fz = V1.z;
+  for (const c of cells.values()) { if (c.slick > 0 && R() < dt * 2) mote(c.x + J(0.9), c.y + 0.12, c.z + J(0.9), 0, 0.12, 0, 0.9, 0.05, 0.02, 0, 1, 0xffffff, 0xbfeaff, 0.9); if (c.burn > 0 || c.hot > 0) { const ax = c.x - S.cam.x, az = c.z - S.cam.z, away = Math.hypot(ax, az), thin = Math.min(1, 22 / Math.max(away, 1)); if (away < 6 || ax * fx + az * fz > 0) if (R() < dt * 26 * share * thin) { const x = c.x + J(1), z = c.z + J(1); puff(c.hot > 0 ? LAVA : FIRE, x, height(x, z) + 0.15, z, 0.2 + 0.7 * (1 - share * thin), 0.4, 1, 1); } if (R() < dt * 5) glowers.push({ x: c.x, y: c.y + 0.8, z: c.z, c: 0xff8a3a, k: 2.4 }); } }
   for (const b of S.bodies) { if (b.dead && !b.st) continue; const st = b.st; if (!st) continue; const near = Math.abs(b.x - S.cam.x) + Math.abs(b.z - S.cam.z) < 90; if (!near) continue; const X = () => b.x + J(b.r || 0.4), Y = () => b.y + R() * (b.h || 1.6), Z = () => b.z + J(b.r || 0.4); if (st.burn > 0 && R() < dt * 34) puff(FIRE, X(), Y(), Z(), 0.12, 0.4, 1, 1); if (st.frozen > 0 && R() < dt * 9) mote(X(), Y(), Z(), 0, -0.2, 0, 0.8, 0.05, 0.02, 1, 2, 0xffffff, 0x8ad4f8, 1, true); if (st.wet > 0.4 && R() < dt * 9) mote(X(), b.y + (b.h || 1.6) * 0.6, Z(), 0, -0.4, 0, 0.5, 0.03, 0.02, 9, 0, 0xffffff, 0x8ad0f0, 0.7, true); if (st.arc > 0 && R() < dt * 20) bolt(X(), Y(), Z(), X(), Y(), Z(), 0xb8a8ff); if (st.rot > 0 && R() < dt * 9) mote(X(), Y(), Z(), 0, 0.5, 0, 0.9, 0.09, 0.2, 0, 3, 0x9ac83a, 0x3a5a14, 0.5, true);
     if (b.virt) for (const v of b.virt) { if (R() > dt * (v.slot === "weapon" ? 26 : 7)) continue; const s = substance(v.mix); if (v.slot === "weapon" && b.tip) { const t = R(); puff(s, b.grip[0] + (b.tip[0] - b.grip[0]) * t, b.grip[1] + (b.tip[1] - b.grip[1]) * t, b.grip[2] + (b.tip[2] - b.grip[2]) * t, 0.03, 0.3, 1, 0.3); if (s.glow > 0.3) glowers.push({ x: b.tip[0], y: b.tip[1], z: b.tip[2], c: s.a, k: 1.2 }); } else mote(X(), b.y + (b.h || 1.8) * ({ head: 0.92, chest: 0.6, hands: 0.45, feet: 0.05, cloak: 0.5 }[v.slot] || 0.05), Z(), 0, 0.9, 0, 1, 0.05, 0.01, 0, 0, s.a, s.b, 0.7); } }
   for (const t of S.camps || []) if (Math.abs(t.x - S.cam.x) + Math.abs(t.z - S.cam.z) < 110) { if (R() < dt * 30) puff(FIRE, t.x + J(0.2), t.y + 0.2, t.z + J(0.2), 0.15, 0.3, 1, 1); if (R() < dt * 2) mote(t.x, t.y + 1.2, t.z, 0, 1.1, 0, 4, 0.3, 1.6, 0, 3, 0x6a6468, 0x9a9498, 0.25, true); }
@@ -251,7 +261,7 @@ export function update(dt) {
   ribbons(); tr.finish(dt); lights(dt, glowers); flush();
 }
 const spring = (u) => (u >= 1 ? 1 : 1 + 2.2 * Math.pow(u - 1, 3) + 1.2 * Math.pow(u - 1, 2)); // up fast, a little past, and settles
-const UPV = new THREE.Vector3(0, 1, 0), FIRE = substance({ f: 1 }), LAVA = substance({ f: 1, e: 1 }), STEAM = substance({ f: 0.4, w: 0.6 }); let steady = [], chimneys = [], smokeT = 0;
+const UPV = new THREE.Vector3(0, 1, 0), FLAMES = 70, FIRE = substance({ f: 1 }), LAVA = substance({ f: 1, e: 1 }), STEAM = substance({ f: 0.4, w: 0.6 }); let steady = [], chimneys = [], smokeT = 0;
 /* The nearest and brightest get the few real lamps there are: spells first, then the lanterns of whatever town this is. */
 function lights(dt, gl) {
   for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t -= dt; if (f.t <= 0) flashes.splice(i, 1); else gl.push({ x: f.x, y: f.y, z: f.z, c: f.c, k: f.k * f.t * 4 }); } if (!lamps.length) return;

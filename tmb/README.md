@@ -38,7 +38,7 @@ whatever you stand on. A cloak drifts; at +5, inscribed with air, or cut by Vant
 
 A tap of the launch button (or C) parries. Whoever is stronger has their way, and what is shut in the steel counts: some of it makes an edge keener, some a blow heavier, and by that their weapon is cut or knocked away and an arrow or a spell goes back where it came from ([MAGIC.md, section 13](MAGIC.md)). One button strikes, and which blow it is depends on what your body is doing: six in a row standing, and others off a dash, a slide, a sprint, a wall, crouched, in the air and coming down.
 
-Every key can be changed (Settings, Keys), a pad's buttons too, and on a phone every button and every piece of the hud can be moved, sized or hidden (small, large or left-handed to start from). Whatever you are holding, the prompts are drawn for it ([`js/ui/prompts.js`](js/ui/prompts.js)).
+Every key can be changed (Settings, Keys), a pad's buttons too, and on a phone every button and every piece of the hud can be moved, sized or hidden (all of it starts at a size taken from the height of the screen, `css/size.css`) (small, large or left-handed to start from). Whatever you are holding, the prompts are drawn for it ([`js/ui/prompts.js`](js/ui/prompts.js)).
 
 ## The world
 
