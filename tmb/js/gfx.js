@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { U, retune } from "./paint.js"; import * as lod from "./lod.js";
 import { S, emit } from "./state.js";
 import { save } from "./save.js";
-import { clamp } from "./util.js"; import { EASU, RCAS, CAS, RATIO } from "./fsr.js";
+import { clamp } from "./util.js"; import { EASU, RCAS, CAS, RATIO } from "./fsr.js"; import { TAA, JITTER, BODIES } from "./taa.js"; import { TEXU } from "./surfaces.js";
 
 /* id, label, choices [value, label], and the value in each preset: Potato, Low, Medium, High, Ultra */
 export const DIALS = [
@@ -31,7 +31,7 @@ export const DIALS = [
   { id: "grade", label: "Colour grade", kind: "pick", opts: [[0, "Plain film"], [1, "Living"], [2, "Storybook"], [3, "Dramatic"]], at: [1, 1, 1, 1, 1] },
   { id: "edges", label: "Ink edges in the world", kind: "flag", at: [0, 0, 0, 0, 0] },
   { id: "brush", label: "Painted look", kind: "pick", opts: [[0, "Off"], [1, "Light"], [2, "Heavy"]], at: [0, 0, 0, 0, 0] },
-  { id: "aa", label: "Smooth edges", kind: "pick", opts: [[0, "Off"], [1, "Quick"], [2, "2x"], [4, "4x"], [8, "8x"]], at: [0, 1, 2, 4, 4] },
+  { id: "aa", label: "Smooth edges", kind: "pick", opts: [[0, "Off"], [1, "Quick"], [2, "2x"], [4, "4x"], [8, "8x"], [3, "Over time (TAA)"]], at: [0, 1, 2, 4, 4] },
   { id: "nook", label: "Soft corners", kind: "pick", opts: [[0, "Off"], [1, "On"], [2, "Fine"]], at: [0, 0, 0, 1, 2] },
   { id: "water", label: "Water", kind: "pick", opts: [[0, "Plain"], [1, "Waves"], [2, "Waves and depth"], [3, "Mirror"]], at: [0, 1, 2, 3, 3] },
   { id: "folk", label: "People and beasts", kind: "pick", opts: [[0, "Simple"], [1, "Medium"], [2, "Fine"], [3, "Finest"]], at: [0, 0, 1, 2, 3] },
@@ -109,7 +109,7 @@ export function size(force) {
   W = w; H = h; const up = post && Q.fsr ? clamp((dpr > 1.3 ? 1.7 : 1) * Q.scale, 0.5, dpr * 1.5) : 0, k = up ? Math.max(0.3, up * RATIO[Q.fsr] * ease) : clamp((dpr > 1.3 ? 1.35 : 1) * Q.scale * ease, 0.3, dpr * 1.5); // with FSR the scale is that of what comes out, and what goes in is a share of it
   // the canvas keeps its size while the picture behind it gives ground: the last pass stretches it and puts the edge back
   const out = up || post ? up || clamp((dpr > 1.3 ? 1.35 : 1) * Math.max(1, Q.scale), k, Math.max(k, dpr)) : k; renderer.setPixelRatio(out); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
-  U.pixel.value = h * k; if (post) post.size(Math.round(w * k), Math.round(h * k));
+  TEXU.fine.value = post && Q.aa === 3 ? 0.6 * (up ? RATIO[Q.fsr] : 1) : 1; /* only with time to smooth it: alone, it sparkles */ U.pixel.value = h * k; if (post) post.size(Math.round(w * k), Math.round(h * k));
 }
 export const shape = () => ({ w: W, h: H });
 
@@ -179,9 +179,14 @@ function makePost() {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), stage = new THREE.Scene(); quad.frustumCulled = false; stage.add(quad);
   const val = (v) => ({ value: v });
   const target = (o) => new THREE.WebGLRenderTarget(4, 4, Object.assign({ type: THREE.HalfFloatType, depthBuffer: false }, o));
-  const main = target({ depthBuffer: true, samples: Q.aa > 1 ? Q.aa : 0 }); main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+  const main = target({ depthBuffer: true, samples: Q.aa > 1 && Q.aa !== 3 ? Q.aa : 0 }); main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
   const lv = Q.post ? [target(), target(), target()] : [], lw = lv.map(() => target()), ray = Q.post > 1 ? target() : null, ray2 = ray ? target() : null;
   const pass = (u, fs, tm) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: "varying vec2 vUv;\n" + fs, depthTest: false, depthWrite: false, toneMapped: !!tm });
+  /* Smoothing over time (taa.js): the last two results, by turns, and where the camera was for the last of them. */
+  const old = Q.aa === 3 ? [target(), target()] : null, mTime = old && pass({ t: val(main.texture), z: val(main.depthTexture), was: val(null), px: val(new THREE.Vector2()), jit: val(new THREE.Vector2()), nf: val(new THREE.Vector2()), back: val(new THREE.Matrix4()), then: val(new THREE.Matrix4()), moved: val(new THREE.Vector3()), who: val(Array.from({ length: BODIES }, () => new THREE.Vector4())), went: val(Array.from({ length: BODIES }, () => new THREE.Vector4())), fresh: val(1) }, TAA), eye = new THREE.Vector3(), seenBy = new THREE.Matrix4(), turnM = new THREE.Matrix4(), P0 = new THREE.Matrix4(); let step = 0, fresh = true; const stood = new Map();
+  /* Whoever is near and has a figure: where they are, and how far they have gone since the last picture. */
+  const name = (u, C) => { const l = []; for (const b of S.bodies || []) { const r = b.fig && b.fig.root, q = r && r.position; if (!q || r.visible === false) continue; const d = Math.hypot(q.x - C[12], q.z - C[14]); if (d > 40) { stood.delete(b); continue; } l.push([d, b, q]); } l.sort((x, y) => x[0] - y[0]); if (stood.size > 200) stood.clear();
+    for (let i = 0; i < BODIES; i++) { const e = l[i], w = u.who.value[i], m = u.went.value[i]; if (!e) { w.w = 0; continue; } const [, b, q] = e, p = stood.get(b) || q, far = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > 4; w.set(q.x - C[12], q.y - C[13], q.z - C[14], (b.r || 0.4) + 0.95); m.set(far ? 0 : q.x - p.x, far ? 0 : q.y - p.y, far ? 0 : q.z - p.z, (b.h || 1.8) + 1); } for (const [, b, q] of l) { const p = stood.get(b); if (p) p.copy(q); else stood.set(b, q.clone()); } };
   const mBright = pass({ t: val(null), px: val(new THREE.Vector2()) }, `${SOUND} uniform highp sampler2D t; uniform vec2 px; vec3 b(vec2 o) { vec3 c = sound(min(texture2D(t, vUv + o * px).rgb, vec3(10.0))); float l = max(c.r, max(c.g, c.b)); return c * smoothstep(0.95, 1.9, l) / (1.0 + l * 0.2); }
     void main() { gl_FragColor = vec4((b(vec2(-1.0)) + b(vec2(1.0, -1.0)) + b(vec2(-1.0, 1.0)) + b(vec2(1.0))) * 0.25, 1.0); }`);
   const mSoft = pass({ t: val(null), d: val(new THREE.Vector2()) }, `uniform highp sampler2D t; uniform vec2 d; void main() { vec3 c = texture2D(t, vUv).rgb * 0.227; c += (texture2D(t, vUv + d * 1.385).rgb + texture2D(t, vUv - d * 1.385).rgb) * 0.316; c += (texture2D(t, vUv + d * 3.231).rgb + texture2D(t, vUv - d * 3.231).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }`);
@@ -199,11 +204,11 @@ function makePost() {
       gl_FragColor = vec4(1.0 - clamp(o / float(N) * 5.2, 0.0, 0.85) * smoothstep(70.0, 40.0, p.z), p.z, 0.0, 1.0); }`), mEven = nook && pass({ t: val(null), d: val(new THREE.Vector2()) }, `uniform highp sampler2D t; uniform vec2 d; void main() { vec4 c = texture2D(t, vUv); float s = c.r * 2.0, w = 2.0; for (int i = -2; i <= 2; i++) { if (i == 0) continue; vec4 q = texture2D(t, vUv + d * float(i)); float k = max(0.0, 1.0 - abs(q.g - c.g) / (0.06 + c.g * 0.03)); s += q.r * k; w += k; } gl_FragColor = vec4(s / w, c.g, 0.0, 1.0); }`);
   /* The last picture, kept small with how far off each part of it was, for water to look into (sea.js). */
   const keep = Q.water > 2 ? target({ minFilter: THREE.LinearFilter }) : null, mKeep = keep && pass({ t: val(main.texture), z: val(main.depthTexture), nf: val(new THREE.Vector2()) }, `uniform highp sampler2D t, z; uniform vec2 nf; void main() { float d = texture2D(z, vUv).r; gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(4.0)), d > 0.99999 ? 60000.0 : nf.x * nf.y / (nf.y - d * (nf.y - nf.x))); }`); MIRROR.tex.value = keep ? keep.texture : null; MIRROR.on.value = 0;
-  const mEnd = pass({ ao: val(nook && nook.texture),  t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), crisp: val(0), glow: val(Q.post ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), edge: val(GRADE.edge), bk: val(1), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)), z: val(main.depthTexture), px: val(new THREE.Vector2()), nf: val(new THREE.Vector2(0.1, 1000)), fogC: val(new THREE.Color()) }, `
+  const mEnd = pass({ ao: val(nook && nook.texture), raw: val(main.texture), t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), crisp: val(0), glow: val(Q.post ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), edge: val(GRADE.edge), bk: val(1), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)), z: val(main.depthTexture), px: val(new THREE.Vector2()), nf: val(new THREE.Vector2(0.1, 1000)), fogC: val(new THREE.Color()) }, `
     ${Q.fsr ? "#include <tonemapping_pars_fragment>" : ""}
     uniform highp sampler2D z; uniform vec2 px, nf; uniform vec3 fogC; float far1(vec2 u) { return nf.x * nf.y / (nf.y - texture2D(z, u).r * (nf.y - nf.x)); }
     uniform float crisp; uniform highp sampler2D t, b0, b1, b2, r; uniform float rk, glow, hurt, warp, bk; uniform vec4 edge; uniform vec4 veil; uniform vec3 gGain, gLift; uniform vec2 gSC;
-    ${Q.nook ? "uniform highp sampler2D ao;" : ""}
+    ${Q.nook ? "uniform highp sampler2D ao, raw;" : ""}
     float lum(vec3 c) { float l = dot(c, vec3(0.3, 0.6, 0.1)); return l / (1.0 + l); }
     /* the picture at a point, its stairs smoothed if nothing else has done it, and its edge put back if it was drawn small */
     ${SOUND}
@@ -218,7 +223,7 @@ function makePost() {
       return sound(c); }
     vec3 dab(vec2 u) { return min(texture2D(t, u).rgb, vec3(6.0)); }
     void main() { vec2 q = vUv - 0.5; float e = dot(q, q); vec3 c = look(vUv); if (warp > 0.001) { vec2 o = q * e * warp; c = vec3(texture2D(t, vUv - o).r, c.g, texture2D(t, vUv + o).b); }
-      ${Q.nook ? "{ float k = mix(1.0, texture2D(ao, vUv).r, clamp(texture2D(t, vUv).a, 0.0, 1.0)); c *= mix(mix(vec3(0.34, 0.28, 0.42), vec3(1.0), k), vec3(1.0), smoothstep(1.2, 2.4, max(c.r, max(c.g, c.b)))); }" : ""}
+      ${Q.nook ? "{ float k = mix(1.0, texture2D(ao, vUv).r, clamp(texture2D(raw, vUv).a, 0.0, 1.0)); c *= mix(mix(vec3(0.34, 0.28, 0.42), vec3(1.0), k), vec3(1.0), smoothstep(1.2, 2.4, max(c.r, max(c.g, c.b)))); }" : ""}
       ${Q.brush ? `{ // a painter's brush: of the four corners round this point take the calmest, and lay its colour down flat
         vec3 bc = c; float bv = 1e9; for (int k = 0; k < 4; k++) { vec2 s = vec2(k < 2 ? -1.0 : 1.0, mod(float(k), 2.0) < 0.5 ? -1.0 : 1.0) * px * ${Q.brush > 1 ? "1.9" : "1.15"}; vec3 m = vec3(0.0), q2 = vec3(0.0); for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec3 d = dab(vUv + s * vec2(float(i), float(j))); m += d; q2 += d * d; } m /= 9.0; vec3 v = q2 / 9.0 - m * m; float w = (v.r + v.g + v.b) / (0.02 + dot(m, m)); if (w < bv) { bv = w; bc = m; } } c = mix(c, bc, ${Q.brush > 1 ? "0.95" : "0.7"} * smoothstep(3.0, 11.0, far1(vUv))); } /* not across a face: its features are smaller than the brush */` : ""}
       ${Q.edges ? `{ // ink where one thing stands in front of another, or a surface turns sharply
@@ -233,12 +238,17 @@ function makePost() {
   const flat8 = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), low = Q.fsr ? flat8() : null, cas = low && Q.upby === 1, high = low && !cas ? flat8() : null, mUp = low && pass({ t: val(low.texture), small: val(new THREE.Vector2()), big: val(new THREE.Vector2()), sharp: val(0.5) }, cas ? CAS : EASU), mKeen = high && pass({ t: val(high.texture), sharp: val(0.5) }, RCAS);
   const draw = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(stage, flat); };
   const soften = (a, b) => { mSoft.uniforms.t.value = a.texture; mSoft.uniforms.d.value.set(1 / a.width, 0); draw(mSoft, b); mSoft.uniforms.t.value = b.texture; mSoft.uniforms.d.value.set(0, 1 / a.height); draw(mSoft, a); };
-  const s4 = new THREE.Vector4(), all = [main, ...lv, ...lw, ...(ray ? [ray, ray2] : []), ...(nook ? [nook, nook2] : []), ...(keep ? [keep] : []), ...(low ? [low] : []), ...(high ? [high] : [])];
+  const s4 = new THREE.Vector4(), all = [main, ...lv, ...lw, ...(ray ? [ray, ray2] : []), ...(nook ? [nook, nook2] : []), ...(keep ? [keep] : []), ...(old || []), ...(low ? [low] : []), ...(high ? [high] : [])];
   return {
-    size(w, h) { const at = (r, k) => r.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0)); at(main, 1); lv.forEach((r, i) => { at(r, 4 << i); at(lw[i], 4 << i); }); if (ray) { at(ray, 4); at(ray2, 4); mRay.uniforms.asp.value = w / h; } if (nook) { at(nook, 2); at(nook2, 2); } if (keep) at(keep, 2); const r = renderer.getPixelRatio() * H / Math.max(1, h); if (low) { at(low, 1); renderer.getDrawingBufferSize(mUp.uniforms.big.value); const b = mUp.uniforms.big.value; if (high) { high.setSize(b.x, b.y); mKeen.uniforms.sharp.value = Q.sharp; } mUp.uniforms.sharp.value = Q.sharp; mUp.uniforms.small.value.set(low.width, low.height); } mEnd.uniforms.crisp.value = low ? 0 : r > 1.04 ? Math.min(0.6, (r - 1) * 1.2) : 0; },
+    size(w, h) { const at = (r, k) => r.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0)); at(main, 1); if (old) { at(old[0], 1); at(old[1], 1); fresh = true; } lv.forEach((r, i) => { at(r, 4 << i); at(lw[i], 4 << i); }); if (ray) { at(ray, 4); at(ray2, 4); mRay.uniforms.asp.value = w / h; } if (nook) { at(nook, 2); at(nook2, 2); } if (keep) at(keep, 2); const r = renderer.getPixelRatio() * H / Math.max(1, h); if (low) { at(low, 1); renderer.getDrawingBufferSize(mUp.uniforms.big.value); const b = mUp.uniforms.big.value; if (high) { high.setSize(b.x, b.y); mKeen.uniforms.sharp.value = Q.sharp; } mUp.uniforms.sharp.value = Q.sharp; mUp.uniforms.small.value.set(low.width, low.height); } mEnd.uniforms.crisp.value = low ? 0 : Math.max(old ? 0.3 : 0, r > 1.04 ? Math.min(0.6, (r - 1) * 1.2) : 0); },
     render(fx) {
+      let pic = main.texture; if (old) { P0.copy(camera.projectionMatrix); const [jx, jy] = JITTER[step++ % JITTER.length], e = camera.projectionMatrix.elements; e[8] += jx * 2 / main.width; e[9] += jy * 2 / main.height; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); mTime.uniforms.jit.value.set(-jx / main.width, -jy / main.height); }
       renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);
-      if (Q.post) { mBright.uniforms.t.value = main.texture; mBright.uniforms.px.value.set(1.5 / main.width, 1.5 / main.height); draw(mBright, lv[0]); soften(lv[0], lw[0]); for (let i = 1; i < 3; i++) { mSoft.uniforms.t.value = lv[i - 1].texture; mSoft.uniforms.d.value.set(1 / lv[i - 1].width, 0); draw(mSoft, lv[i]); soften(lv[i], lw[i]); } }
+      if (old) {
+        camera.projectionMatrix.copy(P0); camera.projectionMatrixInverse.copy(P0).invert(); const u = mTime.uniforms, to = old[step % 2], C = camera.matrixWorld.elements; turnM.copy(camera.matrixWorldInverse).setPosition(0, 0, 0).premultiply(P0); u.back.value.copy(turnM).invert(); u.then.value.copy(seenBy); u.moved.value.set(C[12] - eye.x, C[13] - eye.y, C[14] - eye.z); if (u.moved.value.length() > 6) fresh = true; // put somewhere else: there is no last picture of it
+        u.px.value.set(1 / main.width, 1 / main.height); u.nf.value.set(camera.near, camera.far); u.was.value = old[(step + 1) % 2].texture; u.fresh.value = fresh ? 1 : 0; name(u, C); draw(mTime, to); fresh = false; seenBy.copy(turnM); eye.set(C[12], C[13], C[14]); pic = to.texture; mEnd.uniforms.t.value = pic; if (ray) mRay.uniforms.t.value = pic;
+      }
+      if (Q.post) { mBright.uniforms.t.value = pic; mBright.uniforms.px.value.set(1.5 / main.width, 1.5 / main.height); draw(mBright, lv[0]); soften(lv[0], lw[0]); for (let i = 1; i < 3; i++) { mSoft.uniforms.t.value = lv[i - 1].texture; mSoft.uniforms.d.value.set(1 / lv[i - 1].width, 0); draw(mSoft, lv[i]); soften(lv[i], lw[i]); } }
       if (nook) { const u = mNook.uniforms, e = camera.projectionMatrix.elements; u.px.value.set(1 / main.width, 1 / main.height); u.pj.value.set(1 / e[0], 1 / e[5], 0, 0); u.nf.value.set(camera.near, camera.far); draw(mNook, nook); mEven.uniforms.t.value = nook.texture; mEven.uniforms.d.value.set(1 / nook.width, 0); draw(mEven, nook2); mEven.uniforms.t.value = nook2.texture; mEven.uniforms.d.value.set(0, 1 / nook.height); draw(mEven, nook); }
       if (keep && MIRROR.want) { mKeep.uniforms.nf.value.set(camera.near, camera.far); draw(mKeep, keep); MIRROR.vp.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); MIRROR.on.value = 1; } else MIRROR.on.value = 0;
       const E = mEnd.uniforms; E.rk.value = 0; E.px.value.set(1 / main.width, 1 / main.height); E.nf.value.set(camera.near, camera.far);
