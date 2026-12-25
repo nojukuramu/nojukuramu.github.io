@@ -8,10 +8,10 @@
  * Pure of drawing: magicfx.js looks at `parcels` and paints them, and tools/validate.js runs the lot
  * in Node against a flat world. */
 
-import { S, emit } from "../state.js";
-import { subOf, GRAVITY, MAX_SPEED, leftOf, TOLL } from "./compile.js";
+import { S, emit, on } from "../state.js";
+import { subOf, GRAVITY, MAX_SPEED, leftOf, TOLL, INDOORS } from "./compile.js";
 import { substance, blend } from "./substance.js";
-import { touch, infuse, storedIn, against, WORN } from "./react.js";
+import { touch, infuse, leave, storedIn, against, WORN } from "./react.js";
 import { newTrace, box, prism, makeBrush } from "../world/brush.js";
 import * as fields from "./fields.js"; import * as nature from "./nature.js"; import * as shapes from "./shapes.js"; import * as aloft from "./aloft.js"; import { shapeOf, touches } from "./outline.js";
 import { clamp } from "../util.js";
@@ -21,7 +21,7 @@ let W = null, nextId = 1;
 const TR = newTrace(), LIMIT = 90, SHARE = 40; // so many things in the world at once, and so many of them one caster's: nobody fills it and leaves the rest without
 /** W: { trace, height(x,z), add(brush), remove(brush), water?(x,z), clime?(x,z), leans?(mix) } */
 export function setWorld(w) { W = w; fields.setWorld(w); nature.setWorld(w); shapes.setWorld(w); aloft.setWorld(w); }
-export function clear() { for (const p of parcels) if (p.brushes) for (const b of p.brushes) W.remove(b); parcels.length = 0; }
+export function clear() { for (const p of parcels) if (p.brushes) for (const b of p.brushes) W.remove(b); parcels.length = 0; due.length = 0; }
 
 /* ---------------------------------------------------------------
    Casting: from a node to parcels
@@ -35,22 +35,22 @@ export function run(N, c) {
   // a page's own Gather is done in the hand, before it is let go; a joined ring gathers where it opens
   const still = N.depth ? N.gather || 0 : 0; if ((N.wait || still) && !c.waited) { const w = { id: nextId++, state: "wait", t: N.wait + still, N, c: Object.assign({}, c, { waited: true }) }; parcels.push(w); if (still) emit("gathers", w, still); return; }
   if (c.waited) c = Object.assign({}, c, { waited: false }); // that was this ring's wait, and not the next one's
-  let mix = N.mix, q = N.Q * N.power * (c.part || 1), s = subOf(N), left = null;
+  let mix = N.mix, q = N.Q * N.power * (c.part || 1) * (N.vessel ? N.n : 1), s = subOf(N), left = null, fresh = N.held ? 0 : q;
   if (N.carry) {
     // law 8: what the last ring left is where this one begins. Nothing left, nothing to begin with
-    left = c.left; if (!left || left.q < 0.3) { emit("fizzle", c.by, ""); return; } mix = left.mix; q = left.q * (N.vessel ? 0.78 : 1) * Math.min(1, N.power); s = substance(mix, left.warm); N = fitted(N, mix, q / (N.vessel ? 1 : N.n), s);
+    left = c.left; if (!left || left.q < 0.3) { emit("fizzle", c.by, ""); return; } mix = left.mix; q = left.q * (N.vessel && !left.in ? 0.78 : 1) * Math.min(1, N.power); s = substance(mix, left.warm); fresh = 0; N = fitted(N, mix, q / (N.vessel ? 1 : N.n), s);
   } else if (c.part && c.part < 1) N = fitted(N, mix, N.Q * c.part, s);
   if (N.release) {
     // law 5: the door opens. What is stored goes out, less a tenth. Drawn into a vessel, it goes no further than the next room
     const from = c.by, got = opened(N, c); if (!got) { if (N.bare) { emit("fizzle", from, "Nothing is stored inside."); return; } }
-    else { mix = N.bare ? got.mix : blend(N.mix, q, got.mix, got.q); q = (N.bare ? got.q : q + got.q) / (N.vessel ? 1 : N.n); s = substance(mix);
+    else { mix = N.bare ? got.mix : blend(N.mix, q, got.mix, got.q); fresh = N.bare ? 0 : q; q = (N.bare ? got.q : q + got.q) / (N.vessel ? 1 : N.n); s = substance(mix);
       // it was drawn without knowing what would come out: the same push, on whatever that weighs, in whatever room it needs
       if (!N.vessel) N = fitted(N, mix, q, s); }
   }
-  if (N.absorb && drinks(N)) { if (!drink(N, c)) emit("fizzle", c.by, "There is nothing here to take in."); for (const k of N.kids) if (!k.when) run(k, c); return; }
+  if (N.absorb && drinks(N)) { const v = drink(N, c); if (!v) emit("fizzle", c.by, "There is nothing here to take in."); else keepFor(v, N, c); for (const k of N.kids) if (atOnce(k)) run(k, c); return; }
   // Take was billed at two fifths. The first ring is asked beforehand whether there is anything; one that opens over there finds out when it gets there
   if (N.take) { if (N.depth && !canTake(N, c)) q *= 0.4; else takeFrom(s, c); }
-  if (N.vessel) { shut(N, mix, q, s, c); for (const k of N.kids) if (!k.when) run(k, c); return; }
+  if (N.vessel) { keepFor(shut(N, mix, q, s, c, fresh), N, c); for (const k of N.kids) if (atOnce(k)) run(k, c); return; }
 
   const flat = Math.hypot(c.dx, c.dz) || 1e-6, fx = c.dx / flat, fz = c.dz / flat, rx = -fz, rz = fx;
   const n = N.n, copies = N.around && n < 6 && N.form !== "dome" && N.form !== "mist" ? Math.max(6, n) : n, share = q * n / copies;
@@ -81,14 +81,61 @@ function fitted(N, mix, q, s) { const k = clamp(Math.cbrt(q / Math.max(0.3, N.Q)
 
 /* Law 2 has two ends: what you throw throws you, a little. Air, thrown behind, is how wings are pushed along. */
 function recoil(b, N, s, dx, dy, dz) { const j = (N.mass * N.speed + s.push * N.Q * 46) * N.n * 0.75 / (b.mass || 70); if (j < 0.4) return; const k = Math.min(16, j) / (Math.hypot(dx, dy, dz) || 1); b.shove(-dx * k, b.onGround ? 0 : -dy * k, -dz * k, true); }
-function shut(N, mix, q, s, c) {
+function shut(N, mix, q, s, c, fresh) {
+  const T = N.where === "aim" && c.target && !c.target.dead ? c.target : null, into = c.host || (T && (T.team === c.by.team || T.kind === "thing" || c.struck) ? T : c.by); if (T && into === c.by && T.kind === "foe") { emit("fizzle", c.by, "It will not let you in from here. Strike it."); return null; } if (into.remote) return null; // a friend's rooms are the friend's to fill: net.js brings word of what is in them
   // on a blade, the vessel is the blade; on skin or in the air, it is you, or whoever you are looking at if they are yours
   let who = c.by, slot = c.slot === "weapon" ? "weapon" : WORN[c.slot] ? c.slot : c.slot && c.slot !== "skin" && c.slot !== "air" ? "armour" : "body";
-  if (N.where === "aim" && c.target && c.target.team === c.by.team) { who = c.target; slot = "body"; }
-  if (c.host) who = c.host;
-  infuse(who, mix, q, N.life, slot, c.in || 1);
-  if (slot === "body" && s.mend > 0.1 && who.heal && !who.hollow) who.heal(s.mend * q * 0.9 * (c.in || 1), c.by);
+  if (into !== c.by) { who = into; if (!N.to) slot = "body"; if (into.kind === "foe") { q *= 0.7; fresh *= 0.7; } } // a door that is somebody else's costs what taking in costs
+  const has = (k) => who.kind === "player" && who.fits && who.fits[k]; if (N.to) slot = N.to === "weapon" ? (has("weapon") ? "weapon" : has("hands") ? "hands" : "body") : N.to === "cloak" ? (has("cloak") ? "cloak" : has("chest") ? "chest" : "body") : has(N.to) ? N.to : "body"; // nothing worn there: it stays in you
+  // your nature carries what you pour, and not what was already in the world: it was multiplied at every door once, and two swords and an hour made a sun
+  const k = 1 + ((c.in || 1) - 1) * clamp(fresh / Math.max(0.01, q), 0, 1), room = infuse(who, mix, q, N.life, slot, k);
+  if (slot === "body" && s.mend > 0.1 && who.heal && !who.hollow) who.heal(s.mend * fresh * 0.9 * (c.in || 1), c.by);
   if (slot === "body" && s.wet > 0.3) who.st.burn = 0;
+  return room;
+}
+
+/* ---------------------------------------------------------------
+   Law 8 indoors: a room is a parcel that is nowhere in particular, and what hangs on it asks the same questions
+   --------------------------------------------------------------- */
+/* A joined ring with a sigil and nothing to ask goes in *with* it, as it always did. The rest wait for the room. */
+const atOnce = (k) => !k.when && !k.carry && !k.within;
+function keepFor(v, N, c) { const l = N.kids.filter((k) => !atOnce(k)); if (!v || !l.length) return; const who = S.bodies.find((b) => b.virt && b.virt.includes(v)); if (v.after && who && ours(who, v)) due.push([who, { after: v.after, c: v.c, slot: v.slot, mix: v.mix, q: 0 }, "written over"]); v.after = l; v.asked = null; v.age = 0; v.c = { by: c.by, out: c.out, in: c.in, slot: c.slot }; }
+/* What a ring with no sigil comes to, once it is known how much there is: a node like any other, which any machine can run without having seen the room. */
+function weighed(k, left) { const q = left.q; return Object.assign(fitted(k, left.mix, q / (k.vessel ? 1 : k.n), substance(left.mix)), { n: k.vessel ? 1 : k.n, carry: false, held: true, total: q, power: Math.min(1, k.power) }); }
+/* Where on a body a room is, for whatever comes out of it. */
+const HIGH = { head: 0.95, chest: 0.65, hands: 0.55, feet: 0.05, cloak: 0.7, weapon: 0.6 };
+function unfold(b, v, k, left, who) {
+  const f = b.face || 0, y = b.y + (b.h || 1.8) * (HIGH[v.slot] || 0.6), at = who && !k.around ? [who.x, who.y + (who.h || 1.6) * 0.5, who.z] : [b.x - Math.sin(f) * 0.5, y, b.z - Math.cos(f) * 0.5], l = who ? Math.hypot(who.x - b.x, who.z - b.z) || 1 : 1, down = !who && v.slot === "feet", dx = down ? 0 : who ? (who.x - b.x) / l : -Math.sin(f), dz = down ? 0 : who ? (who.z - b.z) / l : -Math.cos(f); // boots are under you, and what leaves them goes down
+  emit("unfolds", { x: at[0], y: at[1], z: at[2], r: 0.45, s: substance(v.mix) }, k); if (b === S.me && k.vessel && k.to) emit("say", "The " + substance(v.mix).name + " goes to your " + ({ head: "head", feet: "feet", weapon: "blade", cloak: "back" })[k.to] + "."); const K = left ? weighed(k, left) : k, by = b.kind !== "player" && v.c.by && !v.c.by.dead ? v.c.by : b, c = { by, x: at[0], y: at[1], z: at[2], dx, dy: down ? -1 : 0.05, dz, tx: at[0], ty: who ? who.y : b.y, tz: at[2], target: who || null, out: v.c.out, in: v.c.in, slot: v.slot === "body" ? "skin" : v.slot, fixed: !!who && !k.around || by !== b, host: k.vessel && by !== b ? b : null };
+  run(K, c); emit("unfolded", b, K, c); // net.js sends it on: a room is opened once, by whoever it is in, and everybody runs what comes out
+}
+/** "left": time ran out, and what waited takes it up; or something else had it, and only what was shut within gets out. */
+const due = [];
+on("left", (b, v, how) => { if (ours(b, v)) due.push([b, v, how]); else v.after = null; });
+/* Whose rooms these are to open: a friend's are opened by the friend's machine and a host's creature by the host's, and everybody else hears of it (net.js). */
+const ours = (b, v) => { const by = v && v.c && v.c.by; if (b.kind === "player" || b === S.me) return !b.remote; if (by && by.kind === "player") return !by.remote; return !(S.net.role === "guest" && b.kind === "foe" && !b.mine); }; // what somebody put in a thing, or in an enemy, is theirs to open
+/* A blow is not over when it is asked about, nor is a list while it is being gone through. What has happened to a room is put by, and seen to all at once, at the top of the next step. */
+function seeTo() {
+  for (const [b, v, how, who] of due.splice(0, 60)) {
+    if (b.ghost && how !== "died") continue; if (how === "strike" || how === "hurt") { if (!b.dead && v.after && b.virt.includes(v)) for (const k of v.after.slice()) if (k.when === how && !(v.asked && v.asked.has(k)) && b.virt.includes(v)) reply(b, v, k, who); continue; }
+    const l = v.after || []; v.after = null; for (const k of l) if (k.within && !k.carry || !k.when && (how === "time" || how === "died" && b.kind !== "player")) unfold(b, v, k, k.carry ? { mix: v.mix, q: v.q * INDOORS * TOLL * k.share, warm: 0, v: null, in: true } : null);
+  }
+}
+/* Whoever dies lets go of what was shut within. */
+on("died", (b) => { for (const v of b.virt || []) if (ours(b, v)) { if (v.after) due.push([b, v, "died"]); else if (b.kind === "thing" && v.q > 1) spawnCloud(v.mix, b.x, b.y + (b.h || 1) * 0.5, b.z, v.q * 0.6, { by: v.c && v.c.by || b }, 3); } }); // break the wall, and what was behind it is out
+/* Nobody took it up: it goes out through the skin, and is the air's (section 17). */
+on("faded", (b, v, how) => { if (how === "time" && !v.after && v.slot !== "armour" && W) aloft.vent(b, substance(v.mix), v.q * INDOORS); });
+function reply(b, v, k, who, share) {
+  if (!share) (v.asked = v.asked || new Set()).add(k); if (!k.carry) return unfold(b, v, k, null, who);
+  const q = v.q * (share || 1); if (share) v.q -= q; else { v.after = v.after.filter((o) => o !== k); leave(b, v, "taken"); } unfold(b, v, k, { mix: v.mix, q: q * TOLL, warm: 0, v: null, in: true }, who);
+}
+/** Whoever holds it has struck somebody, or been struck. */
+export function askRooms(b, what, who) { if (!b || !b.virt || !b.virt.length) return; for (const v of b.virt) if (v.after && ours(b, v) && !(what === "strike" && !["weapon", "hands", "body"].includes(v.slot)) && !(what === "hurt" && v.slot === "weapon")) due.push([b, v, what, who]); }
+function watchRooms(dt) {
+  seeTo(); for (const b of S.bodies) { if (b.dead || !b.virt || !b.virt.length) continue; for (const v of b.virt.slice()) { if (!v.after || !ours(b, v)) continue; v.age += dt; for (const k of v.after.slice()) {
+    if (!k.when || !b.virt.includes(v) || !v.after) continue; if (k.when === "pulse") { const a = v.beat && v.beat.get(k) || { n: 0, t: k.every }; a.t -= dt; (v.beat = v.beat || new Map()).set(k, a); if (a.t <= 0 && a.n < k.times) { a.t += k.every; a.n++; reply(b, v, k, null, 1 / (k.times - a.n + 2)); } continue; }
+    if (v.asked && v.asked.has(k)) continue; if (k.when === "brink") { if (v.q < v.q0 * 0.25 || v.t < v.full * 0.15) reply(b, v, k); } else if (k.when === "swing") { if (b.vy > 1) v.rose = true; if (v.rose && b.vy < 0 && !b.onGround) reply(b, v, k); } else if (k.when === "touch") { const mine = b.kind !== "player" && v.c.by ? v.c.by.team : b.team, o = S.bodies.find((q) => q !== b && !q.dead && !q.ghost && !q.neutral && q.team !== mine && q.kind !== "thing" && Math.hypot(q.x - b.x, q.z - b.z) < 2.6 + (q.r || 0.4) && Math.abs(q.y - b.y) < 2.5); if (o) reply(b, v, k, o); }
+  } } }
 }
 
 /* ---------------------------------------------------------------
@@ -104,7 +151,7 @@ function opened(N, c) {
   const b = c.by, own = slotOf(c), rank = (v) => (v.slot === own && own !== "body" ? 0 : v.slot === "weapon" ? 1 : v.slot === "body" ? 2 : 3), w = typeof N.release === "number" ? N.release : 1;
   let l = (b.virt || []).filter((v) => v.slot !== "armour" && !(N.vessel && v.slot === own)); if (!N.bare) { const has = l.filter((v) => Object.keys(N.mix).some((k) => N.mix[k] * v.mix[k] > 0.02)); if (has.length) l = has; }
   l.sort((x, y) => rank(x) - rank(y)); if (!l.length) return null; if (w < 1.5) l.length = 1;
-  let mix = null, q = 0; const part = Math.min(1, w); for (const v of l) { const fresh = 0.6 + 0.4 * clamp(v.t / v.full, 0.25, 1), out = v.q * part * fresh * 0.9; mix = mix ? blend(mix, q, v.mix, out) : v.mix; q += out; v.q *= 1 - part; if (part > 0.95) { b.virt.splice(b.virt.indexOf(v), 1); emit("faded", b, v); } }
+  let mix = null, q = 0; const part = Math.min(1, w); for (const v of l) { const fresh = 0.6 + 0.4 * clamp(v.t / v.full, 0.25, 1), out = v.q * part * fresh * 0.9; mix = mix ? blend(mix, q, v.mix, out) : v.mix; q += out; v.q *= 1 - part; if (part > 0.95) leave(b, v, "opened"); }
   emit("opened", b, substance(mix), q, l.length); return { mix, q };
 }
 /** Absorb with nothing standing up to be struck is a mouth. */
@@ -122,7 +169,7 @@ function drink(N, c) {
   const F = { f: 1, w: 0, a: 0, e: 0, l: 0, d: 0 }, A = { f: 0, w: 1, a: 0, e: 0, l: 0, d: 0 };
   if (likes(F)) { const n = fields.burningNear(at[0], at[2], R); if (n && take(F, n * 2.2)) { fields.snuff(at[0], at[2], R); emit("drawnIn", b, substance(F), at[0], at[1], at[2]); } for (const t of S.things) if (!t.dead && t.st && t.st.burn > 0 && Math.hypot(t.x - at[0], t.z - at[2]) < R && take(F, 6)) { t.st.burn = 0; t.st.T = 20; emit("drawnIn", b, substance(F), t.x, t.y + 0.5, t.z); } if (b.st.burn > 0 && take(F, 5)) b.st.burn = 0; }
   if (likes(A) && !(q > 0 && N.bare)) { if (S.weather && S.weather.rain > 0.2 || fields.waterNear(at[0], at[2], R)) { if (take(A, 12)) { fields.drain(at[0], at[2], R); emit("drawnIn", b, substance(A), at[0], at[1] - 0.8, at[2]); } } }
-  if (q < 0.5) return false; infuse(b, mix, q * 0.7, Math.max(12, N.life), slotOf(c)); emit("swallowed", { x: b.x, y: b.y, z: b.z }, { s: substance(mix) }); return true;
+  if (q < 0.5) return false; const v = infuse(b, mix, q * 0.7, Math.max(12, N.life), slotOf(c)); emit("swallowed", { x: b.x, y: b.y, z: b.z }, { s: substance(mix) }); return v;
 }
 
 /* Law 6: use what is lying near. The boulder nearest the caster goes into the spell, and is gone. */
@@ -192,7 +239,7 @@ export const pillarHeight = (p) => { const F = p.N.fig && shapeOf(p.N), h = F ? 
    Time passing
    --------------------------------------------------------------- */
 export function update(dt) {
-  fields.update(dt); aloft.update(dt);
+  fields.update(dt); aloft.update(dt); watchRooms(dt);
   for (let i = 0; i < parcels.length; i++) {
     const p = parcels[i];
     if (p.state === "wait") { p.t -= dt; if (p.t <= 0) { p.state = "gone"; follow(p.c); run(p.N, p.c); } continue; }
@@ -414,7 +461,7 @@ export function ward(b, amount, from) {
     if (p.state !== "live" || p.form !== "dome" || p.team !== b.team || !(p.guard > 0)) continue;
     if (Math.hypot(b.x - p.x, b.y - p.y, b.z - p.z) > p.r + 0.5 || (from && Math.hypot(from.x - p.x, from.z - p.z) < p.r)) continue;
     p.guard -= amount; emit("warded", p, b, amount); ask(p, "hurt");
-    if (p.N.absorb) infuse(p.by, { e: 1 }, amount * 0.35, 12, "body");
+    if (p.N.absorb) infuse(p.by, { e: 1 }, Math.min(amount, p.guard + amount) / ((4 + p.s.rigid * 8) * p.out) * 0.7, 12, "body");
     if (p.guard <= 0) end(p, false);
     return p.guard > 0 ? 0 : Math.min(1, -p.guard / amount);
   }

@@ -54,6 +54,9 @@ the same questions. The questions that keep coming back are the language.
 | **Opened sky** | water *inverted*, then fire | where I aim, far above | mist | | | | it is a fine day |
 | **Gate that comes to you** | earth, then *what is left of it* | hand | wheel, then wall | rolls | till somebody is near | | it stands |
 | **Stone fruit** | earth, with fire *shut in it* | hand | orb | thrown | till it breaks, however it breaks | | the fire gets out |
+| **Coat that answers** | fire, then *what is left of it* | the coat, then all round | *in the vessel*, then orb | | long | when I am struck | bursts |
+| **One fire, three times** | fire, then what is left, then what is left of that | arms, boots, steel | *in the vessel* | | a while each | as each runs out | |
+| **Barrel best left alone** | fire | a barrel | *in the vessel* | | long | when somebody is near | bursts |
 | **Sword of stored fire** | whatever is in the sword | the sword | blade | thrown | | now | the enchantment leaves as a phenomenon |
 
 Seven questions, then: **what, how much, where, what form, how it moves, how long, when** — and an
@@ -276,15 +279,31 @@ a virtue of a phenomenon. This is what goes on behind the wall. `js/magic/react.
   room, worked out by the sum of section 3. Fire beside air is a little lightning in the arms. Earth beside light is crystal.
 - **Rooms that are opposites wear through the wall.** Fire by water, light by dark, stone by air or levity: each has the good
   of both, and loses them more than half as fast again.
-- **A body can be overfull.** Past what your level and Resonance can hold, everything leaks at double pace. With far too much
-  fire in it, it runs a fever, and that hurts.
+- **More than you can hold is not inside.** What is over the brim goes, a sixth of it in a second, and on the way out you feel a quarter of that as what it is, by section 7 like anything
+  else. Fire burns you, frost chills you, a current goes through you. What has no way to hurt has a way to be in the way: stone is in your legs, and air has you off your balance. Light only leaks.
+- **Like is drunk by like**, at the skin as between two blades: a third of what comes at you goes in instead, if it is the same stuff as what is there and there is room for it.
+- **A current kept in you is height**, to lightning. You will be found.
+- **It is kept as long as there is of it.** A little more of the same keeps a room a little longer: a crumb does not keep a loaf fresh. Null undoes as much as there is of it.
+
+**And then what.** A room is only magic that is nowhere in particular, so what is joined to it means what it means outside (section 5).
+
+- A joined ring **with a sigil** goes in *with* it, at once.
+- **With a *when*** it waits in there, and asks after whoever is carrying it: *Hurt*, have they been struck; *Strike*, has their blow landed; *Touch*, is anybody near; *Swing*, have they begun to fall. *Brink* and *Pulse* ask the room.
+- **With no sigil** it takes up what is left: all there is, if it was asked for; seven tenths, if the time ran out, since it is stale by then and that is what *Release* would have found. And a tenth less at the door.
+- **With no sigil and *Vessel*** it goes from one part of you to another. **The page is you**, seen from behind, and where the ring hangs is where: the top is the helm, the right is the blade (or
+  the glove, if the hand is empty), the foot is the boots, the left is the cloak (or the coat, if there is none). With nothing worn there it stays where it is.
+- **Shut within**, it gets out however the room ends: run out, spent, undone, or with you.
+- What nobody takes up goes out through the skin, and is the air's (section 17).
+
+Nothing inside moves unless somebody drew it. It did once, and that was correct, and awful.
 
 ## 11. In things
 
-A thing has one room. Whatever is poured into it is mixed there, by section 3.
+A thing has one room. Whatever is poured into it is mixed there, by section 3, and what is opposite is spent first, by law 7.
 
 - **Where it is worn is what it is good for.** Air in boots is speed and a longer jump; the same air in a cloak is a soft fall.
   Hands are for quickness and strength, a coat for hardness and mending, a helm for sight.
+- **It pays for what it gives.** A blow costs the blade an eighth of what was felt, however many it lands on, and an arrow is a blow. After thirty there is two fifths of it left. (That is kinder than law 1. The rest is your arm.)
 - **How fine it is** is how much it can hold before it leaks. A stone set in it, or a temper of its own, keeps magic of the same
   element half as long again, and wears out its opposite sooner.
 - **It stays with the thing.** Put the sword away and its fire goes with it, and is there when it is drawn, that much older.
@@ -292,6 +311,9 @@ A thing has one room. Whatever is poured into it is mixed there, by section 3.
 - **The arm and the blade agree** as rooms do. Fire in the steel and air in the arm is a little lightning on the edge.
 - **A blade can cut a spell** as it passes. The opposite of what is in the steel is cut down, and spends it. More of the same is
   drunk, and feeds it. Air turns a spell round and sends it where you strike. Plain steel only breaks what is hard.
+- **Whatever has a wall has an inside.** *Afar* with *Vessel* shuts it in the barrel, the crate or the boulder you are looking at: as much as its size will hold, and more than that sets about the thing itself. It has no muscles, so
+  strength is nothing to it, but what is hot burns whoever strikes it, what is light is easily pushed, and what is joined to it asks its questions there. Break the wall, and what was behind it is out. The ground, a lake and the air are not vessels: they have sections 8, 9 and 17.
+- **An enemy is a vessel with a will.** It will not let you in from over there. *Strike* opens it, at the price of taking in, and then they have the use of what you gave them, for as long as that is all it is.
 
 ## 12. The door, both ways
 
@@ -453,13 +475,15 @@ Forms that are not on this list do not say how a thing stands, and the figure fl
 
 ## 19. What was argued
 
-The last three sections were argued out before they were written, by three who did not agree: one who had read about other people's magic, one who had read about weather, and one who had to make it work on a telephone.
+These three sections, and the end of section 10, were argued out before they were written, by three who did not agree: one who had read about other people's magic, one who had read about weather, and one who had to make it work on a telephone.
 
 - *Given up:* a toll on handing unlike things to each other, which changed pages that people already had. The rim as a clock, on which a ring two degrees left of the top runs last and one two degrees right of
   it runs first. A ring hung on two others, waiting for both, as rings touch two rims by accident. Eight drifting skies, of which only one is ever over you. A ledger that only added, in which order could not matter.
 - *Kept, from other people's books, as ideas and not as words:* that how two rings meet is grammar (Kamome Shirahama's *Witch Hat Atelier*); that a link costs, and that what is lost goes somewhere (Patrick Rothfuss);
   that a carrier has a payload and a condition (*Noita*); that the grand thing is cheap steps in order, and the sky pays; and that rain here may be drought there (Ursula K. Le Guin).
 - *Kept, from the weather:* a lid, a level where water gathers, the heat that gives back, and the cold downdraught that puts a storm out; seeding, which works on a cloud and not on a clear sky; burning fuel along a runway to lift fog, which was done.
-- *Never:* a sign called Rain.
+- *Given up, about what is inside:* magic that finds its own way from room to room. A path drawn through the body, with seven places under one fingertip. A fever, which was a law for fire alone. A toll for pouring too much at once, which nobody would have seen. Steel that cracks. Doors, and the ground, as things to put magic in.
+- *Kept, for the inside:* that to store and to spend at one rate loses nothing, and haste loses something (Brandon Sanderson's *Feruchemy*); that a condition is worth something (Yoshihiro Togashi's *nen*); that too much bursts the vessel, as every cultivator knows; and that a thing ought not to be either *always* or *when struck*, and never both.
+- *Never:* a sign called Rain. A bonus that multiplies at a door.
 
 Everything a player finds in this game that is not on this page, they invented.

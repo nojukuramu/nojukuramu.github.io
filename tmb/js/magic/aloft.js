@@ -94,6 +94,8 @@ export function breathe(p, dt, rest) {
   if (!(m > 0) || !over(p.x, p.z) || covered(p)) return; const g = W.height(p.x, p.z), w = W.water ? W.water(p.x, p.z) : null; give(sky.s, s, m, p.y - Math.max(g, w == null ? g : w), w != null && w > g + 0.05);
   const k = Math.min(0.3, m * 0.03); sky.x += (p.x - sky.x) * k; sky.z += (p.z - sky.z) * k; // and it is thickest over where the work is, so whoever builds a cloud has some say in what is under it
 }
+/** What was kept inside somebody until its time was out, and nobody took up. */
+export function vent(b, s, q) { if (q > 0.3 && W && over(b.x, b.z) && !covered(b)) give(sky.s, s, q * 0.5, b.y - W.height(b.x, b.z), false); }
 /** Ground that burns warms the air like anything else: `n` patches of it. */
 export function smoulder(x, z, n, t) { if (n && over(x, z)) give(sky.s, FIRE, Math.min(12, n) * 0.12 * t, 0, false); }
 /** Is there charge up there to be had? And: it has been had. */
@@ -124,7 +126,7 @@ export function look(K, x, z) {
 /* What stands highest for how near it is. A tree, a tower, a wall you raised, or you on a ridge: nobody is looked for. */
 function tallest(x, z, r, more) {
   const base = W.height(x, z); let best = { x, z, y: base }, top = 0; const tall = (X, Y, Z) => { const v = 3 * (Y - base) - Math.hypot(X - x, Z - z); if (v > top) { top = v; best = { x: X, z: Z, y: Y }; } };
-  for (const b of S.bodies) if (!b.dead && !b.ghost && b.kind !== "thing" && Math.hypot(b.x - x, b.z - z) < r && !covered(b)) tall(b.x, b.y + (b.h || 1.8), b.z);
+  for (const b of S.bodies) if (!b.dead && !b.ghost && b.kind !== "thing" && Math.hypot(b.x - x, b.z - z) < r && !covered(b)) { let c = 0; for (const v of b.virt || []) c += substance(v.mix).charge * v.q; tall(b.x, b.y + (b.h || 1.8) + Math.min(6, c * 0.15), b.z); } // a current kept in you counts as height
   for (let i = 0; i < more; i++) { const a = Math.random() * 6.283, d = r * Math.sqrt(Math.random()), X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; W.trace(X, base + 90, Z, X, base - 20, Z, 0.1, 0.1, 0.1, TR); if (TR.fraction < 1) tall(X, TR.y, Z); }
   return best;
 }

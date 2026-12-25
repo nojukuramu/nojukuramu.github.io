@@ -300,7 +300,7 @@ I have written to the Rector asking what the mana in the Scar *is*. I had a very
     fig: [{ on: 3, page: "tieline", cap: "Drawn on the back of a grinding bill." }],
     pages: [
 `Reader Lisle. You will not remember me. I am the one who asked, at the end of your lecture on fading, whether it would hurt a ghost, and you said, *only its feelings.* I have thought of very little else.
-I teach third-form sword at the Whetted School. I am told you want practical numbers. Here is one. A sword with fire in it gives up about a quarter of its fire's worth with each blow, and *does not lose any.* It is not poured out. It is more like introducing somebody at a party. The fire is there until its time is up, however often you hit people. Your book says otherwise on page ninety.
+I teach third-form sword at the Whetted School. I am told you want practical numbers. Here is one. A sword with fire in it gives up about a quarter of its fire's worth with each blow, and is only *three parts in the hundred* the poorer. It is not poured out. It is more like introducing somebody at a party, who comes home a little tired. After thirty blows there is still two-fifths of it. Your book says otherwise on page ninety.
 I liked your book.
 Rhosyn Vey`,
 `Dear Reader. Thank you for the correction to page ninety, and for the slip of paper with my name in the margin. My form have seen it. I will never hear the end of it.
@@ -486,7 +486,7 @@ So: hot, cold, sharp, hungry, rotten, these pass through a blade. Weight does no
 Put light in a sword and hit a hollow with it, and it is the best thing in the armoury. It burns them more than fire would.
 Put light in a sword and hit a *man*, and you will mend him. You will cut him and mend him in the one stroke. Light does not know that you are cross. If your arm is weak and your light is good, he will go home better than he came.
 I do not say this to be funny. The stone in the yard with no name on it is for a graduate of the Ring, a very sweet boy, who had read that light was the strongest. He fought a highwayman for a quarter of an hour. The highwayman came to the funeral. He said that he had never felt so well in his life and he did not know what to do about it.`,
-`*Of filling twice.* A body has three rooms. A blade has one. Pour a second thing into it and the two are mixed, there and then, on your belt. You will not get a sword that is on fire and wet. You will get a sword full of steam, and people will laugh.
+`*Of filling twice.* A body has three rooms. A blade has one. Pour a second thing into it and the two are mixed, there and then, on your belt. You will not get a sword that is on fire and wet. You will get a hiss, and whatever was left over, and people will laugh.
 So mix it on the page, where you can see. *Now, the plain iron trick.* Fire and air, twins, and the cup, in one ring. Leave out the Bind. That is three and two-tenths of strain, and the cheapest sword in the shop will bear it: twelve seconds of lightning, for thirteen of mana. Most fights are shorter than people remember.
 The same filling twice only adds a third. And you may of course have two swords.
 *Null* I tried last, for Dame Ilse. The sword did nothing. But the volunteer had on Stone Skin, Runner's Mark and a small charm of his mother's, and after one tap he had on a shirt.`
@@ -494,7 +494,7 @@ The same filling twice only adds a third. And you may of course have two swords.
   { id: "edge_03", at: "edge", kind: "manual", title: "The Door in the Hilt", by: "Dame Ilse Harrow", year: "Quiet 291", blurb: "How to ask a sword to give back what you put in it.", page: "ember",
     fig: [{ on: 1, page: "ember", cap: "No sigil in the middle. It is asking the sword what it has got." }, { on: 4, page: "pour", cap: "From the arm to the steel." }],
     pages: [
-`Osric will have told you that a blade is not emptied by striking. True. It will burn as brightly on its thirtieth blow as on the first, and then its time will be up and it will go out with nobody any the better for it.
+`Osric will have told you that a blade is hardly emptied by striking. True. It will still be warm at its thirtieth blow, and then its time will be up and it will go out with nobody any the better for it.
 That offends me. I was brought up on a farm.
 So near the end of a fight, or in the middle of a bad one, *open the door*. There is a sign for it, one stroke across and one down: Release. What was shut in the steel steps out, all of it together, as weather. A sword that has been warming its owner's hand for half a minute throws one great edge of fire down the length of the yard, and is just a sword again.
 People who have fought you for thirty seconds believe that they know how long your arm is.`,
@@ -533,7 +533,11 @@ It answers *anything* that hurts. Rosebushes. Your friend's elbow. Do not wear i
 `*Touch* you lay down and walk away from. It is awake after most of a second, so do not stand on it to admire it. It will wait three minutes. You may have four; lay a fifth and the first gives up. It does not mind your friends. It minds anybody else, including the ones you were hoping to surprise with a cake.
 *Brink* has its own book, in the infirmary, and Sister Root's opinion of you is written in the front.
 Now a word from me rather than from the manual. These pages are all promises made by someone calm on behalf of someone who will not be. When you draw one, picture that second person. She is frightened and there is something in her eyes. What would she thank you for?
-It is never the big fire. It is usually a step backwards and a bit of light.`
+It is never the big fire. It is usually a step backwards and a bit of light.`,
+`*And now the good part*, which is not in the old edition, because I only found it out in the spring.
+You can hang a small ring on a page that puts something *inside* you. It does not run. It waits in there with the rest. Give it one of the six and it asks after whoever is carrying it: has she been hit, has she hit somebody, is there anyone near, has she begun to fall.
+Leave the middle of it empty, and it needs no mana of its own. It uses what is in you. So a warm coat may be a warm coat all morning, and at the first rude hand upon it, be everything it has got, all at once.
+Empty, with a cup in it, it only *moves* things. Hang it at the foot of the page for your boots, on the right for your sword arm. My arm was warm, then my feet, and then I toasted a crumpet on the blade. *R.V.*`
     ] },
   { id: "edge_05", at: "edge", kind: "treatise", title: "Cold Iron", by: "Ansgar Holt, sometime of this school", year: "Quiet 283", blurb: "On freezing a man, breaking a man, and which of those you came to do.", page: "splinter",
     fig: [{ on: 0, page: "icelance", cap: "For piercing. It is not for freezing. Write that out." }, { on: 3, page: "splinter", cap: "The same lance, and a sign like a dropped plate." }],
@@ -684,7 +688,7 @@ We have no evidence for this. Fell has asked that it be recorded that he does no
   { id: "edge_12", at: "edge", kind: "letters", title: "Letters from the Lake", by: "P. L. Kept in a boot-box, in order", year: "Quiet 300-303", blurb: "Lent to the library by R. Vey, who says it is for the arithmetic.",
     fig: [{ on: 2, page: "tieline", cap: "The first one drawn. The paper has been folded a good deal." }],
     pages: [
-`Dear Miss Vey. You are right about page ninety, and I am not in the least gracious about it. I had supposed that the fire in a sword is *spent* by the blow, like a coin. You say it is more like introducing somebody at a party. I went down to the yard with a borrowed sword and struck a sandbag thirty times. It was as hot at the last as at the first. Then I had to sit on the sandbag.
+`Dear Miss Vey. You are right about page ninety, and I am not in the least gracious about it. I had supposed that the fire in a sword is *spent* by the blow, like a coin. You say it is more like introducing somebody at a party. I went down to the yard with a borrowed sword and struck a sandbag thirty times. By page ninety it should have been stone cold at the fifth. At the thirtieth it was two-fifths as hot as at the first. Then I had to sit on the sandbag.
 How do you do that every day? I ask as a scholar. My arms have gone.
 I enclose the correction as it will be printed. You will see that I have put your name. I thought about it for a while and could not see any other honest way of doing it.
 P. Lisle, Reader in Substance`,

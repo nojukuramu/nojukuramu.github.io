@@ -110,6 +110,11 @@ function frame() {
 /* Which ring hangs on which, and in what order they wake: a thread with an arrow on it. A ring shut in another has a dotted wall round it instead. */
 let hung = []; const tree = () => { hung = page ? joints(page) : []; stood = page ? figured(page, comp) : null; };
 function threads(x, w) {
+  // where a room is emptied into another, the page is you, seen from behind; and the place is marked
+  const body = hung.filter((j) => j.to); for (const j of body.filter((q, i) => body.findIndex((r) => r.a === q.a) === i)) {
+    const u = j.a.r * 0.62, P = (a, b) => [j.a.x + a * u, j.a.y + b * u], at = { head: [0, -0.86], weapon: [0.62, 0.05], feet: [0, 1], cloak: [-0.3, -0.42] }; x.strokeStyle = "rgba(122,60,40,.22)"; x.lineWidth = w * 1.5; x.beginPath(); x.arc(X(P(0, -0.86)[0]), Y(P(0, -0.86)[1]), u * 0.2 * K(), 0, TAU); x.stroke(); line(x, [P(0, -0.6), P(0, 0.25), P(-0.24, 1)]); line(x, [P(0, 0.25), P(0.24, 1)]); line(x, [P(-0.6, 0.05), P(0, -0.48), P(0.6, 0.05)]);
+    x.fillStyle = GOLD; for (const q of body) if (q.a === j.a) { const p = P(...at[q.to]); x.beginPath(); x.arc(X(p[0]), Y(p[1]), w * 2.4, 0, TAU); x.fill(); }
+  }
   x.strokeStyle = x.fillStyle = "rgba(122,60,40,.62)"; x.lineWidth = w * 0.5;
   for (const j of hung) {
     if (j.how === "within") { x.setLineDash([w, w * 1.4]); x.beginPath(); x.arc(X(j.b.x), Y(j.b.y), (j.b.r * 1.12 + 0.01) * K(), 0, TAU); x.stroke(); x.setLineDash([]); continue; }
@@ -195,7 +200,8 @@ const JOINTS = [
   ["Then", '<circle cx="-.35" cy="-.2" r=".8"/><circle cx=".55" cy=".6" r=".45"/>', "A ring across a rim runs where the first one ends."],
   ["Within", '<circle r="1.05"/><circle cx=".2" cy=".1" r=".45"/>', "A ring wholly inside another is carried in it, and comes out however that ends."],
   ["No sigil", '<circle cx="-.35" cy="-.2" r=".8"/><circle cx=".55" cy=".6" r=".45"/><path d="M-.35 -.55V.15M-.62 -.05L-.35 .2L-.08 -.05"/>', "A joined ring with nothing in its middle goes on with what the last one left."],
-  ["With a When", '<circle cx="-.35" cy="-.2" r=".8"/><circle cx=".55" cy=".6" r=".45"/><path d="M.55 .4V.8M.35 .6H.75"/>', "On a joined ring, a When asks about the magic it hangs from: has it hit somebody, been struck, begun to fall."]
+  ["With a When", '<circle cx="-.35" cy="-.2" r=".8"/><circle cx=".55" cy=".6" r=".45"/><path d="M.55 .4V.8M.35 .6H.75"/>', "On a joined ring, a When asks about the magic it hangs from: has it hit somebody, been struck, begun to fall. If that is shut inside, it asks whoever holds it."],
+  ["From room to room", '<circle cy="-.25" r=".85"/><circle cy=".78" r=".4"/><path d="M0 -.7V.05L-.2 .45M0 .05L.2 .45M-.35 -.15L0 -.5L.35 -.15"/>', "No sigil and Vessel, on a Vessel ring: what is left goes to another part of you. The page is you: top the helm, right the blade, foot the boots, left the cloak."]
 ];
 let mixA = ["f", 1], mixB = ["w", 1], mixK = 50;
 function codex() {
