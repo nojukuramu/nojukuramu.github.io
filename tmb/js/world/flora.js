@@ -80,6 +80,7 @@ function small(kind) {
 const NEAR = {}, HALF = {}, FAR = {}, FAR_COL = {};
 export const leafShadow = () => shadowMat;
 let shadowMat, matTree, matFar, matSmall, matFarForm, matHard, matSoft;
+/** The shapes themselves, for tools/gallery.mjs. */ export const grown = () => NEAR;
 export function init() {
   matTree = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true }); matFar = paint({ far: true, rim: 0.2, leaf: true, double: true, pick: true }); matSmall = paint({ sway: 0.2, double: true, rim: 0.2, leaf: true });
   // a card's shadow is its leaves, not its square

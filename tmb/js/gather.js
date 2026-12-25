@@ -90,6 +90,7 @@ const MAKE = {
   whitehorn(g, r) { MAKE.antler(g); for (let i = 0; i < g.c.length; i += 3) { const v = 0.55 + g.c[i] * 0.5; g.c[i] = v; g.c[i + 1] = v * 0.97; g.c[i + 2] = v * 0.88; } for (let i = 0; i < g.a.length; i += 3) g.a[i] = 0.4; g.set(0.7, 1).tube(Array.from({ length: 11 }, (_, i) => ({ p: [Math.cos(i / 10 * TAU) * 0.1, 0.05, Math.sin(i / 10 * TAU) * 0.075], r: 0.022, c: 0xf0c860 })), 6); g.set(0); void r; },
   gemf: (g, r) => gem(g, r, 0xff6a2a, 0.5), gemw: (g, r) => gem(g, r, 0x3aa0ff, 0.45), gema: (g, r) => gem(g, r, 0x7ff0c8, 0.45), geme: (g, r) => gem(g, r, 0xd09a48, 0.35), geml: (g, r) => gem(g, r, 0xffe680, 0.55), gemd: (g, r) => gem(g, r, 0x9a60f0, 0.5)
 };
+export const KINDS = Object.keys(MAKE);
 const kept = new Map(); /** One find's shape, as raw Geo: the nests and the pictures use it too. */
 export function shapeOf(k, v) { const id = k + v; let q = kept.get(id); if (!q) { q = new Geo(); (MAKE[k] || MAKE.glowmoss)(q, mulberry(hash2(v, k.length * 31 + k.charCodeAt(0), 5) * 1e9)); kept.set(id, q); } return q; }
 

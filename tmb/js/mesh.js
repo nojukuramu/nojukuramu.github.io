@@ -33,7 +33,7 @@ export class Geo {
   /** Four corners, anticlockwise seen from outside. `n` for a bent normal; otherwise the face's own. */
   quad(a, b, c, d, col, n) {
     col = rgb(col);
-    if (!n) { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2]; n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...n) || 1; n = n.map((q) => q / l); }
+    if (!n) { const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - b[0], vy = d[1] - b[1], vz = d[2] - b[2]; /* by its diagonals: two corners may be one point */ n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; const l = Math.hypot(...n) || 1; n = n.map((q) => q / l); }
     const i = this.v(...a, ...n, col), j = this.v(...b, ...n, col), k = this.v(...c, ...n, col), l = this.v(...d, ...n, col);
     this.i.push(i, j, k, i, k, l); return this;
   }
