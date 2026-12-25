@@ -9,6 +9,8 @@ import { S } from "../state.js"; import { ELEMENTS } from "./signs.js"; import {
 
 export const FAR = { f: "w", w: "f", a: "e", e: "a", l: "d", d: "l" }, LESS = 0.3, MORE = 0.15;
 const lean = { f: 0, w: 0, a: 0, e: 0, l: 0, d: 0 }, CELL = 48, FILL = 45, drawn = new Map(); let rich = 1, wait = 0, most = "";
+/* What was cast somewhere stays about it a while, and leans it: the third fire in a place is cheaper than the first, and water there dearer. */
+const echo = new Map(), ECHO = 0.75; let here = null;
 const spot = (x, z) => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL), kiln = placeById.b_f;
 /** How the place `me` stands in leans, 0..1 for each element. Asked twice a second. */
 export function read(x, z) {
@@ -25,12 +27,15 @@ export function read(x, z) {
 }
 /** 0 full .. 1 empty. */
 export const spent = (x, z) => { const d = drawn.get(spot(x, z)); return d || 0; };
-export function update(dt, x, z) { wait -= dt; if (wait > 0) return; const t = 0.5 - wait; wait = 0.5; read(x, z); for (const [k, v] of drawn) { const n = v * Math.exp(-t / FILL); if (n < 0.02) drawn.delete(k); else drawn.set(k, n); } }
+export function update(dt, x, z) { wait -= dt; if (wait > 0) return; const t = 0.5 - wait; wait = 0.5; read(x, z); for (const [k, v] of drawn) { const n = v * Math.exp(-t / FILL); if (n < 0.02) drawn.delete(k); else drawn.set(k, n); } for (const [k, e] of echo) { let t0 = 0; for (const q of ELEMENTS) t0 += (e[q] *= Math.exp(-t / FILL)); if (t0 < 0.02) echo.delete(k); } here = echo.get(spot(x, z)) || null; }
 /** What `mana` spent here does to the place: a hundred or two leaves it thin. */
-export function draw(x, z, mana) { const k = spot(x, z); drawn.set(k, clamp((drawn.get(k) || 0) + mana / (220 * rich), 0, 1)); }
+export function draw(x, z, mana, mix) { const k = spot(x, z); if (mix) { let e = echo.get(k); if (!e) echo.set(k, (e = { f: 0, w: 0, a: 0, e: 0, l: 0, d: 0 })); let t = 0; for (const q of ELEMENTS) t += Math.abs(mix[q] || 0); if (t) for (const q of ELEMENTS) { const v = (mix[q] || 0) / t, at = v < 0 ? FAR[q] : q; const n = Math.abs(v) * Math.min(0.4, mana / 90); if (n > 0) { e[at] = Math.min(ECHO, e[at] + n); e[FAR[at]] = Math.max(0, e[FAR[at]] - n); } } here = e; } drawn.set(k, clamp((drawn.get(k) || 0) + mana / (220 * rich), 0, 1)); }
+const at = (k) => Math.min(1, lean[k] + (here ? here[k] : 0));
+/** What the last few castings have left about: "" or an element. */
+export const echoing = () => { if (!here) return ""; const e = ELEMENTS.reduce((a, b) => (here[b] > here[a] ? b : a), "f"); return here[e] > 0.25 ? e : ""; };
 /** What a mixture costs here, against what the page says: 0.7 at the kindest, 1.15 at the worst. */
-export function price(mix) { let p = 1, t = 0; for (const e of ELEMENTS) t += Math.abs(mix[e] || 0); if (!t) return 1; for (const e of ELEMENTS) { const v = (mix[e] || 0) / t, k = v < 0 ? FAR[e] : e, a = Math.abs(v); p -= a * lean[k] * LESS; p += a * lean[FAR[k]] * MORE; } return clamp(p, 1 - LESS, 1 + MORE); }
+export function price(mix) { let p = 1, t = 0; for (const e of ELEMENTS) t += Math.abs(mix[e] || 0); if (!t) return 1; for (const e of ELEMENTS) { const v = (mix[e] || 0) / t, k = v < 0 ? FAR[e] : e, a = Math.abs(v); p -= a * at(k) * LESS; p += a * at(FAR[k]) * MORE; } return clamp(p, 1 - LESS, 1 + MORE); }
 /** How quickly mana comes back to somebody standing here. */
 export const flow = (x, z) => rich * (1 - 0.65 * spent(x, z));
 export const strongest = () => most; export const leaning = () => lean; export const richness = () => rich;
-export function clear() { drawn.clear(); wait = 0; }
+export function clear() { drawn.clear(); echo.clear(); here = null; wait = 0; }

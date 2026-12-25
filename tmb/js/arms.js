@@ -6,7 +6,7 @@
  * weapon has. Held at the origin, along -z from the fist, edge down; hero.js knows how long each family is, so a better
  * sword is a finer sword and never a longer one. (Pictures of them for the bag are taken of these.) */
 import * as THREE from "three";
-import { Geo, mixc, shade } from "./mesh.js"; import { paint } from "./paint.js"; import { L } from "./surfaces.js";
+import { Geo, mixc, shade } from "./mesh.js"; import { paint } from "./paint.js"; import { L } from "./surfaces.js"; import { fam } from "./items.js";
 const cache = new Map(), GOLD = 0xd8ac52, HIDE = L.leather || L.linen, STEEL = L.metal || 0;
 const lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
 /** Outlines: half-width along the blade (0 the guard, 1 the point), as a share of the family's width. One for each tier. */
@@ -21,7 +21,10 @@ const OUT = [
 const ROWS = [0, 0.069, 0.08, 0.17, 0.2, 0.3, 0.42, 0.519, 0.53, 0.6, 0.7, 0.76, 0.82, 0.88, 0.94, 1];
 
 /** m: { a metal, b trim, g grip, gem, el (one of the Blades) }. Lengths in metres; built along +y and laid forward at the end. */
+/* Bigger and smaller makes of a shape there already is. */
+const SIZE = { shortbow: 0.8, greatbow: 1.18, buckler: 0.66, tower: 1.32 }, SHAPE = { shortbow: "bow", greatbow: "bow", buckler: "shield", tower: "shield" };
 export function weaponGeo(kind, t, m) {
+  kind = SHAPE[kind] || kind;
   t = Math.max(0, Math.min(4, t | 0)); const key = [kind, t, m.a, m.b, m.g, m.gem, m.el].join(); if (cache.has(key)) return cache.get(key);
   const el = m.el || null, own = { f: "greatsword", w: "spear", a: "bow", e: "greatsword", l: "sword", d: "daggers", seventh: "daggers" }[el] === kind ? el : null, g = new Geo(), gem = m.gem ?? 0x8fd8ff, trim = t >= 3 ? mixc(m.b, GOLD, 0.45) : m.b, edge = mixc(m.a, 0xffffff, 0.28), dark = shade(m.a, 0.5), lay = new THREE.Matrix4().makeRotationX(-Math.PI / 2); g.at(lay);
   const metal = (s) => g.on(STEEL).set(0, s == null ? 0.7 : s), lit = (v) => g.on(0).set(v == null ? 0.85 : v, 0.6), hide = () => g.on(HIDE).set(0, 0);
@@ -51,7 +54,30 @@ export function weaponGeo(kind, t, m) {
   };
   const shard = (p, q, r, c, n) => g.tube([{ p, r: r * 0.5, c }, { p: p.map((v, i) => lerp(v, q[i], 0.35)), r, c, f: 0.3 }, { p: q, r: 0.0006, c: mixc(c, 0xffffff, 0.4) }], n || 5);
 
-  if (kind === "sword") {
+  /** A flat thing ground to an edge all round: an outline, seen from a point inside it, fat in the middle. */
+  const plate = (pts, hub, th, k) => { let a = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }); if (a < 0) pts = pts.slice().reverse(); const inn = pts.map((p) => [lerp(p[0], hub[0], k), lerp(p[1], hub[1], k)]); for (const s of [-1, 1]) pts.forEach((p, i) => { const j = (i + 1) % pts.length, q = pts[j], A = [p[0], p[1], 0], B = [q[0], q[1], 0], C = [...inn[j], s * th], D = [...inn[i], s * th], H = [hub[0], hub[1], s * th]; g.set(0, 0.75); s > 0 ? g.quad(A, B, C, D, edge) : g.quad(B, A, D, C, edge); g.set(0, 0.5); s > 0 ? g.face([D, C, H], shade(m.a, 0.8)) : g.face([C, D, H], shade(m.a, 0.76)); }); g.set(0, 0.7); };
+  const haft = (y0, y1, r) => { g.on(L.planks).set(0, 0).cyl(0, y0, 0, r, y1, r, m.g, 8); metal(); };
+  if (kind === "axe") {
+    haft(-0.12, 0.74, 0.0145); grip(-0.12, 0.1, 0.0165); g.cyl(0, 0.52, 0, 0.022, 0.7, 0.022, trim, 8); const w = 1 + t * 0.07, B = (s) => plate([[0.012, 0.565], [0.07, 0.56], [0.13 * w, 0.46], [0.168 * w, 0.54], [0.176 * w, 0.62], [0.162 * w, 0.7], [0.115 * w, 0.785], [0.065, 0.685], [0.012, 0.675]].map(([x, y]) => [x * s, y]), [0.075 * s, 0.62], 0.0085, 0.24);
+    B(1); if (t > 2) B(-1); else shard([-0.01, 0.62, 0], [-0.075 - t * 0.012, 0.61, 0], 0.016, m.a); if (t > 1) shard([0, 0.7, 0], [0, 0.82, 0], 0.013, trim); lit(t > 2 ? 0.85 : 0.4); if (t) for (const s of [-1, 1]) g.ball(0, 0.62, s * 0.022, 0.014, 0.02, 0.008, gem, 8);
+  } else if (kind === "rapier") {
+    grip(-0.09, 0.07, 0.0145); metal(); g.loft([{ x: 0, y: 0.075, z: 0, rx: 0.05, rz: 0.05, c: trim }, { x: 0, y: 0.098, z: 0, rx: 0.038, rz: 0.038, c: trim }, { x: 0, y: 0.112, z: 0, rx: 0.012, rz: 0.012, c: trim }], 14); g.tube([{ p: [0.04, 0.085, 0], r: 0.006, c: trim }, { p: [0.052, 0.02, 0], r: 0.0055, c: trim }, { p: [0.03, -0.075, 0], r: 0.005, c: trim }, { p: [0.008, -0.095, 0], r: 0.004, c: trim }], 6); for (const s of [-1, 1]) g.tube([{ p: [0, 0.1, 0], r: 0.007, c: trim }, { p: [s * 0.07, 0.1, 0], r: 0.006, c: trim }, { p: [s * 0.095, 0.115 + t * 0.006, 0], r: 0.002, c: trim }], 6);
+    blade(0.11, 0.9 + t * 0.012, 0.0115 + t * 0.0008, 0.0068, { out: (k) => point(k, 0.35) * (k < 0.12 ? 1.2 : 1), fuller: 0.2, end: 0.35 }); lit(t > 2 ? 0.85 : 0.4); if (t) g.ball(0, 0.104, 0.03, 0.008, 0.008, 0.008, gem, 7);
+  } else if (kind === "hammer") {
+    haft(-0.2, 1.16, 0.0175); grip(-0.2, 0.14, 0.0195); const w = 0.12 + t * 0.012, H = 0.062 + t * 0.005, y = 1.13; for (const s of [-1, 1]) { g.box(Math.min(0, s * w), y - H * 0.78, -H * 0.78, Math.max(0, s * w), y + H * 0.78, H * 0.78, m.a, 0.008); g.box(Math.min(s * w * 0.78, s * w * 1.12), y - H, -H, Math.max(s * w * 0.78, s * w * 1.12), y + H, H, shade(m.a, 0.82), 0.01); } g.box(-0.032, y - H * 0.95, -H * 0.95, 0.032, y + H * 0.95, H * 0.95, trim, 0.006);
+    if (t > 1) shard([0, y + H, 0], [0, y + H + 0.1, 0], 0.018, trim); if (t > 2) for (const s of [-1, 1]) for (const e of [-1, 1]) shard([s * w * 1.1, y + e * H * 0.5, 0], [s * w * 1.45, y + e * H * 0.5, 0], 0.016, m.a); lit(t > 2 ? 0.9 : 0.4); for (const s of [-1, 1]) g.ball(0, y, s * H * 0.97, 0.022, 0.03, 0.01, gem, 8);
+  } else if (kind === "glaive") {
+    haft(-0.75, 0.92, 0.014); grip(-0.12, 0.12, 0.0165); g.cyl(0, 0.86, 0, 0.019, 0.98, 0.024, trim, 8); g.tube([{ p: [0, -0.72, 0], r: 0.017, c: trim }, { p: [0, -0.84, 0], r: 0.001, c: m.a }], 6); const c = (k) => -0.11 * k * k + 0.02 * k; blade(0.97, 0.46 + t * 0.014, 0.034 + t * 0.004, 0.0085, { bend: c, out: (k) => (k < 0.08 ? 0.6 : 0.8 + 0.5 * Math.sin(k * 2.9)) * Math.pow(1 - k, 0.35) + 0.01, end: 0.5 }); runes(1.05, 1.22, 0.009, 0.0098, 3, (k) => c(0.2 + k * 0.3)); metal(); shard([0.02, 1.0, 0], [0.075 + t * 0.008, 1.05, 0], 0.012, m.a); g.on(L.linen).set(0, 0); for (let i = 0; i < 4; i++) g.tube([{ p: [Math.cos(i * 1.57) * 0.014, 0.88, Math.sin(i * 1.57) * 0.014], r: 0.009, c: trim }, { p: [Math.cos(i * 1.57) * 0.03, 0.76, Math.sin(i * 1.57) * 0.03], r: 0.001, c: shade(trim, 0.6) }], 5);
+  } else if (kind === "sickles") {
+    grip(-0.07, 0.05, 0.0135); metal(); g.cyl(0, 0.05, 0, 0.012, 0.13, 0.009, trim, 7); const rows = []; for (let i = 0; i <= 16; i++) rows.push(i / 16); const R = 0.115 + t * 0.005; const P = rows.map((k) => { const a = -1.35 + k * 3.5; return { p: [Math.cos(a) * R - 0.028, 0.245 + Math.sin(a) * R, 0], r: 0.0135 * (1 - k * 0.92) + 0.0008, c: k > 0.7 ? edge : m.a, f: 0.35 }; }); g.tube(P, 7, { up: [0, 0, 1] }); if (t > 1) shard([0.02, 0.14, 0], [0.075, 0.105, 0], 0.008, trim); lit(t > 2 ? 0.85 : 0.35).ball(0, 0.128, 0, 0.011, 0.011, 0.011, gem, 7);
+  } else if (kind === "sceptre") {
+    haft(-0.6, 0.6, 0.0145); grip(-0.12, 0.12, 0.0175); for (const y of [-0.5, 0.3, 0.52]) g.cyl(0, y, 0, 0.019, y + 0.02, 0.019, trim, 8); g.tube([{ p: [0, -0.58, 0], r: 0.02, c: trim }, { p: [0, -0.64, 0], r: 0.004, c: trim }], 7); const n = 5 + (t > 2 ? 2 : 0); for (let i = 0; i < n; i++) { const a = i / n * 6.2832, c = Math.cos(a), s = Math.sin(a), r = 0.058 + t * 0.005; g.tube([{ p: [c * 0.014, 0.6, s * 0.014], r: 0.01, c: trim }, { p: [c * r, 0.66, s * r], r: 0.0125, c: m.a, f: 0.4 }, { p: [c * r * 0.9, 0.74, s * r * 0.9], r: 0.011, c: m.a, f: 0.4 }, { p: [c * 0.012, 0.8 + t * 0.008, s * 0.012], r: 0.004, c: trim }], 6); } lit(0.9).ball(0, 0.7, 0, 0.03, 0.042, 0.03, gem, 8, mixc(gem, 0xffffff, 0.3));
+  } else if (kind.startsWith("ring_")) {
+    const P = []; for (let i = 0; i <= 28; i++) { const a = i / 28 * 6.2832; P.push({ p: [Math.cos(a) * 0.05, Math.sin(a) * 0.05, 0], r: 0.009 + 0.003 * Math.max(0, Math.sin(a)), c: i % 7 ? m.a : trim }); } metal().tube(P, 8, { up: [0, 0, 1] }); g.cyl(0, 0.052, 0, 0.018, 0.066, 0.022, trim, 8); lit(0.75).ball(0, 0.074, 0, 0.02 + t * 0.001, 0.015, 0.02, gem, kind === "ring_mason" ? 4 : 8); metal(); if (t > 1) for (const s of [-1, 1]) lit(0.6).ball(s * 0.026, 0.056, 0, 0.007, 0.007, 0.007, mixc(gem, 0xffffff, 0.4), 6);
+  } else if (kind.startsWith("charm_")) {
+    const P = []; hide(); for (let i = 0; i <= 20; i++) { const a = -1.2 + i / 20 * 5.54; P.push({ p: [Math.cos(a) * 0.05, 0.075 + Math.sin(a) * 0.055, 0], r: 0.0035, c: m.g }); } g.tube(P, 5, { up: [0, 0, 1] }); metal(); g.cyl(0, 0.004, 0, 0.007, 0.024, 0.007, trim, 7); const k = kind.slice(6);
+    if (k === "quill" || k === "wind") { plate([[0, 0.005], [0.028, -0.03], [0.02, -0.075], [0, -0.115], [-0.02, -0.075], [-0.028, -0.03]], [0, -0.045], 0.006, 0.3); lit(0.6).ball(0, -0.04, 0.007, 0.007, 0.011, 0.003, gem, 7); } else { const n = 6; for (let i = 0; i < n; i++) { const a = i / n * 6.2832; g.tube([{ p: [0, 0.006, 0], r: 0.004, c: trim }, { p: [Math.cos(a) * 0.032, -0.036, Math.sin(a) * 0.032], r: 0.0045, c: trim }, { p: [0, -0.08, 0], r: 0.004, c: trim }], 5); } lit(0.85).ball(0, -0.037, 0, 0.023, 0.03, 0.023, gem, k === "frost" ? 5 : 9); }
+  } else if (kind === "sword") {
     grip(-0.09, 0.08, 0.0165); guard(0.1, own ? 0.07 : 0.082, 0.0115); blade(0.11, 0.8, 0.027 + t * 0.0022, 0.0078, own ? { out: (k) => point(k, 0.68) * (k < 0.08 ? 0.7 : 0.92 + 0.12 * Math.sin(k * 5)), core: 0xffe9a8, coreGlow: 0.75, edge: 0xfff6dc } : { fuller: t ? 0.26 : 0.12, end: t ? 0.66 : 0.3 }); runes(0.17, 0.6, 0.0085, 0.0088, 6);
     if (own === "l") { metal(); const n = 20, R = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.2832; R.push({ p: [Math.cos(a) * 0.058, 0.115 + Math.sin(a) * 0.058, 0], r: 0.0058, c: GOLD }); } g.tube(R, 6); for (let i = 0; i < 10; i++) { const a = (i + 0.5) / 10 * 6.2832; if (Math.abs(Math.sin(a) + 1) < 0.1) continue; shard([Math.cos(a) * 0.06, 0.115 + Math.sin(a) * 0.06, 0], [Math.cos(a) * (i % 2 ? 0.118 : 0.095), 0.115 + Math.sin(a) * (i % 2 ? 0.118 : 0.095), 0], 0.009, 0xffdf8a); } }
   } else if (kind === "greatsword") {
@@ -106,7 +132,7 @@ export function weaponGeo(kind, t, m) {
   const out = g.at(null).build(); cache.set(key, out); return out;
 }
 export function weaponMesh(kind, t, m) {
-  const tint = { value: new THREE.Vector4(0, 0, 0, 0) }, o = new THREE.Group(), me = new THREE.Mesh(weaponGeo(kind, t, m), paint({ local: true, rim: 0.4, tint })); me.castShadow = true; o.add(me); o.userData = { tint, kind, t };
-  if (kind === "bow") { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.62, 0.11, 0, 0, 0.11, 0, -0.62, 0.11], 3)); const s = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xe8e2d4 })); o.add(s); o.userData.string = s; }
-  o.position.set(0, -0.07, kind === "bow" ? -0.02 : 0); return o;
+  const tint = { value: new THREE.Vector4(0, 0, 0, 0) }, o = new THREE.Group(), me = new THREE.Mesh(weaponGeo(kind, t, m), paint({ local: true, rim: 0.4, tint })); me.castShadow = true; o.add(me); o.userData = { tint, kind: fam(kind), t }; if (SIZE[kind]) o.scale.setScalar(SIZE[kind]);
+  if (fam(kind) === "bow") { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.62, 0.11, 0, 0, 0.11, 0, -0.62, 0.11], 3)); const s = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xe8e2d4 })); o.add(s); o.userData.string = s; }
+  o.position.set(0, -0.07, fam(kind) === "bow" ? -0.02 : 0); return o;
 }

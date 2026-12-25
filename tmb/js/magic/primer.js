@@ -14,6 +14,9 @@ const wavy = []; for (let i = 0; i <= 18; i++) wavy.push([Math.sin(i / 18 * Math
 const prowl = wavy.map(([x, y]) => [x * 0.22, y]);
 const dagger = [[0, -1], [0.22, 0.2], [0.55, 0.3], [0.18, 0.42], [0.14, 1], [-0.14, 1], [-0.18, 0.42], [-0.55, 0.3], [-0.22, 0.2]];
 
+/* Loose ink: marks where no ring can hear them. */
+function badly(page, l) { for (const [id, x, y] of l) page.marks.push({ k: "sign", id, x, y, s: 0.09 }); return page; }
+
 export const PRIMER = {
   // taught
   fireball:  { tier: 1, page: write("Fireball", { r: 0.5, sig: "f", signs: [["throw", 0, 1], ["burst", 180, 1]] }), lore: "Every village has a wall with a scorch on it, and a story about whose fault it was." },
@@ -82,6 +85,17 @@ export const PRIMER = {
   glassgarden: { tier: 3, page: write("Glass Garden", { r: 0.6, sig: "le", signs: [["around", 0, 1], ["lance", 180, 1.1], ...mirror("many", 90, 1.7), ["throw", 0, 1.8, 0.45], ["draw", 180, 1.8, 0.45]] }), lore: "Everything in it is in flower, and all of it cuts." },
   quietword:   { tier: 3, page: write("A Quiet Word", { r: 0.56, sig: "ld", signs: [["throw", 0, 2], ["mist", 180, 1], ...mirror("draw", 90, 1)] }), lore: "It hurts nobody. It has ended more arguments than the sword." },
   regrowth:  { tier: 3, page: write("Greenward", { r: 0.62, sig: "lw", signs: [["mist", 180, 1.6], ["bind", 0, 1.4], ...mirror("mercy", 90, 0.8)] }), lore: "Roots remember being light." },
+  // forms that go about by themselves
+  furnace:   { tier: 1, page: write("Kiln's Breath", { r: 0.52, sig: "f", signs: [["breath", 180, 1.1], ["throw", 0, 0.6], ["bind", 90, 0.35], ["bind", 270, 0.35]] }), lore: "Breathe out. Go on breathing out." },
+  cough:     { tier: 1, page: write("Miller's Cough", { r: 0.55, sig: [["a", 1], ["e", 0.8]], signs: [["afar", 0, 1], ["mist", 180, 1.2], ...mirror("bind", 90, 0.3)] }), lore: "It is only dust. Now, has anybody got a light?" },
+  millwheel: { tier: 2, page: write("Runaway Millstone", { r: 0.56, sig: "e", signs: [["throw", 0, 1.9], ["wheel", 180, 1.1], ...mirror("draw", 90, 0.4)] }), lore: "It was going downhill when they last saw it, and they had stopped laughing." },
+  teeth:     { tier: 2, page: write("Winter's Teeth", { r: 0.55, sig: [["w", 1.2], ["f", 0.75]], signs: [["fangs", 180, 1.2], ["invert", 270, 0.8, 0.5], ["throw", 0, 0.8]] }), lore: "The ground has a mouth. It is not often opened." },
+  pursing:   { tier: 2, page: write("Purse String", { r: 0.56, sig: [["d", 1], ["a", 0.5]], signs: [["afar", 0, 1], ["noose", 180, 1.2], ["burst", 180, 0.8, 0.45], ...mirror("draw", 90, 0.4)] }), lore: "Everybody into the middle, please." },
+  // drawn badly, and kept anyway. `bad`: nobody ought to be surprised
+  nearly:    { tier: 1, bad: 1, page: write("Fireball, Nearly", { r: 0.62, q: 0.34, sig: [["f", 1.3]], signs: [["throw", 0, 1.2], ["burst", 180, 1.4]] }), lore: "He got it right eleven times out of twenty, and is remembered for the others." },
+  homework:  { tier: 1, bad: 1, page: badly(write("Homework", { r: 0.6, q: 0.45, sig: "fa", signs: [["afar", 0, 1], ["above", 180, 1.3], ["lance", 90, 1.3], ["draw", 70, 1.1]] }), [["hold", -0.95, -0.9], ["pulse", 0.9, 0.95]]), lore: "Marked, in red: see me. Under it, in another hand: he can't." },
+  leaning:   { tier: 3, bad: 1, page: write("The Leaning Star", { r: 0.6, q: 0.5, sig: [["e", 1.2], ["f", 1]], signs: [["afar", 0, 1], ["above", 180, 1.9, 0.5], ["draw", 90, 1.5], ["gather", 60, 0.9], ["gather", 120, 0.8]] }), lore: "It comes down. That was never the difficulty." },
+  halfdragon:{ tier: 4, bad: 1, page: badly(write("Half a Dragon", { r: 0.74, q: 0.42, sig: [["f", 1.3], ["d", 0.4]], signs: [["serpent", 180, 1.6], ...mirror("draw", 90, 1), ["gather", 135, 0.4], ["burst", 170, 1, 0.45]], path: prowl }), [["mercy", 1, -1], ["bind", -1, -1], ["seek", -1, 1]]), lore: "She had got as far as the teeth." },
   daggers:   { tier: 3, page: write("Six Knives", { r: 0.55, sig: [["l", 1], ["e", 1]], signs: [["throw", 0, 1.6], ["many", 180, 2.4], ...mirror("seek", 90, 0.7)], fig: dagger }), lore: "The figure was cut from a real knife, once, by someone who had run out of real knives." }
 };
 export const PRIMER_IDS = Object.keys(PRIMER);

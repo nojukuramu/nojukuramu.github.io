@@ -164,7 +164,7 @@ export const opened = () => Object.values(book()).filter((e) => e[0]).length;
 export function tally() { const o = {}; const b = book(); for (const id in b) if (b[id][0]) { const s = byId(id); if (s) o[s.realm] = (o[s.realm] || 0) + 1; } return o; }
 function empty(u) {
   if (u.flag !== 1) return; u.flag = 2; keep(u); const c = u.seal, L_ = u.s.lvl, h = u.s.h, R = Math.random; emit("thunk", c.x, c.y + 0.3, c.z, "wood"); puff(substance({ l: 1 }), c.x, c.y + 0.6, c.z, 0.4, 2, 26); sparkle(c, 16, 0xffd870, 0.5);
-  H.giveCoin((14 + L_ * 5) * (1 + h * 0.4)); H.giveXp(16 + L_ * 5 * (1 + h * 0.5)); H.giveMat("dust", 1 + h + Math.floor(R() * 2)); const gems = Object.keys(I.GEM_EL); if (R() < 0.3 + h * 0.2) H.giveMat(gems[Math.floor(R() * gems.length)], 1); if (R() < 0.45 + h * 0.2) H.give(I.roll(L_ + 2 + h * 3, R, 0.6 + h * 0.4)); if (R() < 0.3) { const k = R() < 0.6 ? "life" : "mana"; H.hero.potions[k]++; } inSeal(L_, h);
+  H.giveCoin((14 + L_ * 5) * (1 + h * 0.4)); H.giveXp(16 + L_ * 5 * (1 + h * 0.5)); H.giveMat("dust", 1 + h + Math.floor(R() * 2)); const gems = Object.keys(I.GEM_EL); if (R() < 0.3 + h * 0.2) H.giveMat(gems[Math.floor(R() * gems.length)], 1); if (R() < 0.45 + h * 0.2) H.give(I.roll(L_ + 2 + h * 3, R, 0.6 + h * 0.4)); if (R() < 0.3) { const u = R(), k = u < 0.5 ? "life" : u < 0.8 ? "mana" : "slow"; H.hero.potions[k]++; } inSeal(L_, h);
 }
 
 /* ---------------------------------------------------------------

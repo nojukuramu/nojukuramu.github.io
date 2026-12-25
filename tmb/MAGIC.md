@@ -2,7 +2,7 @@
 
 Written before the interpreter, and the interpreter obeys it. If the game and this page disagree,
 one of them is a bug. `js/magic/substance.js` is sections 2 and 3, `js/magic/compile.js` is sections 4
-to 6, `js/scripts.js` is section 14, `js/magic/react.js` and `js/magic/parcels.js` are section 7, `js/magic/nature.js` and `js/magic/fields.js` are
+to 6, `js/scripts.js` is section 14, `js/magic/launch.js` is section 15, `js/magic/react.js` and `js/magic/parcels.js` are section 7, `js/magic/nature.js` and `js/magic/fields.js` are
 section 8, and `tools/validate.js` draws every
 magic in section 1 and checks that it does what section 1 says.
 
@@ -38,6 +38,10 @@ the same questions. The questions that keep coming back are the language.
 | **Water dragon** | water | hand | serpent | along a drawn path | long | after gathering | |
 | **Black hole** | dark | where I aim | orb | held | long | after gathering | bursts |
 | **The six dragons** | one element each | hand | serpent | along a drawn path | long | after gathering | |
+| Runaway wheel | earth | hand | wheel | rolls | till it stops | now | |
+| Fangs | water, fire *inverted* | hand | fangs | up, in a row | a moment | now | |
+| Breath | fire | hand | breath | where you turn | a while | now | |
+| Noose | dark + air | where I aim | noose | draws shut | a moment | now | bursts |
 | **Thunder strike** | fire = air, dense | where I aim, far above | lance | falls | an instant | after gathering | bursts |
 | **Comet** | water, fire *inverted* | where I aim, far above | orb, huge | falls | till it lands | after gathering | breaks |
 | **Storm** | fire = air | where I aim, above | lance, many | falls | | pulsing | |
@@ -129,7 +133,7 @@ A circle is a function. It is read **from the centre outwards**, like everything
 |---|---|
 | How much | **Draw** (denser: more mana in the same form), **Many** (split into several), **Take** (use what is lying near) |
 | Where | *(hand)*, **Afar** (where you aim), **Above** (raised; bigger is higher), **Around** (all round you), **Vessel** (inside: whatever the circle is drawn on) |
-| Form | *(orb)*, **Lance**, **Edge**, **Wall**, **Dome**, **Mist**, **Pillar**, **Serpent**, or a figure |
+| Form | *(orb)*, **Lance**, **Edge**, **Wall**, **Dome**, **Mist**, **Pillar**, **Serpent**, **Wheel** (rolls, and likes a hill), **Fangs** (a row out of the ground), **Breath** (from the hand, where you turn), **Noose** (draws shut), or a figure |
 | Motion | **Throw**, **Hold** (hangs where it is), **Seek**, **Orbit**, **Tie** (a strand to the last thing you tied), or a path |
 | Time | **Bind** (lasts), **Wait** (delay before it goes on), **Gather** (slow to wake, cheaper and stronger) |
 | Nature | **Invert**, **Mercy** (spares friends and you), **Burst** (all of it at once when it ends), **Shatter** (breaks into pieces that fly on), **Turn** (the nearest sigil comes in late) |
@@ -165,6 +169,10 @@ lifts the limit.
 | breaking | a quarter more |
 | gathering | *back*: an eighth off for each second waited, down to a half |
 | an untidy ring, a lopsided page | up to a third more |
+| crowded lines | past 30 mana, `x²/(x+30)` more, where `x` is what is over |
+
+**Crowded lines.** All of it goes through the same ink. A little passes without the lines minding. A great deal heats them, and the loss
+grows faster than what is sent, as it does in any wire. A small magic pays nothing for this; a dragon pays a quarter again.
 
 Then your own nature: gear and attributes make mana go further outside (Arcana) or inside (Resonance).
 
@@ -208,6 +216,14 @@ stands solid are not poured into anything.
 - Lava in deep water is a stepping stone for a while, and heat in any water is steam.
 - What is *taken* is gone: the boulder, the puddle, the flame. A lake, the rain and the snow do not notice.
 
+**The air takes part.**
+
+- **Dust burns all at once.** Earth ground fine and hung in air is nearly all edge. Alone it hides you. Touched by a flame, a spark or
+  a grass fire it goes off, and harder than the fire that lit it.
+- **Hot air goes up.** Over burning grass, lava, or a cloud or pillar of anything hot, whoever has a cloak open is carried with it. So a fire
+  is also a way up a cliff.
+- **Metal is a road.** Charge goes further into whoever is in plate, up to half as much again: a knight, a Warden, or you.
+
 ## 9. The lie of the land
 
 Mana is not spread evenly. `js/magic/ley.js` reads how much a place has, and which way it leans, off what the place is.
@@ -219,6 +235,8 @@ Mana is not spread evenly. `js/magic/ley.js` reads how much a place has, and whi
   the opposite. Water and fire, air and earth, light and dark.
 - Casting draws a place down, and mana comes back slowly to whoever stands on thin ground. It fills in about two minutes. The next
   field over is still full.
+- **It remembers what was said.** What you cast hangs about for a minute or two and leans the place its way: the third fire is cheaper than the
+  first, and water there dearer. Prepare the ground, and then fight on it. It leans for whoever comes next as well.
 - It is richest under the World Tree, rich in the Scar, in woods and on holy ground, and a little thin in towns.
 
 ## 10. Inside
@@ -276,6 +294,9 @@ A blow is a mass with a speed, and there may be something shut in it. When two m
   What is shut in it adds to one or the other by what it is. Air drawn thin, ice, crystal, a current, clean light, a hot wire: keener. Stone, water,
   gravity, repulsion, slag: heavier. Mud is no good to an edge at all. Mixtures do some of both. A keen blade does not notice some of the armour; a heavy one
   throws and staggers.
+- **How it was made.** Ground *keen* it is quicker and lighter, ground *heavy* the other way about; drawn *long* it reaches, *short* it is quick. These
+  are trades, and none is best. What it was *put out in* is how fast the heat was taken: brine and snow are fast, and leave steel hard and
+  fine; oil and honey are slow, and leave it some give; and a flower in the water leaves a little of what the flower is.
 - **The stronger has its way.** How hard each was struck, and how much is shut in each, added together. Much the stronger, a keen blade cuts through
   the other and a heavy one knocks it out of the hand. Near enough equal, both stop. Much the weaker, the guard goes and some of the blow arrives.
 - **On time counts half as much again**, and never less than a stop.
@@ -311,6 +332,8 @@ redrawn for as long as you like.
 - What can still be read can be copied out by hand on a canvas of your own, or traced by an inscriber: ranks E to C.
 - A groove was worn by a particular hand. Until yours is as steady the magic slops against its sides: up to a fortieth more mana for
   each level you are short, and slower.
+- A groove fills before anything comes out of the end of it, and the deeper it is worn the more that takes: from a twentieth more at C to
+  over a quarter at S, whoever you are. A copy in fresh ink has no groove, and pays only its bill.
 - A script is cast from the hand that holds it. One with a *when* on it (Hurt, Brink, Strike) is listening for as long as it is held.
 - One that was made to lie on steel goes into the steel, if there is any in the other hand.
 - What is sent along a path has left your hand as surely as if it were thrown. It does not touch you, and its head strikes with its whole
@@ -319,5 +342,43 @@ redrawn for as long as you like.
 **The six pages.** Orsolay drew before she forged. The door had to be held by something that would never sleep, and she drew six dragons,
 one for each thing the world is made of, on six sheets of dawnweave. Each did something, and none of it was guarding a door. So she
 made swords, which do not have opinions, and folded each page round the hilt of the sword it had become.
+
+## 15. Leaving the ground
+
+*What you throw throws you* (law 2). A launch is that sentence with somebody braced in the middle of it. There are three things to leave on.
+
+- **Legs.** A somewhat better jump, and a poor blow at the end of it. They cost breath and nothing else.
+- **What is in your boots.** Magic shut under you pushes when you do. Boots count whole, the body a third, the rest hardly. Speed is the root of
+  energy, so twice the mana is not twice the launch, and at best this is two fifths of what the weapon could do. The launch takes up to a fifth
+  of what was in them. A stone set in boots does a little of it every time, on three of your own mana.
+- **What you cast while you were braced.** Feet planted, a throw does not move you: it presses you into what you stand on, and is given back
+  when you let go. All of it is kept if you threw it *behind* you, most of it thrown ahead, a quarter if it went off where you aimed, over
+  there. What you shut inside yourself is counted as being inside.
+
+How hard a substance pushes is asked of the substance. Air, charge, steam and repulsion throw you; heat swells; levity makes you less to throw;
+stone and water are only something to kick against. And **what is in the boots and what you cast are poured together first**, by section 3:
+
+- Fire in the boots and water from the hand is **steam**, which beats either. Fire and air in balance is **charge**.
+- Light and dark is **null**, and you stay where you are.
+
+Whoever you go through is touched by what you left on, and struck by how fast you were going.
+
+**Mana comes back slowly**, and slower for whoever is casting or being hit. So a fight is mostly spent on what you brought to it: boots filled
+beforehand, a circle ready in the hand, and a *deep draught* drunk on the doorstep, which gives back more than a blue one but takes most of a minute.
+
+## 16. A bad hand
+
+A shape that is only nearly right holds only nearly all of what is poured into it (laws 1 and 3). The rest does not vanish. It is out, it is
+the same stuff, and nobody is holding it.
+
+- **What makes a page dangerous**: a ring that is not round, a page that leans, ink lying outside every ring, two forms asked for at once. A
+  fair hand is quite safe; the danger begins where a page is plainly bad, and the grimoire says how many times in a hundred.
+- **What it is on** can be asked for more than it holds, up to three fifths more, and the more it is asked for the likelier it goes. So can
+  you: a script worn by a hand twelve levels steadier than yours begins to slip.
+- **What happens** is by how bad it was. It comes apart, weak and crooked. Or it gets away, in pieces, every way at once. Or it bursts: in your
+  hand, or sometimes where it was going. What was meant to go inside you goes in crooked.
+- What has got away is **nobody's**. It has no friends. The mana is spent all the same.
+
+There are pages like that about, copied out for years by people who ought to have known better. They are strong, and cheap, and they are not safe.
 
 Everything a player finds in this game that is not on this page, they invented.

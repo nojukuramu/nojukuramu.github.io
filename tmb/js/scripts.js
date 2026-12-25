@@ -86,6 +86,15 @@ const T = {
   blackcandle: [3, "The Unlit Altar", "Lit for whoever has nobody to light one. Stand near it and you are warm, and cannot see your hand. There have been a great many lit lately, and the altar has no staff."],
   undertow: [3, "The Under-King's surveyors", "They were measuring how deep the shafts go. The plumb line went out sideways. They wrote down which way."],
   glassgarden: [3, "A glazier of Solenne", "She made windows for the White City all her life, and flowers for herself in the evenings, and one evening some people came to the house who should not have. The house is still there. You can see it glitter from the road."],
+  furnace: [1, "The third man at the Kiln", "He wrote down what it did, and after a while he wrote down how. The page is singed on the far side, as if by somebody reading it aloud."],
+  cough: [1, "A miller at Aldermill", "The same one. He had learned about wind. The next year he learned about flour, and a lamp. The page was found on a roof two fields away, and he was found beside it, very interested."],
+  millwheel: [2, "Gudrun Spale, mason", "Three men and a mule had not been able to shift the stone. She drew it a hill. The Workaday Institute has moved its lecture theatre since, although only a little, and not on purpose."],
+  teeth: [2, "Ansgar Holt, of the Whetted School", "He had promised the cook that nothing of his would ever again go through the kitchen. It comes up in the yard now. The cook has asked him to stop promising things."],
+  pursing: [2, "The market wardens of Merrow", "For runaway geese. It has been used on a strike, a wedding, and one extremely surprised choir."],
+  nearly: [0, "Josse, aged nine", "He sold it to a pedlar as a real one. In a way it is. It is the most copied mistake in the Hearthlands, since it works, and since nobody who had it go wrong was ever in a state to send it back."],
+  homework: [1, "A second-year at the Unbroken Ring", "Professor Crake kept it in a lead box, to show to first-years. The box is still there. There is a hole in it, and in the desk, and in the floor of the room below."],
+  leaning: [3, "Unsigned, but we all know", "It was drawn on the deck of a ferry in a swell, on a bet. The bet was won. There are two islands now where the chart has one."],
+  halfdragon: [4, "Orsolay's, and thrown away", "This is a page she crumpled. Somebody flattened it out. Everything that is wrong with it she put right in the next one, and you can see her noticing: there is a word in the margin that the guild prints as a row of dots."],
   quietword: [3, "Light and Dark, by agreement", "Two rival houses of Mirehold each drew half, neither trusting the other with the whole. It unmakes magic and touches nothing else. When it was finished they found they had nothing left to fight with, and went to supper."]
 };
 /** What is known of a script, by its name in the primer. */
@@ -109,6 +118,9 @@ export const inkLeft = (i) => (i.src ? RANK[rankOf(i.src)].left : 1);
 export function legible(i) { const t = compile(pageOf(i)).text, a = inkLeft(i); if (a > 0.7) return t; const r = mulberry(hashStr(i.src || "")); return t.split(" ").map((w) => (r() < a * 1.25 ? w : ".".repeat(clamp(w.length, 2, 6)))).join(" "); }
 /** A steadier hand than yours was meant to hold this: what it costs you over the odds, and how much longer it takes. */
 export const strange = (i, lvl) => (i.src ? Math.max(0, RANK[rankOf(i.src)].lvl - lvl) * 0.025 : 0);
+
+/** A groove fills before anything comes out of the end of it, and the deeper it is worn the more that takes: what a rank adds to the price. Your own pages have none. */
+export const GROOVE = [0, 0, 0.05, 0.1, 0.18, 0.28], deep = (i) => (i.src ? 1 + GROOVE[rankOf(i.src)] : 1);
 
 /* ---------------- finding them ---------------- */
 /* How likely each rank is, by how bad the country is: the middle of the bell walks up the ranks as the level does. */

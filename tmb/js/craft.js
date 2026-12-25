@@ -46,6 +46,9 @@ export const setKnown = (s) => !!hero.known["s:" + s];
    The inkwell
    --------------------------------------------------------------- */
 export function inkIt(i, n) { if ((i.ink || 0) >= n) return "It has better in it already."; if (!enough(INK[n])) return "You are short of something."; spend(INK[n]); i.ink = +n; refresh(); emit("inscribed"); return ""; }
+export const grindPrice = (i) => 14 + i.t * 16;
+/** Taken back to the wheel: the same weapon, ground another way. */
+export function regrind(i, gr) { if ((i.gr | 0) === gr) return ""; if (!pay(grindPrice(i))) return "Not enough coin."; if (gr) i.gr = gr; else delete i.gr; refresh(true); emit("forged", i, true, true); return ""; }
 /** Cloth, or skin, stretched and sized until it will take a line. */
 export function stretch(t) { const q = CANVAS[t]; if (!enough(q.need)) return "You are short of something."; const i = I.canvasOf(t, 1); if (!give(i)) return "Your bag is full."; spend(q.need); emit("inscribed"); return ""; }
 export const setPrice = (i) => 12 + i.t * 14; export const WARD = { f: "fire", w: "cold", a: "charge", e: "blow", l: "light", d: "dark" };

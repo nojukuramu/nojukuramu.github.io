@@ -14,7 +14,7 @@ questions they all answer, six elements as physical facts, seven laws, and the c
 document says.
 
 - **Draw** freehand in the grimoire, or stamp, on a blank canvas: bought, found or stretched yourself, and the better it is the more it holds. Or press T and draw on the air, which keeps nothing.
-- **Magic Scripts**, sixty of them, ranked E to S, each with an author and a story ([`js/scripts.js`](js/scripts.js)): other people's circles, found in chests, behind sealed things, in hoards and in the backs of books, or given ([`js/finds.js`](js/finds.js)). They are items. Their lines are locked in the cloth, and the stronger one is the more its ink has faded. The physics of that is [MAGIC.md, section 14](MAGIC.md). The six dragons come with the six Blades.
+- **Magic Scripts**, some seventy of them, ranked E to S, each with an author and a story ([`js/scripts.js`](js/scripts.js)): other people's circles, found in chests, behind sealed things, in hoards and in the backs of books, or given ([`js/finds.js`](js/finds.js)). They are items. Their lines are locked in the cloth, and the stronger one is the more its ink has faded. The physics of that is [MAGIC.md, section 14](MAGIC.md). The six dragons come with the six Blades.
 - **Outside or inside.** The same fire thrown is a fireball; shut in your arms it is strength; shut in a sword it is a sword
   that burns. *Release* and *Absorb* turn one into the other.
 - **Mixtures are computed.** Fire and earth past 480° melt. Water and inverted fire freeze. Fire and air in balance are lightning.
@@ -24,6 +24,7 @@ document says.
 - **The land leans.** Water is cheap by a lake and dark is cheap at night; casting draws a place down for a couple of minutes ([`js/magic/ley.js`](js/magic/ley.js)).
 - **Everything is real.** It has mass, falls, pushes, burns grass, freezes lakes you can walk on, and throws you when you throw it.
 - **The figure and path pens** make any outline a form, and any line a flight.
+- **A bad hand is dangerous.** A crooked page may come apart, get away or go off in your hand, and the grimoire says how likely that is ([MAGIC.md, section 16](MAGIC.md)).
 - Inscribe circles on weapons, armour and skin, and have them run on a strike, a swing, a wound, or your last breath.
 
 ## You
@@ -31,10 +32,10 @@ document says.
 Two hands and a belt. The six slots along the bottom hold things, not spells; the one that is chosen is in your main hand, and anything can be in the off hand. Each hand has its own trigger, which does what the thing in it does: a sword strikes, a script is cast, a shield parries, a hook is thrown. Drag things about in the bag, or point at one and press a number. Pick anything to read what it is, what it does and where it came from ([`js/tales.js`](js/tales.js)); work in the journal and on the board opens the same way ([`js/briefs.js`](js/briefs.js)).
 
 No classes. Six tempers on a wheel ([`js/items.js`](js/items.js)): neighbours work together, opposites do not, and gear leans
-you further the more you upgrade it. Dying drops what you wear and carry where you fell.
+you further the more you upgrade it. Fourteen kinds of weapon, each with its own reach, pace and string of blows, a ring and a charm beside the armour, and most things do one small thing of their own besides ([`js/items.js`](js/items.js), `mods`). Every weapon was made by somebody ([`js/makers.js`](js/makers.js)): some signed, some left only a mark, and the six are Orsolay's. At an anvil you choose what yours is made of, how it is ground and drawn, what it is put out in, and what it is called. An axe is held as a sword is, so a new kind is a line in a table and a shape. Dying drops what you wear and carry where you fell.
 
 Movement is Hacks': slides, wall jumps, wall rides, climbs, mantles, and the held charge that launches you off
-whatever you stand on. A cloak drifts; at +5, inscribed with air, or cut by Vantry, it opens into wings that fly by elytra rules. A dash (F, or its button) is a short step any way you like, once on the ground and once in the air, for a little mana; what would have hit you during it does not, gives the mana back, and leaves a gap for your next blow. A tether, for the off hand, pulls you to what it bites and costs mana and breath.
+whatever you stand on: on legs alone it is a better jump, and what makes it more is magic in your boots and whatever you cast while holding it ([MAGIC.md, section 15](MAGIC.md), [`js/magic/launch.js`](js/magic/launch.js)). A cloak drifts; at +5, inscribed with air, or cut by Vantry, it opens into wings that fly by elytra rules. A dash (F, or its button) is a short step any way you like, once on the ground and once in the air, for a little mana; what would have hit you during it does not, gives the mana back, and leaves a gap for your next blow. A tether, for the off hand, pulls you to what it bites and costs mana and breath.
 
 A tap of the launch button (or C) parries. Whoever is stronger has their way, and what is shut in the steel counts: some of it makes an edge keener, some a blow heavier, and by that their weapon is cut or knocked away and an arrow or a spell goes back where it came from ([MAGIC.md, section 13](MAGIC.md)). One button strikes, and which blow it is depends on what your body is doing: six in a row standing, and others off a dash, a slide, a sprint, a wall, crouched, in the air and coming down.
 

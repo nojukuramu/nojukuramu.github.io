@@ -60,7 +60,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; text-align: ce
 #toasts { position: absolute; right: calc(20px + var(--sr)); top: calc(16px + var(--st)); width: min(300px, 34vw); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; } #toasts div { padding: 5px 12px 6px; background: linear-gradient(90deg, transparent, #17120ed8 22%); border-right: 2px solid var(--c, var(--gold)); text-align: right; font-weight: 500; animation: slide 0.3s both; transition: opacity 0.5s; } #toasts div.out { opacity: 0; } #toasts b { color: var(--c, var(--goldlit)); } #toasts .big { font: 600 24px/1.1 var(--title); } @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
 #mid { position: absolute; left: 0; right: 0; bottom: 31%; text-align: center; font-weight: 700; font-size: 17px; opacity: 0; transition: opacity 0.4s; } #mid.on { opacity: 1; }
 #marks { position: absolute; inset: 0; overflow: hidden; } .num { position: absolute; left: 0; top: 0; font: 700 20px/1 var(--ui); color: #fff3d0; will-change: transform, opacity; } .num.crit { font: 600 34px/1 var(--title); color: #ffd257; } .num.me { color: #ff8a72; } .num.heal { color: #a8ea90; }
-.foe { position: absolute; left: 0; top: 0; width: 108px; margin-left: -54px; }
+.foe { position: absolute; left: 0; top: 0; width: 70px; margin-left: -35px; }
 #boss { position: absolute; top: calc(84px + var(--st)); left: 50%; transform: translateX(-50%); width: min(560px, 62vw); text-align: center; } #boss b { font: 600 27px/1 var(--title); } #boss .bar { height: 11px; margin-top: 6px; clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 50%, calc(100% - 6px) 100%, 6px 100%, 0 50%); }
 #fps { position: absolute; left: calc(8px + var(--sl)); top: 2px; font: 700 11px var(--ui); }
 

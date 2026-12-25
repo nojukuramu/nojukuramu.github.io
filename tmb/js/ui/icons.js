@@ -1,4 +1,5 @@
 /* icons.js — every glyph on the interface, drawn in a 24 box with one pen. No emoji anywhere: these are it. */
+import { BASE, fam } from "../items.js";
 const P = {
   sword: "M5 19l3-3M6.5 13.5l4 4M9 15L19 5V3h-2L7 13", launch: "M4 20l8-8M12 4h8v8M20 4l-9 9M4 14v6h6", jump: "M12 15V4M7 9l5-5 5 5M5 20h14", slide: "M4 18h16M6 15l5-3 4 2 4-5M8 7a1.6 1.6 0 1 0 0.01 0", spark: "M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z", dash: "M3 8h7M2 12h9M3 16h7M13 5l7 7-7 7", run: "M14 5a1.6 1.6 0 1 0 0.01 0M12 9l-4 2-2 3M12 9l3 3 4-1M12 9l-2 6 4 2v4M10 15l-4 4", hook: "M12 3v10M8 7h8M5 13a7 7 0 0 0 14 0M5 13l-2 2M5 13l2 2", flask: "M10 3h4M11 3v6l-5 9a2 2 0 0 0 2 3h8a2 2 0 0 0 2-3l-5-9V3M8 15h8", swap: "M4 8h14l-4-4M20 16H6l4 4", ring: "M12 3a9 9 0 1 0 0.01 0M12 7l4.5 8h-9z", eye: "M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0.01 0",
   greatsword: "M4 20l3-3M5 13l6 6M8 16L20 4V2h-3L6 14", spear: "M4 20L15 9M15 9l1-5 5-1-1 5z", daggers: "M4 20l6-6M20 20l-6-6M10 14L5 4l7 7M14 14l5-10-7 7", bow: "M6 3c10 2 13 8 12 15M6 3l12 15M4 20L15 9M15 9h-4M15 9v4", staff: "M7 21L15 9M17 3a3.4 3.4 0 1 0 0.01 0", shield: "M12 3l8 3v5c0 5-3 8-8 10-5-2-8-5-8-10V6zM12 7v10M8 11h8", head: "M5 14a7 7 0 0 1 14 0v3h-5v-4h-4v4H5zM12 7V3", chest: "M8 4L4 7l2 4v9h12v-9l2-4-4-3-4 3z", hands: "M7 21v-6l-2-4 2-1 2 3V5h2v6V4h2v7V5h2v7l1-1 1 2-2 8z", feet: "M8 3v11l-3 3v3h13v-3l-5-2V3z", cloak: "M9 4h6l4 16c-4-2-10-2-14 0zM9 4c1 3 5 3 6 0", fists: "M6 10h11v6a4 4 0 0 1-4 4h-3a4 4 0 0 1-4-4zM9 10V6h2v4M13 10V6h2v4",
@@ -13,6 +14,6 @@ const P = {
 };
 export const icon = (n, cls) => `<svg class="ic ${cls || ""}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n] || P.star}"/></svg>`;
 export const ICONS = Object.keys(P);
-const SLOT = { head: "head", chest: "chest", hands: "hands", feet: "feet" };
+const SLOT = { head: "head", chest: "chest", hands: "hands", feet: "feet", ring: "ring", charm: "gem" };
 /** The picture for a kind of item (items.js BASE). */
-export const itemIcon = (k) => icon(P[k] ? k : SLOT[k.split("_")[1]] || "bag");
+P.charm = P.gem; export const itemIcon = (k) => icon(P[k] ? k : P[fam(k)] ? fam(k) : SLOT[BASE[k] && BASE[k].slot] || "bag");

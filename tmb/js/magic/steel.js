@@ -7,15 +7,16 @@
 import { substance, blend } from "./substance.js"; import { against } from "./react.js";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** [sharp, blunt] as the smith, or nature, left it. */
-export const MAKE = { sword: [0.7, 0.35], greatsword: [0.6, 0.85], spear: [0.8, 0.3], daggers: [0.85, 0.12], staff: [0.05, 0.55], bow: [0.1, 0.3], shield: [0, 0.95], fists: [0, 0.35], claw: [0.6, 0.35], bite: [0.65, 0.4], slam: [0, 1], arrow: [0.9, 0.12] };
+export const MAKE = { sword: [0.7, 0.35], greatsword: [0.6, 0.85], spear: [0.8, 0.3], daggers: [0.85, 0.12], staff: [0.05, 0.55], bow: [0.1, 0.3], shield: [0, 0.95], axe: [0.6, 0.6], rapier: [0.95, 0.12], hammer: [0, 1.2], glaive: [0.75, 0.45], sickles: [0.8, 0.15], sceptre: [0.05, 0.75], shortbow: [0.1, 0.2], greatbow: [0.1, 0.4], buckler: [0, 0.7], tower: [0, 1.1], fists: [0, 0.35], claw: [0.6, 0.35], bite: [0.65, 0.4], slam: [0, 1], arrow: [0.9, 0.12] };
 /** How much a substance lends to an edge, and how much to a weight: -0.5..1 and 0..1. */
 export function lends(s) {
   const keen = s.crystal * 1.3 + (s.frozen ? 0.8 * Math.min(1, s.rigid) : 0) + s.push * 0.8 + s.charge * 0.9 + s.mend * 0.5 + (s.molten ? 0 : s.heat * 0.6) + s.nul * 1.2 - s.mud * 0.8 - s.dust * 0.3;
   const heft = s.rigid * (s.frozen || s.crystal > 0.3 ? 0.35 : 1) + s.gravity * 0.9 + s.repel * 0.9 + s.wet * 0.5 + (s.molten ? 0.5 : 0) + s.pull * 0.45 + s.mud * 0.4; return [clamp(keen, -0.5, 1), clamp(heft, 0, 1)];
 }
 /** A weapon of this kind with v = { mix, q } in it, or nothing. */
-export function edge(kind, v) {
-  const [s0, b0] = MAKE[kind] || MAKE.fists; if (!v || !(v.q > 0.2)) return { sharp: s0, blunt: b0, dSharp: 0, dBlunt: 0, q: 0, s: null, way: "" };
+export function edge(kind, v, cut) {
+  let [s0, b0] = MAKE[kind] || MAKE.fists; if (cut) { s0 = s0 > 0.02 ? clamp(s0 + cut.sharp, 0, 1.1) : s0; b0 = Math.max(0, b0 + cut.blunt); } // cut: how it was ground (items.js cutOf)
+  if (!v || !(v.q > 0.2)) return { sharp: s0, blunt: b0, dSharp: 0, dBlunt: 0, q: 0, s: null, way: "" };
   const s = substance(v.mix), [a, b] = lends(s), k = 1 - Math.exp(-v.q / 16), sharp = Math.max(0, s0 * (1 + a * k * 0.9) + (s0 > 0.02 ? a * k * 0.12 : 0)), blunt = b0 * (1 + b * k * 1.1) + b * k * 0.25, x = sharp - s0, y = blunt - b0;
   return { sharp, blunt, dSharp: x, dBlunt: y, q: v.q, s, way: Math.max(x, y) < 0.08 ? "" : x > y ? "keen" : "heavy" };
 }
