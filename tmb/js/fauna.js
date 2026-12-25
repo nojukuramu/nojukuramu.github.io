@@ -14,7 +14,7 @@
  *
  * Wilds plug-in (wilds.js). Speaks through emit("life", kind, x, y, z, what), as life.js does. Kept in hero.known:
  * "a:rabbit" seen, "b:rabbit" how many hunted, "a:rabbit*" and "b:rabbit*" for the rare one. */
-import * as THREE from "three"; import { S, emit, on } from "./state.js"; import { scene, Q } from "./gfx.js"; import { height, chunkAt } from "./world/terrain.js"; import { ground, nearPlaces, places, roadLines, roadDist, lands, riverDist, danger } from "./world/geo.js"; import { railDist } from "./world/railroute.js";
+import * as THREE from "three"; import { S, emit, on, turn as myTurn } from "./state.js"; import { scene, Q } from "./gfx.js"; import { height, chunkAt } from "./world/terrain.js"; import { ground, nearPlaces, places, roadLines, roadDist, lands, riverDist, danger } from "./world/geo.js"; import { railDist } from "./world/railroute.js";
 import * as swarm from "./swarm.js"; import * as gaits from "./gaits.js"; import { KINDS, who, leaves } from "./quarry.js"; import { living, gone, wound } from "./combat.js"; import { suffer } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import { mote, puff } from "./magic/magicfx.js"; import { Geo } from "./mesh.js"; import { paint } from "./paint.js"; import { L } from "./surfaces.js"; import { MATS } from "./items.js"; import * as H from "./hero.js"; import { clamp, damp, turnTo, wrapA, TAU } from "./util.js";
 
 const R = Math.random, pickOf = (l) => l[Math.floor(R() * l.length)], far2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), say = (k, b, what) => emit("life", k, b.x, b.y, b.z, what), LIGHT = substance({ l: 1, a: 0.3 });
@@ -213,7 +213,7 @@ function people(dt) {
 }
 let turn = 0; const PER = { idle: 4.6, graze: 3.8, alert: 3, sleep: 5, float: 4, dabble: 2.6, paw: 1.5, tuck: 3 };
 export function update(dt, me) {
-  if (!live) return; const t0 = performance.now(); env.rain = S.weather.rain; if (queue.length && turn % 24 === 0) queue.shift()(); turn++; if (!queue.length) { people(dt); perhaps(dt); } const now = hour(), out = reachOut(); if (bang) { bang.t -= dt; if (bang.t <= 0) bang = null; }
+  if (!live) return; const t0 = performance.now(); env.rain = S.weather.rain; if (queue.length && (S.hurry || turn % 24 === 0)) myTurn("beast", () => queue.shift()()); turn++; if (!queue.length) { people(dt); perhaps(dt); } const now = hour(), out = reachOut(); if (bang) { bang.t -= dt; if (bang.t <= 0) bang = null; }
   for (let gi = herds.length - 1; gi >= 0; gi--) {
     const g = herds[gi]; if (!g.b.length) { disband(g); continue; } g.now = now; g.tick -= dt; if (g.tick < 0) { sense(g, 0.16 - g.tick); g.tick = 0.16; if (g.d > (g.rare ? 170 : g.sky ? 150 : out)) { disband(g); continue; } if (g.d < 24 && H.hero) { const id = "a:" + g.K.k + (g.rare ? "*" : ""); if (!H.hero.known[id]) { H.hero.known[id] = 1; if (g.rare) emit("wonderSight", id); } } } if (g.st === "calm") idle(g, dt); if (g.p) lead(g, dt);
     const slow = g.d > 60 && !g.sky; if (slow && (turn + gi) % 3) continue; const D = slow ? dt * 3 : dt;
@@ -231,6 +231,9 @@ export function update(dt, me) {
   }
   gatherUp(dt); signs(dt); spent += (performance.now() - t0 - spent) * 0.05;
 }
+export const busy = () => queue.length;
+/** Every sort of animal, once: for wardrobe.js, which has them drawn before one is met. */
+let told = false; export function shapes() { if (told || !live) return []; told = true; const o = new Set(); for (const k in KINDS) { const K = KINDS[k]; for (const m of [K.m, K.male && K.male.m, K.young && K.young.m, K.rare && K.rare.m]) if (m && swarm.has(m)) o.add(m); } return [...o]; }
 export async function init() {
   sacks(); try { live = await swarm.more("fauna"); } catch (e) { console.warn("[tmb] without animals", e && e.message || e); return; } if (!live) return; const seen = new Set(); for (const k in KINDS) { const K = KINDS[k]; for (const m of [K.m, K.male && K.male.m, K.young && K.young.m, K.rare && K.rare.m]) if (m && !seen.has(m)) { seen.add(m); queue.push(() => model(K, m)); } }
 }
