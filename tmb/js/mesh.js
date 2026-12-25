@@ -13,6 +13,9 @@ export function rgb(c) { if (Array.isArray(c)) return c; let v = colours.get(c);
 export const shade = (c, k) => { const v = rgb(c); return [v[0] * k, v[1] * k, v[2] * k]; };
 export const mixc = (a, b, t) => { a = rgb(a); b = rgb(b); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
 
+/** A few numbers down a profile, and the curve through them: rows of [anything, …], n steps between each. */
+export function flowing(P, n) { const o = [], q = (i) => P[Math.max(0, Math.min(P.length - 1, i))]; for (let i = 0; i < P.length - 1; i++) for (let k = 0; k < n; k++) { const t = k / n, [a, b, c, d] = [q(i - 1), q(i), q(i + 1), q(i + 2)]; o.push(b.map((_, e) => 0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t * t * t))); } o.push(P[P.length - 1]); return o; }
+
 export class Geo {
   constructor(skinned) { this.p = []; this.n = []; this.c = []; this.a = []; this.i = []; this.skinned = !!skinned; this.si = []; this.sw = []; this.m = null; this.glow = 0; this.shine = 0; this.lay = 0; this.uv = null; this.bone = [0, 0, 0]; }
   /** Everything after this is placed by the matrix (null: as written). */

@@ -85,11 +85,20 @@ of them parts of longer ones.
 One of you shares a six-letter code, the other types it. No rooms, no list. A public signalling service introduces the two
 browsers and steps aside; after that only your name, look, position and magic pass between you.
 
+## How things are made
+
+Models are code or sculpture; there is nothing drawn in a modelling program. Weapons ([`js/arms.js`](js/arms.js)), armour
+([`js/people.js`](js/people.js)), buildings and props are written; beasts are cut out of a solid by `tools/bake-beasts.py` and
+`tools/bake-fauna.py`. All of them are dressed from one array of surfaces ([`js/surfaces.js`](js/surfaces.js)): scans of the land, and nine that
+were drawn for the game by `tools/bake-crafted.py`. What is written on a sword, a cloak, a waystone or a golem is always the grimoire's own
+signs ([`js/marks.js`](js/marks.js)), so whoever has learned to draw a circle can read them.
+
 ## Checks
 
 ```
 node tools/validate.js           # magic, movement, balance, the continent; --shell rewrites sw.js's file list
 node tools/e2e.js                # the game in Chromium
+node tools/gallery.mjs <folder>   # every model photographed on contact sheets: arms, armour, beasts, fauna, forms, boxes…; --one "wolf,bear" for one from four sides
 node tools/cuts.mjs              # every movement of a person cut short by every other: does a limb jump?
 node tools/flinch.mjs            # the same for beasts and monsters, and tools/manners.mjs for townspeople
 node tools/steel.mjs             # parries and strings of blows, against things that hit back

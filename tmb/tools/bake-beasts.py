@@ -166,8 +166,8 @@ class Clay:
         for p in s.cuts: d, _ = s._d(p, v); k = np.clip(1 - np.maximum(d, 0) / 0.014, 0, 1)[:, None]; C = C * (1 - k) + p["c"] * k; mi = np.where(k[:, 0] > 0.6, 0, mi)
         if tone: C = tone(v, N, C, ao)
         # the painter's half: blood and cold in the skin, light from above, hollows gone violet and not grey, and every ridge a little rubbed
-        fq = 0.05 / s.vox; hue = (fbm(v * 1.3 * fq + 3) - 0.47)[:, None] * V(0.5, 0.06, -0.42); hi = (v[:, 1] - v[:, 1].min()) / (np.ptp(v[:, 1]) + 1e-6); C = C * (1 + hue) * (0.86 + 0.26 * fbm(v * 1.8 * fq)[:, None]) * (0.9 + 0.17 * hi[:, None]); a_ = ao[:, None] ** 1.15
-        C = C * (V(0.3, 0.2, 0.33) * (1 - a_) + a_); wn = worn[:, None] * (1 - np.clip(g, 0, 1)[:, None]); C = C * (1 + 0.55 * wn) + 0.035 * wn; B = np.zeros((len(v), len(s.J)), F32); w = np.exp(-dm / s.soft)
+        fq = 0.05 / s.vox; hue = (fbm(v * 1.3 * fq + 3) - 0.47)[:, None] * V(0.5, 0.06, -0.42); hi = (v[:, 1] - v[:, 1].min()) / (np.ptp(v[:, 1]) + 1e-6); C = C * (1 + hue) * (0.86 + 0.26 * fbm(v * 1.8 * fq)[:, None]) * (0.9 + 0.17 * hi[:, None]); a_ = ao[:, None]
+        C = C * (V(0.46, 0.36, 0.48) * (1 - a_) + a_) * 1.05; wn = worn[:, None] * (1 - np.clip(g, 0, 1)[:, None]); C = C * (1 + 0.55 * wn) + 0.035 * wn; B = np.zeros((len(v), len(s.J)), F32); w = np.exp(-dm / s.soft)
         for i, p in enumerate(s.prims):
             t = ts[i]; t = np.zeros(len(v), F32) if t is None else np.clip((t - 0.25) / 0.5, 0, 1); B[:, p["bone"]] += w[:, i] * (1 - t); B[:, p["bone2"]] += w[:, i] * t
         if len(s.J) >= 22 and s.P[:17] == HP[:17]:                                                                                          # an arm lying against a belly is not part of it

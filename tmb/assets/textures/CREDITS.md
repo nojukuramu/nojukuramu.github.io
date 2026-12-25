@@ -8,6 +8,9 @@ plastered_wall_04, weathered_planks, medieval_blocks_05, white_sandstone_bricks,
 bark_brown_02, pine_bark, rough_linen, thatch_roof_angled, brown_mud_leaves_01, bark_platanus, fabric_leather_01 (cropped and mirrored), two drawn for this game (beaten metal, fur),
 grey_stone_path.
 
+**`crafted.webp`, `crafted_n.webp`** — drawn for this game by `tools/bake-crafted.py`, from nothing: steel, gilding (engraved with
+the grimoire's own signs), mail, scales, hide, plumage, brocade, bone, cut stone.
+
 **`leaves.webp`** — clusters composed from ambientCG leaf sets (https://ambientcg.com/view?id=NAME): LeafSet016, LeafSet022,
 LeafSet024, LeafSet009, LeafSet013, LeafSet021, LeafSet017, LeafSet002. The pine bough is drawn.
 
