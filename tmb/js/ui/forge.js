@@ -2,7 +2,7 @@
  *
  * Magic Circles' and Magic Sandbox's spellbooks snap a finger to twelve dots. Here the hand is free: a line goes down as
  * ink, a round one becomes a ring, the rest are matched against every sigil and sign (recognize.js) once the pen has been
- * still a moment. What was drawn stays, helped a third of the way towards what it was meant for (magic/hand.js), and how true
+ * still a moment. What was drawn stays, tidied (magic/hand.js), and how true
  * it is counts. Whatever cannot be read says so and fades. There are a compass and a ruler to draw against, here and on the
  * air, and nothing that draws for you: there was a stamp once, and it took the drawing out of drawing.
  *
@@ -46,7 +46,7 @@ const far = (g, s) => { const b = bounds(g), o = Math.max(b.x0 - s[0], s[0] - b.
 
 function put(m, strokes) { settle.set(m, { t: now(), strokes }); page.marks.push(m); }
 function flush(soft) {
-  if (!pend.length || !page) return; const g = pend, r = read(page, g); if (soft && g.some((s) => s.tool) && (r.why || (r.bar || r.mark).q < 0.6)) { pendT = Infinity; say("Not a sign yet. Go on."); return; } /* laid out with a ruler, a sign takes a while: it is left lying there until it is something */ pend = [];
+  if (!pend.length || !page) return; const g = pend, r = read(page, g); if (soft && g.some((s) => s.tool) && (r.why || (r.bar || r.mark).q < 0.55)) { pendT = Infinity; say("Not a sign yet. Go on."); return; } /* laid out with a ruler, a sign takes a while: it is left lying there until it is something */ pend = [];
   if (r.why) { ghosts.push({ t: now(), strokes: g }); say(r.why); return; }
   mark(); if (r.bar) { barred(r.bar, g); settle.set(r.bar, { t: now(), strokes: g }); say(SIGILS[r.bar.id].name + ". " + trueness(r.bar.q)); } else { put(r.mark, g); say(T(r.mark).name + ". " + trueness(r.mark.q)); } changed();
 }
@@ -233,7 +233,7 @@ const over = (m) => m.k === "sign" && A.page.marks.find((o) => o.k === "sign" &&
 function airRead(g) { airKeep(); const r = lone(g) ? (read(A.page, g).bar ? read(A.page, g) : { why: "One line is not a sign yet." }) : read(A.page, g), o = r.mark && over(r.mark); if (r.why) A.undo.pop(); if (o) A.page.marks = A.page.marks.filter((m) => m !== o); if (r.why) { A.dead.push({ t: now(), s: g }); A.p.textContent = r.why; return; } if (r.bar) barred(r.bar, g); else { A.page.marks.push(r.mark); A.settle.set(r.mark, now()); } A.last = "mark"; A.p.textContent = T(r.bar || r.mark).name + ". " + trueness((r.bar || r.mark).q); }
 function airFrame() {
   if (!A) return; A.raf = requestAnimationFrame(airFrame); if (!H.me || H.me.dead) return closeAir(); const t = now(), x = A.x, d = Math.min(devicePixelRatio || 1, 2), W = Math.round(A.c.clientWidth * d), Q = Math.round(A.c.clientHeight * d); if (A.c.width !== W || A.c.height !== Q) { A.c.width = W; A.c.height = Q; } const k = Math.min(W, Q) * 0.45 * A.V.z, P = (p) => [W / 2 + (p[0] - A.V.x) * k, Q / 2 + (p[1] - A.V.y) * k]; const still = A.ink || A.laying || A.tool ? 0 : t - A.t;
-  if (A.pend.length && still > (A.pend.some((s) => s.tool) ? 3200 : lone(A.pend) ? 1500 : 650)) { const r = A.pend.some((s) => s.tool) && read(A.page, A.pend); if (r && (r.why || (r.bar || r.mark).q < 0.6)) { A.t = t; A.p.textContent = "Not a sign yet. Go on."; } else airFlush(); } // a line by itself is waited for: it is the shaft of something
+  if (A.pend.length && still > (A.pend.some((s) => s.tool) ? 3200 : lone(A.pend) ? 1500 : 650)) { const r = A.pend.some((s) => s.tool) && read(A.page, A.pend); if (r && (r.why || (r.bar || r.mark).q < 0.55)) { A.t = t; A.p.textContent = "Not a sign yet. Go on."; } else airFlush(); } // a line by itself is waited for: it is the shaft of something
   // a ring drawn last is a full stop; one drawn first waits longer, for the rest of the sentence
   const sig = A.page.marks.some((m) => m.k === "sig"), rg = rings(A.page).length, wait = (A.last === "ring" ? 500 : 1500) + (A.G ? 900 : 0); let u = 0; if (rg && sig && !A.pend.length && !A.ink) { u = clamp(still / wait, 0, 1); if (u >= 1) return airCast(); }
   const lack = !sig && rg > 0 && !A.pend.length && !A.ink && still > 700; if (lack !== A.lack) { A.lack = lack; A.w.classList.toggle("lack", lack); if (lack) A.p.textContent = "It has no element yet. Draw one."; }
