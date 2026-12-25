@@ -33,6 +33,8 @@ document says.
 
 Two hands and a belt. The six slots along the bottom hold things, not spells; the one that is chosen is in your main hand, and anything can be in the off hand. Each hand has its own trigger, which does what the thing in it does: a sword strikes, a script is cast, a shield parries, a hook is thrown. Drag things about in the bag, or point at one and press a number. Pick anything to read what it is, what it does and where it came from ([`js/tales.js`](js/tales.js)); work in the journal and on the board opens the same way ([`js/briefs.js`](js/briefs.js)).
 
+You look like a man or a woman, and any hair, height and build goes with either. How you carry yourself goes with it ([`js/manner.js`](js/manner.js)): a woman, a man and a child each walk, run, jump, crouch, cast and stand about in their own way, and so does everybody you pass. Left alone, you stretch, put a hand on a hip or hop on one leg; by a fire you warm your hands, by water you wash your face. Dogs, cats and cows can be stroked. A cloak is cloth ([`js/cape.js`](js/cape.js)).
+
 No classes. Six tempers on a wheel ([`js/items.js`](js/items.js)): neighbours work together, opposites do not, and gear leans
 you further the more you upgrade it. Fourteen kinds of weapon, each with its own reach, pace and string of blows, a ring and a charm beside the armour, and most things do one small thing of their own besides ([`js/items.js`](js/items.js), `mods`). Every weapon was made by somebody ([`js/makers.js`](js/makers.js)): some signed, some left only a mark, and the six are Orsolay's. At an anvil you choose what yours is made of, how it is ground and drawn, what it is put out in, and what it is called. An axe is held as a sword is, so a new kind is a line in a table and a shape. Dying drops what you wear and carry where you fell.
 
@@ -107,6 +109,7 @@ Far things lose their own colour to the air before they are hidden by it, and a 
 - **Grass** grows in tufts, with a finer layer under it close by, a sheen the wind drives, and the sun through its tips; each land has a flower of its own ([`js/world/flora.js`](js/world/flora.js)).
 - **Weather**, fourteen kinds at any hour, some likelier in one land than another: `KINDS` and `ODDS` in [`js/world/sky.js`](js/world/sky.js). Snow settles. Lamps and windows go by how dark it is and not by the clock.
 - **Light in the air**: beams from the sun or the moon wherever something stands in their way, seen in fog, haze, woods and low sun, and a glow round lamps and spells ([`js/gfx.js`](js/gfx.js)).
+- **Sound** is recordings ([`js/audio.js`](js/audio.js), laid together by `tools/bake-foley.py`): eight kinds of ground under a foot, what you wear moving on you, steel by its weight. A spell has three moments, the gathering, the letting go and the landing, each said by what it is made of, and a mixture is two of them at once.
 - **Music**: one player in each land who is heard nowhere else ([`js/voices.js`](js/voices.js)), and other hands for the tune by night.
 
 What was looked at: notes on miHoYo's talk about Genshin Impact's console pipeline ("fresh, bright, clean and anime-like"), Kuro Games on Wuthering Waves (grading strong enough to read as a filter,

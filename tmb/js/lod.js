@@ -27,6 +27,9 @@ const kin = new Set();
 /** A figure (root, parts) to be kept an eye on. */
 export function watch(F) { kin.add(F); for (const m of F.parts) dress(F, m); return F; }
 export const forget = (F) => kin.delete(F);
+/** Whoever is having their picture taken is near, wherever they happen to be standing: all their triangles and their ink, for one picture. Gives back what puts it as it was.
+    (The plinth stands at the middle of the world and the camera miles off, so you used to be shown the you of across the town: creases for hair and holes for elbows.) */
+export function closeUp(F) { const was = [F.coarse, F.rough, F.close], ink = F.parts.map((m) => m.visible); F.coarse = F.rough = false; F.close = true; for (const m of F.parts) { if (!m.userData.lod) dress(F, m); if (m.userData.ink) m.visible = !!Q.ink; } return () => { [F.coarse, F.rough, F.close] = was; F.parts.forEach((m, i) => { m.visible = ink[i]; }); }; }
 function dress(F, m) {
   if (m.userData.lod) return; m.userData.lod = 1; const G = m.geometry; if (!G || !done.has(G)) return;
   // the shape is shared by people at every distance, so which list is asked for is settled as each is drawn

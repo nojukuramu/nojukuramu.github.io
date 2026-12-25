@@ -23,6 +23,25 @@ encoded it. A row may name files that only Hacks carries.
 | `buy.mp3` | `switch_002` | Interface Sounds |
 | `deny.mp3` | `error_004` | Interface Sounds |
 
+## Feet, cloth, steel, throats and spells
+
+Laid together by [`tools/bake-foley.py`](../../tools/bake-foley.py), which says exactly which file went into which sound and
+how much of it. All CC0 1.0, all from OpenGameArt.
+
+| Pack | By | Used for |
+|------|----|----------|
+| [Fantozzi's Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | Fantozzi (submitted by qubodup) | `grass1`–`6`, `stone1`–`6` |
+| [Water Splash and Sand Footsteps](https://opengameart.org/content/water-splash-and-sand-footsteps) | see the page | `sand1`–`4` |
+| [Footsteps, leather, cloth, armor](https://opengameart.org/content/footsteps-leather-cloth-armor) | see the page | `plate1`–`4` |
+| [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx), [100 CC0 SFX #2](https://opengameart.org/content/100-cc0-sfx-2), [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx), [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx), [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | `dirt`, `puddle`, `board`, `goo`, `boil`, `fizzle`, and layers of `fire_`, `water_`, `ice_`, `earth_`, `air_`, `growth_` |
+| [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | Kenney | `cloth1`–`4`, heels under every step |
+| [RPG Sound Pack](https://opengameart.org/content/rpg-sound-pack), [Swishes Sound Pack](https://opengameart.org/content/swishes-sound-pack) | artisticdude | `sw…`, `unsheath`, `sheath1`, `mail`, `cloak`, `coin`, `gulp` |
+| [20 Sword Sound Effects](https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes) | StarNinjas | `swring1`–`3` |
+| [Female RPG Voice Starter Pack](https://opengameart.org/content/female-rpg-voice-starter-pack) | Cici Fyre | `f_effort`, `f_hup`, `f_ow` |
+| [15 vocal male strain/hurt/pain/jump sounds](https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds) | see the page | `m_effort`, `m_hup`, `m_ow` |
+| [Cat Purr & Meow](https://opengameart.org/content/cat-purr-meow), [Dog Sounds](https://opengameart.org/content/dog-sounds) | see the pages | `purr`, `mew`, `woof`, `whine1` |
+| [Freeze Spell](https://opengameart.org/content/freeze-spell-0), [Earth Element Magic Spell](https://opengameart.org/content/earth-element-magic-spell), [Magic Spell SFX](https://opengameart.org/content/magic-spell-sfx), [Spell Sounds](https://opengameart.org/content/spell-sounds), [Electricity Game Sound Pack](https://opengameart.org/content/electricity-game-sound-pack), [Cure Magic](https://opengameart.org/content/cure-magic), [Synthesized Fire](https://opengameart.org/content/synthesized-fire-sound-effect), [Air Whoosh](https://opengameart.org/content/air-whoosh), [Wind Whoosh Loop](https://opengameart.org/content/wind-whoosh-loop), [Energy Drain](https://opengameart.org/content/energy-drain), [Magic Words](https://opengameart.org/content/magic-words-healing-sound-effect) | see the pages | the `_gather`, `_cast` and `_hit` of every element |
+
 ## Places and creatures
 
 Field recordings from the radio aporee sound map, held by the Internet Archive and marked by their makers as public
