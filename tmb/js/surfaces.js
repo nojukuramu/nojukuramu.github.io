@@ -13,7 +13,7 @@ const SCALE = [0.34, 0.4, 0.2, 0.13, 0.4, 0.36, 0.25, 0.42, 0.35, 0.55, 0.42, 0.
 /** A surface's number for Geo.on(): 0 is bare paint. */
 export const L = Object.fromEntries(LAYERS.map((n, i) => [n, i + 1])); L.none = 0; L.leaf = -1;
 const val = (v) => ({ value: v }), blank = () => { const t = new THREE.DataArrayTexture(new Uint8Array(4 * LAYERS.length).fill(128), 1, 1, LAYERS.length); t.needsUpdate = true; return t; };
-export const TEXU = { surf: val(null), surfN: val(null), leafTex: val(null), surfK: val(new Float32Array(SCALE)), relief: val(1) };
+export const TEXU = { surf: val(null), surfN: val(null), leafTex: val(null), surfK: val(new Float32Array(SCALE)), relief: val(1), fine: val(1) }; // fine: how much finer than the pixel to look, for a picture that is going to be enlarged, or laid over others (gfx.js)
 async function sheet(url, size) {
   const img = await createImageBitmap(await (await fetch(url)).blob()), n = LAYERS.length, c = document.createElement("canvas"); c.width = size; c.height = size; const x = c.getContext("2d", { willReadFrequently: true }), out = new Uint8Array(size * size * 4 * n), s = img.width;
   for (let i = 0; i < n; i++) { x.drawImage(img, 0, i * s, s, s, 0, 0, size, size); out.set(x.getImageData(0, 0, size, size).data, size * size * 4 * i); }
@@ -28,13 +28,13 @@ export async function load(size, relief) {
   await Promise.allSettled(jobs);
 }
 export const SURF_GLSL = `
-precision highp sampler2DArray; uniform highp sampler2DArray surf, surfN; uniform highp sampler2D leafTex; uniform float surfK[${LAYERS.length}], relief; vec3 bump = vec3(0.0);
+precision highp sampler2DArray; uniform highp sampler2DArray surf, surfN; uniform highp sampler2D leafTex; uniform float surfK[${LAYERS.length}], relief, fine; vec3 bump = vec3(0.0);
 vec3 ratio(vec3 t) { t *= 2.0; return t * t * (0.62 + 0.38 * t); }
 /* one layer; adds its relief to bump, in world space */
 vec3 lay(float l, vec3 p, vec3 dx, vec3 dy, vec3 n, float k) {
   float s = surfK[int(l)]; p *= s; dx *= s; dy *= s;
   float nh = length(n.xz); bool built = (l > 7.5 && l < 13.5) || (l > 16.5 && l < 17.5);
-  bool near = relief > 0.5 && max(dot(dx, dx), dot(dy, dy)) < 0.0012; // from far off the bumps have blurred to flat, and are not worth asking for
+  bool near = relief > 0.5 && max(dot(dx, dx), dot(dy, dy)) < 0.0012; dx *= fine; dy *= fine; // from far off the bumps have blurred to flat, and are not worth asking for
   if (built && nh > 0.3) {
     // square to the wall, down the roof. The turn is taken to the nearest sixteenth and the slope to the nearest eighth:
     // a flat wall never sees the difference, and a round tower gets facets instead of a smear
@@ -52,4 +52,4 @@ vec3 lay(float l, vec3 p, vec3 dx, vec3 dy, vec3 n, float k) {
   return ratio(c / max(t, 0.01));
 }
 /* the same from overhead with no relief: one look-up, for ground far off */
-vec3 layFar(float l, vec3 p, vec3 dx, vec3 dy) { float s = surfK[int(l)]; return ratio(textureGrad(surf, vec3(p.xz * s, l), dx.xz * s, dy.xz * s).rgb); }`;
+vec3 layFar(float l, vec3 p, vec3 dx, vec3 dy) { float s = surfK[int(l)]; return ratio(textureGrad(surf, vec3(p.xz * s, l), dx.xz * s * fine, dy.xz * s * fine).rgb); }`;
