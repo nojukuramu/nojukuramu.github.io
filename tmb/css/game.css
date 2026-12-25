@@ -28,6 +28,10 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; text-align: ce
 #loadBar { width: 210px; height: 2px; background: #5a4a36; } #loadBar i { display: block; height: 100%; width: 0; background: var(--goldlit); transition: width 0.3s; }
 #trouble { position: absolute; inset: 0; z-index: 96; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; background: var(--night); font-size: 18px; } #trouble b { font: 600 26px/1.2 var(--title); color: var(--goldlit); } #trouble button { min-height: 44px; padding: 0 22px; border-radius: 6px; background: var(--goldlit); color: #2a1a0c; font-weight: 700; }
 #fade { position: absolute; inset: 0; background: #0b0908; opacity: 0; pointer-events: none; z-index: 20; }
+/* a journey that takes more than a moment says that it is still going on; it turns by transform, so it turns while the machine is busy */
+#fade.long::after { content: ""; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border-radius: 50%; border: 2px solid #e8d8a833; border-top-color: #e8d8a8; animation: goRound 1.1s linear infinite, comeUp .4s .7s both; }
+@keyframes goRound { to { transform: rotate(1turn); } }
+@keyframes comeUp { from { opacity: 0; } }
 #caption { position: absolute; z-index: 22; left: 0; right: 0; bottom: 0; padding: 60px max(24px, var(--sl)) calc(34px + var(--sb)); text-align: center; background: linear-gradient(transparent, #0b0908cc 60%); }
 #caption p { max-width: 38em; margin: auto; font: 500 clamp(18px, 2.7vw, 28px)/1.4 var(--lore); text-shadow: 0 1px 6px #000; animation: rise 0.9s both; } #caption b { color: var(--goldlit); font-weight: 500; }
 #caption button { position: absolute; right: calc(18px + var(--sr)); bottom: calc(12px + var(--sb)); padding: 8px 12px; color: #d8c8a4; }

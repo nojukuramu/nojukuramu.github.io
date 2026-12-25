@@ -110,6 +110,18 @@ Far things lose their own colour to the air before they are hidden by it, and a 
 What was looked at: notes on miHoYo's talk about Genshin Impact's console pipeline ("fresh, bright, clean and anime-like"), Kuro Games on Wuthering Waves (grading strong enough to read as a filter,
 and care for gradients), Ghost of Tsushima's clumped grass and few plants to a place, how Genshin gives a region its own instruments and Breath of the Wild its silences, and 80.lv on painting stone.
 
+## How it stays smooth
+
+Nothing heavy may happen while somebody is watching. These are the rules.
+
+- **The curtain waits.** Before a scene is shown its first second is played in the dark (`rehearse` in [`js/main.js`](js/main.js)): houses up, people at their posts, every shader made, and a look each way so that the card has been sent it all. [`js/wardrobe.js`](js/wardrobe.js) holds up one of each thing that is not there yet, a wolf or a fireball, so that the first real one costs nothing. A shader once made is kept (`hold` in [`js/gfx.js`](js/gfx.js)).
+- **One heavy thing to a frame.** Whoever builds something that can wait asks `turn()` in [`js/state.js`](js/state.js).
+- **What will be wanted is fetched and made early.** `index.html` asks for every script and shape at the start (`--shell` writes that list too). While the title is up, the shaders for people, beasts and spells are begun one at a time, and the landforms are shaped. Behind the curtain a country's own monsters and the animals are sent to the card.
+- **What nobody sees costs nothing.** No bones for the hidden, no pictures behind a black curtain, thirty a second behind a page, and what never moves is not asked whether it has.
+- **Long sums stop half way.** Towns, the shore and what is hidden in the grass are generators that do a few milliseconds a frame; sums with nothing to draw go to the worker.
+
+What was looked at: MDN's WebGL best practices (compile in parallel, and never ask a card how it is getting on while it works) and three.js's `compile`, which has to be told the target that will really be drawn to.
+
 ## Checks
 
 ```
@@ -119,6 +131,7 @@ node tools/gallery.mjs <folder>   # every model photographed on contact sheets: 
 node tools/cuts.mjs              # every movement of a person cut short by every other: does a limb jump?
 node tools/flinch.mjs            # the same for beasts and monsters, and tools/manners.mjs for townspeople
 node tools/steel.mjs             # parries and strings of blows, against things that hit back
+node tools/smooth.mjs            # does it stand still? shaders made in view (none), and the worst frame after a curtain, in the open and in a fight
 node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
 node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
 node tools/bake-plans.mjs         # after moving anything in a town: where every shop is and the shape of the streets, for the map

@@ -8,7 +8,7 @@
  * on takes the train's speed off you and stepping off gives it back.
  *
  * Plugged in by wilds.js. Where things are: railroute.js. When: railtimes.js. What they are made of: railworks, railcars, railstops. */
-import * as THREE from "three"; import { S, on, emit } from "../state.js"; import { save } from "../save.js"; import * as gfx from "../gfx.js"; import { paint, U } from "../paint.js"; import * as cam from "../camera.js"; import * as H from "../hero.js"; import * as terrain from "./terrain.js"; import * as towns from "./towns.js"; import * as geo from "./geo.js"; import { REALMS } from "./places.js"; import { newTrace } from "./brush.js";
+import * as THREE from "three"; import { S, on, emit, turn as myTurn } from "../state.js"; import { save } from "../save.js"; import * as gfx from "../gfx.js"; import { paint, U } from "../paint.js"; import * as cam from "../camera.js"; import * as H from "../hero.js"; import * as terrain from "./terrain.js"; import * as towns from "./towns.js"; import * as geo from "./geo.js"; import { REALMS } from "./places.js"; import { newTrace } from "./brush.js";
 import { loop, spur, lines, works, stations, along, nearest, BREAK, TRACKS } from "./railroute.js"; import * as times from "./railtimes.js"; import { stretch, stretches, lid, lapOf, SEG, spot, block, stick } from "./railworks.js"; import { parts, MARCH, AXLES, SEATS, LEN, FLOOR, ROOF } from "./railcars.js"; import { station, hands, DECK, frame as frameOf } from "./railstops.js"; import * as cine from "./railcine.js";
 import { makeFigure, lookFor } from "../people.js"; import { pose } from "../pose.js"; import { mote } from "../magic/magicfx.js"; import { spawnGroup } from "../foes.js"; import { roll } from "../items.js"; import { Geo, mixc, shade } from "../mesh.js"; import { L as LAY } from "../surfaces.js"; import { clamp, damp, lerp, smooth, wrapA, mulberry, h as el, esc } from "../util.js";
 
@@ -231,9 +231,10 @@ export function update(dt, me) {
   run(dt); for (const t of fleet) { t.d = Math.hypot(t.x - S.cam.x, t.z - S.cam.z); if (Math.hypot(t.x - me.x, t.z - me.z) < 420 || t === was) place(t); } if (ride) carry(me); harden(me); aboard(me, dt); tops(me); gates(dt); haunt(me); if (ride) announce(dt); for (const t of fleet) if (t.d < 440) noises(t, dt);
   if (seat && ride && film.free > 0 && film.free < 13.4) { /* sitting, looking about */ }
 }
+export const busy = () => jobs.length;
 export function far(dt) {
   if (!ready) return; const me = S.mode === "play" ? S.me : null; if (S.mode !== "play") { T += dt; if (Math.abs(clockT() - T) > 90) T = clockT(); run(dt); }
-  const x = me ? me.x : S.cam.x, z = me ? me.z : S.cam.z; scan -= dt; if (scan < 0) { scan = 0.35; survey(x, z); } if (jobs.length) { const t0 = performance.now(); do jobs.shift()[1](); while (jobs.length && performance.now() - t0 < 2.5); }
+  const x = me ? me.x : S.cam.x, z = me ? me.z : S.cam.z; scan -= S.hurry ? 1 : dt; if (scan < 0) { scan = 0.35; survey(x, z); } if (jobs.length) myTurn("rail", () => { const t0 = performance.now(); do jobs.shift()[1](); while (jobs.length && performance.now() - t0 < (S.hurry ? 14 : 2.5)); });
   const go = S.mode === "play" && S.ui && S.net.role === "solo" ? 0 : dt; for (const t of fleet) show(t, go); if (me) { crew(me, dt); platform(me, dt); film.frame(dt); }
   for (const o of halls.values()) if (o.hands) { const hr = -(S.clock % 12) / 12 * Math.PI * 2, mn = -(S.clock % 1) * Math.PI * 2; o.hands.forEach((m, i) => { m.rotation.z = i & 1 ? mn : hr; }); } void turn; void U;
 }

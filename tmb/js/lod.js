@@ -5,7 +5,7 @@
  * together, for when it is far away and for its shadow always; and past a certain distance the ink line is not drawn, since
  * by then it is thinner than a pixel. Nothing is downloaded and no corner is stored twice: only the list of which three make a
  * triangle is added to. How far is near is decided by the setting (NEAR, INK, and CAST for the shadow it throws; the dark patch underfoot is there for everybody). */
-import { Q } from "./gfx.js";
+import { Q } from "./gfx.js"; import { S } from "./state.js";
 
 /** Metres to where the light list takes over, and to where the ink stops, by the setting's figure detail 0..3. */
 const NEAR = [7, 12, 20, 34], INK = [12, 24, 42, 80], CAST = [11, 19, 30, 60];
@@ -34,7 +34,8 @@ function dress(F, m) {
 }
 /** Once a frame, before it is drawn. */
 export function update(x, y, z) {
-  if (queue.length) { const t = performance.now(); do lighten(...queue.shift()); while (queue.length && performance.now() - t < 2); }
-  const k = Q.folk == null ? 2 : Q.folk, near = NEAR[k], ink = INK[k], cast = CAST[k]; for (const F of kin) { const r = F.root; if (!r.visible) continue; const p = r.position, d = Math.hypot(p.x - x, p.y + 1 - y, p.z - z) / Math.max(1, F.scale || 1); F.coarse = d > near * (F.coarse ? 0.94 : 1); F.rough = d > near * (F.rough ? 2.2 : 2.35); F.close = d < 5; for (const m of F.parts) { if (!m.userData.lod) dress(F, m); if (m.userData.ink) m.visible = !!Q.ink && d < ink; else if (m.isSkinnedMesh) m.castShadow = d < cast; } }
+  if (queue.length) { const t = performance.now(); do lighten(...queue.shift()); while (queue.length && performance.now() - t < (S.hurry ? 14 : 2)); }
+  const k = Q.folk == null ? 2 : Q.folk, near = NEAR[k], ink = INK[k], cast = CAST[k]; for (const F of kin) { const r = F.root; if (r.parent) r.matrixWorldAutoUpdate = r.visible; /* thirty bones nobody will see */ if (!r.visible) continue; const p = r.position, d = Math.hypot(p.x - x, p.y + 1 - y, p.z - z) / Math.max(1, F.scale || 1); F.coarse = d > near * (F.coarse ? 0.94 : 1); F.rough = d > near * (F.rough ? 2.2 : 2.35); F.close = d < 5; for (const m of F.parts) { if (!m.userData.lod) dress(F, m); if (m.userData.ink) m.visible = !!Q.ink && d < ink; else if (m.isSkinnedMesh) m.castShadow = d < cast; } }
 }
+export const busy = () => queue.length > 0;
 export const about = () => { let n = 0, c = 0; for (const F of kin) if (F.root.visible) { n++; if (F.coarse) c++; } return { n, coarse: c }; };

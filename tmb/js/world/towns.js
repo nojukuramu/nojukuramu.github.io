@@ -12,12 +12,12 @@ import { paint, airUniforms, NOISE_GLSL, AIR } from "../paint.js";
 import { scene, viewFar, Q } from "../gfx.js";
 import { places, everywhere, bridges } from "./geo.js";
 import { REALMS } from "./places.js";
-import { buildPlace, buildBridge, sails } from "./build.js";
+import { raising, buildBridge, sails } from "./build.js";
 import { height, chunkAt } from "./terrain.js";
 import { leafShadow } from "./flora.js";
 import { padsOf } from "./cities.js";
 import * as shadeAO from "./shade.js";
-import { S, emit } from "../state.js";
+import { S, emit, on, turn as myTurn } from "../state.js";
 import { mulberry, hashStr } from "../util.js";
 let leafy, mat, world; export const up = new Map(); const far = new Map(), spinning = [], sailGeo = {};
 export function init(w) { world = w; mat = paint({ rim: 0.14, foot: true }); leafy = paint({ rim: 0.14, foot: true, leaf: true, double: true }); for (const p of places) if (["city", "town", "village", "tower", "shrine", "academy"].includes(p.t)) sketch(p); }
@@ -35,18 +35,27 @@ function raise(p, S0) {
   up.set(p.id || p, t); emit("placeUp", t); return t;
 }
 /** Put up waiting parts until this frame's share of time is spent. True when there are none left. */
-function lay(all) { const t0 = performance.now(); while (todo.length) { const t = todo[0]; if (t.gone || !t.parts.length) { todo.shift(); if (!t.gone) { const f = far.get(t.p.id); if (f) f.visible = false; } continue; } const q = t.parts[t.parts.length - 1]; q.geo = q.geo || q.g.build(); if (!shadeAO.bake(q.geo, t.relief, all ? 0 : 4)) break; t.parts.pop(); piece(t, q); if (!all && performance.now() - t0 > 4) break; } return !todo.length; }
+function lay(all) { const t0 = performance.now(), ms = S.hurry ? 14 : 4; while (todo.length) { const t = todo[0]; if (t.gone || !t.parts.length) { todo.shift(); if (!t.gone) { const f = far.get(t.p.id); if (f) f.visible = false; } continue; } const q = t.parts[t.parts.length - 1]; q.geo = q.geo || q.g.build(); if (!shadeAO.bake(q.geo, t.relief, all ? 0 : ms)) break; t.parts.pop(); piece(t, q); if (!all && performance.now() - t0 > ms) break; } return !todo.length; }
 /** The ground a place stands on, darkened as its chunks arrive, a couple at a time. */
-function soil() { let n = 2; for (const t of up.values()) { const R = t.relief; if (!R) continue; for (let z = R.z0; n && z < R.z0 + R.d + 64; z += 64) for (let x = R.x0; n && x < R.x0 + R.w + 64; x += 64) { const c = chunkAt(Math.min(x, R.x0 + R.w), Math.min(z, R.z0 + R.d)); if (c && c.mesh && !(c.mesh.userData.ao || (c.mesh.userData.ao = {}))[t.p.id || "b"]) { c.mesh.userData.ao[t.p.id || "b"] = 1; shadeAO.bakeGround(c.mesh, R); n--; } } } }
+/* Looked through again only when a square of ground or a place has come or gone. */
+let bare = true; on("chunk", () => { bare = true; }); on("placeUp", () => { bare = true; });
+function soil() { if (!bare) return; let n = S.hurry ? 8 : 2; for (const t of up.values()) { const R = t.relief; if (!R) continue; for (let z = R.z0; n && z < R.z0 + R.d + 64; z += 64) for (let x = R.x0; n && x < R.x0 + R.w + 64; x += 64) { const c = chunkAt(Math.min(x, R.x0 + R.w), Math.min(z, R.z0 + R.d)); if (c && c.mesh && !(c.mesh.userData.ao || (c.mesh.userData.ao = {}))[t.p.id || "b"]) { c.mesh.userData.ao[t.p.id || "b"] = 1; shadeAO.bakeGround(c.mesh, R); n--; } } } if (n) bare = false; }
+/* The place being raised, a few milliseconds of it a frame. Its walls are all there at once when it is done, two hundred metres before you are. */
+let making = null, sx = 1e9, sz = 1e9; on("quality", () => { sx = 1e9; });
 export function update(x, z, dt, all) {
   shadeAO.update(); soil();
-  if (!lay(all) && !all) { spin(dt); return false; }
+  if (all) lay(true); else if (todo.length) myTurn("lay", lay); if (!all && todo.length) { spin(dt); return (done = false); }
+  // everything is up and you have hardly moved: five hundred places need not be measured again
+  if (done && !all && Math.hypot(x - sx, z - sz) < 4) { spin(dt); return true; } sx = x; sz = z;
   const R = Math.max(230, Math.min(560, viewFar() * 0.6)); let one = false;
   for (const [k, t] of up) { const p = t.p, d = p.ax != null ? Math.hypot((p.ax + p.bx) / 2 - x, (p.az + p.bz) / 2 - z) : Math.hypot(p.x - x, p.z - z) - p.r; if (d > R * 1.25 + 40) { t.gone = true; for (const m of t.meshes) { scene.remove(m); m.geometry.dispose(); } for (const q of t.extra) { scene.remove(q); const i = spinning.indexOf(q); if (i >= 0) spinning.splice(i, 1); else q.geometry.dispose(); } for (const b of t.solids) world.remove(b); up.delete(k); const f = far.get(p.id); if (f) f.visible = true; emit("placeDown", t); } }
-  let best = null, bd = R; for (const p of everywhere) { if (up.has(p.id)) continue; const d = Math.hypot(p.x - x, p.z - z) - p.r; if (d < bd) { bd = d; best = p; } } if (best) { raise(best, buildPlace(best, height)); one = true; }
+  let best = null, bd = R; for (const p of everywhere) { if (making || up.has(p.id)) continue; const d = Math.hypot(p.x - x, p.z - z) - p.r; if (d < bd) { bd = d; best = p; } } if (best) making = { p: best, it: raising(best, height) };
+  const work = () => { const p = making.p, t0 = performance.now(); if (Math.hypot(p.x - x, p.z - z) - p.r > R * 1.25) making = null; else { let r; do r = making.it.next(); while (!r.done && (all || performance.now() - t0 < (S.hurry ? 14 : 2.5))); if (r.done) { making = null; raise(p, r.value); } } }; if (making) { one = true; if (all) work(); else myTurn("town", work); }
   if (!one) for (const b of bridges) if (!up.has(b) && Math.hypot((b.ax + b.bx) / 2 - x, (b.az + b.bz) / 2 - z) < R) { raise(b, buildBridge(b, height)); one = true; break; }
-  spin(dt); if (one && all) return update(x, z, 0, true); return !one && !todo.length;
+  spin(dt); if (one && all) return update(x, z, 0, true); return (done = !one && !todo.length);
 }
+/** Is everything up that should be? */
+let done = false; export const quiet = () => done;
 function spin(dt) { for (const q of spinning) q.rotation.z += dt * 0.5 * (S.weather ? S.weather.gust : 1); shut -= dt; if (shut < 0) { shut = 0.4; for (const t of up.values()) for (const m of t.meshes) m.castShadow = Q.shadow > 0 && near2(m); } }
 /* Water let go of from a height: a curtain that scrolls and frays. f: { x, y, z, w, h, a } */
 let fmat = null; const fallMat = () => fmat || (fmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: airUniforms(), vertexShader: "varying vec2 vU; varying vec3 vP; void main() { vU = uv; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }", fragmentShader: `varying vec2 vU; varying vec3 vP; uniform float uTime, uNight; ${NOISE_GLSL} ${AIR} void main() { float n = vn(vec2(vU.x * 9.0, vU.y * 5.0 + uTime * 1.9)) * 0.6 + vn(vec2(vU.x * 24.0, vU.y * 13.0 + uTime * 3.1)) * 0.4, e = smoothstep(0.0, 0.18, vU.x) * smoothstep(1.0, 0.82, vU.x), a = smoothstep(0.24 + vU.y * 0.34, 0.75, n + e * 0.32) * e * (1.0 - vU.y * 0.55); gl_FragColor = vec4(air(mix(vec3(0.42, 0.74, 0.9), vec3(1.0), n) * (1.0 - uNight * 0.7), vP - cameraPosition), a * 0.88);

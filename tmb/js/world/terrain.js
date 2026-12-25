@@ -26,6 +26,8 @@ function hire() {
   } catch (e) { failed = true; }
 }
 function ask(job, a, b, done) { const w = { job, a, b, done }; if (failed || !worker) { slow.push(w); return; } const id = jobId++; waiting.set(id, w); worker.postMessage({ id, job, a, b }); }
+/** For other sums that would hold a frame up (JOBS, tiles.js): fn(result), later. */
+export const errand = ask;
 const pending = () => waiting.size + slow.length + come.length;
 
 /* ---------------- shared pieces ---------------- */

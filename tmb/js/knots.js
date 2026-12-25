@@ -27,6 +27,8 @@ export function knotAt(i, j) {
   for (let n = 0; n < KINDS.length && !s; n++) { const k = KINDS[(n0 + n * 7) % KINDS.length], w = WANTS[k], r = ROOM[k]; for (const p of spots) { if (w && !w(p.g) || p.near.some((f) => Math.hypot(f[1] - p.x, f[2] - p.z) < r + (LOW.has(f[0]) ? 0.4 : 0.6 + f[3] * 0.4))) continue; const lvl = geo.danger(p.x, p.z); s = { id: "z" + i + "," + j, k, h: clamp(Math.floor(lvl / 15 + p.u * 0.9), 0, 2), x: p.x, z: p.z, a: p.a, seed: p.seed, realm: p.g.realm, lvl }; break; }
   } kept.set(key, s); return s;
 }
+/** The same without waiting: undefined while the worker looks (ask: terrain.js, errand). One of these is up to twenty milliseconds, and a step over a line wants three. */
+const sent = new Set(); export function knotSoon(i, j, ask) { const key = i * 4096 + j, s = kept.get(key); if (s !== undefined) return s; if (!sent.has(key)) { sent.add(key); ask("knot", i, j, (r) => { sent.delete(key); if (kept.size > 6000) kept.clear(); if (!kept.has(key)) kept.set(key, r); }); } }
 export const byId = (id) => { const m = /^z(-?\d+),(-?\d+)$/.exec(id); return m ? knotAt(+m[1], +m[2]) : null; };
 /** Is there one within r of here? strewn.js keeps its scenes off them. */
 export function knotNear(x, z, r) { const i = Math.floor(x / SQUARE), j = Math.floor(z / SQUARE); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const s = knotAt(i + u, j + v); if (s && Math.hypot(s.x - x, s.z - z) < r) return s; } return null; } void hashStr;
