@@ -31,7 +31,7 @@ function send(m, except) { if (!link) return; if (S.net.role === "guest") link.s
    A friend's body
    --------------------------------------------------------------- */
 function cleanEq(e) { const o = {}; for (const s of SLOTS) { const i = e && cleanItem(e[s]); if (i) { delete i.page; o[s] = i; } } return o; }
-const myGear = () => { const e = {}; for (const s of SLOTS) if (hero.eq[s]) { e[s] = Object.assign({}, hero.eq[s]); delete e[s].page; } return e; };
+const myGear = () => { const e = {}; for (const s of SLOTS) if (hero.eq[s]) { e[s] = Object.assign({}, hero.eq[s]); if (e[s].k !== "script") delete e[s].page; } return e; };
 const hello = () => ({ t: "hello", v: VERSION(), k: key, name: hero.name, look: hero.look, eq: myGear(), lvl: hero.lvl, s: snap() });
 function befriend(pid, m) {
   const eq = cleanEq(m.eq), s = m.s || {}, p = arr(s.p, 3), old = friends.get(pid); if (old) part(pid, true);

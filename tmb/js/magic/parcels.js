@@ -246,9 +246,11 @@ function step(p, dt) {
     if (s.pull > 0.05 || s.repel > 0.05) tug(p, b, dt);
     if (!near(p, b)) continue;
     if (N.form === "dome") { guard(p, b, dt); if (slow && b.team === p.team && s.mend > 0.05) touch(b, s, p.q * 0.12, { from: p.by, mult: p.out, mercy: true }); continue; }
-    if (b === p.by && (N.orbit || N.speed || (!N.mercy && !lasting))) continue;
+    if (b === p.by && (N.orbit || N.speed || N.path /* sent off along a line, it has left your hand as surely as if it were thrown */ || (!N.mercy && !lasting))) continue;
     // the front of a thrown cloud strikes once, whole; after that you are only standing in it
     if (N.form === "mist" && N.speed && !p.hits.has(b)) { p.hits.set(b, 1); contact(p, b, 0.8); continue; }
+    // and so does the head of whatever flies a path: then the rest of it goes by
+    if (N.path && b.team !== p.team && !p.hits.has(b)) { p.hits.set(b, 1); contact(p, b, 0.6); continue; }
     if (b.team === p.team && b.kind !== "thing" && b !== p.by && !lasting && s.mend < 0.05) continue;
     if (lasting) { if (slow && !(p.brushes && b.y > p.y + 0.5)) contact(p, b, 0.16); }
     else if (!p.hits.has(b)) { p.hits.set(b, 1); if (!contact(p, b, 1)) return; }
@@ -331,7 +333,7 @@ const near = (p, b) => {
 /** Touch a body with a share of the parcel. False when that was the end of it. */
 function contact(p, b, share) {
   const sp = Math.hypot(p.vx, p.vy, p.vz), q = p.q * share * (p.N.burst && share === 1 ? 0.5 : 1), s = p.s, one = share === 1;
-  const ke = p.N.path || p.N.orbit ? 0.5 * p.m * 90 * share : p.hold ? 0 : 0.5 * p.m * sp * sp * (one ? 1 : share);
+  const ke = p.N.path || p.N.orbit ? 0.5 * p.m * Math.max(90, sp * sp) * share : p.hold ? 0 : 0.5 * p.m * sp * sp * (one ? 1 : share);
   let dx = p.vx, dy = p.vy, dz = p.vz;
   if (sp < 1) { dx = b.x - p.x; dy = 0; dz = b.z - p.z; }
   if (one && b.fendSpell && p.team !== b.team && b.fendSpell(p)) { if (p.state === "gone") drop(p); return false; }
@@ -339,7 +341,7 @@ function contact(p, b, share) {
 }
 function contact2(p, b, share, s, ke, dx, dy, dz) {
   const one = share === 1, q = p.q * share * (p.N.burst && one ? 0.5 : 1), l = Math.hypot(dx, dy, dz) || 1;
-  touch(b, s, q, { from: p.by, mult: p.out, ke, sharp: p.N.sharp, mercy: p.N.mercy, dir: [dx / l, dy / l, dz / l], p: p.hold ? null : [p.m * dx * (one ? 1 : share), p.m * dy * (one ? 1 : share), p.m * dz * (one ? 1 : share)], magic: true });
+  touch(b, s, q, { from: p.by, mult: p.out, ke, sharp: p.N.sharp, mercy: p.N.mercy, dir: [dx / l, dy / l, dz / l], p: p.hold && !p.N.path ? null : [p.m * dx * (one ? 1 : share), p.m * dy * (one ? 1 : share), p.m * dz * (one ? 1 : share)], magic: true });
   emit("struck", p, b, share);
   if (s.charge > 0.3) { chain(p, b, q); if (one) nature.conduct(p, b.x, b.z, b); }
   if (!one) return true;

@@ -1,13 +1,17 @@
-/* primer.js — pages written in the page's own language: the first ones Pip teaches, the ones scholars
- * sell and ruins hide, and the grand ones. They are drawings, not spells: open any of them in the
- * grimoire and every line can be moved. The checks draw all of them and see that each does what
- * MAGIC.md's first table says of it.
+/* primer.js — the circles other people wrote: the first ones Pip teaches, the ones scribes sell and chests hide, and the grand
+ * ones. They are drawings, not spells, read by the same interpreter as yours. In the game each is a Magic Script, a thing on a
+ * canvas (scripts.js has its rank and who wrote it), and its lines are locked in the cloth: read what is left of them, and draw
+ * your own. The checks draw all of them and see that each does what MAGIC.md's first table says of it.
+ *
+ * onto: what it is meant to be laid on, when that is not the air.
  *
  * Pure. */
 import { write } from "./compile.js";
 
 const mirror = (id, deg, s) => [[id, deg, s], [id, 360 - deg, s]];
 const wavy = []; for (let i = 0; i <= 18; i++) wavy.push([Math.sin(i / 18 * Math.PI * 3) * 0.32, 0.8 - i / 18 * 1.6]);
+/* The dragons go nearly straight: something that sways as wide as a river does will go politely round whoever it is sent at. */
+const prowl = wavy.map(([x, y]) => [x * 0.22, y]);
 const dagger = [[0, -1], [0.22, 0.2], [0.55, 0.3], [0.18, 0.42], [0.14, 1], [-0.14, 1], [-0.18, 0.42], [-0.55, 0.3], [-0.22, 0.2]];
 
 export const PRIMER = {
@@ -28,7 +32,7 @@ export const PRIMER = {
   lava:      { tier: 2, page: write("Slow River", { r: 0.55, sig: "fe", signs: [["afar", 0, 1], ["mist", 180, 1], ...mirror("bind", 90, 0.6)] }), lore: "It is in no hurry. Neither was the mountain." },
   fog:       { tier: 1, page: write("Morning Fog", { r: 0.5, sig: "wa", signs: [["mist", 180, 1.6], ["bind", 0, 1.4]] }), lore: "Smugglers' weather, they call it at the border." },
   spike:     { tier: 2, page: write("Boulder Spike", { r: 0.6, sig: "e", signs: [["throw", 0, 2.2], ["take", 180, 1], ...mirror("lance", 90, 0.8)] }), lore: "Why carry stones? The world is made of them." },
-  flameblade:{ tier: 1, page: write("Flame Blade", { r: 0.5, sig: "f", signs: [["vessel", 0, 1], ["bind", 180, 1]] }), lore: "Draw it on steel, not on skin. Read that again." },
+  flameblade:{ tier: 1, onto: "weapon", page: write("Flame Blade", { r: 0.5, sig: "f", signs: [["vessel", 0, 1], ["bind", 180, 1]] }), lore: "Draw it on steel, not on skin. Read that again." },
   leapfire:  { tier: 2, page: write("Leaping Flame", { r: 0.42, sig: "f", signs: [["swing", 180, 1], ["throw", 0, 1], ...mirror("edge", 90, 0.8)] }), lore: "For those who dislike walking over." },
   thorns:    { tier: 2, page: write("Thorn Ward", { r: 0.45, sig: "f", signs: [["hurt", 180, 1], ["around", 0, 1], ...mirror("many", 90, 0.7), ["burst", 180, 0.7, 0.45]] }), lore: "Worn by tax collectors." },
   cloak:     { tier: 1, page: write("Shadow Cloak", { r: 0.5, sig: "d", signs: [["vessel", 0, 1], ["bind", 180, 0.7]] }), lore: "The dark is not evil. It is only very polite." },
@@ -36,11 +40,11 @@ export const PRIMER = {
   mine:      { tier: 2, page: write("Sleeping Ember", { r: 0.5, sig: "f", signs: [["touch", 0, 1], ["afar", 90, 0.8], ["burst", 180, 1.2], ["draw", 270, 0.8], ["hold", 180, 0.6, 0.45]] }), lore: "Please remember where you put them." },
   feather:   { tier: 1, page: write("Feather", { r: 0.45, sig: "e", signs: [["vessel", 0, 1], ["invert", 180, 1], ["bind", 90, 0.8], ["bind", 270, 0.8]] }), lore: "Earth, asked politely to look the other way." },
   lifeline:  { tier: 2, page: write("Last Breath", { r: 0.7, sig: "l", signs: [["brink", 180, 1], ["vessel", 0, 1], ...mirror("draw", 90, 0.8)] }), lore: "Sewn into the collars of the Lantern Guard." },
-  ember:     { tier: 2, page: write("Stored Fire", { r: 0.45, sig: [], signs: [["release", 180, 1], ["throw", 0, 1.4], ...mirror("edge", 90, 0.8)] }), lore: "What was put into the sword may be asked to leave it." },
+  ember:     { tier: 2, onto: "weapon", page: write("Stored Fire", { r: 0.45, sig: [], signs: [["release", 180, 1], ["throw", 0, 1.4], ...mirror("edge", 90, 0.8)] }), lore: "What was put into the sword may be asked to leave it." },
   eater:     { tier: 3, page: write("Spell-Eater", { r: 0.6, sig: "d", signs: [["dome", 180, 1], ["absorb", 0, 1], ...mirror("bind", 90, 0.7)] }), lore: "It is not a shield. A shield would let you go hungry." },
   // the door, both ways
   drink:     { tier: 2, page: write("Deep Breath", { r: 0.5, sig: [], signs: [["absorb", 0, 1.2], ["bind", 180, 1]] }), lore: "In through the ribs. What was going to happen to you is now something you have." },
-  pour:      { tier: 1, page: write("Hand to Hilt", { r: 0.4, sig: [], signs: [["release", 180, 1], ["vessel", 0, 1], ["bind", 90, 0.7], ["bind", 270, 0.7]] }), lore: "Draw it on the sword. What was in your arm is in the steel." },
+  pour:      { tier: 1, onto: "weapon", page: write("Hand to Hilt", { r: 0.4, sig: [], signs: [["release", 180, 1], ["vessel", 0, 1], ["bind", 90, 0.7], ["bind", 270, 0.7]] }), lore: "Draw it on the sword. What was in your arm is in the steel." },
   allout:    { tier: 3, page: write("Every Door", { r: 0.5, sig: [], signs: [["release", 180, 1.7], ["around", 0, 1], ["mist", 90, 0.8], ["burst", 270, 0.8]] }), lore: "For when there is not going to be a later." },
   // the academies' own
   latefire:  { tier: 2, page: write("Late Fire", { r: 0.55, sig: [["e", 1], ["f", 1.15]], signs: [["throw", 0, 1.8], ["turn", 270, 0.7, 0.5], ["burst", 180, 0.8]] }), lore: "It leaves the hand as an argument and arrives as a conclusion." },
@@ -48,11 +52,35 @@ export const PRIMER = {
   tieline:   { tier: 2, page: write("Lamp Line", { r: 0.45, sig: "l", signs: [["afar", 0, 1], ["hold", 180, 1], ["tie", 90, 1], ["bind", 270, 1.6]] }), lore: "Hang one. Hang another. The Institute's night porters can do a mile in an hour." },
   // grand
   meteor:    { tier: 4, page: write("Falling Star", { r: 0.72, sig: [["e", 1.2], ["f", 1]], signs: [["afar", 0, 1], ["above", 180, 2.2, 0.5], ...mirror("draw", 90, 1.2), ...mirror("gather", 45, 1)], kids: [[180, { r: 0.24, sig: "f", signs: [["mist", 180, 1.2], ["burst", 0, 1.2]] }]] }), lore: "The Scar is what is left of the first one. Nobody drew that one, they say, quietly." },
-  dragon:    { tier: 4, page: write("Water Dragon", { r: 0.72, sig: "w", signs: [["serpent", 180, 1.6], ...mirror("draw", 90, 1), ...mirror("gather", 135, 0.8), ["bind", 180, 0.6, 0.45]], path: wavy }), lore: "The Tidewold says it is the river's own shape and the mage only reminds it." },
+  dragon:    { tier: 4, page: write("Water Dragon", { r: 0.72, sig: "w", signs: [["serpent", 180, 1.6], ...mirror("draw", 90, 1.6), ...mirror("gather", 135, 0.8), ["burst", 170, 0.9, 0.45], ["bind", 195, 0.4, 0.42]], path: prowl }), lore: "The Tidewold says it is the river's own shape and the mage only reminds it." },
   hole:      { tier: 4, page: write("The Quiet", { r: 0.7, sig: [["d", 1.2], ["e", 0.7]], signs: [["afar", 0, 1], ["hold", 180, 1], ["burst", 180, 1, 0.45], ...mirror("draw", 90, 1), ...mirror("gather", 135, 1), ...mirror("bind", 45, 0.5)] }), lore: "Six drew it. One came home, and will not say how many of them there are." },
   storm:     { tier: 4, page: write("Weather of One's Own", { r: 0.6, sig: "fa", signs: [["pulse", 180, 1.6], ["afar", 0, 1], ["above", 180, 1.3, 0.42], ...mirror("lance", 90, 0.8), ...mirror("many", 135, 0.7)] }), lore: "Galespire forbids it on washing days." },
   pillar:    { tier: 4, page: write("Pillar of Dawn", { r: 0.72, sig: [["l", 1.2], ["f", 0.7]], signs: [["afar", 0, 1], ["pillar", 180, 1.6], ...mirror("draw", 90, 1), ...mirror("gather", 135, 1), ["mercy", 180, 0.8, 0.45], ...mirror("bind", 45, 0.5)] }), lore: "They built the White City where the first one stood." },
   blizzard:  { tier: 4, page: write("Long Winter", { r: 0.68, sig: [["w", 1], ["f", 1], ["a", 0.8]], signs: [["mist", 180, 2.4], ["bind", 0, 1.4], ["invert", 120, 0.6, 0.55], ["mercy", 180, 0.8, 0.5]] }), lore: "Only drawn once. The orchards of Corrin still have not forgiven it." },
+  // the six dragons: what Orsolay drew before she would draw a sword
+  firedragon:  { tier: 4, page: write("Fire Dragon", { r: 0.72, sig: [["f", 1.2]], signs: [["serpent", 180, 1.6], ...mirror("draw", 90, 1), ...mirror("gather", 135, 0.8), ["burst", 170, 0.8, 0.45], ["bind", 195, 0.5, 0.42]], path: prowl }), lore: "It was the only one of the six that asked to be let in out of the cold." },
+  galedragon:  { tier: 4, page: write("Gale Dragon", { r: 0.72, sig: [["a", 1.2]], signs: [["serpent", 180, 1.8], ...mirror("draw", 90, 1.2), ...mirror("gather", 135, 0.7), ["bind", 180, 0.6, 0.45]], path: prowl }), lore: "You will not see it. You will see everything that is not nailed down." },
+  earthdragon: { tier: 4, page: write("Earth Dragon", { r: 0.72, sig: [["e", 1.1]], signs: [["serpent", 180, 1.7], ...mirror("draw", 90, 0.9), ...mirror("gather", 135, 1), ["shatter", 170, 1, 0.45], ["bind", 195, 0.5, 0.42]], path: prowl }), lore: "Slow to start. So is a landslide." },
+  dawndragon:  { tier: 4, page: write("Dawn Dragon", { r: 0.74, sig: [["l", 1.2], ["f", 0.5]], signs: [["serpent", 180, 1.7], ...mirror("draw", 90, 1), ...mirror("gather", 135, 1), ["mercy", 170, 0.8, 0.45], ["bind", 195, 0.6, 0.42]], path: prowl }), lore: "It goes round the living the way water goes round a stone." },
+  nightdragon: { tier: 4, page: write("Night Dragon", { r: 0.74, sig: [["d", 1.2], ["f", 0.6]], signs: [["serpent", 180, 1.7], ...mirror("draw", 90, 1), ...mirror("gather", 135, 1), ["bind", 180, 0.6, 0.45]], path: prowl }), lore: "The last of the six, and the only one she apologised to." },
+  frostwyrm:   { tier: 4, page: write("Frost Wyrm", { r: 0.7, sig: [["w", 1.2], ["f", 0.75]], signs: [["serpent", 180, 1.5], ["invert", 270, 0.7, 0.5], ["bind", 180, 0.5, 0.45], ...mirror("gather", 135, 0.8), ["draw", 270, 1.2], ["draw", 90, 0.9]], path: prowl }), lore: "Somebody drew the river's dragon in January." },
+  // storms and falling things
+  thunder:     { tier: 3, page: write("Thunder Strike", { r: 0.62, sig: "fa", signs: [["afar", 0, 1], ["above", 180, 1.7], ["lance", 90, 1.4], ["draw", 270, 1.4], ["gather", 135, 0.6], ["burst", 225, 0.8]] }), lore: "One. Only one. You will not need to be told it has happened." },
+  drums:       { tier: 4, page: write("The Drum Row", { r: 0.62, sig: "fa", signs: [["pulse", 180, 1.2], ["around", 0, 1], ...mirror("lance", 90, 0.9), ...mirror("many", 135, 1.6), ["draw", 180, 2.2, 0.45], ["throw", 0, 0.8, 0.45]] }), lore: "Stand close to whoever holds it. Closer than that." },
+  comet:       { tier: 4, page: write("Comet", { r: 0.7, sig: [["w", 1.2], ["f", 0.75]], signs: [["afar", 0, 1], ["above", 180, 2], ["invert", 270, 0.7, 0.5], ["draw", 90, 1.1], ["draw", 270, 1.1], ...mirror("gather", 45, 0.9), ["shatter", 180, 1.1, 0.45]] }), lore: "It has been falling since before there was anybody to be under it." },
+  ashfall:     { tier: 4, page: write("Ashfall", { r: 0.7, sig: [["e", 1], ["f", 1.1]], signs: [["afar", 0, 1], ["above", 180, 1.6], ...mirror("many", 90, 1.4), ...mirror("gather", 45, 0.8), ["draw", 180, 0.8, 0.45]] }), lore: "The Kiln did this by itself, once. Somebody took notes." },
+  // the middle shelves
+  ringfire:    { tier: 1, page: write("Ring of Fire", { r: 0.5, sig: "f", signs: [["around", 0, 1], ...mirror("many", 90, 1.4), ["throw", 0, 0.6, 0.45], ["burst", 180, 1]] }), lore: "For when they are on every side, and you have run out of sides." },
+  quicksand:   { tier: 1, page: write("Quicksand", { r: 0.55, sig: "we", signs: [["afar", 0, 1], ["mist", 180, 1.2], ...mirror("bind", 90, 0.5)] }), lore: "It is only a field that has changed its mind." },
+  fireflies:   { tier: 1, page: write("Fireflies", { r: 0.42, sig: "lf", signs: [["orbit", 0, 1], ["many", 180, 1.5], ...mirror("bind", 90, 0.7)] }), lore: "Children's magic, until something with teeth walks into it." },
+  swallows:    { tier: 2, page: write("Nine Swallows", { r: 0.52, sig: "a", signs: [["throw", 0, 1.6], ["edge", 180, 1.1], ...mirror("many", 90, 1.8), ["draw", 180, 1.8, 0.45]] }), lore: "Vantry lets them go on the first day of spring, over the edge." },
+  sunspear:    { tier: 2, page: write("Sunspear", { r: 0.56, sig: [["l", 1.1], ["f", 0.8]], signs: [["throw", 0, 2.2], ["lance", 180, 1.4], ...mirror("draw", 90, 0.9)] }), lore: "The hollow turn to face it. Nobody likes to say why." },
+  rootcage:    { tier: 2, page: write("Root Cage", { r: 0.56, sig: "lw", signs: [["afar", 0, 1], ["mist", 180, 1.1], ["mercy", 180, 0.8, 0.45], ...mirror("bind", 90, 0.6)] }), lore: "It holds on the way a child does. There is no use pulling." },
+  tideedge:    { tier: 2, page: write("Tide Edge", { r: 0.58, sig: "w", signs: [["throw", 0, 2.6], ["edge", 180, 1.6], ["throw", 0, 1.8, 0.45], ["draw", 90, 0.5], ["draw", 270, 0.5]] }), lore: "The sea, one page wide." },
+  blackcandle: { tier: 2, page: write("Black Candle", { r: 0.55, sig: "df", signs: [["afar", 0, 1], ["pillar", 180, 1.1], ...mirror("bind", 90, 0.6)] }), lore: "It gives the opposite of light, and it is still warm to stand by." },
+  undertow:    { tier: 3, page: write("Undertow", { r: 0.58, sig: [["d", 1.1], ["e", 0.8]], signs: [["afar", 0, 1], ["hold", 180, 1], ...mirror("draw", 90, 0.7), ["bind", 180, 0.8, 0.45]] }), lore: "Down is only a habit. This is a stronger one." },
+  glassgarden: { tier: 3, page: write("Glass Garden", { r: 0.6, sig: "le", signs: [["around", 0, 1], ["lance", 180, 1.1], ...mirror("many", 90, 1.7), ["throw", 0, 1.8, 0.45], ["draw", 180, 1.8, 0.45]] }), lore: "Everything in it is in flower, and all of it cuts." },
+  quietword:   { tier: 3, page: write("A Quiet Word", { r: 0.56, sig: "ld", signs: [["throw", 0, 2], ["mist", 180, 1], ...mirror("draw", 90, 1)] }), lore: "It hurts nobody. It has ended more arguments than the sword." },
   regrowth:  { tier: 3, page: write("Greenward", { r: 0.62, sig: "lw", signs: [["mist", 180, 1.6], ["bind", 0, 1.4], ...mirror("mercy", 90, 0.8)] }), lore: "Roots remember being light." },
   daggers:   { tier: 3, page: write("Six Knives", { r: 0.55, sig: [["l", 1], ["e", 1]], signs: [["throw", 0, 1.6], ["many", 180, 2.4], ...mirror("seek", 90, 0.7)], fig: dagger }), lore: "The figure was cut from a real knife, once, by someone who had run out of real knives." }
 };

@@ -2,11 +2,12 @@
 
 Written before the interpreter, and the interpreter obeys it. If the game and this page disagree,
 one of them is a bug. `js/magic/substance.js` is sections 2 and 3, `js/magic/compile.js` is sections 4
-to 6, `js/magic/react.js` and `js/magic/parcels.js` are section 7, `js/magic/nature.js` and `js/magic/fields.js` are
+to 6, `js/scripts.js` is section 14, `js/magic/react.js` and `js/magic/parcels.js` are section 7, `js/magic/nature.js` and `js/magic/fields.js` are
 section 8, and `tools/validate.js` draws every
 magic in section 1 and checks that it does what section 1 says.
 
-**There is no list of spells in the game.** Nothing in the code says "fireball".
+**There is no list of spells in the interpreter.** Nothing that runs a circle has heard of a fireball. There are drawings other
+people made, and they are read by the same eyes as yours (section 14).
 
 ## 1. Working backwards
 
@@ -36,6 +37,9 @@ the same questions. The questions that keep coming back are the language.
 | **Meteor** | fire + earth | where I aim, far above | orb, huge | falls | till it lands | after gathering | bursts into fire |
 | **Water dragon** | water | hand | serpent | along a drawn path | long | after gathering | |
 | **Black hole** | dark | where I aim | orb | held | long | after gathering | bursts |
+| **The six dragons** | one element each | hand | serpent | along a drawn path | long | after gathering | |
+| **Thunder strike** | fire = air, dense | where I aim, far above | lance | falls | an instant | after gathering | bursts |
+| **Comet** | water, fire *inverted* | where I aim, far above | orb, huge | falls | till it lands | after gathering | breaks |
 | **Storm** | fire = air | where I aim, above | lance, many | falls | | pulsing | |
 | **Pillar of light** | light + fire | where I aim | pillar | held | a while | after gathering | |
 | **Blizzard** | water, fire *inverted*, air | me | mist, wide | held | long | now | |
@@ -136,7 +140,8 @@ A circle is a function. It is read **from the centre outwards**, like everything
 
 | On | Holds | Notes |
 |---|---|---|
-| The air | a little | drawn in the moment, or thrown from the grimoire; slower to wake |
+| The air | a little | drawn in the moment and gone with it; slower to wake |
+| A canvas (a script, held in a hand) | by the canvas | section 14 |
 | Skin (three tattoos) | some | always with you, never lost when you die |
 | Gear (weapon, helm, chest, hands, feet, cloak) | by its quality | *Vessel* means that thing; is dropped with it |
 
@@ -281,5 +286,38 @@ A blow is a mass with a speed, and there may be something shut in it. When two m
   and otherwise turned, and richer by what the blade gave it.
 - **Letting go.** The sixth blow of six, and one from above, let some of what is in the weapon out: what is hard breaks up out of the
   ground, and anything else goes on as an edge of itself. What a circle has just left on your hands goes into the next blow.
+
+## 14. On paper
+
+A circle is a shape, and a shape has to be in something. Everybody is born with one sheet, which is the air in front of them, and it
+does not keep. To say a thing twice you must write it down, and what you write it on matters.
+
+**Canvas is a wall** (law 4), a very thin one, with the sentence on the outside and nothing yet on the inside. What it can carry is
+strain, like anything else: rag 7, linen 10, vellum 14, moonsilk 19, dawnweave 26. A page that asks more than its cloth can bear will
+not wake. Better cloth also spills less and wakes sooner. No canvas, no page: there is only the slate, where anything can be tried and
+nothing is kept.
+
+**Ink is spent.** All the mana of a circle goes through its lines, every time, and the door has its toll (law 5): each casting takes a
+little of the ink along with it. So a script fades, and it fades by *how much has gone through it*. A village fireball cast every
+Saturday for a year is a little brown. Something that has called down a star nine times is blank cloth with a hum in it. That is what
+the ranks are, E to S: a measure of what has passed. Strong magic is not hard to read because it is secret. It is hard to read because
+it is strong.
+
+**Cloth learns.** Where mana goes often it wears a groove, and in the end the groove is in the weave and not in the ink. Then the
+script is *sealed*. It works as well as it ever did, with hardly a line showing, but the pen has nothing left to move: scraping the ink
+off changes nothing, and drawing over it is only drawing. Your own pages are in fresh ink on cloth that has learned nothing, and can be
+redrawn for as long as you like.
+
+- What can still be read can be copied out by hand on a canvas of your own, or traced by an inscriber: ranks E to C.
+- A groove was worn by a particular hand. Until yours is as steady the magic slops against its sides: up to a fortieth more mana for
+  each level you are short, and slower.
+- A script is cast from the hand that holds it. One with a *when* on it (Hurt, Brink, Strike) is listening for as long as it is held.
+- One that was made to lie on steel goes into the steel, if there is any in the other hand.
+- What is sent along a path has left your hand as surely as if it were thrown. It does not touch you, and its head strikes with its whole
+  momentum before the rest of it goes by.
+
+**The six pages.** Orsolay drew before she forged. The door had to be held by something that would never sleep, and she drew six dragons,
+one for each thing the world is made of, on six sheets of dawnweave. Each did something, and none of it was guarding a door. So she
+made swords, which do not have opinions, and folded each page round the hilt of the sword it had become.
 
 Everything a player finds in this game that is not on this page, they invented.
