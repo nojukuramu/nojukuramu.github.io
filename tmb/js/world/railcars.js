@@ -3,7 +3,7 @@
  *
  * Each is written about its own middle: x to the right, y up from the top of the rail, forward along -z. `solids` are eight
  * corners each, the foot and then the head, turned into brushes where the carriage happens to be (rail.js). */
-import * as THREE from "three"; import { Geo, shade } from "../mesh.js"; import { L } from "../surfaces.js"; import { face, stick } from "./railworks.js"; import { mulberry } from "../util.js";
+import * as THREE from "three"; import { Geo, shade } from "../mesh.js"; import { L } from "../surfaces.js"; import { face, stick } from "./railworks.js"; import { mulberry } from "../util.js"; import { strokesOf } from "../marks.js";
 
 export const FLOOR = 1.14, ROOF = 3.98;
 const BRASS = 0xd0a050, DARK = 0x2c2a30, IRON = 0x57555e, OAK = 0x6b4a32, WALNUT = 0x4c3323, CREAM = 0xe9dcc0, CRYS = 0x8fe6ff, LAMP = 0xffc070;
@@ -69,8 +69,9 @@ function engine() {
 /** The circle it draws itself along by: a rim, a second ring turning the other way in the shader's place, signs between. */
 function sigil() {
   const g = new Geo(); g.on(L.metal).set(0, 1); hoop(g, 0, 0, 0, 1.3, 0.055, BRASS, "z", 48, 7); hoop(g, 0, 0, 0, 0.84, 0.035, BRASS, "z", 36, 6); g.set(1, 1).on(0); hoop(g, 0, 0, -0.03, 1.2, 0.022, CRYS, "z", 48, 4); hoop(g, 0, 0, -0.03, 0.93, 0.016, CRYS, "z", 36, 4);
-  const P = (t, r) => [Math.cos(t) * r, Math.sin(t) * r, -0.03]; for (let i = 0; i < 3; i++) { for (const o of [0, Math.PI / 3]) stick(g, P(i * 2.0944 + o, 0.9), P((i + 1) * 2.0944 + o, 0.9), 0.014, CRYS); }
-  for (let i = 0; i < 12; i++) { const t = i / 12 * Math.PI * 2, r = 1.065, k = [[0, -0.09, 0, 0.09], [-0.05, -0.05, 0.05, 0.05], [0.05, -0.05, -0.05, 0.06], [-0.06, 0.04, 0.06, 0.04]], c = Math.cos(t), s = Math.sin(t); for (let q = 0; q < 2 + i % 3; q++) { const [a, b, d, e] = k[(i * 5 + q * 3) % 4], X = (u, v) => [c * (r + v) - s * u, s * (r + v) + c * u, -0.03]; stick(g, X(a, b), X(d, e), 0.013, 0xd8fbff); } }
+  const P = (t, r) => [Math.cos(t) * r, Math.sin(t) * r, -0.03], put = (id, x, y, k, w, c) => { for (const q of strokesOf(id)) for (let i = 1; i < q.length; i++) stick(g, [x - q[i - 1][0] * k, y - q[i - 1][1] * k, -0.03], [x - q[i][0] * k, y - q[i][1] * k, -0.03], w, c); };
+  // what it says, in the grimoire's own signs: air, and round it draw, lance and bearing the line, over and over, so that it never stops
+  put("a", 0, 0.02, 0.5, 0.016, CRYS); hoop(g, 0, 0, -0.03, 0.66, 0.012, CRYS, "z", 32, 4); for (let i = 0; i < 12; i++) { const t = i / 12 * Math.PI * 2 + Math.PI / 12; put(["draw", "lance", "many", "edge"][i % 4], Math.cos(t) * 1.065, Math.sin(t) * 1.065, 0.075, 0.011, 0xd8fbff); }
   g.on(L.metal).set(0, 0.9); for (let i = 0; i < 6; i++) { const t = i / 6 * Math.PI * 2 + 0.26; stick(g, P(t, 0.84), P(t, 1.3), 0.03, BRASS); } g.set(0).on(0); return g.build();
 }
 const rods = () => { const g = new Geo(); g.on(L.metal).set(0, 0.9); for (const e of [-1, 1]) { g.tube([{ p: [1.08 * e, 0, -2.45], r: 0.05, c: 0xb8bac2, f: 0.4 }, { p: [1.08 * e, 0, -2.2], r: 0.12, c: 0xc8cad2, f: 0.4 }, { p: [1.08 * e, 0, -1.9], r: 0.06, c: 0xb8bac2, f: 0.4 }, { p: [1.08 * e, 0, -0.5], r: 0.09, c: 0xc8cad2, f: 0.4 }, { p: [1.08 * e, 0, 0.9], r: 0.06, c: 0xb8bac2, f: 0.4 }, { p: [1.08 * e, 0, 1.2], r: 0.12, c: 0xc8cad2, f: 0.4 }, { p: [1.08 * e, 0, 1.45], r: 0.04, c: 0xb8bac2, f: 0.4 }], 7, { up: [1, 0, 0] }); } g.set(0).on(0); return g.build(); };

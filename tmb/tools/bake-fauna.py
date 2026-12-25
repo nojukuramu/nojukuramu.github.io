@@ -8,7 +8,7 @@ and tails of their own bones, and a pack of their own, assets/models/fauna.json 
 written again for a rabbit. js/quarry.js says who they are, js/gaits.js how they move.
 
 Every shape in here was made for this game; CREDITS-beasts.md says what was looked at. Needs what bake-beasts.py needs."""
-import importlib.util, math, os, shutil, subprocess, sys, tempfile, time
+import importlib.util, math, os, shutil, sys, tempfile
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); _s = importlib.util.spec_from_file_location("bake_beasts", os.path.join(HERE, "bake-beasts.py")); K = importlib.util.module_from_spec(_s); _s.loader.exec_module(K)
 Clay, mix, hexc, V, under, tufts, wing_feather, quadruped, fbm, worley = K.Clay, K.mix, K.hexc, K.V, K.under, K.tufts, K.wing_feather, K.quadruped, K.fbm, K.worley
@@ -27,19 +27,19 @@ step = lambda a, b, x: np.clip((x - a) / (b - a), 0, 1)
 
 # ---------------------------------------------------------------- on hooves
 @animal
-def doe(): m, *_ = quadruped("doe", 0.92, 0.94, 0.18, 0.4, 0.46, 0.098, 0.15, 0.1, 0.05, 0.029, 0xa8764a, 0xf0dcc0, 0x6a4430, 0x140e0c, ear="wide", hoof=1, lods=(2400, 750), amp=0.003); return m.bake("doe", over(under(0xf0dcc0, 0x7e5236, 0.7), (lambda v, N: step(0.42, 0.5, v[:, 2]) * step(0.78, 0.86, v[:, 1]) * step(0.1, 0.06, np.abs(v[:, 0])), 0xf8f0e0, 0.8)))
+def doe(): m, *_ = quadruped("doe", 0.92, 0.94, 0.18, 0.4, 0.46, 0.098, 0.15, 0.1, 0.05, 0.029, 0xa8764a, 0xf0dcc0, 0x6a4430, 0x140e0c, ear="wide", hoof=1, lods=(3400, 850), amp=0.003, blunt=1.1, eyes=1.7); return m.bake("doe", over(under(0xf0dcc0, 0x7e5236, 0.7), (lambda v, N: step(0.42, 0.5, v[:, 2]) * step(0.78, 0.86, v[:, 1]) * step(0.1, 0.06, np.abs(v[:, 0])), 0xf8f0e0, 0.8)))
 @animal
 def fawn():
-    m, *_ = quadruped("fawn", 0.5, 0.56, 0.115, 0.2, 0.24, 0.08, 0.085, 0.07, 0.034, 0.022, 0xb87c48, 0xf4e4cc, 0x7a4c30, 0x140e0c, ear="wide", hoof=1, vox=0.0085, lods=(1900, 650), amp=0.002); b = under(0xf4e4cc, 0x8a5634, 0.6)
+    m, *_ = quadruped("fawn", 0.5, 0.56, 0.115, 0.2, 0.24, 0.08, 0.085, 0.07, 0.034, 0.022, 0xb87c48, 0xf4e4cc, 0x7a4c30, 0x140e0c, ear="wide", hoof=1, vox=0.0085, lods=(2800, 750), amp=0.002, blunt=1.1, eyes=1.7); b = under(0xf4e4cc, 0x8a5634, 0.6)
     def tone(v, N, C, ao): C = b(v, N, C, ao); a, _ = worley(v * 21); s = ((a < 0.33) & (v[:, 1] > 0.53) & (v[:, 2] > -0.26) & (N[:, 1] > -0.2))[:, None] * 0.85; return C * (1 - s) + hexc(0xfff6e6) * s
     return m.bake("fawn", tone)
 @animal
 def ibex():
-    m, S, J, (x, y, z) = quadruped("ibex", 0.92, 0.74, 0.225, 0.24, 0.3, 0.108, 0.13, 0.08, 0.035, 0.042, 0x94785a, 0xe0d0b4, 0x4a382c, 0x140e0c, ear="wide", hoof=1, lods=(3000, 900), amp=0.005, blunt=1.25, chest=1.08)
+    m, S, J, (x, y, z) = quadruped("ibex", 0.92, 0.74, 0.225, 0.24, 0.3, 0.108, 0.13, 0.08, 0.035, 0.042, 0x94785a, 0xe0d0b4, 0x4a382c, 0x140e0c, ear="wide", hoof=1, lods=(3800, 950), amp=0.005, eyes=1.4, blunt=1.35, chest=1.08)
     for s in (-1, 1): m.horn([(s * 0.036, y + 0.07, z - 0.02), (s * 0.06, y + 0.26, z + 0.02), (s * 0.1, y + 0.42, z + 0.16), (s * 0.13, y + 0.45, z + 0.34), (s * 0.13, y + 0.36, z + 0.48)], [0.036, 0.034, 0.028, 0.019, 0.004], 3, c=0x7a6650, tip=0x3a3028, n=7, seg=6, ridge=0.22, shine=0.25)
     tufts(m, 3, [(q * 0.012, y - 0.075, z - 0.16) for q in (-1, 0, 1)], 0.15, 0.022, 0x5a4434, 0x3a2c24, d=(0, -1, 0.15), seed=3, spread=0.2); return m.bake("ibex", over(under(0xe6d8be, 0x5e4836, 0.75), (lambda v, N: step(0.4, 0.3, v[:, 1]), 0x3a2e28, 0.5)))
 def woolly(name, ram):
-    m, S, J, (x, y, z) = quadruped(name, 0.8, 0.6, 0.19, 0.2, 0.13, 0.1, 0.12, 0.09, 0.05, 0.034, 0x5a4a42, 0x8a7868, 0x3a302c, 0x140e0c, ear="flop", hoof=1, lods=(2700, 850), amp=0.003, blunt=1.2); W = dict(c=0xe6dcc6, m="fur", rel="rock", amp=0.02, freq=13, shine=0.02)
+    m, S, J, (x, y, z) = quadruped(name, 0.8, 0.6, 0.19, 0.2, 0.13, 0.1, 0.12, 0.09, 0.05, 0.034, 0x5a4a42, 0x8a7868, 0x3a302c, 0x140e0c, ear="flop", hoof=1, lods=(3600, 900), amp=0.003, blunt=1.45, eyes=1.35); W = dict(c=0xe6dcc6, m="fur", rel="rock", amp=0.026, freq=13, shine=0.02)
     # the fleece is a second animal round the first
     m.el((0, 0.64, 0.02), (0.245, 0.225, 0.4), 0, k=0.03, **W).el((0, 0.66, -0.24), (0.22, 0.22, 0.2), 1, k=0.06, **W).el((0, 0.65, 0.27), (0.225, 0.215, 0.19), 0, k=0.06, **W).rc((0, 0.7, -0.36), (0, y - 0.03, z + 0.09), 0.16, 0.115, 1, 2, k=0.06, **W); m.el((0, y + 0.08, z + 0.02), (0.075, 0.05, 0.075), 3, k=0.02, **dict(W, amp=0.01))
     for s in (-1, 1):
@@ -52,13 +52,13 @@ def ewe(): return woolly("ewe", 0)
 def ram(): return woolly("ram", 1)
 @animal
 def bison():
-    m, S, J, (x, y, z) = quadruped("bison", 1.62, 0.98, 0.4, 0.34, -0.26, 0.2, 0.22, 0.45, 0.025, 0.075, 0x9a6c48, 0xa07850, 0x3a2820, 0x140e0c, ear="flop", hoof=1, lods=(3800, 1100), amp=0.008, freq=8, vox=0.016, blunt=1.5, wide=1.15, chest=1.0); D = dict(S, c=0x68462e, amp=0.02, freq=7)
+    m, S, J, (x, y, z) = quadruped("bison", 1.62, 0.98, 0.4, 0.34, -0.26, 0.2, 0.22, 0.45, 0.025, 0.075, 0x9a6c48, 0xa07850, 0x3a2820, 0x140e0c, ear="flop", hoof=1, lods=(5000, 1200), amp=0.008, freq=8, vox=0.0145, blunt=1.6, wide=1.15, chest=1.0); D = dict(S, c=0x68462e, amp=0.02, freq=7)
     m.el((0, 0.99, 0.12), (0.33, 0.37, 0.52), 0, k=0.16, **S).el((0, 1.34, -0.42), (0.27, 0.36, 0.5), 1, k=0.16, **D).el((0, 1.02, -0.62), (0.4, 0.46, 0.36), 1, k=0.12, **D).rc((0, 1.12, -0.75), (0, y + 0.08, z + 0.1), 0.34, 0.24, 1, 3, k=0.1, **D)
     for s in (-1, 1): m.rc((s * 0.23, 0.9, -0.58), (s * 0.23, 0.52, -0.6), 0.17, 0.11, 4 if s < 0 else 6, k=0.06, **D); m.horn([(s * 0.19, y + 0.13, z - 0.02), (s * 0.4, y + 0.16, z - 0.05), (s * 0.47, y + 0.32, z - 0.07), (s * 0.38, y + 0.48, z - 0.08)], [0.062, 0.056, 0.036, 0.004], 3, c=0xa89878, tip=0x3a3028, n=7, seg=3, shine=0.5)
     tufts(m, 3, [(q * 0.05, y - 0.17, z - 0.1 - 0.02 * abs(q)) for q in (-2, -1, 0, 1, 2)], 0.26, 0.06, 0x4a3222, 0x33231a, d=(0, -1, 0.1), seed=5, spread=0.25); tufts(m, 3, [(q * 0.055, y + 0.19, z - 0.02 + 0.04 * (r_ % 2)) for r_ in range(2) for q in (-2, -1, 0, 1, 2)], 0.13, 0.06, 0x54392a, 0x3a281c, d=(0, 0.5, -0.8), seed=6, spread=0.5); return m.bake("bison", under(0x7a5840, 0x6a4830, 0.3))
 @animal
 def badger():
-    m, S, J, (x, y, z) = quadruped("badger", 0.5, 0.21, 0.135, 0.12, 0.0, 0.088, 0.095, 0.12, 0.045, 0.036, 0x8a8884, 0x2a2624, 0x2a2624, 0x140e0c, ear="round", vox=0.0085, lods=(2300, 750), amp=0.007, freq=12, claw=0.42, wide=1.0)
+    m, S, J, (x, y, z) = quadruped("badger", 0.5, 0.21, 0.135, 0.12, 0.0, 0.088, 0.095, 0.12, 0.045, 0.036, 0x8a8884, 0x2a2624, 0x2a2624, 0x140e0c, ear="round", vox=0.0085, lods=(3200, 850), amp=0.007, eyes=1.1, freq=12, claw=0.42, wide=1.0)
     tufts(m, 0, [((i % 5 - 2) * 0.045, 0.32 - abs(i % 5 - 2) * 0.022, -0.16 + 0.07 * (i // 5)) for i in range(30)], 0.12, 0.022, 0xa8a6a0, 0x5e5a56, d=(0, 0.12, 1), seed=2, spread=0.4)
     f = lambda v: step(z + 0.1, z + 0.06, v[:, 2]); return m.bake("badger", over(None, (lambda v, N: step(0.17, 0.11, v[:, 1]), 0x221e1c, 0.95), (lambda v, N: f(v), 0xf4f0e6, 1.0), (lambda v, N: f(v) * step(0.02, 0.028, np.abs(v[:, 0])) * step(0.068, 0.058, np.abs(v[:, 0])) * step(y - 0.045, y - 0.025, v[:, 1]), 0x1a1614, 1.0)))
 
@@ -101,7 +101,7 @@ def hedgehog():
 @animal
 def turtle():
     J = [(0, .14, .05), (0, .14, -.1), (0, .13, -.2), (0, .14, -.27), (-.14, .09, -.14), (-.19, .05, -.17), (.14, .09, -.14), (.19, .05, -.17), (-.13, .09, .16), (-.17, .05, .19), (.13, .09, .16), (.17, .05, .19), (0, .09, .24), (0, .08, .28)]
-    m = Clay(J, PQ, vox=0.0085, lods=(2200, 700), soft=0.03); K_ = dict(c=0x7a9a5a, m="leather", rel="scale", amp=.003, freq=34, shine=.15); m.el((0, .135, .01), (.2, .13, .25), 0, k=.01, c=0x6a5430, m="bare", rel="scale", amp=.012, freq=9, shine=.45).el((0, .1, .01), (.215, .035, .265), 0, k=.015, c=0xb89a58, m="bare", shine=.35).el((0, .085, .01), (.17, .05, .22), 0, k=.02, c=0xe0cc8a, m="bare", shine=.2)
+    m = Clay(J, PQ, vox=0.0085, lods=(2200, 700), soft=0.03); K_ = dict(c=0x7a9a5a, m="hide", rel="scale", amp=.003, freq=34, shine=.15); m.el((0, .135, .01), (.2, .13, .25), 0, k=.01, c=0x6a5430, m="bone", rel="scale", amp=.012, freq=9, shine=.45).el((0, .1, .01), (.215, .035, .265), 0, k=.015, c=0xb89a58, m="bare", shine=.35).el((0, .085, .01), (.17, .05, .22), 0, k=.02, c=0xe0cc8a, m="bare", shine=.2)
     m.rc((0, .125, -.18), (0, .15, -.29), .036, .032, 2, 3, k=.02, **K_).el((0, .16, -.32), (.038, .036, .05), 3, k=.015, **K_); m.cut((0, .148, -.36), (.03, .004, .03), k=.004, c_=0x3a4a2a); m.horn([(0, .1, .25), (0, .075, .29), (0, .05, .33)], [.018, .012, .001], 12, c=0x7a9a5a, n=5, seg=1, m="leather")
     for s in (-1, 1):
         eye(m, (s * .031, .172, -.338), .0085, 3)
@@ -121,20 +121,20 @@ def crab():
 def bird(name, L, R, H, neck, hr, bill, tail, span, col, o=None, tone=None):
     """L, R: half the body's length, and its girth. H: how high it stands. neck: points from chest to skull. bill: length, girth, colour, hook. tail: feathers, length, width, lift. span: a wing, shoulder to tip."""
     o = o or {}; back, belly, wing, tip, headc, leg = col; hd = neck[-1]; J = [(0, H, 0), neck[0], hd] + [(s * q, H + R * .45, -L * .3) for s, q in ((-1, R * .7), (-1, R * .7 + span * .48), (1, R * .7), (1, R * .7 + span * .48))] + [(0, H + R * .15, L * .8)]; hip = L * o.get("hip", .1); J += [(-R * .42, H - R * .5, hip), (R * .42, H - R * .5, hip), (-R * .42, H * .45, hip + H * .06), (R * .42, H * .45, hip + H * .06)]
-    m = Clay(J, [-1, 0, 1, 0, 3, 0, 5, 0, 0, 0, 8, 9], vox=o.get("vox", max(.005, R * .075)), lods=o.get("lods", (2300, 720)), soft=R * .28); F = dict(c=back, m="fur", rel="scale", amp=R * .05, freq=2.6 / R, shine=.07); B = dict(F, c=belly); T = dict(F, amp=R * .02, freq=4 / R, c=headc)
+    m = Clay(J, [-1, 0, 1, 0, 3, 0, 5, 0, 0, 0, 8, 9], vox=o.get("vox", max(.005, R * .075)), lods=o.get("lods", (2900, 760)), soft=R * .28); F = dict(c=back, m="plume", rel="scale", amp=R * .05, freq=2.6 / R, shine=.07); B = dict(F, c=belly); T = dict(F, amp=R * .02, freq=4 / R, c=headc)
     m.el((0, H, 0), (R * .86, R * .9, L * .82), 0, k=R * .4, **F).el((0, H - R * .06, -L * .34), (R * .88, R * .96, L * .5), 0, k=R * .4, **B).el((0, H + R * .06, L * .6), (R * .5, R * .5, L * .45), 0, k=R * .4, **F)
     rs = np.linspace(o.get("nr", .62) * R, hr * .82, len(neck)); pts = [(0, H + R * .2, -L * .5)] + list(neck); m.path(pts, [R * .7] + list(rs), [0] + [1] * (len(neck) - 1) + [2], k=R * .3, **T); m.el((0, hd[1] + hr * .15, hd[2] - hr * .15), (hr * .92, hr * .95, hr * 1.12), 2, k=hr * .5, **T)
-    bl, br, bc, hook = bill; m.horn([(0, hd[1] + hr * .12, hd[2] - hr * .95), (0, hd[1] + hr * .1, hd[2] - hr - bl * .6), (0, hd[1] - hook * bl, hd[2] - hr - bl)], [br, br * (.95 if o.get("spoon") else .72), br * (.6 if o.get("spoon") else .08)], 2, c=bc, tip=o.get("billtip", mix(bc, 0, .25)), n=7, seg=2, shine=.5, flat=.5 if o.get("spoon") else .9)
+    bl, br, bc, hook = bill; m.horn([(0, hd[1] + hr * .12, hd[2] - hr * .95), (0, hd[1] + hr * .1, hd[2] - hr - bl * .6), (0, hd[1] - hook * bl, hd[2] - hr - bl)], [br, br * (.95 if o.get("spoon") else .72), br * (.6 if o.get("spoon") else .08)], 2, m="bone", c=bc, tip=o.get("billtip", mix(bc, 0, .25)), n=7, seg=2, shine=.5, flat=.5 if o.get("spoon") else .9)
     for s in (-1, 1):
         a = 0 if s < 0 else 1; eye(m, (s * hr * .74, hd[1] + hr * .32, hd[2] - hr * .5), hr * .17, 2, o.get("eye", 0x140e0c))
         # the wing as it is carried, shut
-        m.el((s * R * .74, H + R * .22, L * .06), (R * .26, R * .56, L * .74), 0, e=(-.1, -s * .1, 0), k=R * .12, **dict(F, c=wing)); [m.horn([(s * R * (.66 - .05 * i), H + R * (.36 - .17 * i), L * .3), (s * R * (.6 - .06 * i), H + R * (.32 - .13 * i), L * .8), (s * R * .32, H + R * (.3 - .1 * i), L * (1.24 - .06 * i))], [R * .15, R * .15, R * .02], 0, c=mix(wing, tip, .3 + .2 * i), tip=tip, n=5, seg=2, m="fur", flat=.35, shine=.08) for i in range(4)]
+        m.el((s * R * .74, H + R * .22, L * .06), (R * .26, R * .56, L * .74), 0, e=(-.1, -s * .1, 0), k=R * .12, **dict(F, c=wing)); [m.horn([(s * R * (.66 - .05 * i), H + R * (.36 - .17 * i), L * .3), (s * R * (.6 - .06 * i), H + R * (.32 - .13 * i), L * .8), (s * R * .32, H + R * (.3 - .1 * i), L * (1.24 - .06 * i))], [R * .15, R * .15, R * .02], 0, c=mix(wing, tip, .3 + .2 * i), tip=tip, n=6, seg=3, m="plume", flat=.35, shine=.08) for i in range(4)]
         A = 3 + a * 2; x0 = R * .66; y0 = H + R * .45; z0 = -L * .3; ch = o.get("chord", .5) * span; wing_feather(m, s, dict(F, c=wing, amp=0), [(x0, y0, z0), (x0 + span * .24, y0 + span * .03, z0 - span * .08), (x0 + span * .5, y0, z0 - span * .05)], (x0 + span * .82, y0, z0 + span * .02), (A, A, A + 1), wing, mix(wing, tip, .45), tip, size=ch, n=o.get("quills", (3, 4, 5)))
         k = 8 + a; z = hip; m.el((s * R * .42, H - R * .62, z), (R * .3, R * .42, R * .36), k, k=R * .2, **dict(F, c=o.get("thigh", belly))); lr = o.get("legr", R * .1); m.rc((s * R * .42, H - R * .7, z), J[k + 2], lr * 1.25, lr, k, k + 2, k=lr, c=leg, m="bare", shine=.25).rc(J[k + 2], (s * R * .42, .014, z), lr, lr * .85, k + 2, k=lr, c=leg, m="bare", shine=.25)
         f = o.get("foot", R * .6); [m.rc((s * R * .42, .013, z), (s * R * .42 + math.sin(q) * f, .007, z - math.cos(q) * f), lr * .85, lr * .45, k + 2, k=lr * .6, c=leg, m="bare", shine=.25) for q in (-.55, 0, .55, 3.14)]
         if o.get("web"): m.el((s * R * .42, .008, z - f * .5), (f * .42, .006, f * .5), k + 2, k=.004, c=leg, m="bare", shine=.3)
     tn, tl, tw, lift = tail
-    for i in range(tn): q = (i - (tn - 1) / 2) / max(1, tn - 1) * 2; l = tl * (1 - o.get("round", .15) * q * q); a = q * o.get("fan", .3); y = H + R * .2 + .003 * (i % 2); m.horn([(q * R * .22, y, L * .72), (q * R * .3 + math.sin(a) * l * .5, y + lift * l * .5, L * .9 + math.cos(a) * l * .5), (q * R * .3 + math.sin(a) * l, y + lift * l, L * .9 + math.cos(a) * l)], [tw * .8, tw, tw * .12], 7, c=mix(back, tip, .4) if o.get("tailc") is None else o["tailc"], tip=o.get("tailt", tip), n=5, seg=2, flat=.2, m="fur", shine=.08)
+    for i in range(tn): q = (i - (tn - 1) / 2) / max(1, tn - 1) * 2; l = tl * (1 - o.get("round", .15) * q * q); a = q * o.get("fan", .3); y = H + R * .2 + .003 * (i % 2); m.horn([(q * R * .22, y, L * .72), (q * R * .3 + math.sin(a) * l * .5, y + lift * l * .5, L * .9 + math.cos(a) * l * .5), (q * R * .3 + math.sin(a) * l, y + lift * l, L * .9 + math.cos(a) * l)], [tw * .8, tw, tw * .12], 7, c=mix(back, tip, .4) if o.get("tailc") is None else o["tailc"], tip=o.get("tailt", tip), n=6, seg=3, flat=.2, m="plume", shine=.08)
     if o.get("more"): o["more"](m, J)
     return m.bake(name, over(under(belly, back, o.get("shade", .45)), *(tone or [])))
 @animal
@@ -159,8 +159,9 @@ def eagle():
     def more(m, J): tufts(m, 1, [(math.sin(a) * .06, .43 + .012 * (i % 3), -.2 + math.cos(a) * .05) for i, a in enumerate(np.linspace(0, 6.28, 13)[:-1])], .1, .024, 0xc89a50, 0x8a5c2c, d=(0, -.8, .5), seed=4, spread=.3)
     return bird("eagle", .3, .14, .3, [(0, .42, -.2), (0, .47, -.25)], .062, (.075, .03, 0xf0c040, .75), (8, .26, .05, 0), 1.02, (0x6a4a30, 0x5a3e2a, 0x5e4028, 0x2a1c14, 0xc8984c, 0xf0c040), dict(billtip=0x2a2420, foot=.1, legr=.022, fan=.55, eye=0xffc030, more=more, thigh=0x6a4a30, tailc=0xd8c8a8, tailt=0x2a1c14, lods=(2900, 850), quills=(4, 5, 7), chord=.52), None)
 
+def one(k): return FAUNA[k]()
 if __name__ == "__main__":
-    mo, want = os.path.abspath(sys.argv[1]), sys.argv[2:]; dst = os.path.join(HERE, "../assets/models"); tmp = tempfile.mkdtemp(); keep = bool(want) and os.path.exists(dst + "/fauna.json"); out = []
-    for k in want or FAUNA: t = time.time(); out.append(FAUNA[k]()); print(k, len(out[-1]["body"][0]), "raw", round(time.time() - t, 1), "s", flush=True)
+    mo, want = os.path.abspath(sys.argv[1]), sys.argv[2:]; dst = os.path.join(HERE, "../assets/models"); tmp = tempfile.mkdtemp(); keep = bool(want) and os.path.exists(dst + "/fauna.json")
+    out = K.sculpt(want or list(FAUNA), one)
     for x in ("json", "bin") if keep else (): shutil.copy(f"{dst}/fauna.{x}", f"{tmp}/beasts.{x}")
     K.pack(out, mo, tmp, keep); [shutil.copy(f"{tmp}/beasts.{x}", f"{dst}/fauna.{x}") for x in ("json", "bin")]

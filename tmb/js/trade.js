@@ -16,6 +16,8 @@ export const SPECIAL = {
   corrin: { name: "The Ovens", line: "Nobody leaves Corrin hungry. It is in the charter.", serve: ["meal_f", "meal_l", "meal_e", "pack"] }, merrow: { name: "The Exchange", line: "Everything washes up here eventually. Then it is auctioned.", serve: ["sellall", "auction", "ship"] }, vantry: { name: "The Wind Lofts", line: "They will cut you a cloak and throw you off. The second part is free.", serve: ["sail", "bowyer", "ship"] },
   dunmark: { name: "The Deep Forge", line: "The fire has not gone out since the mountain was molten. They kept some.", serve: ["reforge", "deep"] }, solenne: { name: "The Vigil", line: "Sit. Say what you were. We shall see what can be done.", serve: ["heal", "retemper", "recover"] }, mirehold: { name: "The Night Inscribers", line: "The needle does not hurt. It is the dark going in that you will notice.", serve: ["tattoo", "forged", "whisper"] }
 };
+/** Who in each of the six you ask for it. */
+export const HOST = { corrin: "inn", merrow: "shop", vantry: "shop", dunmark: "smith", solenne: "healer", mirehold: "ink" };
 /* What is sold by nobody else: the two highest ranks, but for the dragons, which are not for sale. */
 export const SECRET = Object.keys(PRIMER).filter((k) => rankOf(k) > 3 && !Object.values(DRAGON_OF).includes(k));
 const meal = (n, el, secs, line) => ({ name: n, line, cost: () => 26 + hero.lvl * 2, go() { infuse(me, { [el]: 1 }, 14, secs, "armour", stats.in); me.heal(me.maxHp); emit("say", "You feel " + { f: "strong", l: "looked after", e: "solid" }[el] + ". It will stay with you."); } });
