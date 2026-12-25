@@ -233,22 +233,28 @@ export function hazard(u, warn) {
   if (ring > 0.02) why.push("the ring is not round"); if (shake > 0.02) why.push("the signs are badly made"); if (lean > 0.02) why.push("it leans"); if (ink > 0.02) why.push("there is loose ink on it"); if (torn) why.push("it asks for two forms"); return { risk: Math.round(clamp(ring + shake + lean + ink + torn, 0, 0.9) * 100) / 100, why };
 }
 /**
+ * How true a page is, all told, 0..1, and how much of what it says it therefore does. Perfect does all of it. A good hand loses hardly
+ * anything; after that it goes faster and faster, and below BREAKS there is no longer a sentence there to say.
+ */
+export const BREAKS = 0.2;
+export function worthOf(u, warn) { const acc = clamp(u.q * 0.45 + u.hand * 0.45 + 0.1 * (1 - Math.min(1, Math.abs(u.off) * 1.5 + ((warn.stray || 0) + (warn.loose || 0)) * 0.12)), 0, 1); return { acc, does: acc >= 0.97 ? 1 : clamp(1 - Math.pow(1 - acc / 0.97, 1.3) * 1.15, 0.1, 1) }; }
+/**
  * Read a page. { ok, root, when, vessel, strain, cost, time, bill, warn, text, lean, tidy }.
  * `cost` and `time` are before the caster's own nature is counted.
  */
 export function compile(page) {
   const warn = [], bill = [];
   const root = parse(page, warn);
-  if (!root) return { ok: false, warn: ["Draw a ring to close the sentence."], strain: strainOf(page), cost: 0, time: 0, bill, text: "An open page.", lean: 0, tidy: 0, risk: 0, why: [] };
+  if (!root) return { ok: false, warn: ["Draw a ring to close the sentence."], strain: strainOf(page), cost: 0, time: 0, bill, text: "An open page.", lean: 0, tidy: 0, risk: 0, acc: 0, does: 0, why: [] };
   const N = node(root, 0, warn, bill), u = untidy(page, root);
   const waste = (1 - u.q) * 0.2 + (1 - u.hand) * 0.1 + Math.min(1, Math.abs(u.off) * 2) * 0.13;
   if (waste > 0.02) bill.push({ what: "spilled", v: N.cost * waste, depth: 0 });
   // so much through so few lines: past CROWD the lines themselves take a share, and the share grows
   const plain = N.cost * (1 + waste), past = Math.max(0, plain - CROWD), crowd = past * past / (past + CROWD); if (crowd >= 0.05) bill.push({ what: "crowded lines", v: crowd, depth: 0 });
-  const strain = strainOf(page), cost = r1(plain + crowd), H = hazard(u, warn);
+  const strain = strainOf(page), cost = r1(plain + crowd), H = hazard(u, warn), W = worthOf(u, warn); (function weaken(n) { n.power *= W.does; n.mass = Math.max(0.05, n.mass * W.does); n.kids.forEach(weaken); })(N); if (W.acc < BREAKS) { H.risk = 1; H.why.unshift("there is no reading it"); }
   const fine = u.own && u.q > 0.9 && u.hand > 0.9; // a page drawn true by somebody who took the trouble answers sooner
   const time = Math.round((0.22 + Math.min(1.2, plain * 0.008) + strain * 0.02 + N.gather) * (fine ? 0.88 : 1) * 100) / 100;
-  return { ok: true, root: N, when: N.when, vessel: N.vessel, strain, cost, time, bill, warn, text: describe(N), lean: clamp(u.off, -1, 1), tidy: u.q, risk: H.risk, why: H.why, hand: u.hand, fine };
+  return { ok: true, root: N, when: N.when, vessel: N.vessel, strain, cost, time, bill, warn, text: describe(N), lean: clamp(u.off, -1, 1), tidy: u.q, risk: H.risk, acc: Math.round(W.acc * 100) / 100, does: Math.round(W.does * 100) / 100, why: H.why, hand: u.hand, fine };
 }
 /** The substance of a node, looked up rather than carried, so a node can cross a wire as plain numbers. */
 export const subOf = (N) => N.sub || (N.sub = substance(N.mix));
