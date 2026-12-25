@@ -14,7 +14,7 @@ questions they all answer, six elements as physical facts, seven laws, and the c
 document says.
 
 - **Draw** by hand in the grimoire, with a compass and a ruler to draw against and nothing that draws for you: your own lines stay on the page, tidied but still leaning the way you drew them, and how true they are counts ([`js/magic/hand.js`](js/magic/hand.js)). The page can fill the screen, and be brought nearer, dragged about and fitted back (two fingers, the wheel, or the buttons; F, +, - and 0 on a keyboard). It goes on a blank canvas: bought, found or stretched yourself, and the better it is the more it holds. Or press T and draw on the air, which keeps nothing, with the same two tools.
-- **Magic Scripts**, some seventy of them, ranked E to S, each with an author and a story ([`js/scripts.js`](js/scripts.js)): other people's circles, found in chests, behind sealed things, in hoards and in the backs of books, or given ([`js/finds.js`](js/finds.js)). They are items. Their lines are locked in the cloth, and the stronger one is the more its ink has faded. The physics of that is [MAGIC.md, section 14](MAGIC.md). The six dragons come with the six Blades.
+- **Magic Scripts**, some seventy of them, ranked E to S, each with an author, a story ([`js/scripts.js`](js/scripts.js)) and that author's own hand, good or bad ([`js/magic/scribes.js`](js/magic/scribes.js)): other people's circles, found in chests, behind sealed things, in hoards and in the backs of books, or given ([`js/finds.js`](js/finds.js)). They are items. Their lines are locked in the cloth, and the stronger one is the more its ink has faded. The physics of that is [MAGIC.md, section 14](MAGIC.md). The six dragons come with the six Blades.
 - **Outside or inside.** The same fire thrown is a fireball; shut in your arms it is strength; shut in a sword it is a sword
   that burns. *Release* and *Absorb* turn one into the other.
 - **Mixtures are computed.** Fire and earth past 480° melt. Water and inverted fire freeze. Fire and air in balance are lightning.
@@ -110,6 +110,8 @@ node tools/walk-check.mjs         # every gate to every shop, on foot; shack-che
 node tools/riddles.mjs            # every kind of sealed thing dealt and solved, and where they stand
 node tools/caches.mjs build      # where things were left, and that each scene can be built
 ```
+
+The picture can be drawn small and enlarged with FidelityFX Super Resolution 1 or Contrast Adaptive Sharpening, or only sharpened (Settings, Graphics, Upscaling; [`js/fsr.js`](js/fsr.js)). It is off until it is asked for.
 
 `window.TMB_VERSION` in `index.html` and `CACHE` in `sw.js` carry one number; raising both publishes an update.
 

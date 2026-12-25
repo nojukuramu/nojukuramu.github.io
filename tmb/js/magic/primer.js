@@ -6,7 +6,7 @@
  * onto: what it is meant to be laid on, when that is not the air.
  *
  * Pure. */
-import { write } from "./compile.js";
+import { write } from "./compile.js"; import { inHandOf } from "./hand.js"; import { HAND } from "./scribes.js";
 
 const mirror = (id, deg, s) => [[id, deg, s], [id, 360 - deg, s]];
 const wavy = []; for (let i = 0; i <= 18; i++) wavy.push([Math.sin(i / 18 * Math.PI * 3) * 0.32, 0.8 - i / 18 * 1.6]);
@@ -98,4 +98,6 @@ export const PRIMER = {
   halfdragon:{ tier: 4, bad: 1, page: badly(write("Half a Dragon", { r: 0.74, q: 0.28, sig: [["f", 1.3], ["d", 0.4]], signs: [["serpent", 180, 1.6], ...mirror("draw", 90, 1), ["gather", 135, 0.4], ["burst", 170, 1, 0.45]], path: prowl }), [["mercy", 1, -1], ["bind", -1, -1], ["seek", -1, 1]]), lore: "She had got as far as the teeth." },
   daggers:   { tier: 3, page: write("Six Knives", { r: 0.55, sig: [["l", 1], ["e", 1]], signs: [["throw", 0, 1.6], ["many", 180, 2.4], ...mirror("seek", 90, 0.7)], fig: dagger }), lore: "The figure was cut from a real knife, once, by someone who had run out of real knives." }
 };
+/* `fair` is the page as it ought to be, for lessons, for books and for sums. `page` is the one there is: in the hand of whoever wrote it. */
+for (const k in PRIMER) { const p = PRIMER[k]; p.fair = p.page; let n = 7; for (const c of k) n = (n * 31 + c.charCodeAt(0)) % 1000003; p.page = inHandOf(p.fair, HAND[k] == null ? 0.8 : HAND[k], n); }
 export const PRIMER_IDS = Object.keys(PRIMER);
