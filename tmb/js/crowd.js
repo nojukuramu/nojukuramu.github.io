@@ -173,6 +173,7 @@ function chat(dt) { hush -= dt; for (let k = talks.length - 1; k >= 0; k--) { co
    The town filling and emptying
    --------------------------------------------------------------- */
 const towns = new Map(), people = [], birds = [], carts = []; let turn = 0; export const count = () => people.length;
+/** The streets of a place, once they are known: { nodes, near, all, go, nearest }. */ export const streets = (id) => { const w = towns.get(id); return (w && w.T) || null; };
 /** Everybody a place may hold just now, on this machine. */
 const VIEWK = [0.64, 0.75, 0.9, 1, 1.12], SIZE = { city: 1, town: 0.7, village: 0.32 };
 export const room = () => Math.round(72 * Q.life * VIEWK[Q.view]);
