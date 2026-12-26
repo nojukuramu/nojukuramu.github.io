@@ -47,7 +47,7 @@ export function buildCmd() {
 
 /* ---------------- looking ---------------- */
 const RAD = 0.022 * Math.PI / 180 * 5;
-export function look(dx, dy, scale) { const s = save.settings, k = RAD * s.sens * (scale || 1) * (S.aiming ? 0.6 : 1); S.view.yaw -= dx * k; S.view.pitch = clamp(S.view.pitch - dy * k * (s.invertY ? -1 : 1), -1.5, 1.45); }
+export function look(dx, dy, scale) { const s = save.settings, k = RAD * s.sens * (scale || 1) * (S.aiming ? 0.6 : 1) * (S.me && S.me.steady ? 1 - 0.5 * S.me.steady : 1); S.view.yaw -= dx * k; S.view.pitch = clamp(S.view.pitch - dy * k * (s.invertY ? -1 : 1), -1.5, 1.45); }
 /** Resolves with a code, "" to clear, or null if cancelled. */
 export const captureBind = () => new Promise((r) => { capture = r; }); const caught = (c) => { const r = capture; capture = null; r(c); };
 
