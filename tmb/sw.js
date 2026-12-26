@@ -287,6 +287,7 @@ var SHELL = [
   "./js/gate.js",
   "./js/gather.js",
   "./js/gfx.js",
+  "./js/giants.js",
   "./js/guard.js",
   "./js/hero.js",
   "./js/hosts.js",

@@ -156,7 +156,7 @@ export function newBody(x, y, z, yaw) {
     wallCd: 0, lastWall: null,
     jumpHeld: false, jumpBuf: 0, crouchHeld: false,
     lunge: L_IDLE, lungeT: 0, lungeCharge: 0, lungeStuck: false, lnx: 0, lny: 0, lnz: 0, lungeHeld: false, lungeCd: 0, lungePower: 0,
-    lungeDir: [0, 0, 0],
+    lungeDir: [0, 0, 0], stuckOn: null, climbOn: null,   // the brush a lunge has hold of, and the one being climbed: giants.js moves you with it
     stepT: 0, stepX: 0, stepZ: 0, stepCd: 0, airStep: true,      // a dash under way, and whether there is one left before you touch something again
     brace: 1, push: 0, pushX: 0, pushZ: 0,   // feet set under a blow: how much harder the ground stops you, and a step (m/s, and which way) taken on it. Set afresh each tick by whoever moves the body
     // the grapple: where its hook is, which way it flies, how long the rope is, and whom it holds (-1: the world)
@@ -215,7 +215,7 @@ function slideMove(W, p, dt) {
     if (TR.allsolid) { p.vx = p.vy = p.vz = 0; return 3; }
     if (TR.fraction > 0) { p.x = TR.x; p.y = TR.y - h; p.z = TR.z; ox = p.vx; oy = p.vy; oz = p.vz; np = 0; }
     if (TR.fraction === 1) break;
-    if (TR.ny > PM.walkable) blocked |= 1;
+    if (TR.ny > even(TR)) blocked |= 1;
     if (TR.ny === 0) blocked |= 2;
     tl -= tl * TR.fraction;
     // The same plane again: a rounding error against a slanted face, not a corner. Counted twice, the
@@ -268,7 +268,7 @@ function stepMove(W, p, dt) {
   slideMove(W, p, dt);
   sweep(W, p, p.x, p.y, p.z, p.x, p.y - PM.stepsize - 0.001, p.z);
   if (!TR.startsolid && !TR.allsolid) p.y = TR.y - h;
-  if (TR.fraction < 1 && TR.ny < PM.walkable) {
+  if (TR.fraction < 1 && TR.ny < even(TR)) {
     p.x = dx; p.y = dy; p.z = dz; p.vx = dvx; p.vy = dvy; p.vz = dvz;
     return;
   }
@@ -283,7 +283,7 @@ function stayOnGround(W, p) {
   sweep(W, p, p.x, p.y, p.z, p.x, p.y + 0.05, p.z);
   const sy = TR.y - h;
   sweep(W, p, p.x, sy, p.z, p.x, p.y - PM.stepsize, p.z);
-  if (TR.fraction > 0 && TR.fraction < 1 && !TR.startsolid && TR.ny >= PM.walkable) {
+  if (TR.fraction > 0 && TR.fraction < 1 && !TR.startsolid && TR.ny >= even(TR)) {
     const ny = TR.y - h;
     if (Math.abs(p.y - ny) > 0.0005) p.y = ny;
   }
@@ -392,12 +392,14 @@ function slideTick(p, cmd, dt) {
    Walls: what is in front, what is beside
    --------------------------------------------------------------- */
 const wallN = [0, 0, 0];
+/* What is flat enough to stand on, and steep enough to climb. A giant has no floors and no walls, only a back and a leg, so on one both are taken more kindly. */
+const hide = (t) => !!(t.brush && t.brush.giant), even = (t) => (hide(t) ? 0.52 : PM.walkable), sheer = (t) => (hide(t) ? 0.62 : 0.35);
 function wallAhead(W, p, at) {
   const f = forward(p.yaw);
   const y = p.y + (at != null ? at : p.crouched ? 0.8 : 1.1);
   trace(W, p.x, y, p.z, p.x + f[0] * (PM.halfWidth + 0.45), y, p.z + f[2] * (PM.halfWidth + 0.45), 0.15, 0.15, 0.15, TR);
-  if (TR.fraction < 1 && Math.abs(TR.ny) < 0.35 && -(f[0] * TR.nx + f[2] * TR.nz) > 0.55) {
-    wallN[0] = TR.nx; wallN[1] = TR.ny; wallN[2] = TR.nz;
+  if (TR.fraction < 1 && Math.abs(TR.ny) < sheer(TR) && -(f[0] * TR.nx + f[2] * TR.nz) > (hide(TR) ? 0.4 : 0.55)) {
+    p.climbOn = TR.brush; wallN[0] = TR.nx; wallN[1] = TR.ny; wallN[2] = TR.nz;
     return wallN;
   }
   return null;
@@ -408,7 +410,7 @@ function wallBeside(W, p) {
   const r = PM.wallReach;
   for (const d of DIRS8) {
     sweep(W, p, p.x, p.y, p.z, p.x + d[0] * r, p.y, p.z + d[1] * r);
-    if (TR.fraction < best && TR.fraction < 1 && !TR.startsolid && Math.abs(TR.ny) < 0.35) { best = TR.fraction; bn = [TR.nx, TR.ny, TR.nz]; }
+    if (TR.fraction < best && TR.fraction < 1 && !TR.startsolid && Math.abs(TR.ny) < sheer(TR)) { best = TR.fraction; bn = [TR.nx, TR.ny, TR.nz]; }
   }
   return bn;
 }
@@ -463,7 +465,7 @@ function startMantle(W, p) {
   const ahead = PM.halfWidth + 0.5;
   const fx = p.x + f[0] * ahead, fz = p.z + f[2] * ahead;
   trace(W, fx, p.y + PM.ledgeReach + 0.15, fz, fx, p.y + 0.3, fz, 0.12, 0.05, 0.12, LTR);
-  if (LTR.startsolid || LTR.allsolid || LTR.fraction >= 1 || LTR.ny < PM.walkable) return false;
+  if (LTR.startsolid || LTR.allsolid || LTR.fraction >= 1 || LTR.ny < even(LTR)) return false;
   const top = LTR.y - 0.05 + 0.03;
   if (top < p.y + 0.55) return false;                 // a step, not a ledge: walking deals with it
   const on = PM.halfWidth * 2 + 0.3;
@@ -472,6 +474,7 @@ function startMantle(W, p) {
   const crouch = !fits(W, lx, top, lz, false);
   if (crouch && !fits(W, lx, top, lz, true)) return false;
   const was = p.crouched;
+  p.climbOn = LTR.brush;
   if (crouch && !p.crouched) { p.crouched = true; p.eye = Math.min(p.eye, PM.eyeCrouch + 0.3); }
   // up the face, then over the edge: both must be clear
   sweep(W, p, p.x, p.y, p.z, p.x, top, p.z);
@@ -581,7 +584,7 @@ function rideKick(p) {
    --------------------------------------------------------------- */
 const STICK_DIRS = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]];
 function stick(W, p) {
-  if (p.onGround) return setStuck(p, p.gnx, p.gny, p.gnz);
+  if (p.onGround) { p.stuckOn = p.groundBrush; return setStuck(p, p.gnx, p.gny, p.gnz); }
   const h = halfH(p);
   let best = 2, bx = 0, by = 0, bz = 0, n = null;
   const dirs = STICK_DIRS.slice();
@@ -589,7 +592,7 @@ function stick(W, p) {
   if (s > 0.5) dirs.push([p.vx / s, p.vy / s, p.vz / s]);
   for (const d of dirs) {
     sweep(W, p, p.x, p.y, p.z, p.x + d[0] * PM.lungeStick, p.y + d[1] * PM.lungeStick, p.z + d[2] * PM.lungeStick);
-    if (TR.fraction < 1 && !TR.startsolid && TR.fraction < best) { best = TR.fraction; n = [TR.nx, TR.ny, TR.nz]; bx = TR.x; by = TR.y - h; bz = TR.z; }
+    if (TR.fraction < 1 && !TR.startsolid && TR.fraction < best) { best = TR.fraction; p.stuckOn = TR.brush; n = [TR.nx, TR.ny, TR.nz]; bx = TR.x; by = TR.y - h; bz = TR.z; }
   }
   if (!n) return false;
   p.x = bx; p.y = by; p.z = bz;
@@ -751,7 +754,7 @@ function categorize(W, p) {
   if (p.vy > 3.5) p.onGround = false;               // Source: moving up faster than 140 u/s
   else {
     sweep(W, p, p.x, p.y, p.z, p.x, p.y - 0.06, p.z);
-    if (TR.fraction < 1 && TR.ny >= PM.walkable && !TR.allsolid) {
+    if (TR.fraction < 1 && TR.ny >= even(TR) && !TR.allsolid) {
       p.onGround = true;
       p.gnx = TR.nx; p.gny = TR.ny; p.gnz = TR.nz;
       p.groundKind = TR.brush ? TR.brush.kind : "";
@@ -925,7 +928,7 @@ export function pmove(W, p, cmd, dt, o) {
       const vn = p.vx * n[0] + p.vz * n[2];
       p.vx = (p.vx - vn * n[0]) * 0.8 - n[0];
       p.vz = (p.vz - vn * n[2]) * 0.8 - n[2];
-      p.climbBudget -= dt;
+      p.climbBudget -= p.climbOn && p.climbOn.giant ? dt * 0.4 : dt;   // hide has handholds in it
     }
   }
 

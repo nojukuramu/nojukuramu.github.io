@@ -175,6 +175,7 @@ export function trace(W, sx, sy, sz, ex, ey, ez, hx, hy, hz, tr) {
       if (tr.fraction < i / n) break;
     }
   } else for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) cellAt(cx, cz);
+  if (W.feel && W.mounts) for (const b of W.mounts) test(b);   // a giant, to whoever is allowed to climb it (giants.js)
   if (W.height) ground(W, sx, sy - hy, sz, ex, ey - hy, ez, tr);
   if (tr.allsolid) tr.fraction = 0;
   const f = tr.fraction;
