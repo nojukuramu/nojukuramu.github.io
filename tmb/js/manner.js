@@ -148,7 +148,7 @@ export function lend(M, st, q) {
   const { f, m, k } = M, t = q.t; if (st.dead != null || st.dodge != null || st.roll != null) return;
   if (st.sit) { if (f) { add(B.legL, 0, 0, 0.14 * f); add(B.legR, 0.05 * f, 0, -0.14 * f); add(B.shinL, 0.05 * f, 0, 0); add(B.chest, 0.06 * f); } if (m) { add(B.legL, 0, 0, -0.24 * m); add(B.legR, 0, 0, 0.24 * m); add(B.spine, -0.1 * m); } if (k) { add(B.shinL, 0.35 * k * (1 + sin(t * 4)) * 0.6); add(B.shinR, 0.35 * k * (1 - sin(t * 4)) * 0.6); } return; }
   if (st.swim || st.climb || st.mantle || st.wings != null) { if (f) { add(B.legL, 0, 0, 0.05 * f); add(B.legR, 0, 0, -0.05 * f); } return; }
-  if (!st.ground && !st.act && !st.slide && !st.dash && !st.step && !st.ride) { // in the air: a leap, a bound, a star
+  if (!st.ground && !st.act && !st.slide && !st.dash && !st.step && !st.ride && !(st.charge > 0)) { // in the air: a leap, a bound, a star
     const up = clamp((st.vy || 0) / 6, -1, 1), a = 1 - (st.near || 0); if (f) { add(B.legL, 0.22 * f * a, 0, 0.07 * f); add(B.shinL, -0.35 * f * a); add(B.legR, -0.12 * f * a, 0, -0.06 * f); add(B.footL, -0.3 * f); add(B.footR, -0.35 * f); add(B.chest, 0.08 * f * a); add(B.armL, 0, 0, -0.12 * f); add(B.armR, 0, 0, 0.12 * f); add(B.handL, 0, 0, -0.35 * f); add(B.handR, 0, 0, 0.35 * f); }
     if (m) { add(B.legL, 0.1 * m, 0, -0.07 * m); add(B.legR, 0.18 * m, 0, 0.07 * m); add(B.shinR, -0.25 * m); add(B.spine, -0.08 * m); add(B.foreL, 0.35 * m); add(B.foreR, 0.35 * m); } if (k) { const s = max(0, 1 - abs(up)) * a; mixTo({ armL: [0.3, 0, -2.3], armR: [0.3, 0, 2.3], foreL: [0.2], foreR: [0.2], legL: [0.2, 0, -0.5], legR: [0.2, 0, 0.5], shinL: [-0.35], shinR: [-0.35] }, (0.35 + 0.6 * s) * k * a); } return; }
   if (q.fk) return; const still = 1 - q.walk;
