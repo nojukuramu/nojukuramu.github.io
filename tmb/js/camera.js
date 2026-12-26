@@ -89,7 +89,7 @@ function launching(me, v, dt) {
   if (wound && (LA.kind === "" || LA.since < 9 && LA.since > 0)) {
     const n = LA.n; n[0] = me.lnx; n[1] = me.lny; n[2] = me.lnz; const again = LA.kind !== "" && LA.mine; if (!again) LA.was = v.pitch; LA.kind = n[1] > 0.7 ? "floor" : n[1] < -0.7 ? "roof" : "wall"; LA.mine = true; LA.pull = 0; LA.since = -1e9; LA.yaw = v.yaw; LA.vy = LA.vp = 0;
     const y = me.y + (LA.kind === "roof" ? 1.2 : 0.9); W.trace(me.x, y, me.z, me.x - n[0] * 1.6, y - n[1] * 1.6, me.z - n[2] * 1.6, 0, 0, 0, TR); LA.k = TR.x * n[0] + TR.y * n[1] + TR.z * n[2];
-    if (LA.kind === "wall") { const out = Math.atan2(-n[0], -n[2]), d = wrapA(out - v.yaw); LA.pitch = clamp(v.pitch, 0.1, 0.5); if (Math.abs(d) > 0.45) { LA.yaw = out; LA.round = Math.abs(d) > 2.4 ? Math.sign(wrapA(v.yaw - rig.py)) || Math.sign(d) || 1 : 0; } } else { LA.round = 0; LA.pitch = LA.kind === "roof" ? Math.min(v.pitch, -0.46) : Math.max(v.pitch, Math.min(0.34, v.pitch + 0.28)); }
+    if (LA.kind === "wall") { const out = Math.atan2(-n[0], -n[2]), d = wrapA(out - v.yaw); LA.pitch = clamp(v.pitch, 0.1, 0.5); if (Math.abs(d) > 0.45) { LA.yaw = out; LA.round = Math.abs(d) > 2.4 ? Math.sign(wrapA(v.yaw - rig.py)) || Math.sign(d) || 1 : 0; } } else { LA.round = 0; LA.pitch = LA.kind === "roof" ? Math.min(v.pitch, -0.4) : Math.max(v.pitch, Math.min(0.34, v.pitch + 0.28)); }
   }
   if (LA.kind === "") return; if (LA.since < 0 && !wound) { LA.since = 0; LA.vy = 0; }
   LA.pull = LA.pull * Math.exp(-dt * 1.2) + own; if (LA.pull > (LA.kind === "roof" && LA.since < 0 ? 0.4 : 0.05) || lockT || S.ui) LA.mine = false;
