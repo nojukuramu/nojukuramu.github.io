@@ -8,14 +8,14 @@ export const ACTIONS = [
   { id: "dash", label: "Dash", def: ["KeyF", "Mouse3"] }, { id: "sprint", label: "Sprint", def: ["ShiftLeft", ""] }, { id: "autorun", label: "Auto-run", def: ["Equal", ""] },
   { id: "fire", label: "Main hand: strike, draw, cast", def: ["Mouse0", ""] }, { id: "aim", label: "Parry (tap) / charge and launch (hold) / aim", def: ["Mouse2", ""] },
   { id: "parry", label: "Parry", def: ["KeyC", "Mouse4"] }, { id: "cast", label: "Off hand: cast, block, throw", def: ["KeyR", "Mouse1"] }, { id: "hook", label: "Throw the tether (hold)", def: ["KeyG", ""] },
-  { id: "use", label: "Talk / take / use", def: ["KeyE", ""] }, { id: "swap", label: "Swap hands", def: ["KeyX", ""] }, { id: "potion", label: "Drink", def: ["KeyQ", ""] },
+  { id: "use", label: "Talk / take / use", def: ["KeyE", ""] }, { id: "swap", label: "Swap hands", def: ["KeyX", ""] }, { id: "holster", label: "Put both hands away, or take out", def: ["KeyH", ""] }, { id: "potion", label: "Drink", def: ["KeyQ", ""] },
   { id: "m1", label: "Belt slot 1", def: ["Digit1", ""] }, { id: "m2", label: "Belt slot 2", def: ["Digit2", ""] }, { id: "m3", label: "Belt slot 3", def: ["Digit3", ""] }, { id: "m4", label: "Belt slot 4", def: ["Digit4", ""] },
   { id: "m5", label: "Belt slot 5", def: ["Digit5", ""] }, { id: "m6", label: "Belt slot 6", def: ["Digit6", ""] }, { id: "next", label: "Next slot", def: ["WheelDown", ""] }, { id: "prev", label: "Previous slot", def: ["WheelUp", ""] },
   { id: "draw", label: "Draw in the air", def: ["KeyT", ""] }, { id: "lock", label: "Look at a target (tap) / lock the view (hold)", def: ["KeyV", ""] },
   { id: "bag", label: "Bag and gear", def: ["KeyI", "Tab"] }, { id: "book", label: "Grimoire", def: ["KeyB", ""] }, { id: "map", label: "Map", def: ["KeyM", ""] }, { id: "journal", label: "Journal", def: ["KeyJ", ""] }
 ];
 /* The binding screen's headings, and what goes under each. */
-export const GROUPS = [["Moving", ["forward", "back", "left", "right", "jump", "crouch", "dash", "sprint", "autorun"]], ["Hands and belt", ["fire", "cast", "swap", "next", "prev", "m1", "m2", "m3", "m4", "m5", "m6"]], ["Fighting", ["parry", "aim", "lock", "potion", "hook", "draw"]], ["The rest", ["use", "bag", "book", "map", "journal"]]];
+export const GROUPS = [["Moving", ["forward", "back", "left", "right", "jump", "crouch", "dash", "sprint", "autorun"]], ["Hands and belt", ["fire", "cast", "swap", "holster", "next", "prev", "m1", "m2", "m3", "m4", "m5", "m6"]], ["Fighting", ["parry", "aim", "lock", "potion", "hook", "draw"]], ["The rest", ["use", "bag", "book", "map", "journal"]]];
 /* A gamepad's buttons in the standard order, as the pad prints them, and what each does until it is told otherwise. 9 is the menu, always. */
 export const PADNAME = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3", "\u2191", "\u2193", "\u2190", "\u2192"];
 export const defaultPad = () => ({ 0: "jump", 1: "crouch", 2: "use", 3: "cast", 4: "dash", 5: "next", 6: "aim", 7: "fire", 8: "bag", 10: "sprint", 11: "lock", 12: "potion", 13: "hook", 14: "swap", 15: "draw" });

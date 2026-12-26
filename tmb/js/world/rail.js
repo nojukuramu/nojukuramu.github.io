@@ -113,7 +113,7 @@ function board(t, i, me) { const v = speedOf(t), fast = Math.hypot(me.vx - v[0],
 function alight(me, keep) { if (!ride) return; if (keep) { const v = speedOf(ride.t); me.vx += v[0]; me.vz += v[2]; me.vy += Math.max(0, v[1]); } stand(true); if (flags().railTicket === 1 && ride.moved) { flags().railTicket = 0; } ride = null; S.riding = null; off = 0.5; }
 /** Move whoever is aboard by what the carriage did. */
 function carry(me) {
-  const t = ride.t, m = t.m[ride.car], p = into(before, me.x, me.y, me.z).clone(); p.applyMatrix4(m); const dx = p.x - me.x, dy = p.y - me.y, dz = p.z - me.z; me.x = p.x; me.y = p.y; me.z = p.z; if (me.dy != null) me.dy += dy; const a = wrapA(t.yaw[ride.car] - ride.yaw); ride.yaw = t.yaw[ride.car]; if (a) { S.view.yaw += a; me.face += a; me.yaw += a; me.look += a; const c = Math.cos(a), s = Math.sin(a), vx = me.vx; me.vx = vx * c + me.vz * s; me.vz = me.vz * c - vx * s; film.turned(a); } if (cam.carry) cam.carry(dx, dy, dz); for (const b of S.bodies) void b;
+  const t = ride.t, a = wrapA(t.yaw[ride.car] - ride.yaw); ride.yaw = t.yaw[ride.car]; H.carried(M5.copy(before).invert().premultiply(t.m[ride.car]), a, true); if (a) film.turned(a);
 }
 function aboard(me, dt) {
   off -= dt; if (ride) { ride.since += dt; const t = ride.t; if (seat) { hold(me); } if (me.dead) return alight(me); const i = carAt(t, me.x, me.y, me.z, 1.95), g = me.onGround && me.groundBrush, foreign = g && !g.rail && !seat; if (i < 0 || foreign || g && g.rail && g.rail !== t) { const lost = !t || into(t.m[ride.car], me.x, me.y, me.z).length() > 40; return alight(me, !lost); } if (i !== ride.car) { ride.car = i; ride.yaw = t.yaw[i]; } conduct(me, dt); return; }

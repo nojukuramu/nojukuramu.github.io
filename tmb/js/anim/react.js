@@ -7,6 +7,7 @@
  *   poised     (asked for by pose.js before it places the feet) a push has to be stood up to. The body is a weight on a stick; where it would have to put a foot to
  *              stop is x + v·√(h/g) (Pratt's capture point), and if that is not between its feet, a foot goes there
  *   stepped    where the next foot goes, and where the last one stays (step.js)
+ *   holding    hands and feet on a wall, an edge, a ceiling: whatever is not the floor (hold.js), when st.grip says so
  *   held       no joint past what it can do (anatomy.js)
  *   fallen     and when it is dead, or in the air and not by choice, ragdoll.js has it until it is not
  * The first four are for everybody, always, and cost a few millionths of a second. The last can be turned off (ENV.ragdoll): then they fall the way they are drawn falling.
@@ -15,10 +16,10 @@
  *   poise(F, st, dt, on)  { x, z: how far the body has gone, L, R: [across, ahead, up] for each foot } or null
  *   F.hitN, hitP, hitA, hitY: whoever strikes it counts the blow, how hard 0..1, from which side (0 ahead of it), how high up. st.stagger going up is taken for one too.
  * Looks only: nothing here moves anybody in the game's own reckoning, so a friend's machine need not agree about how an arm fell. */
-import { anatomy, fit } from "./anatomy.js"; import * as rag from "./ragdoll.js"; import * as walk from "./step.js";
+import { anatomy, fit } from "./anatomy.js"; import * as rag from "./ragdoll.js"; import * as walk from "./step.js"; import * as hold_ from "./hold.js";
 /* What it needs to know of wherever it is, set by whoever has it (js/flesh.js, for this game). A figure is { root, bones, scale }: anything with position and quaternion will do, three.js or not. */
 export const ENV = { now: () => performance.now() / 1000, eye: { x: 0, y: 0, z: 0 }, far: 46 /* metres past which nobody can see an arm give */, always: () => false, ragdoll: () => true, most: () => 8, steps: () => 4, feet: () => 22 /* metres within which feet look for the ground */, girth: () => null, key: (F) => F.model || null };
-export const setWorld = (w) => { rag.setWorld(w); walk.setWorld(w); }; const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+export const setWorld = (w) => { rag.setWorld(w); walk.setWorld(w); hold_.setWorld(w); }; const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const { sin, cos, exp, hypot, min, max, abs, sqrt } = Math;
 
 /* ---------------- whose body ---------------- */
@@ -102,17 +103,20 @@ export function drop(F) { const L = F.flesh; if (L) { if (L.rag) L.rag.drop(); L
 /** The whole of it. */
 export function run(F, st, dt) {
   const A = bodyOf(F); if (!A || !(dt >= 0)) return false; const L = F.flesh || made(F, A), r = F.root, b = F.bones, d = hypot(r.position.x - ENV.eye.x, r.position.y - ENV.eye.y, r.position.z - ENV.eye.z) - (F.scale || 1) * A.tall, near = d < ENV.far || ENV.always(); sense(F, L, st);
-  const was = L.dead, dead = st.dead != null ? st.dead : null, rising = dead != null && (was == null ? dead < 0.3 : dead >= was); L.dead = dead; if (st.frozen && dead == null) return L.live;
+  const was = L.dead, dead = st.dead != null ? st.dead : null, rising = dead != null && (was == null ? dead < 0.3 : dead >= was); L.dead = dead; if (st.frozen && dead == null) { if (near && L.drawn) keep(b, L, L.wasDt || 1 / 60); /* as it was when the ice took it: it goes on from there */ return L.live; }
   if (L.rag) {
     const R = L.rag; if (dead != null && !R.dead) { R.dead = true; R.hold = 0; R.t = 0.3; } if (dead == null && !R.dead) L.calm = st.loose ? 0 : L.calm + dt; else L.calm = 0;
     const up = R.dead ? !rising : L.calm > 0.22 || st.act || st.step || st.dash || st.swim || st.wings != null || st.climb || st.mantle; if (up || !near || !ENV.ragdoll()) { letGo(F, L); if (near) { L.from.set(L.was); L.fromAt[0] = L.hx; L.fromAt[1] = L.hy; L.fromAt[2] = L.hz; L.fromT = 0; L.fromSecs = R.dead ? 0.75 : 0.32; } else L.from = null; L.off.fill(0); L.vel.fill(0); }
   } else if (near && ENV.ragdoll() && dt > 0 && (rising && was == null || st.loose && dead == null)) { L.calm = 0; if (L.drawn && L.wasDt) { for (const i of A.sim) { const o = i * 4; b[i].quaternion.set(L.was[o], L.was[o + 1], L.was[o + 2], L.was[o + 3]); } b[0].position.set(L.hx, L.hy, L.hz); L.wasDt = 0; L.from = L.feet = null; } else spring(F, A, L, st, dt, near); fit(A, b, L.fix, dt); back(A, L, b, dt); L.from = null; if (L.feet && L.feet.w > 0 && L.wasDt) { for (const l of walk.legsOf(A)) for (const i of [l.i, l.b, l.f]) if (i != null) { const o = i * 4; b[i].quaternion.set(L.was[o], L.was[o + 1], L.was[o + 2], L.was[o + 3]); } b[0].position.set(L.hx, L.hy, L.hz); L.feet = null; } /* it begins from what was on the screen, springs and footing and all */ L.rag = fall(F, A, L); if (L.rag) { L.off.fill(0); L.vel.fill(0); L.live = false; } }
-  if (L.rag) { const R = L.rag; if (L.toSprings && R.t > 0.05) { const B = L.blow, y = r.rotation.y, c = cos(y), n = sin(y); R.knock({ x: R.X[0], y: r.position.y + B.y * 0.5, z: R.X[2], dx: B.x * c + B.z * n, dy: 0.3, dz: -B.x * n + B.z * c, p: 1.5 * B.p }); if (R.asleep) rag.live.add(R); } L.toSprings = L.toBalance = 0; if (R.hold) R.tether(); if (dt > 0) R.step(min(dt, 0.1)); R.write(dt); L.px = r.position.x; L.py = r.position.y; L.pz = r.position.z; L.at = ENV.now(); L.vx = L.vy = L.vz = 0; keep(b, L, dt); return true; }
+  if (L.rag && L.grip) { L.grip = null; L.letgo = 0.4; }
+  if (L.rag) { const R = L.rag; if (L.toSprings && R.t > 0.05) { const B = L.blow, y = r.rotation.y, c = cos(y), n = sin(y); R.knock({ x: R.X[0], y: r.position.y + B.y * 0.5, z: R.X[2], dx: B.x * c + B.z * n, dy: 0.3, dz: -B.x * n + B.z * c, p: 1.5 * B.p }); if (R.asleep) rag.live.add(R); } L.toSprings = L.toBalance = 0; if (R.hold) R.tether(); if (dt > 0) R.step(min(dt, 0.1)); R.write(dt); if (L.letgo > 0) { /* off a wall: what the hands and boots were doing there is let go of, and not switched off */ L.letgo -= dt; within(A, b, L.was, 34 * min(dt, 0.05)); } L.px = r.position.x; L.py = r.position.y; L.pz = r.position.z; L.at = ENV.now(); L.vx = L.vy = L.vz = 0; keep(b, L, dt); return true; }
   spring(F, A, L, st, dt, near);
   const feel = near && WALKS[A.kind] && A.legs.length > 1 ? ENV.feet() : 0, close = d < feel; if (close || feel && L.feet && L.feet.w > 0) { const p = L.push || (L.push = [0, 0]), q = exp(-dt * 2.6), y = r.rotation.y; p[0] *= q; p[1] *= q; if (L.stepped !== L.n) { L.stepped = L.n; if (L.blow && S_(L) > 0.6) { const c = cos(y), n = sin(y), k = L.blow.p * 2.2; p[0] += (L.blow.x * c + L.blow.z * n) * k; p[1] += (-L.blow.x * n + L.blow.z * c) * k; } }
-    const on = close && st.ground !== false && !st.off && !st.fly && dead == null && !st.sit && !st.swim && !st.climb && !st.mantle && !st.slide && !st.dash && !st.step && st.roll == null && st.dodge == null && st.wings == null && b[0].position.y > (b[0].userData.rest || b[0].position).y * 0.55; G_.vx = L.vx; G_.vz = L.vz; G_.fx = p[0]; G_.fz = p[1]; L.feet = walk.step(F, A, L.feet, on, G_, dt, close); }
+    const on = close && st.ground !== false && !st.off && !st.fly && dead == null && !st.sit && !st.swim && !st.climb && !st.mantle && !st.slide && !st.dash && !st.step && st.roll == null && st.dodge == null && st.wings == null && !st.grip && b[0].position.y > (b[0].userData.rest || b[0].position).y * 0.55; G_.vx = L.vx; G_.vz = L.vz; G_.fx = p[0]; G_.fz = p[1]; L.feet = walk.step(F, A, L.feet, on, G_, dt, close); }
+  if (st.grip || L.grip) L.grip = d < 60 && (dead == null || L.grip) && dt > 0 ? hold_.run(F, A, L.grip, st.grip, dt, L.wasDt ? L.was : null) : dt > 0 ? null : L.grip;
   if (d < 70) fit(A, b, L.fix, dt);
   back(A, L, b, dt);
+  /* Whatever a hand or a boot is doing on a wall, or has just stopped doing, it is no further from where it was drawn than it could have swung to: a friend's ledge is sometimes not there to be found, and ice is let go of all at once. Last, so that nothing is added to it. */ if (L.grip) L.held = 0.3; if (L.held > 0 && dt > 0 && near) { L.held -= dt; if (L.wasDt) within(A, b, L.was, 43 * min(dt, 0.05)); }
   if (near) keep(b, L, dt); else L.wasDt = 0; return L.live || !!L.from;
 }
 /* On its feet again: from how it lay to what it is doing, over a moment. What is kept is how far off each bone was when it was given back, as a turn, and that dies away (Bollo's way with one clip
@@ -122,6 +126,8 @@ function back(A, L, b, dt) {
   L.fromT += dt; const w = 1 - smooth(0, 1, L.fromT / L.fromSecs); if (w <= 0) { L.from = null; return; } for (const i of A.sim) { const o = i * 4; before(b[i].quaternion, f[o] * w, f[o + 1] * w, f[o + 2] * w); } p.x += L.fromAt[0] * w; p.y += L.fromAt[1] * w; p.z += L.fromAt[2] * w;
 }
 const WALKS = { biped: 1, quad: 1, wyrm: 1 }, G_ = { vx: 0, vz: 0, fx: 0, fz: 0 }, S_ = (L) => hypot(L.vx, L.vz);
+/* Each bone, no more than so many radians from how it was. */
+function within(A, b, w, m) { for (const i of A.sim) { const o = i * 4, q = b[i].quaternion, g = q.x * w[o] + q.y * w[o + 1] + q.z * w[o + 2] + q.w * w[o + 3], a = 2 * Math.acos(min(1, Math.abs(g))); if (!(a > m)) continue; const k = m / a, sa = Math.sin(a / 2), u = Math.sin((1 - k) * a / 2) / sa, v = Math.sin(k * a / 2) / sa * (g < 0 ? -1 : 1); q.set(w[o] * u + q.x * v, w[o + 1] * u + q.y * v, w[o + 2] * u + q.z * v, w[o + 3] * u + q.w * v); } }
 function keep(b, L, dt) { const w = L.was, n = w.length / 4; for (let i = 0; i < n; i++) { const q = b[i].quaternion, o = i * 4; w[o] = q.x; w[o + 1] = q.y; w[o + 2] = q.z; w[o + 3] = q.w; } L.wasDt = dt; const p = b[0].position; L.hx = p.x; L.hy = p.y; L.hz = p.z; }
 /** For whoever bakes poses instead of playing them. */
 export function hold(F) { const A = bodyOf(F); return A ? fit(A, F.bones) : 0; }

@@ -1,7 +1,7 @@
 /* The Magic Blades service worker — the shell, cached so it opens at once and plays with no connection.
    Lifted from Hacks (hacks/sw.js), the house pattern: it never takes over by itself, it answers "skip-waiting", and CACHE
    carries the same number as TMB_VERSION in index.html. `node tools/validate.js --shell` writes the list below. */
-var CACHE = "tmb-v29";
+var CACHE = "tmb-v31";
 var SHELL = [
   "./", "./index.html",
   "./assets/fonts/alegreya-500.woff2",
@@ -252,6 +252,7 @@ var SHELL = [
   "./js/ambience.js",
   "./js/anim/README.md",
   "./js/anim/anatomy.js",
+  "./js/anim/hold.js",
   "./js/anim/ragdoll.js",
   "./js/anim/react.js",
   "./js/anim/step.js",
@@ -268,6 +269,7 @@ var SHELL = [
   "./js/combat.js",
   "./js/combos.js",
   "./js/controls.js",
+  "./js/course.js",
   "./js/craft.js",
   "./js/crowd.js",
   "./js/cull.js",
@@ -286,6 +288,7 @@ var SHELL = [
   "./js/gate.js",
   "./js/gather.js",
   "./js/gfx.js",
+  "./js/giants.js",
   "./js/guard.js",
   "./js/hero.js",
   "./js/hosts.js",
@@ -294,9 +297,11 @@ var SHELL = [
   "./js/install.js",
   "./js/items.js",
   "./js/knots.js",
+  "./js/lessons.js",
   "./js/life.js",
   "./js/limit.js",
   "./js/lod.js",
+  "./js/looks.js",
   "./js/magic/aloft.js",
   "./js/magic/compile.js",
   "./js/magic/fields.js",
@@ -322,6 +327,7 @@ var SHELL = [
   "./js/manner.js",
   "./js/marks.js",
   "./js/meetings.js",
+  "./js/memory.js",
   "./js/mesh.js",
   "./js/monsters.js",
   "./js/mood.js",
@@ -346,6 +352,7 @@ var SHELL = [
   "./js/scenes.js",
   "./js/scholars.js",
   "./js/scripts.js",
+  "./js/show.js",
   "./js/slime.js",
   "./js/state.js",
   "./js/story.js",
@@ -360,6 +367,7 @@ var SHELL = [
   "./js/ui/hud.js",
   "./js/ui/icons.js",
   "./js/ui/info.js",
+  "./js/ui/looks.js",
   "./js/ui/map.js",
   "./js/ui/menus.js",
   "./js/ui/prompts.js",
@@ -375,6 +383,7 @@ var SHELL = [
   "./js/world/academia.js",
   "./js/world/academies.js",
   "./js/world/air.js",
+  "./js/world/arena.js",
   "./js/world/brush.js",
   "./js/world/build.js",
   "./js/world/castle.js",

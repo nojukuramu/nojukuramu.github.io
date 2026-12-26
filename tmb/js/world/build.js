@@ -15,7 +15,7 @@ import { SIGILS } from "../magic/signs.js"; import { FAC, facsOf, strokesOf as p
 import { CITY } from "./cities.js";
 import { district, crowd, board } from "./cities.js";
 import { VISTA } from "./vista.js";
-import { buildDen } from "./dens.js"; import { buildShack } from "./shacks.js"; import { SCHOOL } from "./academies.js";
+import { buildDen } from "./dens.js"; import { ground } from "./arena.js"; import { buildShack } from "./shacks.js"; import { SCHOOL } from "./academies.js";
 
 export const STONE = 0x9c948a, DARK = 0x6f6a68, WARM = 0xffcf7a;
 
@@ -339,8 +339,8 @@ const MAKE = {
     yield* district(S, p, rnd, { ways: between(p), ok: dry(S, p), rows: [[20, -1], [34, 1], [39.6, -1]], streets: [], keep: [[p.x - 20, p.z + 10, 3]], dead: true, jobs: [], top: 2, low: 1, poor: 0.5, gap: (r) => (r > 35 ? 0.45 : 0.2), depth: 6.4 });
     cart(S, ...at(9.4, P.take(0.559, 9.4, 1.7)), 2.1); for (let i = 0; i < 6; i++) { const a = P.take(rnd() * TAU, p.r * 0.88, 2.9); brokenWall(S, ...at(p.r * 0.88, a), rnd() * 3, 5, 2, rnd); } S.go(p.x, p.z, 0); ring(7, (a, i) => S.spot("foe", Math.cos(a) * (i % 2 ? 36.8 : 13.5), Math.sin(a) * (i % 2 ? 36.8 : 13.5), rnd() * 6, { foe: "hollow" })); S.spot("chest", -20, 10, 0); stepOut(S);
   },
-  shrine(S, p, rnd) { shrine(S, p, rnd); waystone(S, p.x + 30, p.z + 6); },
-  scar(S, p, rnd) { stones(S, p.x, p.z, 26, 6, 9, rnd, 0xc9a2ff); S.go(p.x, p.z, 0, p.y + 0.2); S.g.on(L.ashlar).cyl(0, -2, 0, 14, 0.3, 14, 0x6a6070, 24); S.spots.push({ role: "warden", x: p.x, z: p.z, y: p.y + 0.5, yaw: 0, el: "x" }); waystone(S, p.x + 60, p.z + 40); },
+  shrine(S, p, rnd) { shrine(S, p, rnd); waystone(S, p.x + 30, p.z + 6); around(S, p, ["perch", "cleft", "needle", "run", "perch", "hump", "cleft", "cover", "run", "cover"], SIGILS[p.el].color, 21, 31, mixc(mixc(S.R.wall, STONE, 0.6), SIGILS[p.el].color, 0.1)); },
+  scar(S, p, rnd) { stones(S, p.x, p.z, 26, 6, 9, rnd, 0xc9a2ff); S.go(p.x, p.z, 0, p.y + 0.2); S.g.on(L.ashlar).cyl(0, -2, 0, 14, 0.3, 14, 0x6a6070, 24); S.spots.push({ role: "warden", x: p.x, z: p.z, y: p.y + 0.5, yaw: 0, el: "x" }); waystone(S, p.x + 60, p.z + 40); around(S, p, ["perch", "cleft", "needle", "run", "perch", "hump", "cleft", "needle", "cover", "run", "perch", "cover"], 0xc9a2ff, 19, 34, 0x6a6476); },
   tower(S, p, rnd) { tower(S, p.x, p.z, 4.4, 19, S.R.roof); S.go(p.x, p.z, 0); S.spot("book", 0, 7, 0, { lore: p.id }).spot("chest", 6, 3, 0); fire(S, p.x + 9, p.z + 6); },
   *academy(S, p, rnd) { yield* SCHOOL[p.school](S, p, rnd); },
   farm(S, p, rnd) { house(S, p.x, p.z, p.yaw, 7.5, 6, 1 + (rnd() < 0.4), rnd, { poor: rnd() < 0.6, lamp: true }); S.spot("villager", 0, 6, 0); S.spot("dog", 3, 6, 0); const c = Math.cos(p.yaw), s = Math.sin(p.yaw), at = (u, v) => [p.x + u * c + v * s, p.z - u * s + v * c]; const b = at(-13, -2); house(S, b[0], b[1], p.yaw + 1.57, 8, 6, 1, rnd, { poor: true, stone: true });
@@ -353,6 +353,8 @@ const MAKE = {
   gate(S, p, rnd) { S.go(p.x, p.z, p.yaw); const c = mixc(S.R.wall, STONE, 0.6); for (const s of [-1, 1]) { S.go(p.x, p.z, p.yaw); const [x, z] = S.world(s * 6.4, 0); tower(S, x, z, 2.3, 7.5, S.R.roof, c); S.go(p.x, p.z, p.yaw); S.box(s * 12 - 4, -2.5, -0.8, s * 12 + 4, 4.4, 0.8, c, L.ashlar, true); crenel(S, s * 12 - 4, s * 12 + 4, 4.4, 0.3, 0.8, c); } S.box(-4.6, 5.4, -1, 4.6, 7.4, 1, c, L.ashlar, true, 0, "B"); banner(S, 0, 7, 1.02, 1.5, 2.8, REALMS[p.a].roof, REALMS[p.a].el); banner(S, 0, 7, -1.02, 1.5, 2.8, REALMS[p.b].roof, REALMS[p.b].el, true); S.spot("toll", 2.6, 2.6, 0, { a: p.a, b: p.b }).spot("guard", -3, -2.4, Math.PI); lampPost(S, p.x + Math.cos(p.yaw) * 4 + 1, p.z + 5); fire(S, S.world(9, 5)[0], S.world(9, 5)[1]); },
   nest: buildDen_, shack: (S, p, rnd) => buildShack(S, p, rnd),
 };
+/* What stood up when the sword went in (arena.js). Its own dice, so that nothing else in the place is thrown differently for it; and it leaves the road alone. */
+function around(S, p, want, glow, from, to, col) { ground(S, p, want, { col, lay: L.cliff, glow, from, to, moss: p.t === "scar" || p.el === "f" ? false : undefined, keep: [[p.x + 30, p.z + 6, 4]], ways: gatesOf(p).map((a) => [[p.x, p.z], [p.x + Math.cos(a) * p.r, p.z + Math.sin(a) * p.r], 3]) }, mulberry(hashStr(p.id) + 901)); }
 function buildDen_(S, p, rnd) { return buildDen(S, p, rnd); } // dens.js and this file lean on each other, so it is asked for late
 const NOTHING = () => {}; // put up elsewhere: the World Tree is tree.js
 /** A place, a house at a time: a city is fifty milliseconds of sums on a good machine and a third of a second on a phone, and nobody may stand still for that.

@@ -8,7 +8,7 @@
  * so one shape serves everybody who wears it; the sculpt keeps the arms-out stance it was made in and is brought to ours by
  * its bones, which keeps armpits whole; tall, small, thin and broad are done there too; and people.js cuts belts, plates
  * and skirts from the sculpt's own measurements. If the files do not come, people.js draws the old figures instead. */
-import * as THREE from "three"; import { paint, ink } from "./paint.js"; import { Q } from "./gfx.js";
+import * as THREE from "three"; import { paint, ink } from "./paint.js"; import { Q } from "./gfx.js"; import { bendAll } from "./looks.js";
 
 let D = null, atlas = null; const url = (f) => new URL("../assets/models/" + f, import.meta.url);
 /** Resolves true when the sculpts are here, false when they are not coming. Never throws. */
@@ -28,11 +28,13 @@ export function girth(t, y, a, out) { const n = t.r.length; let v = Math.max(0, 
 
 /* ---------------- parts ---------------- */
 const view = (e, lo) => { const b = D.b, v = e.v; return { v: lo ? e.n1 : v, p: new Int16Array(b, e.p, v * 3), n: new Int8Array(b, e.n, v * 4), t: new Uint16Array(b, e.t, v * 2), j: new Uint8Array(b, e.j, v * 4), w: new Uint8Array(b, e.w, v * 4), d: new Uint8Array(b, e.d, v * 2), i: lo ? new Uint16Array(b, e.l1, e.i1) : new Uint16Array(b, e.l0, e.i0), tg: e.tg && e.tg.map((o) => new Int16Array(b, o, v * 3)), skin: e.skin }; };
-/** Several parts as plain arrays. list: [name, { dye, keep(x, y, z) }]; hair and caps are kept about the head's own joint. */
+/** Several parts as plain arrays. list: [name, { dye, keep(x, y, z), bend(p), tint(x, y, z), tag }]; hair and caps are kept about the head's own joint. */
 function gather(list, body, lo) {
   const B = D.j.bodies[body], SC = D.j.scale / 32767, vs = list.map(([n, o]) => ({ o: o || {}, n, q: view(D.j.parts[n], lo) })), V = vs.reduce((s, e) => s + e.q.v, 0), R = { p: new Float32Array(V * 3), n: new Float32Array(V * 3), t: new Float32Array(V * 2), j: new Uint8Array(V * 4), w: new Float32Array(V * 4), dye: new Float32Array(V), aux: new Float32Array(V * 3), i: [], tg: null, skin: 0 }; let b = 0;
   for (const { o, n, q } of vs) {
     const hd = /^(hair|cap)/.test(n), g = hd ? B.g : 1, O = hd ? B.J[4] : [0, 0, 0]; for (let k = 0; k < q.v; k++) { const K = b + k; for (let c = 0; c < 3; c++) { R.p[K * 3 + c] = q.p[k * 3 + c] * SC * g + O[c]; R.n[K * 3 + c] = q.n[k * 4 + c] / 127; } R.t[K * 2] = q.t[k * 2] / 65535; R.t[K * 2 + 1] = q.t[k * 2 + 1] / 65535; for (let c = 0; c < 4; c++) { R.j[K * 4 + c] = q.j[k * 4 + c]; R.w[K * 4 + c] = q.w[k * 4 + c] / 255; } R.dye[K] = o.dye == null ? q.d[k * 2] : o.dye; R.aux[K * 3 + 1] = q.d[k * 2 + 1] / 200; }
+    if (o.tint) { R.c = R.c || new Float32Array(V * 3).fill(1); for (let k = b; k < b + q.v; k++) { const c = o.tint(R.p[k * 3] - O[0], R.p[k * 3 + 1] - O[1], R.p[k * 3 + 2] - O[2]); R.c[k * 3] = c[0]; R.c[k * 3 + 1] = c[1]; R.c[k * 3 + 2] = c[2]; } }
+    if (o.bend) bendAll(R.p, R.n, b, b + q.v, hd ? (p) => { for (let c = 0; c < 3; c++) p[c] -= O[c]; o.bend(p); for (let c = 0; c < 3; c++) p[c] += O[c]; } : o.bend); // what has been done to this one body (looks.js)
     /* a skirt is carried by the thigh nearest it. The sculptor gave it mostly to the hips, and at a run your knee came out through the front of it */
     if (/^(frock|dress)/.test(n)) { const y0 = B.J[0][1] + 0.02; for (let k = 0; k < q.v; k++) { const K = b + k, y = R.p[K * 3 + 1]; if (y >= y0) continue; const leg = 0.88 * Math.min(1, (y0 - y) / 0.2), r = Math.max(0, Math.min(1, 0.5 + R.p[K * 3] / 0.12)); R.j.set([0, 11, 14, 0], K * 4); R.w.set([1 - leg, leg * (1 - r), leg * r, 0], K * 4); } }
     for (let k = 0; k < q.i.length; k += 3) { const x = q.i[k], y = q.i[k + 1], z = q.i[k + 2]; if (o.keep) { let X = 0, Y = 0, Z = 0; for (const e of [x, y, z]) { X += q.p[e * 3]; Y += q.p[e * 3 + 1]; Z += q.p[e * 3 + 2]; } const s = SC / 3; if (!o.keep(X * s, Y * s, Z * s)) continue; } R.i.push(b + x, b + y, b + z); }
@@ -44,11 +46,13 @@ const cache = new Map(); // shapes are shared: whoever wears the same things has
 function shape(key, make) { let e = cache.get(key); if (!e) { if (cache.size > 70) for (const [k, q] of cache) if (!q.n) { q.g.dispose(); if (q.line && q.line !== q.g) q.line.dispose(); cache.delete(k); if (cache.size < 50) break; } e = make(); e.n = 0; cache.set(key, e); } e.n++; return e; }
 export const release = (e) => { e.n--; };
 const F32 = (a, n) => new THREE.BufferAttribute(a, n);
-function geometry(R) { const g = new THREE.BufferGeometry(); g.setAttribute("position", F32(R.p, 3)); g.setAttribute("normal", F32(R.n, 3)); g.setAttribute("uv", F32(R.t, 2)); g.setAttribute("color", F32(new Float32Array(R.p.length).fill(1), 3)); g.setAttribute("aux", F32(R.aux, 3)); g.setAttribute("dye", F32(R.dye, 1)); g.setAttribute("skinIndex", new THREE.BufferAttribute(R.j, 4)); g.setAttribute("skinWeight", F32(R.w, 4)); g.setIndex(R.i.length && R.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(R.i, 1) : new THREE.Uint16BufferAttribute(R.i, 1)); return g; }
+function geometry(R) { const g = new THREE.BufferGeometry(); g.setAttribute("position", F32(R.p, 3)); g.setAttribute("normal", F32(R.n, 3)); g.setAttribute("uv", F32(R.t, 2)); g.setAttribute("color", F32(R.c || new Float32Array(R.p.length).fill(1), 3)); g.setAttribute("aux", F32(R.aux, 3)); g.setAttribute("dye", F32(R.dye, 1)); g.setAttribute("skinIndex", new THREE.BufferAttribute(R.j, 4)); g.setAttribute("skinWeight", F32(R.w, 4)); g.setIndex(R.i.length && R.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(R.i, 1) : new THREE.Uint16BufferAttribute(R.i, 1)); return g; }
 /** The body and what it has on. */
-export function clothed(list, body) { const key = body + "|" + list.map(([n, o]) => n + (o && o.dye != null ? "~" + o.dye : "") + (o && o.keep ? "~" + o.tag : "")).join(); return shape(key, () => ({ g: geometry(gather(list, body, false)) })); }
+export function clothed(list, body) { const key = body + "|" + list.map(([n, o]) => n + (o && o.dye != null ? "~" + o.dye : "") + (o && o.tag ? "~" + o.tag : "")).join(); return shape(key, () => ({ g: geometry(gather(list, body, false)) })); }
 /** A face, able to blink, smile, scowl, wince and talk; its ink goes round the skin and not round the lashes. */
-export function face(which) { return shape("face" + which, () => { const R = gather([["face" + which]], which, false), g = geometry(R); g.morphTargetsRelative = true; g.morphAttributes.position = R.tg.map((a) => F32(a, 3)); const line = new THREE.BufferGeometry(); for (const k of ["position", "normal", "color", "dye", "skinIndex", "skinWeight"]) line.setAttribute(k, g.getAttribute(k)); line.setIndex(R.i.slice(0, R.skin)); return { g, line }; }); }
+export function face(which, bend, tag) { return shape("face" + which + (bend ? "~" + tag : ""), () => { const R = gather([["face" + which]], which, false); if (bend) { // the pulls are bent as well: where a lid goes when it shuts is on the new eye and not on the old one
+    const at = (p, i) => bend(p, R.dye[i], R.dye[i] === 0 && R.t[i * 2 + 1] > GLINT[1] && R.t[i * 2 + 1] < GLINT[3] && R.t[i * 2] < GLINT[2]), was = R.p.slice(), q = [0, 0, 0], n = was.length / 3; bendAll(R.p, R.n, 0, n, at); for (const g of R.tg) for (let i = 0; i < n; i++) { const o = i * 3; if (!g[o] && !g[o + 1] && !g[o + 2]) continue; for (let c = 0; c < 3; c++) q[c] = was[o + c] + g[o + c]; at(q, i); for (let c = 0; c < 3; c++) g[o + c] = q[c] - R.p[o + c]; } }
+  const g = geometry(R); g.morphTargetsRelative = true; g.morphAttributes.position = R.tg.map((a) => F32(a, 3)); const line = new THREE.BufferGeometry(); for (const k of ["position", "normal", "color", "dye", "skinIndex", "skinWeight"]) line.setAttribute(k, g.getAttribute(k)); line.setIndex(R.i.slice(0, R.skin)); return { g, line }; }); }
 
 /* ---------------- on our bones ---------------- */
 const EXTRA = [7, 7, 7, 10, 10, 10], HEAD = { F: 1.1, M: 1.05, C: 1.08 };
@@ -62,6 +66,8 @@ export function fitTo(body, fit) {
   return { inv: out, at };
 }
 export const fingers = (bones, at) => EXTRA.map((h, i) => { const b = new THREE.Bone(); b.position.set(...at[i]); bones[h].add(b); return b; });
+/* On the sheet: the two spots of light that lie before the irises. */
+const GLINT = [1550 / 2048, 1682 / 2048, 1770 / 2048, 1772 / 2048];
 /** Close a hand on something, or let it hang. side -1 left, 1 right; k 0..1. */
 export function close(F, side, k) { const o = side < 0 ? 0 : 3, f = F.fingers; if (!f) return; f[o].rotation.z = -side * 1.15 * k; f[o + 1].rotation.z = -side * 1.35 * k; f[o + 2].rotation.set(0.25 * k, side * 0.5 * k, -side * 0.55 * k); }
 
@@ -77,15 +83,37 @@ export function crowdShape(list, body, fit, g) {
 
 /* ---------------- paint ---------------- */
 /** dyes: twelve colours, by slot: 0 none, 1 skin, 2 hair, 3 iris, 4 lash, 5 brow, 6 top, 7 legs, 8 sleeves, 9 frock and 10 boots (only where the cloth is grey), 11 gloves. */
-export function dyed(o, dyes) {
+export function dyed(o, dyes, eye) {
   const m = paint(Object.assign({ local: true, map: atlas, double: true }, o)), was = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = (sh, r) => {
     was(sh, r); sh.uniforms.uDye = dyes; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float dye; varying float vDye;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvDye = dye;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uDye[12]; varying float vDye;").replace("#include <map_fragment>", `#include <map_fragment>
       { int di = int(vDye + 0.5); float k = 0.0; if (di == 9 || di == 10) { vec3 q = diffuseColor.rgb; float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b)); k = smoothstep(0.07, 0.16, (hi - lo) / (hi + 1e-4)); } diffuseColor.rgb *= mix(uDye[di], vec3(1.0), k); }`);
+    if (eye) { Object.assign(sh.uniforms, eye); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + EYE_PARS).replace("#include <map_fragment>", `#include <map_fragment>\n${EYE}`).replace("#include <alphatest_fragment>", ""); }
   };
-  m.customProgramCacheKey = () => key() + "_dye"; return m;
+  m.customProgramCacheKey = () => key() + "_dye" + (eye ? "_eye" : ""); return m;
 }
+/** What an eye of your own is told: uEye: right, left, inner ring, pupil, lips, blush, white. uEyeK: [inner ring, pupil size, its shape, glint], [outer ring, lips, blush, freckles], [light, lip fullness, whose face, 0]. */
+export const eyesOwn = () => ({ uEye: { value: Array.from({ length: 7 }, () => new THREE.Vector3(1, 1, 1)) }, uEyeK: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] } });
+/* The painted eye was fifty-seven dots across, for everybody. Yours is worked out for every dot it is drawn with, however near the camera comes: the shade of the lid, threads, a ring inside and a ring
+   outside, light lying in the bowl of it, and a pupil of one shape or another. It is laid where the painted one was, on the same sheet, so blinking and looking about are none of its business.
+   Lips, a blush and freckles go on the same way. This stands before the dyes and gives the plain colour, since what is on the sheet has been multiplied by them already. */
+const EYE_PARS = "uniform vec3 uEye[7]; uniform vec4 uEyeK[3]; float eh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }";
+const EYE = `{ int ei = int(vDye + 0.5); vec2 at = vMapUv * 2048.0; float fw = max(fwidth(at.x), fwidth(at.y)) / 29.0; /* asked here, where every dot of four asks it */
+  if (ei == 3) { float left = step(1664.0, at.x); vec2 q = (at - vec2(mix(1600.4, 1727.6, left), 1600.5)) / vec2(28.8, 32.2); float r = length(q); if (r > 1.0) discard; vec3 E = uEye[left > 0.5 ? 0 : 1];
+    float an = atan(q.y, q.x), th = 0.5 + 0.5 * sin(an * 23.0 + sin(an * 7.0) * 2.4) * sin(an * 11.0 + 1.3); vec3 c = E * mix(0.62, 1.3, smoothstep(-0.35, 0.9, q.y)); c *= 1.0 + (th - 0.5) * 0.34 * smoothstep(0.3, 0.55, r) * smoothstep(1.0, 0.8, r);
+    c = mix(c, uEye[2] * mix(0.8, 1.35, smoothstep(-0.4, 0.5, q.y)), uEyeK[0].x * smoothstep(0.7, 0.4, r + (th - 0.5) * 0.12));
+    vec2 b = (q - vec2(0.0, 0.6)) * vec2(1.25, 2.1); c += (E * 0.75 + 0.2) * uEyeK[2].x * smoothstep(1.0, 0.25, length(b)) * smoothstep(1.0, 0.86, r);
+    c = mix(c, E * 0.1 + 0.012, 0.9 * smoothstep(-0.12, -0.62, q.y + q.x * q.x * 0.35)); c *= 1.0 - (0.35 + 0.6 * uEyeK[1].x) * smoothstep(0.76 - fw, 0.95, r);
+    vec2 p = q / (1.0 + uEyeK[0].y * 0.55), a = abs(p); int k = int(uEyeK[0].z + 0.5); float d = k == 0 ? length(p / vec2(0.29, 0.4)) : k == 1 ? length(p / vec2(0.36, 0.33)) : k == 2 ? a.x / (0.17 * max(1.0 - p.y * p.y / 0.4, 0.001)) + step(0.4, p.y * p.y) * 9.0 : k == 3 ? pow(a.x / 0.44, 0.62) + pow(a.y / 0.46, 0.62) : 0.0;
+    if (k == 4) { vec2 h = vec2(a.x, 0.1 - p.y) * 2.9; float w = h.x * h.x + h.y * h.y - 0.55; d = 1.0 + (w * w * w - h.x * h.x * h.y * h.y * h.y) * 3.0; } float e = min(0.5, fw * 3.0) + 0.03; c = mix(uEye[3], c, smoothstep(1.0 - e, 1.0 + e, d));
+    c = mix(c, vec3(1.25), smoothstep(1.0, 0.7, length((q - vec2(0.3, 0.5)) / vec2(0.13, 0.12))) * smoothstep(0.0, 0.3, uEyeK[0].w)); diffuseColor = vec4(c, 1.0); }
+  else if (ei == 0 && at.y > 1682.0 && at.y < 1772.0 && at.x < 1770.0) { float left = step(1664.0, at.x); vec2 q = at - vec2(mix(1576.5, 1704.8, left) + 7.0, 1718.0); q = vec2(q.x * 0.83 + q.y * 0.56, q.y * 0.83 - q.x * 0.56) / vec2(9.5, 6.4) / (0.45 + uEyeK[0].w * 1.1); if (uEyeK[0].w < 0.02 || dot(q, q) > 1.0) discard; diffuseColor = vec4(1.3, 1.3, 1.3, 1.0); }
+  else { if (diffuseColor.a < 0.5) discard; if (ei == 0 && at.x > 1790.0 && at.y > 1550.0 && at.y < 1656.0) diffuseColor.rgb *= uEye[6];
+    if (ei == 1 && at.x > 1024.0 && at.y > 1024.0 && at.y < 1536.0) { float man = uEyeK[2].z; vec2 q = at - vec2(mix(1280.4, 1791.6, man), mix(1411.0, 1411.5, man)); float bow = q.y < 0.0 ? 1.0 + 0.35 * smoothstep(5.0, 0.0, abs(q.x)) : 0.85; vec2 l = q / vec2(mix(22.0, 25.0, man), (4.6 + 3.2 * uEyeK[2].y) / bow); float lp = smoothstep(1.0, 0.62, length(l) + l.x * l.x * 0.25), seam = smoothstep(1.6, 0.4, abs(q.y)) * smoothstep(21.0, 12.0, abs(q.x));
+      diffuseColor.rgb = mix(diffuseColor.rgb, uEye[4] / max(uDye[1], vec3(0.02)) * (1.0 - 0.45 * seam), lp * uEyeK[1].y * 0.85);
+      vec2 b = (vec2(abs(q.x), q.y) - vec2(92.0, -54.0)) / vec2(44.0, 30.0); diffuseColor.rgb = mix(diffuseColor.rgb, uEye[5] / max(uDye[1], vec3(0.02)), uEyeK[1].z * 0.6 * exp(-dot(b, b) * 1.6));
+      if (uEyeK[1].w > 0.01) { vec2 g = q / 8.5, i = floor(g), j = vec2(eh(i), eh(i + 7.0)) * 0.6 + 0.2; float fz = exp(-pow((abs(q.x) - 58.0) / 46.0, 2.0) - pow((q.y + 56.0) / 22.0, 2.0)), on = step(1.0 - fz * uEyeK[1].w, eh(i + 3.0)); diffuseColor.rgb *= 1.0 - vec3(0.2, 0.42, 0.5) * on * smoothstep(0.24, 0.1, length(fract(g) - j)); } } } }`;
 /** The ink round a dyed figure, in a dark of its own colour: brown round skin, near-black round dark hair. */
 export function dyedInk(dyes) {
   const m = ink(0.0034), was = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => {

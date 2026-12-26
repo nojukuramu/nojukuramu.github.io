@@ -12,7 +12,7 @@
  *   "gathered" (key, n, x, y, z)   "denFound" (site)   "denCleared" (site, cls)   "wonder" (id, what) */
 import { S, emit } from "./state.js";
 
-const LIST = ["./world/water.js", "./gather.js", "./nests.js", "./world/tree.js", "./world/castle.js", "./world/rail.js", "./caches.js", "./encounters.js", "./puzzles.js", "./fauna.js", "./scholars.js", "./world/seals.js"], on = [];
+const LIST = ["./world/water.js", "./gather.js", "./nests.js", "./world/tree.js", "./world/castle.js", "./world/rail.js", "./giants.js", "./caches.js", "./encounters.js", "./puzzles.js", "./fauna.js", "./scholars.js", "./world/seals.js", "./memory.js", "./show.js", "./lessons.js"], on = [];
 const each = (k, ...a) => { for (const m of on) if (m[k]) try { m[k](...a); } catch (e) { if (!m.broken) { m.broken = 1; console.error("[tmb] wilds", m.id, e); } } };
 export async function init(world) { for (const p of LIST) import(p).catch(() => {}); /* all asked for together, and taken in order */ for (const p of LIST) { try { const m = await import(p), w = { id: p, broken: 0 }; for (const k of ["init", "update", "far", "handy", "marks", "clear", "busy"]) w[k] = m[k]; on.push(w); } catch (e) { console.warn("[tmb] without", p, e.message); } } each("init", world); }
 export const update = (dt) => { if (S.me && dt) each("update", dt, S.me); }, far = (dt) => each("far", dt), clear = () => each("clear");

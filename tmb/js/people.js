@@ -15,7 +15,7 @@ import { paint, ink } from "./paint.js"; import { thin, watch, forget } from "./
 import { L } from "./surfaces.js";
 import { Q } from "./gfx.js";
 import { mulberry, TAU, hashStr } from "./util.js";
-import * as cape from "./cape.js"; import * as sculpt from "./body.js"; import * as W_ from "./marks.js";
+import * as cape from "./cape.js"; import * as sculpt from "./body.js"; import * as W_ from "./marks.js"; import * as K_ from "./looks.js";
 export const ready = sculpt.ready;
 
 export const B = { hips: 0, spine: 1, chest: 2, neck: 3, head: 4, armL: 5, foreL: 6, handL: 7, armR: 8, foreR: 9, handR: 10, legL: 11, shinL: 12, footL: 13, legR: 14, shinR: 15, footR: 16, cape1: 17, cape2: 18, cape3: 19, tail1: 20, tail2: 21 };
@@ -30,6 +30,10 @@ export const HAIR_STYLES = ["Tousled", "Cropped", "Bob", "Long", "Side tail", "S
 export const SEXES = ["Male", "Female"], BODY = [0.25, 0.75], sexOf = (l) => (l.sex === 0 || l.sex === 1 ? l.sex : (l.body ?? 0.35) < 0.5 ? 0 : 1);
 /* own: somebody's own hero. A passer-by is dressed by their colouring, for variety; you are not to find that another hair colour has changed your clothes. */
 export const defaultLook = () => ({ sex: 0, own: 1, body: 0.25, skin: 1, hair: 0, hairCol: 2, eye: 0, tall: 1, build: 0 });
+/** The colours of somebody: their own, if they have mixed one (look.c), or the one they picked. */
+export const skinOf = (l) => (l.c && l.c.skin != null ? l.c.skin : SKINS[l.skin] ?? SKINS[1]), hairOf = (l) => (l.c && l.c.hair != null ? l.c.hair : HAIRS[l.hairCol] ?? HAIRS[0]), eyeOf = (l, k) => (l.c && l.c[k || "eyeR"] != null ? l.c[k || "eyeR"] : EYES[l.eye] ?? EYES[0]);
+/** Any of looks.js's TINTS, as it is when nobody has touched it. */
+export function tintOf(l, k) { if (l.c && l.c[k] != null) return l.c[k]; const h = (v) => new THREE.Color(...rgb(v)).getHex(); switch (k) { case "skin": return skinOf(l); case "hair": return hairOf(l); case "eyeR": case "eyeL": return eyeOf(l, k); case "tip": return h(mixc(hairOf(l), 0xffffff, 0.5)); case "inner": return h(mixc(eyeOf(l), 0xffe8a0, 0.6)); case "pupil": return h(shade(eyeOf(l), 0.1)); case "white": return 0xffffff; case "lash": return 0x6a4a48; case "brow": return h(mixc(shade(hairOf(l), 0.75), 0x2a1a1a, 0.35)); case "lip": return h(mixc(skinOf(l), 0xc83a4a, 0.55)); case "blush": return h(mixc(skinOf(l), 0xff6a6a, 0.45)); } return 0xffffff; }
 /** Anyone at all: mostly grown, now and then a child, now and then somebody old, white-haired and a little shorter. */
 export function randomLook(rnd) {
   const l = { body: rnd(), skin: Math.floor(rnd() * SKINS.length), hair: Math.floor(rnd() * (HAIR_STYLES.length - 1)), hairCol: Math.floor(rnd() * (rnd() < 0.7 ? 6 : HAIRS.length)), eye: Math.floor(rnd() * EYES.length), tall: 0.93 + (rnd() + rnd()) * 0.08, build: (rnd() + rnd() - 1) * 0.95 }, age = rnd(); l.sex = sexOf(l);
@@ -45,7 +49,7 @@ const within = (v, a, b, d) => { v = v == null || v === "" ? NaN : +v; return Nu
 /** 0 grown, 1 a small child. From 0.8 down the body is a plain child's, whatever `body` says. */
 const kidOf = (look) => ramp(0.88, 0.7, look.tall ?? 1), plainOf = (look) => ramp(0.88, 0.8, look.tall ?? 1);
 /** A look from anywhere (a save, a friend, a form), made safe: known fields only, each in range. */
-export function cleanLook(l) { const d = defaultLook(); l = l && typeof l === "object" ? l : {}; const sex = sexOf({ sex: l.sex, body: within(l.body, 0, 1, d.body) }); return { sex, own: 1, body: BODY[sex], skin: within(l.skin, 0, SKINS.length - 1, d.skin) | 0, hair: within(l.hair, 0, HAIR_STYLES.length - 1, d.hair) | 0, hairCol: within(l.hairCol, 0, HAIRS.length - 1, d.hairCol) | 0, eye: within(l.eye, 0, EYES.length - 1, d.eye) | 0, tall: within(l.tall, ...HEIGHTS, d.tall), build: within(l.build, ...BUILDS, d.build) }; }
+export function cleanLook(l) { const d = defaultLook(); l = l && typeof l === "object" ? l : {}; const sex = sexOf({ sex: l.sex, body: within(l.body, 0, 1, d.body) }); return { sex, own: 1, body: BODY[sex], skin: within(l.skin, 0, SKINS.length - 1, d.skin) | 0, hair: within(l.hair, 0, HAIR_STYLES.length - 1, d.hair) | 0, hairCol: within(l.hairCol, 0, HAIRS.length - 1, d.hairCol) | 0, eye: within(l.eye, 0, EYES.length - 1, d.eye) | 0, tall: within(l.tall, ...HEIGHTS, d.tall), build: within(l.build, ...BUILDS, d.build), ...K_.cleanFine(l) }; }
 /**
  * The tailor. Everything is cut for one body and then let out: each bone gets a scale of its own, joints move to suit, and
  * every vertex follows its bones there, so flesh, shirt, plate and strap swell together and cannot pass through one another.
@@ -56,11 +60,16 @@ function fitting(look, J) {
   const b = within(look.build, -1, 1, 0), t = look.tall ?? 1; const kid = kidOf(look), hi = ramp(1.06, 1.18, t), u = Math.max(0, b) * (1 - kid * 0.35), d = Math.max(0, -b) * (1 - kid * 0.4), w = (up, dn) => 1 + u * up - d * dn, leg = 1 - kid * 0.24 + hi * 0.075, arm = 1 - kid * 0.17 + hi * 0.035, tor = 1 - kid * 0.1, hd = 1.09 + kid * 0.33 - hi * 0.075 + u * 0.03, S = [], q = (i, x, y, z) => { S[i] = [x, y, z ?? x]; };
   q(0, w(0.13, 0.12), tor, w(0.2, 0.13)); q(1, w(0.17, 0.15), tor, w(0.24, 0.14)); q(2, w(0.23, 0.13), tor, w(0.25, 0.13)); q(3, w(0.38, 0.13), 0.8 - kid * 0.2 - u * 0.08, w(0.38, 0.13)); q(4, hd, hd); const lim = 1 + kid * 0.1;
   for (const o of [0, 3]) { q(5 + o, w(0.42, 0.2) * lim, arm); q(6 + o, w(0.36, 0.16) * lim, arm); q(7 + o, w(0.2, 0.1), w(0.2, 0.1)); q(11 + o, w(0.27, 0.17) * lim, leg); q(12 + o, w(0.25, 0.15) * lim, leg); const f = w(0.12, 0.07) * (1 - kid * 0.06); q(13 + o, f, f); }
-  const drop = (tor * 0.45 + leg * 0.95) / 1.4; for (const i of [17, 18, 19]) q(i, S[2][0], drop, S[2][2]); for (const i of [20, 21]) q(i, hd, hd * (1 - kid * 0.35));
-  const N = [[0, 0, 0]]; for (let i = 1; i < J.length; i++) { const p = PARENT[i]; N[i] = J[i].map((v, c) => N[p][c] + (v - J[p][c]) * S[p][c]); if (i === 5 || i === 8) N[i][0] += Math.sign(J[i][0]) * u * 0.012; if (i === 6 || i === 9) N[i][0] += Math.sign(J[i][0]) * u * 0.028; if (i === 11 || i === 14) N[i][0] += Math.sign(J[i][0]) * u * 0.012; }
+  const v = dialOf(look), by = (i, x, y, z) => { S[i][0] *= x; S[i][1] *= y; S[i][2] *= z ?? x; }, wst = v("waist"), tl = 1 + v("trunk") * 0.09, al = 1 + v("armL") * 0.11, ll = 1 + v("legL") * 0.17; // each dial by itself (looks.js), on top of the build
+  by(0, 1 + v("hip") * 0.21 + wst * 0.03, tl, 1 + v("hip") * 0.06 + wst * 0.03); by(1, 1 + wst * 0.21, tl, 1 + wst * 0.15); by(2, 1 + v("chestW") * 0.1 + wst * 0.02, tl, 1 + v("chestD") * 0.15 + wst * 0.02); by(3, 1 + v("neckW") * 0.24, 1 + v("neckL") * 0.4); { const h = 1 + v("head") * 0.2; by(4, h * (1 + v("headW") * 0.08), h, h); }
+  for (const o of [0, 3]) { const a = 1 + v("upArm") * 0.27, b2 = 1 + v("foreArm") * 0.25, h = 1 + v("hand") * 0.2, t2 = 1 + v("thigh") * 0.26, c = 1 + v("calf") * 0.22, g = 1 + v("foot") * 0.17; by(5 + o, a, al); by(6 + o, b2, al); by(7 + o, h, h); by(11 + o, t2, ll); by(12 + o, c, ll); by(13 + o, g, g); }
+  const drop = (tor * tl * 0.45 + leg * ll * 0.95) / 1.4; for (const i of [17, 18, 19]) q(i, S[2][0], drop, S[2][2]); for (const i of [20, 21]) q(i, hd, hd * (1 - kid * 0.35));
+  const N = [[0, 0, 0]]; for (let i = 1; i < J.length; i++) { const p = PARENT[i]; N[i] = J[i].map((v, c) => N[p][c] + (v - J[p][c]) * S[p][c]); if (i === 5 || i === 8) N[i][0] += Math.sign(J[i][0]) * (u * 0.012 + v("shoulder") * 0.034 + v("upArm") * 0.004); if (i === 6 || i === 9) N[i][0] += Math.sign(J[i][0]) * u * 0.028; if (i === 11 || i === 14) N[i][0] += Math.sign(J[i][0]) * (u * 0.012 + v("thigh") * 0.007); }
   // stand it on the ground, then bring the crown back to where a crown is
   const up = J[13][1] * S[13][1] - N[13][1], k = (HC[1] + HY) / (N[4][1] + up + (HC[1] + HY - J[4][1]) * S[4][1]); for (const n of N) { n[1] += up; for (let c = 0; c < 3; c++) n[c] *= k; } for (const s of S) for (let c = 0; c < 3; c++) s[c] *= k; return { S, J: N };
 }
+/* How much of each of looks.js's dials a small body takes: a child may have long arms, and not a grown woman's hips. */
+const dialOf = (look) => { const f = look.f, g = 1 - plainOf(look); return !f ? () => 0 : (k) => (f[k] || 0) * (K_.BUSTY.includes(k) || k === "hip" ? g : 0.5 + 0.5 * g); };
 /** One point let out, as letOut does them all. */
 function outOne(p, [a, b, wb], J, { S, J: N }) { return p.map((x, c) => (N[a][c] + (x - J[a][c]) * S[a][c]) * (1 - wb) + (N[b][c] + (x - J[b][c]) * S[b][c]) * wb); }
 function letOut(g, J, fit) {
@@ -87,7 +96,7 @@ const steel = (c) => { const hi = mixc(c, 0xffffff, 0.16), lo = shade(c, 0.62), 
  * strap lie over one another in the order they were put on.
  */
 export function buildBody(look, gear, kind, plain, SC) {
-  const kid = kidOf(look), pl = plainOf(look), f = look.body * (1 - pl) + 0.3 * pl, k = { shoulder: 1 - f * 1.1, hip: f * 1.4 * (1 - pl) }, J = SC ? SC.R.map((v) => v.slice()) : joints(k), g = new Geo(true), near = !plain && (Q.ink || (kind !== "hollow" && kind !== "goblin")), sg = (n) => (near ? n : Math.max(5, Math.round(n * 0.45))), hollow = kind === "hollow" || kind === "warden", skin = hollow ? 0x2a2438 : kind === "goblin" ? 0x7fa04e : SKINS[look.skin] ?? SKINS[1], C = gear.chest || { style: "cloth", a: 0xb8a68a, b: 0x7a5a40, t: 0 }, F = gear.feet || { style: "cloth", a: 0x7a5638, b: 0x5a3e2a, t: 0 }, H = gear.hands, bust = Math.max(0, f - 0.35) * 0.062 * (1 - pl), fat = look.fat || 0, t = C.t | 0, st = C.style, metal = st === "plate" || st === "mail", SX = J[8][0], CLOTH_L = clothOf(t), LIV = metal ? livery(C) : C.b, mus = 1 + (1 - f) * 0.1;
+  const kid = kidOf(look), pl = plainOf(look), f = look.body * (1 - pl) + 0.3 * pl, k = { shoulder: 1 - f * 1.1, hip: f * 1.4 * (1 - pl) }, J = SC ? SC.R.map((v) => v.slice()) : joints(k), g = new Geo(true), near = !plain && (Q.ink || (kind !== "hollow" && kind !== "goblin")), sg = (n) => (near ? n : Math.max(5, Math.round(n * 0.45))), hollow = kind === "hollow" || kind === "warden", skin = hollow ? 0x2a2438 : kind === "goblin" ? 0x7fa04e : skinOf(look), C = gear.chest || { style: "cloth", a: 0xb8a68a, b: 0x7a5a40, t: 0 }, F = gear.feet || { style: "cloth", a: 0x7a5638, b: 0x5a3e2a, t: 0 }, H = gear.hands, bust = Math.max(0, f - 0.35) * 0.062 * (1 - pl), fat = look.fat || 0, t = C.t | 0, st = C.style, metal = st === "plate" || st === "mail", SX = J[8][0], CLOTH_L = clothOf(t), LIV = metal ? livery(C) : C.b, mus = 1 + (1 - f) * 0.1;
   const legs = look.legs || (st === "cloth" || st === "robe" ? mixc(C.b, 0x3a3440, 0.55) : shade(metal ? C.b : C.a, 0.5)), under = metal ? mixc(shade(C.b, 0.42), 0x3a3440, 0.35) : st === "leather" ? mixc(C.b, 0xe8dcc4, 0.62) : C.a, trim = st === "cloth" && !t ? C.b : metal || t >= 3 ? mixc(C.b, GOLD, 0.35) : C.b, dark = shade(C.b, 0.42);
 
   /* the profile: height, half-width, half-depth, set back */
@@ -130,6 +139,9 @@ export function buildBody(look, gear, kind, plain, SC) {
     if (hollow) l.push(["neck" + K, { dye: 11 }]); else l.push(["neck" + K, !frock && st === "cloth" && !t && !tight ? { tag: "low", keep: (x, y, z) => z > 0 || y > SC.J[3][1] - 0.062 } : null]); /* the skin goes on down under the shirt, and used to come out through the front of it */
     if (frock) l.push([(cut < 2 ? "dress" : "frock") + K], ["trousers" + K, tuck]); else { const top = st === "cloth" && !t ? "shirt" : tight ? "suit" : "blouse"; const h0 = SC.J[0][1], hk = 1 / SC.S[0][1], rim = { tag: "rim", keep: (x, y) => y > h0 + 0.375 * hk || y < h0 + 0.12 * hk }; l.push(top === "shirt" ? [top + K] : ["suit" + K, rim], [(tight ? "suitArm" : top === "shirt" ? "shirtArm" : "blouseArm") + K], [(mleg ? "suitLeg" : "trousers") + K, mleg ? null : tuck]); }
     if (person && look.hair !== 7) { l.push(["cap" + FM]); const h = "hair" + ["Tousled", "Spiky", "Bob", "Long", "SideTail", "Short", "TwinTails"][look.hair % 7]; if (!covered && !(hood && plain)) l.push([h, hood ? { tag: "hood" + hd.style, keep: (x, y, z) => z < -0.03 && Math.abs(x) < 0.1 && y < (hd.style === "leather" ? 0.13 : 0.17) } : null]); } else if (person) l.push(["cap" + FM]);
+    /* what has been done to this one body goes on every part of it that is flesh or lies on flesh, and on the hair */
+    const bend = K_.bodyBend(SC.go, SC), f_ = look.f || {}, hb = K_.hairBend(f_), tk = f_.tipK || 0; if (bend || hb || tk) { const T = tk ? [rgb(hairOf(look)), rgb(tintOf(look, "tip"))] : null, ratio = T && T[0].map((c, i) => Math.min(9, T[1][i] / Math.max(c, 0.02))), lo = { Long: -0.33, SideTail: -0.33, TwinTails: -0.3, Bob: -0.07 }[(l.find((q) => /^hair/.test(q[0])) || [""])[0].slice(4)] || -0.03, tint = T && ((x, y, z) => { const k = Math.max(0, Math.min(1, (lo + (0.2 - lo) * tk * 1.1 - y) / ((0.2 - lo) * 0.45))) * (z < -0.05 && y > 0.06 ? 0.6 : 1); return ratio.map((r) => 1 + (r - 1) * k * k * (3 - 2 * k)); });
+      for (const q of l) { const o = Object.assign({}, q[1]), hair = /^hair/.test(q[0]); if (hair && (hb || tk)) { if (hb) o.bend = hb; if (tk) o.tint = tint; o.tag = (o.tag || "") + JSON.stringify([f_.hairL, f_.hairV, tk, tk && hairOf(look), tk && tintOf(look, "tip")]); q[1] = o; } else if (bend && !hair && !/^(cap|hands|boots)/.test(q[0])) { o.bend = bend; o.tag = (o.tag || "") + SC.goKey; q[1] = o; } } }
     return l;
   }
 
@@ -261,7 +273,7 @@ export function buildBody(look, gear, kind, plain, SC) {
   function done() {
   if (!hollow && !frock) { pouch(-0.55, 1.0, 0.045, 1, 0x7a5638); if (near) { pouch(FRONT - 1.1, 0.995, 0.044, 0.8, 0x6a4a34); if (st !== "robe" && !gear.cloak) pouch(2.4, 1.0, 0.05, 1.1, mixc(C.a, 0x5a4030, 0.7)); } } if (st === "plate") belt(1.045, 0.034, dark, 0.014);
 
-  ROUND = kid; head(g, look, gear.head, skin, kind, near, SC); ROUND = 0; if (gear.cloak) cloak(g, gear.cloak, SX, near); const fit = fitting(look, J); if (fit) letOut(g, J, fit); const net = g.sheet && !plain ? cape.sew(g, g.sheet.from, g.sheet.to, g.sheet.at, (p, b) => outOne(p, b, J, fit), g.sheet.uv) : null; return { net, g, J: fit ? fit.J : J, head: fit ? fit.S[4] : null, fit, wear, dyes: () => [0xffffff, shade(skin, 1.07), shade(HAIRS[look.hairCol] ?? HAIRS[0], 1.35), shade(kind === "goblin" ? 0xe8c040 : EYES[look.eye] ?? EYES[0], 1.5), 0x6a4a48, mixc(shade(HAIRS[look.hairCol] ?? HAIRS[0], 0.75), 0x2a1a1a, 0.35), hollow ? 0x3a3446 : metal || tight ? shade(under, 1.25) : st === "robe" || (st === "cloth" && t) ? mixc(C.b, 0xf6f0e2, 0.6) : shade(st === "leather" ? under : C.a, 1.15), hollow ? 0x2c2738 : shade(legs, 1.35), hollow ? 0x3a3446 : tight ? shade(under, 1.15) : st === "robe" || (st === "cloth" && t) ? mixc(C.b, 0xf6f0e2, 0.6) : shade(st === "leather" ? under : look.vest ? 0xe8dcc4 : C.a, 1.15), shade(C.a, 1.1), shade(F.style === "plate" || F.style === "mail" ? mixc(shade(F.b, 0.5), 0x3a2c26, 0.5) : F.a, 1.25), H ? shade(H.a, H.style === "plate" || H.style === "mail" ? 0.5 : 0.95) : hollow ? 0x3a3446 : 0xffffff] };
+  ROUND = kid; head(g, look, gear.head, skin, kind, near, SC); ROUND = 0; if (gear.cloak) cloak(g, gear.cloak, SX, near); const fit = fitting(look, J); if (fit) letOut(g, J, fit); const net = g.sheet && !plain ? cape.sew(g, g.sheet.from, g.sheet.to, g.sheet.at, (p, b) => outOne(p, b, J, fit), g.sheet.uv) : null; return { net, g, J: fit ? fit.J : J, head: fit ? fit.S[4] : null, fit, wear, dyes: () => [0xffffff, shade(skin, 1.07), shade(hairOf(look), 1.35), shade(kind === "goblin" ? 0xe8c040 : eyeOf(look), 1.5), tintOf(look, "lash"), tintOf(look, "brow"), hollow ? 0x3a3446 : metal || tight ? shade(under, 1.25) : st === "robe" || (st === "cloth" && t) ? mixc(C.b, 0xf6f0e2, 0.6) : shade(st === "leather" ? under : C.a, 1.15), hollow ? 0x2c2738 : shade(legs, 1.35), hollow ? 0x3a3446 : tight ? shade(under, 1.15) : st === "robe" || (st === "cloth" && t) ? mixc(C.b, 0xf6f0e2, 0.6) : shade(st === "leather" ? under : look.vest ? 0xe8dcc4 : C.a, 1.15), shade(C.a, 1.1), shade(F.style === "plate" || F.style === "mail" ? mixc(shade(F.b, 0.5), 0x3a2c26, 0.5) : F.a, 1.25), H ? shade(H.a, H.style === "plate" || H.style === "mail" ? 0.5 : 0.95) : hollow ? 0x3a3446 : 0xffffff] };
   }
 }
 
@@ -292,7 +304,7 @@ function lock(g, pts, near) {
   for (let i = 0; i < n - 1; i++) { const p = base + i * w; for (let k = 0; k < w - 1; k++) g.i.push(p + k, p + k + 1, p + w + k, p + k + 1, p + w + k + 1, p + w + k); const d = u0 + i * 2; g.i.push(d, d + 2, d + 1, d + 1, d + 2, d + 3); }
 }
 function hair(g, look, tucked, near) {
-  const s0 = look.hair, c = HAIRS[look.hairCol] ?? HAIRS[0], rnd = mulberry(s0 * 91 + 7), root = shade(c, 0.62), mid = rgb(c), tip = mixc(shade(c, 1.12), look.hairCol % 2 ? 0xffd8b8 : 0xc8d0ff, 0.2), band = mixc(c, 0xffffff, 0.5); if (s0 === 7) return; g.set(0, 0).on(0);
+  const s0 = look.hair, c = hairOf(look), rnd = mulberry(s0 * 91 + 7), root = shade(c, 0.62), mid = rgb(c), tip = mixc(shade(c, 1.12), look.hairCol % 2 ? 0xffd8b8 : 0xc8d0ff, 0.2), band = mixc(c, 0xffffff, 0.5); if (s0 === 7) return; g.set(0, 0).on(0);
   if (tucked < 2) shell(g, root, 0, -0.5, 1.56, 0, TAU, near ? 11 : 6, near ? 26 : 13, (v, a) => { const face = Math.max(0, -Math.sin(a)); return v < 0.62 && (v < 0.12 ? -Math.sin(a) > -0.12 : face > 0.42 - v * 0.35) ? -0.035 : tucked ? 0.004 : 0.009; });
   /* The light on hair is a ring round the crown, whatever the light is doing: every illustrator's halo. */
   const tint = (y, u, z) => { let q = u < 0.3 ? mixc(root, mid, u / 0.3) : mixc(mid, tip, Math.max(0, (u - 0.55) / 0.45)); const h = Math.exp(-(((y - 1.695 + z * 0.12) / 0.017) ** 2)); return h > 0.05 ? mixc(q, band, h * 0.62) : q; };
@@ -398,7 +410,7 @@ function faceMesh(look) {
   const g = new THREE.BufferGeometry(), p = [], n = [], u = [], ix = [], R = 14, S = 20; for (let r = 0; r <= R; r++) for (let i = 0; i <= S; i++) { const fx = i / S * 2 - 1, fy = 1 - r / R * 2, X = fx * 0.086, Y = HC[1] - 0.012 + fy * 0.086, v = Math.max(-0.98, Math.min(0.98, (Y - HC[1]) / HY)), w = headPoint(v, 0)[0], q = Math.min(0.985, Math.abs(X) / (w + 1e-5)), z = headPoint(v, X < 0 ? Math.PI + Math.acos(q) : -Math.acos(q))[2] - 0.0016; p.push(X, Y, z); const l = Math.hypot(X * 5, 0.15, 1); n.push(X * 5 / l, 0.15 / l, -1 / l); u.push(1 - (fx * 0.5 + 0.5), r / R); }
   for (let r = 0; r < R; r++) for (let i = 0; i < S; i++) { const a = r * (S + 1) + i; ix.push(a, a + 1, a + S + 1, a + 1, a + S + 2, a + S + 1); }
   g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(new Array(p.length).fill(1), 3)); g.setAttribute("aux", new THREE.Float32BufferAttribute(new Array(p.length).fill(0), 3)); g.setIndex(ix);
-  ROUND = 0; const tex = faceTexture(EYES[look.eye] ?? EYES[0], look.skin, HAIRS[look.hairCol] ?? HAIRS[0], look.body > 0.45, plainOf(look) > 0.5).clone(); const m = new THREE.Mesh(g, paint({ map: tex, rim: 0, offset: -2 })); m.userData.tex = tex; return m;
+  ROUND = 0; const tex = faceTexture(eyeOf(look), look.skin, hairOf(look), look.body > 0.45, plainOf(look) > 0.5).clone(); const m = new THREE.Mesh(g, paint({ map: tex, rim: 0, offset: -2 })); m.userData.tex = tex; return m;
 }
 
 /* ---------------------------------------------------------------
@@ -410,8 +422,8 @@ const bodyKey = (look) => (plainOf(look) > 0.5 ? "C" : sexOf(look) ? "F" : "M");
 export function makeFigure(look, gear, o) {
   o = o || {}; const root = new THREE.Group(), bones = BONES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }), tint = { value: new THREE.Vector4(0, 0, 0, 0) }, fade = { value: 1 };
   const F = { root, bones, look, gear, kind: o.kind || "person", tint, fade, parts: [], hold: { R: null, L: null }, face: null, mood: 0, blink: 2 + Math.random() * 3, scale: (look.tall || 1) * (o.scale || 1) };
-  const key = !o.make && sculpt.has() ? bodyKey(look) : null, SC = key && Object.assign({ k: key }, sculpt.bodyOf(key)), warden = F.kind === "hollow" || F.kind === "warden", dyes = { value: Array.from({ length: 12 }, () => new THREE.Vector3(1, 1, 1)) };
-  let rest = null, big = null; const mat = paint({ local: true, rim: 0.55, tint, fade }), flesh = SC ? sculpt.dyed({ rim: 0.5, tint, fade }, dyes) : null; let worn = [];
+  const key = !o.make && sculpt.has() ? bodyKey(look) : null, SC = key && Object.assign({ k: key }, sculpt.bodyOf(key)), mine = !!(SC && look.own && !o.plain && F.kind === "person"), warden = F.kind === "hollow" || F.kind === "warden", dyes = { value: Array.from({ length: 12 }, () => new THREE.Vector3(1, 1, 1)) };
+  let rest = null, big = null; const mat = paint({ local: true, rim: 0.55, tint, fade }), eyes = mine ? sculpt.eyesOwn() : null, flesh = SC ? sculpt.dyed({ rim: 0.5, tint, fade }, dyes, eyes) : null; if (mine) { SC.go = K_.trunkOf(look.f, 1 - plainOf(look), key === "F"); if (SC.go) { SC.trunk = K_.girthOf(SC.go, SC.trunk); SC.goKey = key + JSON.stringify([K_.BUSTY.map((k) => look.f[k]), look.f.belly, look.tall < 0.88 ? look.tall : 1]); } } let worn = [];
   const line = SC && !o.plain ? sculpt.dyedInk(dyes) : null, put = (geo, m, sk, edge, how) => { thin(geo, geo.morphAttributes.position ? 0.026 : 0.064); const b = new THREE.SkinnedMesh(geo, m); b.bind(sk, new THREE.Matrix4()); b.frustumCulled = false; root.add(b); F.parts.push(b); b.userData.flesh = !!flesh && (m === flesh || m === line); if (m !== inkMat && m !== line) b.castShadow = b.receiveShadow = true; if (edge && !o.plain) { inkMat = inkMat || ink(0.0042); const l = put(edge, how || inkMat, sk); l.visible = !!inkOn(); l.userData.ink = true; } return b; };
   const shed = () => { for (const m of F.parts) { root.remove(m); if (!m.userData.shared && !m.userData.ink) m.geometry.dispose(); } F.parts = []; for (const e of worn) sculpt.release(e); worn = []; F.face = null; };
   F.dress = (gr) => {
@@ -419,16 +431,19 @@ export function makeFigure(look, gear, o) {
     if (!rest) { rest = J; big = hs; bones.forEach((b, i) => { const p = PARENT[i]; b.position.set(J[i][0] - (p < 0 ? 0 : J[p][0]), J[i][1] - (p < 0 ? 0 : J[p][1]), J[i][2] - (p < 0 ? 0 : J[p][2])); b.userData.rest = b.position.clone(); if (p < 0) root.add(b); else bones[p].add(b); }); F.inv = J.map((j) => new THREE.Matrix4().makeTranslation(-j[0], -j[1], -j[2])); }
     const sk = F.skeleton || (F.skeleton = new THREE.Skeleton(bones, F.inv)), own = net ? cape.wear(F, net) : sk;
     if (!SC) { const geo = g.build(); put(geo, mat, own, geo); return; }
-    made.dyes().forEach((c, i) => dyes.value[i].copy(V3(c))); const who = key === "M" ? "M" : "F", list = made.wear;
+    made.dyes().forEach((c, i) => dyes.value[i].copy(V3(c))); if (mine) dyes.value[3].set(1, 1, 1); const who = key === "M" ? "M" : "F", list = made.wear;
     if (o.plain) { if (!warden) list.push(["face" + who]); put(sculpt.crowdShape(list, key, made.fit, g), flesh, sk); return; }
     if (!F.sculpted) { const m = sculpt.fitTo(key, made.fit); F.fingers = sculpt.fingers(bones, m.at); F.sculpted = new THREE.Skeleton([...bones, ...F.fingers], m.inv); }
     const c = sculpt.clothed(list, key); worn.push(c); put(c.g, flesh, F.sculpted, c.g, line).userData.shared = true;
-    if (!warden) { const f = sculpt.face(who); worn.push(f); F.face = put(f.g, flesh, F.sculpted, f.line, line); F.face.userData.shared = true; look1(true); }
+    if (!warden) { const bend = mine ? K_.faceBend(look.f, who) : null, f = sculpt.face(who, bend, bend && JSON.stringify(K_.FACE_KEYS.map((k) => look.f[k]))); worn.push(f); F.face = put(f.g, flesh, F.sculpted, f.line, line); F.face.userData.shared = true; look1(true); }
     if (!g.empty) { const geo = g.build(); put(geo, mat, own, geo); } grips();
   };
   /* a mood is a face pulled, and it takes a moment: targets are blink, smile, open mouth, sorrow, anger, surprise */
   const WANT = [[], [1], [0, 0.9], [0, 0, 0, 0, 0.8], [0.25, 0, 0, 1], [0, 0.2, 0.75]], look1 = (now) => { const w = F.face && F.face.morphTargetInfluences, t = WANT[F.mood] || WANT[0]; if (w) for (let i = 0; i < w.length; i++) { const v = t[i] || 0; w[i] = now ? v : w[i] + (v - w[i]) * (i === 0 ? 0.6 : 0.25); if (w[i] < 0.004) w[i] = 0; } };
   const grips = () => { for (const [s, k] of [[-1, "L"], [1, "R"]]) sculpt.close(F, s, F.hold[k] ? 1 : 0.12); };
+  if (eyes) { // looks.js, TINTS and the inner eye, told to the card (body.js, EYE)
+    const E = eyes.uEye.value, k = (id) => K_.val(look.f, id), put_ = (i, t, m) => E[i].copy(V3(shade(tintOf(look, t), m || 1))); put_(0, "eyeR", 1.5); put_(1, "eyeL", 1.5); put_(2, "inner", 1.4); put_(3, "pupil"); put_(4, "lip"); put_(5, "blush"); put_(6, "white"); const q = eyes.uEyeK.value; q[0].set(k("innerK"), k("pupil"), k("pupilK"), k("glint")); q[1].set(k("ring"), k("lip"), k("blush"), k("freck")); q[2].set(k("glow"), k("lipF"), key === "M" ? 1 : 0, 0);
+  }
   F.dress(gear);
   if (!SC && (F.kind === "person" || F.kind === "goblin")) { F.face = faceMesh(look); const n = [0, 1.49, 0], k = big || [1, 1, 1]; F.face.scale.set(...k); F.face.position.set(-n[0] * k[0], -n[1] * k[1], -n[2] * k[2]); bones[4].add(F.face); }
   F.setMood = (m) => { if (!F.face) return; if (SC) { F.mood = m; look1(); return; } if (F.mood === m) return; F.mood = m; F.face.userData.tex.offset.set((m % 3) / 3, Math.floor(m / 3) / 2); };
@@ -437,7 +452,7 @@ export function makeFigure(look, gear, o) {
   /** Put something in a hand. */
   F.grip = (side, mesh) => { const b = bones[side === "R" ? 10 : 7]; if (F.hold[side]) b.remove(F.hold[side]); F.hold[side] = mesh; if (mesh) b.add(mesh); if (SC) grips(); };
   root.scale.setScalar(F.scale);
-  if (SC && F.kind !== "goblin") { F.dyes = dyes.value; join(F); } watch(F); F.dispose = () => { forget(F); const f = F.face; shed(); cape.shed(F); if (!SC && f) f.geometry.dispose(); mat.dispose(); if (flesh) flesh.dispose(); if (line) line.dispose(); if (F.sculpted) F.sculpted.dispose(); if (F.skeleton) F.skeleton.dispose(); if (root.parent) root.parent.remove(root); };
+  if (SC && F.kind !== "goblin") { F.dyes = dyes.value; F.alone = mine; if (!mine) join(F); /* a crowd is drawn together from one paint, and an eye of your own is not in it */ } watch(F); F.dispose = () => { forget(F); const f = F.face; shed(); cape.shed(F); if (!SC && f) f.geometry.dispose(); mat.dispose(); if (flesh) flesh.dispose(); if (line) line.dispose(); if (F.sculpted) F.sculpted.dispose(); if (F.skeleton) F.skeleton.dispose(); if (root.parent) root.parent.remove(root); };
   return F;
 }
 export const lookFor = (seed) => randomLook(mulberry(typeof seed === "string" ? hashStr(seed) : seed));

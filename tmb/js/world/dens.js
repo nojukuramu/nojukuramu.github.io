@@ -6,7 +6,7 @@
  *   lair    where the leader is                           hoard   what the leader sits on
  *   cage    where they keep who they have caught { how }  sign    a warning you can read { line }
  * The way in is always towards +z of the site's own yaw, with the lair at the far end, so a den is read from its gate. */
-import { L } from "../surfaces.js"; import { shade, mixc } from "../mesh.js"; import { prism } from "./brush.js"; import { TAU } from "../util.js"; import { fire, flag, cart, stones, STONE, DARK } from "./build.js";
+import { L } from "../surfaces.js"; import { shade, mixc } from "../mesh.js"; import { prism } from "./brush.js"; import { TAU, mulberry, hashStr } from "../util.js"; import { ground } from "./arena.js"; import { fire, flag, cart, stones, STONE, DARK } from "./build.js";
 
 const BONE = 0xe4dcc4, WOOD = 0x6a4c32, CHAR = 0x2a2422;
 const SIGNS = {
@@ -131,5 +131,8 @@ export function buildDen(S, p, rnd) {
   for (const [a, d] of [[0.24, 1.3], [-0.5, 1.45], [2.4, 1.3]]) sign(S, p, ...at(Math.sin(a) * r * d, Math.cos(a) * r * d), p.yaw + a, rnd); for (let i = 0; i < 5; i++) { const a = (rnd() - 0.5) * 1.3, d = r * (0.85 + i * 0.13); bones(S, ...at(Math.sin(a) * d, Math.cos(a) * d), 3 + i % 3, rnd); }
   // tracks, thicker towards the gate
   for (let i = 0; i < 30; i++) { const t = i / 30, d = r * (1.7 - t * 0.95), w = (rnd() - 0.5) * 2.4 + Math.sin(t * 7) * 1.6, [x, z] = at(w, d); S.go(x, z, p.yaw + (rnd() - 0.5) * 0.5); S.g.on(L.soil).cyl(0, -0.1, 0, 0.17, 0.035, 0.12, 0x4a3826, 6).cyl(0.1, -0.1, 0.22, 0.07, 0.035, 0.05, 0x4a3826, 5).cyl(-0.09, -0.1, 0.22, 0.07, 0.035, 0.05, 0x4a3826, 5); }
+  // and somewhere to fight what is at the end of it, in any den bad enough to have one
+  if ((p.cls | 0) >= 1) { const l = S.spots.find((q) => q.role === "lair") || p, big = p.cls >= 3; ground(S, l, big ? ["perch", "cleft", "needle", "run", "perch", "hump", "cover", "cleft", "cover"] : ["perch", "cleft", "run", "cover", "needle"], { col: ROCK[p.den] || STONE, lay: L.cliff, glow: GLOW[p.den] || 0xffd268, from: big ? 11 : 9, moss: p.den === "drake" || p.den === "undead" ? false : undefined, to: r * 0.72, ways: [[[l.x, l.z], at(0, r), 2.6]], keep: [], tip: 1.6 }, mulberry(hashStr(p.id) + 907)); }
   void DARK;
 }
+const ROCK = { goblin: 0x8a7a62, slime: 0x7a8078, spider: 0x6a645e, hornet: 0xa8874a, orc: 0x7e6a58, undead: 0x8a8480, harpy: 0xa8a094, troll: 0x8a857c, drake: 0x5a4a44 }, GLOW = { slime: 0x7fd06a, spider: 0xe8ecec, hornet: 0xffb43a, undead: 0x9a7aff, drake: 0xff8a3a, harpy: 0x8fdcff };

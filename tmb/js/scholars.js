@@ -32,7 +32,7 @@ const one = (l) => l[Math.floor(Math.random() * l.length)], LESSON = {
   edge: ["Don't stand behind the straw men. The straw does not stop everything.", "I've been hit by four elements today. I can tell you which.", "First year you learn to fall. Second year you learn why.", "It isn't the swing. It's what you left in the blade last night."],
   work: ["Mind the washing. It's drying itself and it doesn't like to be watched.", "I came to learn about bridges. I have been put on soup.", "Everything's labelled. Not everything's labelled right.", "That's my oven, second from the left. It's the one that sings."]
 };
-function speak(b) { const w = b.spot.who, l = w && w.says && w.says.length ? w.says : SAYS[b.at.school] || SAYS.ring; b.said = b.said == null ? Math.floor(Math.random() * l.length) : (b.said + 1) % l.length; return l[b.said]; }
+/* She remembers whoever was there (show.js). */ const H_ = () => (hero && hero.flags) || {}; function speak(b) { const w = b.spot.who, l = w && w.says && w.says.length ? w.says : SAYS[b.at.school] || SAYS.ring; if (w && w.name === "Dame Ilse Harrow" && H_().ilse === 1) { H_().ilse = 2; return "You were by the well at Wick. Good. You are still standing. That is the first year done, so we shall begin with the second."; } b.said = b.said == null ? Math.floor(Math.random() * l.length) : (b.said + 1) % l.length; return l[b.said]; }
 /** What to read next, as the librarian sees it: the first you have not finished. */
 export const nextFor = (k) => shelf(k).find((b) => mark(b.id) >= 0);
 export const plaque = (s, p) => { const D = A && A.ACADEMIES[p.school]; return D ? D.plaques[s.n % D.plaques.length] : null; };
