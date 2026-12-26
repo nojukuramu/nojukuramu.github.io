@@ -11,7 +11,7 @@
  * What it does about it: something that has had you on it for a while shivers, and then throws you. Hold on (a lunge, held) and you are still there afterwards. */
 import * as THREE from "three"; import { S, emit, on } from "./state.js"; import * as H from "./hero.js"; import * as swarm from "./swarm.js"; import { wrapA, TAU } from "./util.js";
 
-let W = null; export const init = (w) => { W = w; W.mounts = null; };
+let W = null; export const init = (w) => { W = w; W.mounts = null; W.loosen = loosen; };
 export const isGiant = (b) => !!b && !b.dead && !b.ghost && b.kind === "foe" && !b.swarm && (b.h >= 3 || b.r >= 1.8);
 const M = new THREE.Matrix4(), I = new THREE.Matrix4(), V = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
 
@@ -68,7 +68,7 @@ const F = { fraction: 1 }; function foot(me) {
 function ride(k, me, dt) {
   const b = k.giant, was = [me.x, me.y, me.z], a = b.was_ == null ? 0 : wrapA(b.face - b.was_); M.copy(k.was).invert().premultiply(k.m); /* rounding, and a scale in the bones, are not to turn anybody inside out */ if (!M.elements.every(Number.isFinite)) return; H.carried(M, Math.abs(a) < 0.5 ? a : 0, false); const v = [(me.x - was[0]) / dt, (me.y - was[1]) / dt, (me.z - was[2]) / dt];
   const e = M.elements, turn = (x, y, z) => { V.set(e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z).normalize(); return V; }; if (me.lungeStuck) { turn(me.lnx, me.lny, me.lnz); me.lnx = V.x; me.lny = V.y; me.lnz = V.z; } if (me.mantle) { const q = me.mantle; V.set(q.x0, q.y0, q.z0).applyMatrix4(M); q.x0 = V.x; q.y0 = V.y; q.z0 = V.z; V.set(q.x1, q.y1, q.z1).applyMatrix4(M); q.x1 = V.x; q.y1 = V.y; q.z1 = V.z; }
-  for (let i = 0; i < 3; i++) vel[i] += (v[i] - vel[i]) * Math.min(1, dt * 14); last = k; since = S.time;
+  /* it got up, or was put somewhere else, between two pictures: that is not a pace anybody could be thrown at */ if (Math.hypot(...v) < 40) for (let i = 0; i < 3; i++) vel[i] += (v[i] - vel[i]) * Math.min(1, dt * 14); last = k; since = S.time;
   // stood on a fist that is being swung: it is not a place to stand. Held on to, it is
   if (me.onGround && !me.lungeStuck && Math.hypot(...vel) > 12) { me.onGround = false; me.groundTicks = -1; thrown(me); last = null; return; }
   buck(b, me, dt);
@@ -81,6 +81,8 @@ function buck(b, me, dt) {
   if (on_ > 5.5 && !shiver) { shiver = 0.95; emit("howl", b); emit("shake", 0.25); }
   if (shiver > 0) { b.shiver = shiver; shiver -= dt; if (shiver <= 0) { shiver = 0; on_ = me.lungeStuck ? 1.5 : 0; b.shiver = 0; emit("shake", 0.5); if (!me.lungeStuck) { const x = me.x - b.x, z = me.z - b.z, l = Math.hypot(x, z) || 1; me.climbing = false; me.mantle = null; me.shove(x / l * 8, 8.5, z / l * 8); last = null; vel = [0, 0, 0]; emit("bucked", b); } else emit("heldOn", b); } }
 }
+/* What you are already inside of does not hold you: you go out of it as you like, and out() helps. Else two of them, a head and a shoulder, are a trap, and the way out of a trap is a metre straight up (movement.js, unstick). */
+function loosen(me) { const h = me.crouched ? 0.6 : 0.9, y = me.y + h, held = under(me); for (const k of list) { const P = k.planes; let in_ = 1e9; for (let i = 0; i < k.np && in_ > 0; i++) in_ = Math.min(in_, P[i * 4 + 3] + Math.abs(P[i * 4]) * 0.4 + Math.abs(P[i * 4 + 1]) * h + Math.abs(P[i * 4 + 2]) * 0.4 - P[i * 4] * me.x - P[i * 4 + 1] * y - P[i * 4 + 2] * me.z); k.nonsolid = in_ > (k === held ? 0.25 : 0.015); } }
 export const shivering = () => shiver;
 /* It has put a foot where you were. You are moved out by the shortest way, and never through a wall. */
 const T = { fraction: 1 }; function out(k, me, same) {

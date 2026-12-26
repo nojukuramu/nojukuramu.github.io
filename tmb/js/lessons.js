@@ -11,7 +11,7 @@
  * Half of what is shown is far beyond somebody who has just got up, and that is the point. Pip lends it (lend, giveBack): steel, script, cloak and tether, and as much mana as they want, out of what
  * last night left in the ground at Wick. It is said to be a loan before it is given, it goes back when the chapter ends, and LENT remembers what you have held and says, as you grow, how to come by one
  * of your own. A journey is not written down while anything in it is borrowed (S.lent), so it is always put down and picked up between chapters. */
-import { S, emit, on } from "./state.js"; import * as H from "./hero.js"; import * as I from "./items.js"; import * as pip from "./pip.js"; import * as M from "./memory.js"; import { FROM } from "./course.js"; import { spawn, spawnGroup, clearAll } from "./foes.js"; import { placeById } from "./world/geo.js"; import { height } from "./world/terrain.js"; import * as fields from "./magic/fields.js"; import { substance } from "./magic/substance.js"; import { infuse } from "./magic/react.js"; import { setMain } from "./quests.js";
+import { S, emit, on } from "./state.js"; import * as H from "./hero.js"; import * as I from "./items.js"; import * as pip from "./pip.js"; import * as M from "./memory.js"; import { FROM } from "./course.js"; import * as show from "./show.js"; import { spawn, spawnGroup, clearAll } from "./foes.js"; import { placeById } from "./world/geo.js"; import { height } from "./world/terrain.js"; import * as fields from "./magic/fields.js"; import { substance } from "./magic/substance.js"; import { infuse } from "./magic/react.js"; import { setMain } from "./quests.js";
 
 const P = (id) => placeById[id], K = (a) => `<k>${a}</k>`, near = (x, z, r) => Math.hypot(H.me.x - x, H.me.z - z) < r;
 export const say = (t, secs) => { t = t.replace(/\*(.+?)\*/g, "<i>$1</i>"); pip.speak(t); emit("pip", t, secs || Math.max(4, t.length * 0.062)); };
@@ -60,14 +60,16 @@ function hollow(n, far, o) { o = o || {}; const m = H.me, y = S.view.yaw, w = W(
 const ours = () => S.foes.filter((b) => b.quest === "lesson" && !b.dead), noFoes = () => { for (const b of S.foes) if (b.quest === "lesson" && !b.dead) b.hurt(1e6, "light", null, { tick: true }); };
 /** Keep somebody there to practise on. */
 const keepUp = (n, far, o) => () => { if (T.t > 0.5 && !ours().length && (T.gone = (T.gone || 0) + T.dt) > 1.2) { T.gone = 0; hollow(n, far, o); } };
-function fires() { const w = W(); for (let i = 0; i < 7; i++) { const a = i * 0.9, r = 7 + (i % 3) * 2.4; fields.soak(w.x + Math.cos(a) * r, w.z + 6 + Math.sin(a) * r, 1.3, substance({ f: 1 }), 7, null); } }
+function fires() { /* within a throw of wherever you have got to, and on the village's side of you */ const w = W(), m = H.me, X = w.x - m.x, Z = w.z + 6 - m.z, l = Math.hypot(X, Z) || 1, k = Math.min(1, 10 / l), cx = m.x + X * k, cz = m.z + Z * k; for (let i = 0; i < 7; i++) { const a = i * 0.9, r = 2.5 + (i % 3) * 1.7; fields.soak(cx + Math.cos(a) * r, cz + Math.sin(a) * r, 1.3, substance({ f: 1 }), 7, null); } }
 const square = () => { const w = W(); if (H.me.y > w.y + 12 || !near(w.x, w.z, 40)) { emit("blink"); H.moveTo(w.x + 3, w.z + 10, 0.2); } };
 /* `slot`: where on the belt it goes, so that the lesson can say which. Whatever was there moves up. */
 function teach(k, slot) { let i = H.all().find((q) => q.src === k); if (!i) i = H.giveScript(k); if (slot != null && H.hero.hot[slot] !== i) { const w = H.placeOf(i); if (w) H.move(w, "hot:" + slot); } }
 
 export const CHAPTERS = [
   { id: "wake", name: "Waking", line: "Walk, run, slide, dash", steps: [
-    { say: "Oh good, you're not one of them. I'm Pip. I'm a spark. Off what, I'd rather not say. Up you get, and come away from that well.", goal: "Look about, and walk to the light", press: [["look", "Look"], ["move", "Walk"]], go() { const w = W(); T.mark = [w.x + 2, height(w.x + 2, w.z + 3), w.z + 3]; }, ok: () => near(T.mark[0], T.mark[2], 3.5) },
+    { say: "Oh good, you're not one of them. I'm Pip. I'm a spark. Off what, I'd rather not say. Up you get, and come away from that well.", goal: "Look about, and walk to the light", press: [["look", "Look"], ["move", "Walk"]], go() { const w = W(); T.mark = [w.x + 7, height(w.x + 7, w.z + 1), w.z + 1]; }, ok: () => near(T.mark[0], T.mark[2], 3.5) },
+    { say: "There's more of them. In the square, past the well. *Stay by me.*", goal: "Watch", show: true, go() { const w = W(); T.shown = show.start(); T.turn = 0; }, tick(dt) { /* turned to look, for a second, and after that it is your own head */ const w = W(); if ((T.turn += dt) > 1.1) return; const a = Math.atan2(-(w.x + 5.5 - H.me.x), -(w.z - 11 - H.me.z)) - S.view.yaw, d = Math.atan2(Math.sin(a), Math.cos(a)); S.view.yaw += d * Math.min(1, dt * 5); S.view.pitch += (-0.02 - S.view.pitch) * Math.min(1, dt * 5); }, ok: () => !T.shown || show.over() },
+    { say: `*That* was Dame Ilse Harrow. First Edge, at the Whetted School. She does the air at her own feet and calls it cheating. And here's the thing: none of it's a gift. It's legs, and a ring, and knowing when. *You could do that.* Not tonight. Tonight: walk to the light again, and stand up straight.`, goal: "Walk to the light", press: [["move", "Walk"]], go() { const w = W(); T.mark = [w.x + 8, height(w.x + 8, w.z - 9), w.z - 9]; }, ok: () => T.t > 3 && near(T.mark[0], T.mark[2], 3.5) },
     { say: `Legs work. That makes one pair, in nineteen houses. It went round the lot of them in a night. So, faster: run, then ${K("crouch")} while you're running. It's undignified and it's quicker.`, goal: "Run, then slide", press: [["sprint", "Hold to run"], ["crouch", "Slide, while you run"]], ok: () => H.me.sliding, help: [[14, `You have to be going first: ${K("sprint")} and a direction, count two, *then* ${K("crouch")}.`]] },
     { say: `Some of them are still up. They swing before they know it's you. ${K("dash")} throws you a step, whichever way you're leaning. It costs a little mana, so mean it.`, goal: "Dash", press: [["move", "Which way"], ["dash", "Dash"]], ok: () => H.me.stepT > 0 } ] },
 
@@ -111,7 +113,7 @@ export const CHAPTERS = [
 
   { id: "own", name: "Your own", line: "A page nobody has drawn", steps: [
     { say: "Last thing, and it's the whole thing. Somebody I knew used to say there's no such thing as a spell. There are only *sentences*. Put water next to fire. Put earth on its head. Go on. Say something nobody has.", goal: "Draw a page with two sigils in it, and cast it", press: [["book", "Draw a page"], ["cast", "Cast it"]], go() { square(); teach("gust", 4); if (!H.all().some((i) => i.k === "canvas")) H.give(I.canvasOf(0, 1)); emit("lessonPage", "free"); }, ok: (d) => d.casts.some((c) => c.root && Object.values(c.root.mix).filter((v) => Math.abs(v) > 0.12).length > 1), help: [[60, `A ring. Two sigils side by side in it. An arrow at the top. ${K("draw")} draws one straight on the air, if you've no rag left.`]] },
-    { say: `...Well. I'd have called it something else, but it's yours. Sun's coming up. They've started along the road, a few of them, and Aldermill's at the end of it. There's a guild there. Somebody ought to be told about Wick, and it had better be us.`, goal: "", ok: () => T.t > 5.2 } ] }
+    { say: `...Well. I'd have called it something else, but it's yours. Sun's coming up. They've started along the road, a few of them, and Aldermill's at the end of it. There's a guild there. Somebody ought to be told about Wick, and it had better be us. And if you meant it, about *her*: the Whetted School's north and west, above Hob's Anvil. They teach you to fall over first.`, goal: "", go() { H.hero.flags.ilse = 1; }, ok: () => T.t > 7 } ] }
 ];
 const index = (id) => CHAPTERS.findIndex((c) => c.id === id);
 
@@ -123,7 +125,7 @@ const T = { ch: null, step: -1, t: 0, dt: 0, did: fresh(), mark: null, only: nul
 /** The step under way, or null. */ export const lesson = () => (T.ch ? T.ch.steps[T.step] || (T.asked ? OFFERED : null) : null); const OFFERED = { goal: "" };
 export const chapter = () => T.ch; export const done = (id) => !!(H.hero && H.hero.flags["ch_" + id]);
 /** From the first word, or from the chapter a journey was put down in. */
-export function beginLessons() { const w = W(), at = Math.max(0, index(H.hero.flags.ch)); S.noWild = true; clearAll(); H.moveTo(w.x + 3, w.z + 10, 0.2); S.clock = 4.2; S.view.pitch = -0.1; H.hero.flags.main = 0; T.only = null; open(at); }
+export function beginLessons() { const w = W(), at = Math.max(0, index(H.hero.flags.ch)); S.noWild = true; clearAll(); H.moveTo(w.x + 3, w.z + 10, 0.2); S.clock = 5.2; S.view.pitch = -0.1; H.hero.flags.main = 0; T.only = null; open(at); }
 /** One of them again, from wherever you are; and then back there. False: not now. */
 export function again(id) { const m = H.me; if (!m || m.dead || S.riding || S.net.role !== "solo" || lesson() || index(id) < 0) return false; const was = { x: m.x, y: m.y, z: m.z, yaw: S.view.yaw, clock: S.clock, wild: S.noWild }, w = W(); emit("whisk", () => { S.noWild = true; H.moveTo(w.x + 3, w.z + 10, 0.2); S.clock = 5; }, () => { T.only = was; open(index(id), true); }); return true; }
 /** Enough of that. */
@@ -134,7 +136,7 @@ function open(i, sure) {
   emit("lesson", ""); setTimeout(() => { if (T.ch !== c || !T.asked) return; emit("choice", { who: "Pip", steady: true, text: c.offer.replace(/\*/g, ""), opts: [["Show me.", () => { T.asked = false; next(); }], ["Later. I'll ask.", () => { T.asked = false; follow(); }], ...(c.id === "steel" ? [["I've done this before. Let me go.", () => { T.asked = false; shut(); open(index("own")); }]] : [])] }); }, 900);
 }
 /* Whatever a chapter had going, stopped. */
-function shut() { noFoes(); giveBack(); M.point(null); M.hoops(false); M.lower(); T.ch = null; T.step = -1; T.mark = null; if (H.me) { H.me.hook = 0; } }
+function shut() { noFoes(); show.clear(); giveBack(); M.point(null); M.hoops(false); M.lower(); T.ch = null; T.step = -1; T.mark = null; if (H.me) { H.me.hook = 0; } }
 function follow() { const i = CHAPTERS.indexOf(T.ch); shut(); if (T.only) return home(); if (i + 1 < CHAPTERS.length) open(i + 1); else finish(); }
 function next() {
   const c = T.ch; T.step++; T.t = T.told = T.falls = 0; T.did = fresh(); T.mark = null; T.after = T.down = T.gone = 0; const s = c.steps[T.step]; if (!s) { H.hero.flags["ch_" + c.id] = 1; if (!T.only) H.giveXp(8 * c.steps.length); return follow(); }
@@ -150,15 +152,16 @@ export function finish(skipped) {
   if (!h.eq.cloak) H.give(I.make("cloak", 0, 0)); if (!skipped) { say(`Oh, and take a cloak off the line, they won't be wanting it. Hold ${K("jump")} on the way down from somewhere high. If you forget how any of it goes, ask me: it's under Paused.`); emit("coach", [["jump", "Hold in the air to glide"]], 14); }
 }
 /** Past the step under way, for whoever has had enough of it. */
-export function past() { const s = lesson(); if (!s || T.asked) return; say("I'll do that one. You watch the road."); if (s.to) { emit("blink"); H.moveTo(T.mark[0], T.mark[2], S.view.yaw, T.mark[1] + 0.05); } next(); }
+export function past() { const s = lesson(); if (!s || T.asked) return; if (s.show) { show.clear(); return next(); } say("I'll do that one. You watch the road."); if (s.to) { emit("blink"); H.moveTo(T.mark[0], T.mark[2], S.view.yaw, T.mark[1] + 0.05); } next(); }
 /** What there is to press E on, when it has been long enough (wilds.js asks). */
-export function handy() { const s = lesson(); return !s || T.asked || !s.goal || T.ch.id === "taste" || !(T.falls >= 3 || T.t > 55) ? null : { d: 2.9, label: "Let Pip do this one", icon: "pip", go: past }; }
+export function handy() { const s = lesson(); return !s || T.asked || !s.goal || T.ch.id === "taste" || !(s.show && T.t > 11.5 || T.falls >= 3 || T.t > 55) ? null : { d: 2.9, label: s.show ? "Seen enough" : "Let Pip do this one", icon: "pip", go: past }; }
 export function lessonTick(dt) {
   const s = lesson(), m = H.me; if (S.lent && m && !m.dead) { m.mana = Math.min(H.stats.maxMana, m.mana + dt * H.stats.maxMana * 0.3); m.stam = Math.min(H.stats.maxStam, m.stam + dt * 14); }
   if (!s || S.mode !== "play") return; if (m.dead) { m.dead = false; m.ghost = false; m.deadT = 0; m.hp = m.maxHp; say("Up. I've got you. This once."); } if (S.clock > 5.8 && T.ch.id !== "own" && !T.only) S.clock = 5.8; if (T.asked) return;
   T.dt = dt; T.t += dt; if (m.comboN > T.did.string) T.did.string = m.comboN; if (s.tick) s.tick(dt); if (s !== lesson()) return; if (s.from && m.hp < m.maxHp) m.hp = m.maxHp; if (s.from) { const y = m.y - M.at()[1], low = s.floor || Math.min(FROM[s.from][1], s.to ? FAR[s.to][1] : 99) - 7; if (y < low) back(); }
   const h = s.help && s.help[T.told]; if (h && T.t > h[0]) { T.told++; say(h[1], 8); } if (T.t > 0.6 && s.ok(T.did)) next();
 }
+on("showSay", (t) => { if (T.ch) say(t, 4.2); });
 /* What is noticed. */
 const D = (f) => (...a) => { if (T.ch && !T.asked) f(T.did, ...a); };
 on("cast", D((d, p) => { const s = lesson(), c = p.c; setTimeout(() => { if (lesson() === s) d.casts.push(c); }, 1100); /* time to see what it did */ })); on("lessonDrawn", D((d) => { d.drawn++; })); on("hiss", D((d) => { d.hiss++; })); on("quenched", D((d) => { d.hiss++; })); on("flashover", D((d) => { setTimeout(() => { d.flash++; }, 1400); })); on("froze", D((d) => { d.froze++; })); on("shattered", D((d) => { d.shatter++; }));

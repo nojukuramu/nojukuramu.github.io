@@ -18,6 +18,12 @@ Written before [`js/lessons.js`](js/lessons.js), which obeys it. The lessons tha
 
 The last three rows are advice and opinion, and not measurement. The first is the only one with numbers, and its three games were not this one.
 
+## Somebody to be
+
+The very first thing after getting up is not a lesson. It is somebody who has already had all of them. She drops off a roof, slides, strings blows together with fire in the steel, puts up a stone arch, hangs from the underside of it, freezes the tall one from there and arrives, kicks off the leg of it, and lets the fire out over the last three; and then she walks up to you, and is polite, and goes. It is near the beginning because it is what the rest is *for*: each thing taught afterwards is a thing you have seen used. It is after the first steps and not before them, so that it is your own head you turn to watch.
+
+She was not invented for it. She is First Edge of the Whetted School, can be met there, remembers you if you go, and does nothing here that is not said of her or of her school elsewhere. She is lent nothing and lends nothing: that is Pip's business, near the end.
+
 ## The rules
 
 1. **Story first.** Every line has to be true in the story and in the lore. Wick was nineteen houses and went hollow in a night, so whoever you practise on lived there. What you run along is what they ran along. Every page is by whoever [`js/scripts.js`](js/scripts.js) says wrote it.
@@ -31,7 +37,7 @@ The last three rows are advice and opinion, and not measurement. The first is th
 
 | | Teaches | Lent |
 |---|---|---|
-| Waking | looking, walking, running, sliding, dashing | |
+| Waking | looking, walking; then twenty seconds of [Dame Ilse Harrow](js/show.js) doing nearly everything there is, and Pip saying that you can; then running, sliding, dashing | |
 | First words | drawing a page, throwing it, keeping it inside; that water, fire and light each mean something | |
 | Steel | a string of blows, a dodge, a parry, a spell on the blade | |
 | What Wick remembers | climbing, the wall kick, a downhill slide, the wall ride, the tether, the dash in the air | a tether |

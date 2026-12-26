@@ -928,6 +928,8 @@ export function pmove(W, p, cmd, dt, o) {
       const vn = p.vx * n[0] + p.vz * n[2];
       p.vx = (p.vx - vn * n[0]) * 0.8 - n[0];
       p.vz = (p.vz - vn * n[2]) * 0.8 - n[2];
+      // a leg goes in under a hip: out round it, and not up into it with your head
+      if (p.climbOn && p.climbOn.giant) { sweep(W, p, p.x, p.y, p.z, p.x, p.y + 0.2, p.z); if (TR.fraction < 1 && hide(TR)) { p.vx = n[0] * 3.4; p.vz = n[2] * 3.4; p.climbArm = PM.climbArm; } }
       p.climbBudget -= p.climbOn && p.climbOn.giant ? dt * 0.4 : dt;   // hide has handholds in it
     }
   }

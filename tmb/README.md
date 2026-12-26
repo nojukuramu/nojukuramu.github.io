@@ -33,6 +33,8 @@ document says.
 
 Two hands and a belt. The six slots along the bottom hold things, not spells; the one that is chosen is in your main hand, and anything can be in the off hand. Each hand has its own trigger, which does what the thing in it does: a sword strikes, a script is cast, a shield parries, a hook is thrown. Drag things about in the bag, or point at one and press a number. Pick anything to read what it is, what it does and where it came from ([`js/tales.js`](js/tales.js)); work in the journal and on the board opens the same way ([`js/briefs.js`](js/briefs.js)).
 
+Touch the lit slot again, or the off hand's, and what is in that hand is put away; **H** does both. Using a hand takes out what is in it on the same press, and when a fight is over everything goes away by itself.
+
 You look like a man or a woman, and any hair, height and build goes with either. Under those there are sixty-four dials and a dozen colours, any colour at all ([`js/looks.js`](js/looks.js)): whole shapes and broad sliders first, then every part, from the bust and the length of a leg to the tilt of an eye, the ring inside the iris and the shape of the pupil. It can all be changed later (Paused, How you look). How you carry yourself goes with it ([`js/manner.js`](js/manner.js)): a woman, a man and a child each walk, run, jump, crouch, cast and stand about in their own way, and so does everybody you pass. Left alone, you stretch, put a hand on a hip or hop on one leg; by a fire you warm your hands, by water you wash your face. Dogs, cats and cows can be stroked. A cloak is cloth ([`js/cape.js`](js/cape.js)).
 
 No classes. Six tempers on a wheel ([`js/items.js`](js/items.js)): neighbours work together, opposites do not, and gear leans
@@ -79,6 +81,8 @@ The books are true: what they say about circles is what the game does.
 
 Between them are about 440 smaller places. Every one has its own line or story ([`js/world/lore.js`](js/world/lore.js)), some
 of them parts of longer ones.
+
+**Fighting something enormous.** Anything about three metres tall is solid to you ([`js/giants.js`](js/giants.js)): climb its leg, stand on its back, hang off its side with a lunge held. After a while it shivers, and then throws you, unless you are holding on. The ground round every Blade, the Scar and every den of rank D or worse is made for it too ([`js/world/arena.js`](js/world/arena.js)): a perch with stairs for whoever casts, a cleft to kick up between, a wall to ride, a needle to climb, a hump to slide off, and low cover. What is up on a perch is out of reach but not out of a rock's way.
 
 ### Out in it
 
@@ -183,6 +187,9 @@ node tools/parade.mjs            # everybody drawn together against everybody dr
 node tools/hidden.mjs            # does leaving things out leave anything out? the same picture with it and without, laid over one another
 node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
 node tools/lessons.mjs            # can Pip's lessons be done? each gap with what it teaches and without; then every chapter played. --sums for the first half, --part steel,feet
+node tools/holster.mjs            # hands put away and taken out: script, steel, shield, bow and tether, in a fight and after one
+node tools/giants.mjs             # is a giant somewhere you can go, and does what carries you (a titan, a train) carry you smoothly? --part train,shape,ride
+node tools/arenas.mjs             # every kind of standing stone, climbed, kicked and ridden; and all sixty-seven places that have them. --sums, --places 0/2
 node tools/looks.mjs              # every dial at both ends: skin the right way out, eyes that shut, the page that sets them; --shots <folder> for a sheet of faces, --sums without a browser
 node tools/pane.mjs               # are you drawn finer than the world, and is what is in front of you still in front of you?
 node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
