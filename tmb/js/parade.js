@@ -76,4 +76,4 @@ function send(rows) {
   const gl = renderer.getContext(); renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, rows, gl.RGBA, gl.FLOAT, data, 0);
 }
 /** For the checks (tools/engine.mjs): draw them all the old way, or not. */
-export function apart(v) { if (!lots) return; for (const F of people()) if (v) { F.joined = false; for (const m of F.parts) m.drawnBy = false; } else if (F.dyes) F.joined = true; }
+export function apart(v) { if (!lots) return; for (const F of people()) if (v) { F.joined = false; for (const m of F.parts) m.drawnBy = false; } else if (F.dyes && !F.alone) F.joined = true; }

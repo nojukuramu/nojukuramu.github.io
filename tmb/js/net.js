@@ -41,6 +41,8 @@ function befriend(pid, m) {
   b.shove = (x, y, z) => { if (!b.struck) return; b.struck = false; b.link && b.link.send({ t: "shove", d: [r2(x), r2(y), r2(z)] }); }; b.heal = () => {}; b.quiet = () => 0;
   living(b, { kind: "player", team: 1, r: 0.4, h: 1.8, mass: 74, hp: 100, lvl: num(m.lvl, 1, 60, 1) }); b.worn = JSON.stringify(outfit(eq)); b.fig = makeFigure(b.look, outfit(eq)); armFigure(b.fig, eq); scene.add(b.fig.root); friends.set(pid, b); take(b, s); changed(); return b;
 }
+/* They have been to a mirror. */
+function reshape(f, look) { const old = f.fig, at = old.root.position; f.look = look; f.fig = makeFigure(look, outfit(f.eq)); f.fig.root.position.copy(at); f.fig.root.rotation.y = old.root.rotation.y; scene.add(f.fig.root); old.dispose(); armFigure(f.fig, f.eq); }
 function part(pid, quiet) { const b = friends.get(pid); if (!b) return; clearTimeout(b.timer); friends.delete(pid); if (b.ring) b.ring.done(); if (b.rope) scene.remove(b.rope); gone(b); b.fig.dispose(); if (!quiet) emit("say", b.name + " has gone their own way."); changed(); }
 const BIT = ["ground", "crouch", "slide", "climb", "swim", "glide", "wings", "dash", "hang", "cast", "dead", "frozen", "mantle", "happy", "talk", "stowed"], bit = (b, n) => !!(b.f & (1 << BIT.indexOf(n)));
 /* What is said fifteen times a second. The first letters are as old as the game; the rest are only there when there is something to say, and a build that
@@ -191,17 +193,17 @@ export function join(c) {
     });
   });
 }
-function hear(f, m) { if (m.t === "s") take(f, m.s); else if (m.t === "g") { f.eq = cleanEq(m.eq); f.lvl = num(m.l, 1, 60, f.lvl); /* only what changed is made again: a sword drawn is not a new shirt */ const o = JSON.stringify(outfit(f.eq)); if (o !== f.worn) f.fig.dress(outfit(f.eq)); f.worn = o; armFigure(f.fig, f.eq); } else if (m.t === "cast") castBy(f, m); else if (m.t === "in") unpack(f, m.r); else if (m.t === "arrow") fly(f, arr(m.p, 3).map(P), arr(m.a, 3).map(P), num(m.v, 5, 120, 40), num(m.n, 1, 7, 1) | 0, num(m.w, 0, 1, 0), m.x === 1); }
+function hear(f, m) { if (m.t === "s") take(f, m.s); else if (m.t === "g") { f.eq = cleanEq(m.eq); if (m.look) reshape(f, cleanLook(m.look)); f.lvl = num(m.l, 1, 60, f.lvl); /* only what changed is made again: a sword drawn is not a new shirt */ const o = JSON.stringify(outfit(f.eq)); if (o !== f.worn) f.fig.dress(outfit(f.eq)); f.worn = o; armFigure(f.fig, f.eq); } else if (m.t === "cast") castBy(f, m); else if (m.t === "in") unpack(f, m.r); else if (m.t === "arrow") fly(f, arr(m.p, 3).map(P), arr(m.a, 3).map(P), num(m.v, 5, 120, 40), num(m.n, 1, 7, 1) | 0, num(m.w, 0, 1, 0), m.x === 1); }
 function goSolo(why) { const was = S.net.role, l = link; link = null; code = ""; state = "off"; S.net.role = "solo"; for (const id of [...friends.keys()]) part(id, true); byLink.clear(); if (was === "guest") for (const b of S.foes.slice()) if (!b.mine) foes.remove(b); else delete b.mine; if (l) setTimeout(() => l.stop(), 300); if (why) emit("say", why); changed(); }
 export function leave(quiet) { if (!link) return; send({ t: "bye" }); goSolo(quiet ? "" : "You are walking alone."); }
 /** Step through to where a friend is standing. */
 export function visit(id) { const f = friends.get(id); if (f && S.me) moveTo(f.x + 1.2, f.z + 1.2, null, f.y + 0.3); }
 
-let gearT = 0; for (const e of ["gear", "stats", "swapped"]) on(e, () => { gearT = gearT || 0.4; });
+let gearT = 0; for (const e of ["gear", "stats", "swapped"]) on(e, () => { gearT = gearT || 0.4; }); let newLook = false; on("reshaped", () => { newLook = true; gearT = gearT || 0.4; });
 const due = (k, every, dt) => { clocks[k] = (clocks[k] || 0) + dt; if (clocks[k] < every) return false; clocks[k] = 0; return true; };
 export function update(dt) {
   if (S.me) guard(S.me); if (!link) return; for (const f of friends.values()) walkOn(f, dt); if (state !== "open" || !S.me) return;
-  if (due("in", 0.5, dt)) { const l = pack(S.me), g = gist(l, S.time); if (g !== told) { told = g; send({ t: "in", r: l, i: S.net.role === "host" ? 1 : undefined }); } } if (due("me", 1 / 15, dt)) send({ t: "s", s: snap(), i: S.net.role === "host" ? 1 : undefined }); if (gearT > 0 && (gearT -= dt) <= 0) { gearT = 0; send({ t: "g", eq: myGear(), l: hero.lvl, i: S.net.role === "host" ? 1 : undefined }); }
+  if (due("in", 0.5, dt)) { const l = pack(S.me), g = gist(l, S.time); if (g !== told) { told = g; send({ t: "in", r: l, i: S.net.role === "host" ? 1 : undefined }); } } if (due("me", 1 / 15, dt)) send({ t: "s", s: snap(), i: S.net.role === "host" ? 1 : undefined }); if (gearT > 0 && (gearT -= dt) <= 0) { gearT = 0; send({ t: "g", eq: myGear(), l: hero.lvl, look: newLook ? hero.look : undefined, i: S.net.role === "host" ? 1 : undefined }); newLook = false; }
   if (S.net.role === "host") { if (due("foes", 0.1, dt)) herd(); if (due("sky", 1.5, dt)) send({ t: "sky", w: world() }); } else if (due("far", 2, dt)) for (const b of S.foes.slice()) if (b.mine && Math.hypot(b.x - S.me.x, b.z - S.me.z) > 200) foes.remove(b);
 }
 export const debug = { take, walkOn, snap };
