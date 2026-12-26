@@ -9,11 +9,11 @@ import { rgb, Geo, shade, mixc, flowing } from "../mesh.js"; import * as W from 
 import { L } from "../surfaces.js";
 import { prism } from "./brush.js";
 import { REALMS } from "./places.js";
-import { height, roadLines } from "./geo.js";
+import { height, roadLines, byRoad } from "./geo.js";
 import { mulberry, hashStr, TAU, smooth } from "../util.js";
 import { SIGILS } from "../magic/signs.js"; import { FAC, facsOf, strokesOf as penOf } from "../facilities.js";
 import { CITY } from "./cities.js";
-import { district, ways, crowd, board } from "./cities.js";
+import { district, crowd, board } from "./cities.js";
 import { VISTA } from "./vista.js";
 import { buildDen } from "./dens.js"; import { buildShack } from "./shacks.js"; import { SCHOOL } from "./academies.js";
 
@@ -184,7 +184,7 @@ export function hangSign(S, k, u, y, v, r) { const g = S.g, wd = S.R.wood2, z = 
 export function fingerpost(S) {
   const all = facsOf(S.spots), w = all.find((f) => f.k === "stone"); if (!w || all.length < 3) return; const { x, z, y } = w.s, seen = new Set(["stone"]), arms = all.map((f) => [Math.hypot(f.s.x - x, f.s.z - z), f]).sort((a, b) => a[0] - b[0]).filter(([, f]) => !seen.has(f.k) && seen.add(f.k)).slice(0, 8);
   const over = (X, Z, m, lo, hi) => S.solids.some((b) => b.max[1] > lo && b.min[1] < hi && X > b.min[0] - m && X < b.max[0] + m && Z > b.min[2] - m && Z < b.max[2] + m);
-  for (let i = 0; i < 48; i++) { const a = i * 2.4, r = 3.1 + (i >> 3) * 0.5, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, h = S.H(X, Z), Y = Math.abs(h - y) < 0.6 ? h : y; if (over(X, Z, 1.15, Y + 0.45, Y + 5) || S.spots.some((q) => Math.hypot(q.x - X, q.z - Z) < 1.5) || S.walks.nodes.some((q) => Math.hypot(q[0] - X, q[2] - Z) < 1) || Y !== h && !over(X, Z, -0.4, Y - 0.6, Y + 0.12)) continue;
+  for (let i = 0; i < 48; i++) { const a = i * 2.4, r = 3.1 + (i >> 3) * 0.5, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r, h = S.H(X, Z), Y = Math.abs(h - y) < 0.6 ? h : y; if (over(X, Z, 1.15, Y + 0.45, Y + 5) || S.spots.some((q) => Math.hypot(q.x - X, q.z - Z) < 1.5) || S.walks.nodes.some((q) => Math.hypot(q[0] - X, q[2] - Z) < 1) || S.p.streets && S.p.streets.ways.some((q) => { const u = X - S.p.x, v = Z - S.p.z, c = Math.cos(q.a), s = Math.sin(q.a); return u * c + v * s > 0 && Math.abs(u * s - v * c) < q.w / 2 + 0.2; }) || Y !== h && !over(X, Z, -0.4, Y - 0.6, Y + 0.12)) continue;
     const n = arms.length, top = 2.2 + n * 0.4, wd = S.R.wood2; S.go(X, Z, 0, Y); S.g.on(L.planks).cyl(0, -0.4, 0, 0.12, top, 0.085, wd, 8).on(L.rubble).cyl(0, -0.3, 0, 0.42, 0.18, 0.34, STONE, 9).on(L.gilt).set(0, 0.9).ball(0, top + 0.1, 0, 0.13, 0.16, 0.13, 0xd8a94e, 9).set(0); S.solid(-0.16, 0, -0.16, 0.16, top, 0.16, "wood");
     arms.forEach(([, f], j) => { const q = f.s, H = 2.3 + j * 0.4, e = 0.17, T = 0.035; S.go(X, Z, Math.atan2(-(q.z - Z), q.x - X), Y); const g = S.g.on(L.planks), c = shade(FAC[f.k].c, 1.05); g.box(-0.32, H - e, -T, 1.25, H + e, T, c); for (const s of [1, -1]) W.face(g, (u, v) => [u, v, s * T], [[1.25, H - e], [1.25, H + e], [1.52, H]], c, s); g.quad([1.25, H + e, T], [1.52, H, T], [1.52, H, -T], [1.25, H + e, -T], c).quad([1.52, H, T], [1.25, H - e, T], [1.25, H - e, -T], [1.52, H, -T], c);
       for (const s of [1, -1]) { const at = (d) => (u, v) => [0.62 + u * s, H + v, s * (T + d)]; g.on(0).set(0.7); W.marks(g, at(0.012), penOf(FAC[f.k].icon), 0, 0, 0.145, 0.026, 0xfff3d6, 1); g.on(L.gilt).set(0, 0.9); W.face(g, at(0.008), [[-0.5, 0.125], [0.5, 0.125], [0.5, 0.15], [-0.5, 0.15]], 0xe0b45a, 1); W.face(g, at(0.008), [[-0.5, -0.15], [0.5, -0.15], [0.5, -0.125], [-0.5, -0.125]], 0xe0b45a, 1); g.set(0); } });
@@ -303,14 +303,53 @@ export function gatesOf(p) { const out = []; for (const r of roadLines) { if (r.
 export const SHOPS = [{ role: "inn", sign: "inn" }, { role: "smith", sign: "smith" }, { role: "ink", sign: "ink" }, { role: "coach", sign: "coach" }];
 export const ring = (n, f) => { for (let i = 0; i < n; i++) f(i / n * TAU, i); };
 
+/* ---------------- where things stand in a square ----------------
+ * A well in the middle, and round it whatever the place has: each asks for the side it would like and is given the nearest that is
+ * out of every street's way and clear of its neighbours. They used to be put at fixed angles from the first gate, and a second road
+ * came in through the guild, or behind the waystone, or under a mill. */
+const off = (a, b) => ((a - b + Math.PI * 3) % TAU) - Math.PI, facing = (a) => Math.PI * 1.5 - a;
+function plots(p) {
+  const W = p.streets.ways, got = [], at = (r, a) => [p.x + Math.cos(a) * r, p.z + Math.sin(a) * r];
+  /** Clear of the streets: `r` is how far out its front is and `half` half its width, so its near corner is what counts. */
+  const clear = (a, r, half) => W.every((q) => { const d = Math.abs(off(a, q.a)); return d > Math.PI / 2 || r * Math.sin(d) - half * Math.cos(d) > q.w / 2 + 0.35; });
+  const free = (a, r, half) => got.every((q) => Math.abs(q.r - r) > (q.deep || 3.6) || Math.abs(off(a, q.a)) > Math.atan(half / r) + Math.atan(q.half / q.r) + 0.8 / Math.max(r, q.r));
+  return { W, at, free, clear, take(want, r, half, deep) { for (const f of [free, () => true]) for (let i = 0; i < 126; i++) { const a = want + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.05; if (clear(a, r, half) && f(a, r, half)) { got.push({ a, r, half, deep }); return a; } } return want; } };
+}
+/** Lamps where the streets leave the square, one each side, so that you can see from the well which way is out. */
+const mouths = (S, P, r) => { for (const q of P.W) for (const s of [-1, 1]) { const a = q.a + s * Math.asin((q.w / 2 + 0.55) / r); if (P.free(a, r, 0.4) && P.clear(a, r, 0)) lampPost(S, ...P.at(r, a)); } };
+/** People are scattered before anybody knows what will stand there. Whoever ended up inside something steps out of it. */
+function stepOut(S) {
+  const inside = (x, y, z) => S.solids.some((b) => { if (x < b.min[0] - 0.4 || x > b.max[0] + 0.4 || z < b.min[2] - 0.4 || z > b.max[2] + 0.4 || y + 1.5 < b.min[1] || y + 0.45 > b.max[1]) return false; for (let k = 0, q = b.planes; k < b.np; k++) if (q[k * 4] * x + q[k * 4 + 1] * Math.min(Math.max(y + 0.9, b.min[1]), b.max[1]) + q[k * 4 + 2] * z - q[k * 4 + 3] > 0.35) return false; return true; });
+  for (const s of S.spots) { if ((s.role !== "villager" && s.role !== "animal" && s.role !== "foe") || s.sit || !inside(s.x, s.y, s.z)) continue; for (let i = 1; i < 60; i++) { const r = 0.35 + i * 0.09, x = s.x + Math.cos(i * 2.4) * r, z = s.z + Math.sin(i * 2.4) * r, y = S.H(x, z); if (y > 0.5 && !inside(x, y, z)) { s.x = x; s.z = z; s.y = y; break; } } }
+}
+/** A room carried over a lane rests on the houses either side. Where one of them was never built, it gets a pair of posts to stand on. */
+function shore(S) {
+  const rooms = S.solids.filter((b) => b.np === 10 && b.kind === "wood" && Math.abs(b.max[1] - b.min[1] - 2.55) < 0.01 && b.min[1] > S.H((b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2) + 2.5), walls = S.solids.filter((b) => b.max[1] - b.min[1] > 2.6);
+  for (const b of rooms) { const q = b.planes, c = q[0], s = -q[2], hw = (q[3] + q[7]) / 2, hd = (q[11] + q[15]) / 2, U = (q[3] - q[7]) / 2, V = (q[11] - q[15]) / 2, x = U * c + V * s, z = V * c - U * s; for (const e of [-1, 1]) { const X = x + e * (hw + 0.4) * c, Z = z - e * (hw + 0.4) * s, y = b.min[1] - 1; if (walls.some((w) => { for (let k = 0; k < w.np; k++) if (w.planes[k * 4] * X + w.planes[k * 4 + 1] * y + w.planes[k * 4 + 2] * Z - w.planes[k * 4 + 3] > 0.3) return false; return true; })) continue; S.go(x, z, Math.atan2(s, c), b.min[1]); for (const v of [-1, 1]) { const u = e * (hw - 0.16), w = v * (hd - 0.2), [px, pz] = S.world(u, w); S.box(u - 0.13, S.H(px, pz) - S.y - 0.3, w - 0.13, u + 0.13, 0, w + 0.13, S.R.wood2, L.planks, "wood"); } } }
+}
+/* Streets as the houses see them: a hand wider than they are, because a house is square and the back corner of it leans in. */
+const between = (p) => p.streets.ways.map((q) => ({ a: q.a, w: q.w + (p.t === "town" ? 0.7 : 1.5) })), dry = (S, p) => (x, z) => S.H(x, z) > 1 && byRoad(p, x, z) > 6.4;
+
 const MAKE = {
   *town(S, p, rnd) {
-    const gates = gatesOf(p), a = (gates[0] || 0) + 1.3, gx = p.x + Math.cos(a) * 21, gz = p.z + Math.sin(a) * 21; guild(S, gx, gz, Math.PI * 1.5 - a); well(S, p.x, p.z); waystone(S, p.x + Math.cos(a + 1.5) * 9, p.z + Math.sin(a + 1.5) * 9);
-    yield* district(S, p, rnd, { ways: ways(gates, 6, 2, 4.2), rows: [[24, -1], [38.5, 1], [42.5, -1], [57, 1], [61, -1], [75.5, 1]], streets: [20, 40.5, 59, 78.5], keep: [[gx, gz, 11.5]], jobs: SHOPS.slice(), top: 3, poor: 0.12, gap: (r) => (r > 60 ? 0.22 : 0.05) });
-    for (let i = 0; i < 4; i++) { const b = a + 2.5 + i * 0.42; stall(S, p.x + Math.cos(b) * 14, p.z + Math.sin(b) * 14, Math.PI * 1.5 - b, i ? (i < 3 ? "vendor" : null) : "shop", [0xc8483c, 0x3f7fb8, 0xd8a03a, 0x5a9a58][i], rnd); } ring(7, (b) => lampPost(S, p.x + Math.cos(b + 0.2) * 18.5, p.z + Math.sin(b + 0.2) * 18.5)); board(S, p.x + Math.cos(a - 0.9) * 13, p.z + Math.sin(a - 0.9) * 13, a); if (p.id === "aldermill" || p.id === "windlass") for (let i = 0; i < 3; i++) { const b = a + 2.6 + i * 0.35; if (gates.some((q) => Math.abs(((b - q + Math.PI * 3) % TAU) - Math.PI) < 0.13)) continue; mill(S, p.x + Math.cos(b) * 87, p.z + Math.sin(b) * 87, i); } crowd(S, p.x, p.z, 5, 16, 12, rnd);
+    // the hall looks down the road you came in by, if there is room for it there
+    const P = plots(p), { at } = P, main = p.gates[0] || 0, a = P.take(main + Math.PI, 15.5, 8.3, 14), [gx, gz] = at(21, a); guild(S, gx, gz, facing(a)); well(S, p.x, p.z); waystone(S, ...at(10.5, P.take(main + 0.5, 10.5, 1.8)));
+    const stalls = [0, 1, 2, 3].map((i) => P.take(a + 2.5 + i * 0.42, 14, 2.3)), notice = P.take(a - 0.9, 13, 1.2);
+    yield* district(S, p, rnd, { ways: between(p), ok: dry(S, p), rows: [[24, -1], [38.5, 1], [44, -1], [58.5, 1], [64, -1], [78.5, 1]], streets: [20, 41.2, 61.2, 81.5], keep: [[gx, gz, 11.5]], jobs: SHOPS.slice(), top: 3, poor: 0.12, gap: (r) => (r > 60 ? 0.26 : 0.05) });
+    stalls.forEach((b, i) => stall(S, ...at(14, b), facing(b), i ? (i < 3 ? "vendor" : null) : "shop", [0xc8483c, 0x3f7fb8, 0xd8a03a, 0x5a9a58][i], rnd)); mouths(S, P, 18.5); board(S, ...at(13, notice), facing(notice));
+    if (p.id === "aldermill" || p.id === "windlass") for (let i = 0; i < 3; i++) { const b = P.take(a + 2.6 + i * 0.35, 88, 4.4); mill(S, ...at(88, b), facing(b)); } crowd(S, p.x, p.z, 5, 16, 12, rnd); shore(S); stepOut(S);
   },
-  *village(S, p, rnd) { well(S, p.x, p.z); waystone(S, p.x + 7, p.z + 4); yield* district(S, p, rnd, { ways: ways(gatesOf(p), 6, 2, 4.5), rows: [[16, -1], [30, 1], [34.5, -1]], streets: [13, 32.2, 45], jobs: [{ role: "inn", sign: "inn" }, { role: "shop", sign: "shop" }], top: 2, low: 1, poor: 0.6, gap: (r) => (r > 31 ? 0.42 : 0.14), depth: 6.4 }); ring(5, (b) => lampPost(S, p.x + Math.cos(b + 0.5) * 13.5, p.z + Math.sin(b + 0.5) * 13.5)); if (p.realm === "hearth" || p.realm === "gale") mill(S, p.x - p.r * 0.9, p.z + 8, 0.8); cart(S, p.x - 10, p.z + 3, 1.1); board(S, p.x + 2, p.z - 9, 1.2); crowd(S, p.x, p.z, 4, 11, 7, rnd); S.go(p.x, p.z, 0); for (let i = 0; i < 5; i++) S.spot("animal", -10 + rnd() * 6, 7 + rnd() * 5, rnd() * 6, { beast: "hen" }); },
-  *abandoned(S, p, rnd) { well(S, p.x, p.z); waystone(S, p.x - 6, p.z - 5); yield* district(S, p, rnd, { ways: ways(gatesOf(p), 6, 2, 4.5), rows: [[20, -1], [34, 1], [38.5, -1]], streets: [], keep: [[p.x - 20, p.z + 10, 3]], dead: true, jobs: [], top: 2, low: 1, poor: 0.5, gap: (r) => (r > 35 ? 0.45 : 0.2), depth: 6.4 }); cart(S, p.x + 8, p.z + 5, 2.1); for (let i = 0; i < 6; i++) { const a = rnd() * TAU; brokenWall(S, p.x + Math.cos(a) * p.r * 0.86, p.z + Math.sin(a) * p.r * 0.86, rnd() * 3, 5, 2, rnd); } S.go(p.x, p.z, 0); ring(7, (a, i) => S.spot("foe", Math.cos(a) * (i % 2 ? 36.2 : 13.5), Math.sin(a) * (i % 2 ? 36.2 : 13.5), rnd() * 6, { foe: "hollow" })); S.spot("chest", -20, 10, 0); },
+  *village(S, p, rnd) {
+    const P = plots(p), { at } = P, R = p.r * 0.9, stone = P.take(0.52, 8.1, 1.8), wagon = P.take(2.85, 10.4, 1.7), notice = P.take(-1.35, 9.2, 1.2); well(S, p.x, p.z); waystone(S, ...at(8.1, stone));
+    yield* district(S, p, rnd, { ways: between(p), ok: dry(S, p), rows: [[16, -1], [30, 1], [36, -1]], streets: [13, 33, 47], jobs: [{ role: "inn", sign: "inn" }, { role: "shop", sign: "shop" }], top: 2, low: 1, poor: 0.6, gap: (r) => (r > 31 ? 0.42 : 0.14), depth: 6.4 });
+    if (p.id !== "lanternrow") mouths(S, P, 12.4); else for (const q of P.W) if (q.gate) for (let r = 12.4; r < p.r; r += 4.6) for (const s of [-1, 1]) lampPost(S, ...at(r, q.a + s * Math.asin((q.w / 2 + 0.2) / r))); // one street, forty lamps: places.js says so, and it had five
+    if (p.realm === "hearth" || p.realm === "gale") { const b = P.take(2.98, R, 4.4); mill(S, ...at(R, b), facing(b)); } cart(S, ...at(10.4, wagon), 1.1); board(S, ...at(9.2, notice), facing(notice)); crowd(S, p.x, p.z, 4, 11, 7, rnd); S.go(p.x, p.z, 0); for (let i = 0; i < 5; i++) S.spot("animal", -10 + rnd() * 6, 7 + rnd() * 5, rnd() * 6, { beast: "hen" }); shore(S); stepOut(S);
+  },
+  *abandoned(S, p, rnd) {
+    const P = plots(p), { at } = P; well(S, p.x, p.z); waystone(S, ...at(7.8, P.take(-2.447, 7.8, 1.8)));
+    yield* district(S, p, rnd, { ways: between(p), ok: dry(S, p), rows: [[20, -1], [34, 1], [39.6, -1]], streets: [], keep: [[p.x - 20, p.z + 10, 3]], dead: true, jobs: [], top: 2, low: 1, poor: 0.5, gap: (r) => (r > 35 ? 0.45 : 0.2), depth: 6.4 });
+    cart(S, ...at(9.4, P.take(0.559, 9.4, 1.7)), 2.1); for (let i = 0; i < 6; i++) { const a = P.take(rnd() * TAU, p.r * 0.88, 2.9); brokenWall(S, ...at(p.r * 0.88, a), rnd() * 3, 5, 2, rnd); } S.go(p.x, p.z, 0); ring(7, (a, i) => S.spot("foe", Math.cos(a) * (i % 2 ? 36.8 : 13.5), Math.sin(a) * (i % 2 ? 36.8 : 13.5), rnd() * 6, { foe: "hollow" })); S.spot("chest", -20, 10, 0); stepOut(S);
+  },
   shrine(S, p, rnd) { shrine(S, p, rnd); waystone(S, p.x + 30, p.z + 6); },
   scar(S, p, rnd) { stones(S, p.x, p.z, 26, 6, 9, rnd, 0xc9a2ff); S.go(p.x, p.z, 0, p.y + 0.2); S.g.on(L.ashlar).cyl(0, -2, 0, 14, 0.3, 14, 0x6a6070, 24); S.spots.push({ role: "warden", x: p.x, z: p.z, y: p.y + 0.5, yaw: 0, el: "x" }); waystone(S, p.x + 60, p.z + 40); },
   tower(S, p, rnd) { tower(S, p.x, p.z, 4.4, 19, S.R.roof); S.go(p.x, p.z, 0); S.spot("book", 0, 7, 0, { lore: p.id }).spot("chest", 6, 3, 0); fire(S, p.x + 9, p.z + 6); },
