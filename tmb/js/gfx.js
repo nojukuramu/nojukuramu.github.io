@@ -146,7 +146,7 @@ export function followSun(x, y, z, dir, r) {
 const BALL = new THREE.Vector3(); let round = 0;
 function ringOf(it) {
   const o = it.object; if (o._at === round) return o._ring; o._at = round; const b = o.boundingSphere || it.geometry.boundingSphere;
-  if (b && b.radius < 1e5) { BALL.copy(b.center).applyMatrix4(o.matrixWorld); o._off = Math.max(0, BALL.distanceTo(camera.position) - b.radius * o.matrixWorld.getMaxScaleOnAxis()); } else o._off = Math.max(0, it.z || 0);
+  if (o.still) o._off = Math.max(0, b.center.distanceTo(camera.position) - b.radius); else if (b && b.radius < 1e5) { BALL.copy(b.center).applyMatrix4(o.matrixWorld); o._off = Math.max(0, BALL.distanceTo(camera.position) - b.radius * o.matrixWorld.getMaxScaleOnAxis()); } else o._off = Math.max(0, it.z || 0);
   const d = o._off; return (o._ring = d < 12 ? 0 : d < 40 ? 1 : d < 130 ? 2 : 3);
 }
 function nearFirst(a, b) {
@@ -180,7 +180,7 @@ const weigh = (m) => { let n = m.isInstancedMesh ? m.instanceMatrix.array.byteLe
 /** Some of what is waiting to be sent. Called with every picture, and in place of one when nobody is looking. */
 export function ship() {
   if (!load.length || lost) return; let room = S.hurry ? 2e7 : PHONE ? 4e5 : 1.5e6; const said = []; bay.children.length = 0;
-  while (load.length && room > 0) { const [m, then] = load.shift(), g = m.userData.group; if (g && g.gone) continue; room -= weigh(m); const q = new THREE.Mesh(m.geometry, glass); q.frustumCulled = false; if (m.isInstancedMesh) { q.isInstancedMesh = true; q.instanceMatrix = m.instanceMatrix; q.instanceColor = m.instanceColor; } bay.children.push(q); said.push(then); }
+  while (load.length && room > 0) { const [m, then] = load.shift(), g = m.userData.group; if (g && g.gone) continue; room -= weigh(m); const q = new THREE.Mesh(m.geometry, glass); q.frustumCulled = false; q.still = m.still; if (m.isInstancedMesh) { q.isInstancedMesh = true; q.instanceMatrix = m.instanceMatrix; q.instanceColor = m.instanceColor; } bay.children.push(q); said.push(then); }
   if (bay.children.length) { dock = dock || new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }); door = door || new THREE.OrthographicCamera(); const was = renderer.getRenderTarget(); renderer.setRenderTarget(dock); renderer.render(bay, door); renderer.setRenderTarget(was); for (const q of bay.children) if (q.isInstancedMesh) { q.instanceMatrix = q.instanceColor = null; } bay.children.length = 0; } for (const f of said) if (f) f();
 }
 /** Is there a last pass, that can darken the picture? */ export const veils = () => !!post;

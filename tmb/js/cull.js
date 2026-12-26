@@ -30,7 +30,7 @@ export const end = () => { on = false; };
 export const stats = () => seen;
 const STEP = Math.PI * 2 / RAYS, LOG = Math.log(1.1);
 function worth(o) {
-  const b = o.boundingSphere || o.geometry.boundingSphere; if (!b || o.isSkinnedMesh) return true; at.copy(b.center).applyMatrix4(o.matrixWorld); const r = b.radius * o.matrixWorld.getMaxScaleOnAxis(), d = at.distanceTo(eye); if (d <= r) return true;
+  const b = o.boundingSphere || o.geometry.boundingSphere; if (!b || o.isSkinnedMesh) return true; at.copy(b.center); if (!o.still) at.applyMatrix4(o.matrixWorld); const r = o.still ? b.radius : b.radius * o.matrixWorld.getMaxScaleOnAxis(), d = at.distanceTo(eye); if (d <= r) return true;
   if (r * 2 * px / d < 1.5) { seen.small++; return false; } if (!hills) return true;
   const dx = at.x - eye.x, dz = at.z - eye.z, flat = Math.hypot(dx, dz), near = flat - r; if (near < FROM * 1.1) return true;
   const top = Math.min(at.y + r, o.userData.top == null ? 1e9 : o.userData.top + o.matrixWorld.elements[13]) + 1 + flat * 0.005 - eye.y, up = top / (top > 0 ? near : flat + r), k = Math.min(K - 1, Math.floor(Math.log(near / FROM) / LOG)); // above the eye it is steepest at its near side, below it at its far one

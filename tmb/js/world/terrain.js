@@ -167,14 +167,14 @@ function pack(c, then) { const l = [c.mesh, ...(c.plants || [])]; c.unsent = l.l
 function appear(c) { if (c.shown) return; c.shown = true; news++; tileKey = NaN; }
 function arrive(c, r) {
   if (c.gone) return keep("near", c.cx, c.cz, r);
-  c.mesh = new THREE.Mesh(sheetGeo(r, nearIx), nearMat); c.mesh.receiveShadow = true; c.mesh.userData.ao = r.ao || (r.ao = {}); /* whose shade is in these colours already (towns.js, soil) */ c.r = r; c.mesh.matrixAutoUpdate = false; c.mesh.renderOrder = 1; /* after all that stands on it: most of it is behind something */ scene.add(c.mesh);
+  c.mesh = new THREE.Mesh(sheetGeo(r, nearIx), nearMat); c.mesh.receiveShadow = true; c.mesh.userData.ao = r.ao || (r.ao = {}); /* whose shade is in these colours already (towns.js, soil) */ c.r = r; c.mesh.matrixAutoUpdate = false; c.mesh.still = true; c.mesh.renderOrder = 1; /* after all that stands on it: most of it is behind something */ scene.add(c.mesh);
   c.h = r.h; c.fuel = r.fuel; c.flora = r.flora; lastKey = NaN;
   const src = new THREE.DataTexture(r.tex, NEAR_N, NEAR_N, THREE.RGBAFormat, THREE.FloatType), wrap = (v) => ((v * NEAR_N) % TEX + TEX) % TEX;
   { const D = groundTex.image.data, x0 = wrap(c.cx), z0 = wrap(c.cz); for (let j = 0; j < NEAR_N; j++) D.set(r.tex.subarray(j * NEAR_N * 4, (j + 1) * NEAR_N * 4), ((z0 + j) * TEX + x0) * 4); } // and kept here too: a phone may take the card's memory away, and this is what is sent again
   renderer.state.activeTexture(renderer.getContext().TEXTURE0); /* r160 forgets to pick the unit, and the heights went nowhere */ renderer.copyTextureToTexture(new THREE.Vector2(wrap(c.cx), wrap(c.cz)), src, groundTex);
   emit("chunk", c); pack(c, ring); if (away(c) < 2) appear(c);
 }
-function arriveMid(c, r) { if (c.gone) return keep("mid", c.cx, c.cz, r); c.r = r; c.mesh = new THREE.Mesh(sheetGeo(r, midIx), midMat); c.mesh.receiveShadow = false; c.mesh.matrixAutoUpdate = false; c.mesh.renderOrder = 2; scene.add(c.mesh); c.flora = r.flora; emit("mid", c); midLook(c); pack(c, midRing); if (awayMid(c) < 1) appear(c); cover(); }
+function arriveMid(c, r) { if (c.gone) return keep("mid", c.cx, c.cz, r); c.r = r; c.mesh = new THREE.Mesh(sheetGeo(r, midIx), midMat); c.mesh.receiveShadow = false; c.mesh.matrixAutoUpdate = false; c.mesh.still = true; c.mesh.renderOrder = 2; scene.add(c.mesh); c.flora = r.flora; emit("mid", c); midLook(c); pack(c, midRing); if (awayMid(c) < 1) appear(c); cover(); }
 /* The square punched out of the next size moves only when all of it is here; only then does what is behind go. */
 function ring() {
   for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) { const c = near.get(nKey(at[0] + i, at[1] + j)); if (!c || !c.mesh || c.unsent) return; }
