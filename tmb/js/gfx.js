@@ -8,7 +8,7 @@
  * mixes the air into every surface — and three octaves of glow, because magic should bloom. */
 
 import * as THREE from "three";
-import { U, retune } from "./paint.js"; import * as lod from "./lod.js";
+import { U, retune } from "./paint.js"; import * as lod from "./lod.js"; import * as cull from "./cull.js";
 import { S, emit } from "./state.js";
 import { save } from "./save.js";
 import { clamp } from "./util.js"; import { EASU, RCAS, CAS, RATIO } from "./fsr.js"; import { TAA, JITTER, BODIES } from "./taa.js"; import { TEXU } from "./surfaces.js";
@@ -98,7 +98,7 @@ export function init(canvas) {
   renderer.setOpaqueSort(nearFirst); scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(55, 1, 0.12, 9000);
   sun = new THREE.DirectionalLight(0xffffff, 3); hemi = new THREE.HemisphereLight(0xbfd8ff, 0x9a8a78, 1.6);
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.near = 1; sun.shadow.camera.far = 420;
-  scene.add(sun, sun.target, hemi);
+  scene.add(sun, sun.target, hemi); cull.shadowBy(sun.shadow.getFrustum());
   if (save.settings.preset == null) { save.settings.preset = guessPreset(); Object.assign(save.settings.gfx, presetOf(save.settings.preset)); }
   else if (save.settings.preset < 5) save.settings.gfx = presetOf(save.settings.preset); // a named setting is whatever that name means today, new dials and all
   // A phone short of memory takes the graphics away, mostly while the game is in the background: the canvas goes blank, white on some. Three.js builds everything
@@ -169,21 +169,37 @@ function steady() {
 export const sharpness = () => ease;
 
 /** What goes on being put right between pictures, when there are none. */
-export const tidy = () => { lod.update(camera.position.x, camera.position.y, camera.position.z); return lod.busy(); };
+export const tidy = () => { lod.update(camera.position.x, camera.position.y, camera.position.z); ship(); return lod.busy() || load.length > 0; };
+/* A shape is sent to the card when it is first drawn, so whatever was made while you looked the other way is paid for in the middle of turning round, and a whole town that is to
+   appear at once would be paid for all at once. So it is sent beforehand, some of it each picture: three.js sends whatever it finds in a scene, and only then asks whether its
+   material can be seen. This one cannot, so nothing is drawn and no shader is made. */
+const bay = new THREE.Scene(), glass = new THREE.MeshBasicMaterial({ visible: false }), load = [], aboard = new WeakSet(); bay.matrixAutoUpdate = bay.matrixWorldAutoUpdate = false; let dock = null, door = null;
+/** Send a mesh ahead of its first picture; then() when it is there. Forgotten if its group has gone meanwhile. */
+export function send(m, then) { load.push([m, then]); }
+const weigh = (m) => { let n = m.isInstancedMesh ? m.instanceMatrix.array.byteLength : 0; const g = m.geometry; if (!aboard.has(g)) { aboard.add(g); for (const k in g.attributes) n += g.attributes[k].array.byteLength; } return n; };
+/** Some of what is waiting to be sent. Called with every picture, and in place of one when nobody is looking. */
+export function ship() {
+  if (!load.length || lost) return; let room = S.hurry ? 2e7 : PHONE ? 4e5 : 1.5e6; const said = []; bay.children.length = 0;
+  while (load.length && room > 0) { const [m, then] = load.shift(), g = m.userData.group; if (g && g.gone) continue; room -= weigh(m); const q = new THREE.Mesh(m.geometry, glass); q.frustumCulled = false; if (m.isInstancedMesh) { q.isInstancedMesh = true; q.instanceMatrix = m.instanceMatrix; q.instanceColor = m.instanceColor; } bay.children.push(q); said.push(then); }
+  if (bay.children.length) { dock = dock || new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }); door = door || new THREE.OrthographicCamera(); const was = renderer.getRenderTarget(); renderer.setRenderTarget(dock); renderer.render(bay, door); renderer.setRenderTarget(was); for (const q of bay.children) if (q.isInstancedMesh) { q.instanceMatrix = q.instanceColor = null; } bay.children.length = 0; } for (const f of said) if (f) f();
+}
+/** Is there a last pass, that can darken the picture? */ export const veils = () => !!post;
+/** The world itself, less what is not worth it (cull.js). */
+function world() { cull.begin(camera, U.pixel.value, viewFar() * 1.2); try { renderer.render(scene, camera); } finally { cull.end(); } }
 /** The last while was not play, and says nothing about how fast this machine is. */
 export const forgive = () => { seen = 0; slowFor = 0; mean = Math.min(mean, 16); };
 /** Other settings want other shaders. They are made on the side while the last picture stays where it is, and not all at once in the middle of the next. */
 let changing = false; export function change() { if (changing) return; changing = true; warm(5000).finally(() => { changing = false; forgive(); }); }
 export function render(fx) {
   if (lost || changing) return;
-  steady();
+  steady(); ship();
   // the sun moves slowly and so do you: on lesser machines its picture of the world is taken every other frame, or third
   beat++; if (Q.shadow) renderer.shadowMap.needsUpdate = beat % ((Q.shadow <= 1024 ? 3 : Q.shadow <= 2048 && Q.steady ? 2 : 1) + strain) === 0 || beat < 4 || !!S.hurry;
   renderer.info.reset(); round++;
   { const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, t = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(t * Math.max(camera.aspect, 1) * 1.05); U.fwd.value.set(-e[8] / l, -e[10] / l, l < 0.72 ? -1 : Math.cos(Math.min(3, half / Math.max(0.3, l)))); } // which way you look along the ground, and how wide
   lod.update(camera.position.x, camera.position.y, camera.position.z); if (round % 40 === 0) settleDown();
   U.lawnA.value = post && Q.nook ? 0.2 : 1;
-  if (post) post.render(fx); else { const [sat, con] = lay(G3, L3); U.gradeA.value.set(G3.x, G3.y, G3.z, Q.grade ? sat : 0); U.gradeB.value.set(L3.x, L3.y, L3.z, con); renderer.setRenderTarget(null); renderer.render(scene, camera); }
+  if (post) post.render(fx); else { const [sat, con] = lay(G3, L3); U.gradeA.value.set(G3.x, G3.y, G3.z, Q.grade ? sat : 0); U.gradeB.value.set(L3.x, L3.y, L3.z, con); renderer.setRenderTarget(null); world(); }
   hold();
 }
 /* Most of what is in the scene was built where it stands and never moves, and three.js asks every piece of it, every picture, whether it has. What says that it does not work out
@@ -298,7 +314,7 @@ function makePost() {
     main, size(w, h) { const at = (r, k) => r.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0)); at(main, 1); if (old) { at(old[0], 1); at(old[1], 1); fresh = true; } lv.forEach((r, i) => { at(r, 4 << i); at(lw[i], 4 << i); }); if (ray) { at(ray, 4); at(ray2, 4); mRay.uniforms.asp.value = w / h; } if (dif) { at(dif, 4); at(dif2, 4); } if (vol) { at(vol, 2); at(vol2, 2); } if (nook) { at(nook, 2); at(nook2, 2); } if (keep) at(keep, 2); const r = renderer.getPixelRatio() * H / Math.max(1, h); if (low) { at(low, 1); renderer.getDrawingBufferSize(mUp.uniforms.big.value); const b = mUp.uniforms.big.value; if (high) { high.setSize(b.x, b.y); mKeen.uniforms.sharp.value = Q.sharp; } mUp.uniforms.sharp.value = Q.sharp; mUp.uniforms.small.value.set(low.width, low.height); } mEnd.uniforms.crisp.value = low ? 0 : Math.max(old ? 0.3 : 0, r > 1.04 ? Math.min(0.6, (r - 1) * 1.2) : 0); },
     render(fx) {
       let pic = main.texture; if (old) { P0.copy(camera.projectionMatrix); const [jx, jy] = JITTER[step++ % JITTER.length], e = camera.projectionMatrix.elements; e[8] += jx * 2 / main.width; e[9] += jy * 2 / main.height; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); mTime.uniforms.jit.value.set(-jx / main.width, -jy / main.height); }
-      renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);
+      renderer.setRenderTarget(main); renderer.clear(); world();
       if (old) {
         camera.projectionMatrix.copy(P0); camera.projectionMatrixInverse.copy(P0).invert(); const u = mTime.uniforms, to = old[step % 2], C = camera.matrixWorld.elements; turnM.copy(camera.matrixWorldInverse).setPosition(0, 0, 0).premultiply(P0); u.back.value.copy(turnM).invert(); u.then.value.copy(seenBy); u.moved.value.set(C[12] - eye.x, C[13] - eye.y, C[14] - eye.z); if (u.moved.value.length() > 6) fresh = true; // put somewhere else: there is no last picture of it
         u.px.value.set(1 / main.width, 1 / main.height); u.nf.value.set(camera.near, camera.far); u.was.value = old[(step + 1) % 2].texture; u.fresh.value = fresh ? 1 : 0; name(u, C); draw(mTime, to); fresh = false; seenBy.copy(turnM); eye.set(C[12], C[13], C[14]); pic = to.texture; mEnd.uniforms.t.value = pic; if (ray) mRay.uniforms.t.value = pic;
