@@ -6,6 +6,7 @@
  * never pass, so it neither pops nor clips; a tree trunk between you is looked past, not jumped in front of.
  * Over that lies a second, smaller layer that is never still: breath, feet, wind, water, the lean of a turn, all a few
  * thousandths, all read from what you are doing and what the place is like (mood.js), and none of it moves your aim.
+ * Winding up a launch turns the view to where that will go (launching): off the wall you are stuck to, a little up off the ground, down and straight on from under a roof.
  * With somebody held it frames both of you, and with somebody talking to you it stands at your shoulder, however far
  * apart your eyes are. A tap of Hold a target looks at them; held down, the view is taken out of your hands and kept between
  * you and all of them until it is tapped again (`duel`). Everything that shakes, rolls or widens goes through Camera motion in Settings. */
@@ -74,11 +75,39 @@ function over(x, y, z, yaw, pitch, D, dt) {
   const want = clamp(Math.min(need, 1.2) - e, 0, 1.4); rig.over = damp(rig.over, want, want > rig.over ? 11 : 2.2, dt); return rig.over;
 }
 
+/* ---------------- where a launch will go ----------------
+ * A launch goes where you look, and somebody who has just jumped at a wall is looking into it. So once it is plain that this is a launch and no parry, the view goes round by itself:
+ *   a wall     to straight out from it, unless you are looking out from it already
+ *   the floor  a little further up than it was, and no other way
+ *   a roof     down, and which way round you face is held where it was: it takes a good pull, and not a thumb that shook, to turn from there
+ * It is a spring and not a switch, so it sets off and arrives softly, and the moment you look for yourself it is yours. When you have gone, the tilt it put on goes back the same way. With somebody held, they are what is looked at.
+ * And it has to see you. Behind somebody with their back to a wall is the inside of the wall: the lens stands there all the same, and nothing is drawn nearer to it than the wall's own face (through, below).
+ * Under a roof the lens keeps under it too. */
+const LA = { kind: "", mine: false, yaw: 0, pitch: 0, was: 0, vy: 0, vp: 0, pull: 0, round: 0, n: [0, 0, 0], k: 0, since: 9, thru: 0, roof: 0 }, KNOWN = 0.13; /* seconds held before it cannot have been a parry */
+function launching(me, v, dt) {
+  const own = Math.abs(wrapA(v.yaw - lastYaw)) + Math.abs(v.pitch - lastPitch), wound = me.lunge === 1 && me.lungeStuck && me.lungeT > KNOWN && !lockT && !S.ui && !me.dead; LA.since += dt;
+  if (wound && (LA.kind === "" || LA.since < 9 && LA.since > 0)) {
+    const n = LA.n; n[0] = me.lnx; n[1] = me.lny; n[2] = me.lnz; const again = LA.kind !== "" && LA.mine; if (!again) LA.was = v.pitch; LA.kind = n[1] > 0.7 ? "floor" : n[1] < -0.7 ? "roof" : "wall"; LA.mine = true; LA.pull = 0; LA.since = -1e9; LA.yaw = v.yaw; LA.vy = LA.vp = 0;
+    const y = me.y + (LA.kind === "roof" ? 1.2 : 0.9); W.trace(me.x, y, me.z, me.x - n[0] * 1.6, y - n[1] * 1.6, me.z - n[2] * 1.6, 0, 0, 0, TR); LA.k = TR.x * n[0] + TR.y * n[1] + TR.z * n[2];
+    if (LA.kind === "wall") { const out = Math.atan2(-n[0], -n[2]), d = wrapA(out - v.yaw); LA.pitch = clamp(v.pitch, 0.1, 0.5); if (Math.abs(d) > 0.45) { LA.yaw = out; LA.round = Math.abs(d) > 2.4 ? Math.sign(wrapA(v.yaw - rig.py)) || Math.sign(d) || 1 : 0; } } else { LA.round = 0; LA.pitch = LA.kind === "roof" ? Math.min(v.pitch, -0.4) : Math.max(v.pitch, Math.min(0.34, v.pitch + 0.28)); }
+  }
+  if (LA.kind === "") return; if (LA.since < 0 && !wound) { LA.since = 0; LA.vy = 0; }
+  LA.pull = LA.pull * Math.exp(-dt * 1.2) + own; if (LA.pull > (LA.kind === "roof" && LA.since < 0 ? 0.4 : 0.05) || lockT || S.ui) LA.mine = false;
+  const going = LA.since < 0; if (LA.mine && dt > 0) {
+    // on the way there; or, once it has let go and the flight is under way, back to how it was held
+    const late = going ? 7.5 : 4.5, to = going ? LA.pitch : LA.kind === "floor" ? LA.was : clamp(LA.was, -0.25, 0.05), h = Math.min(dt, 0.05), one = (x, s, w) => { const e = Math.exp(-w * h), j = s + w * x; return [(x + j * h) * e, (s - w * j * h) * e]; };
+    if (going) { let d = wrapA(v.yaw - LA.yaw); if (LA.round && d * LA.round > 0 && Math.abs(d) > 0.9) d -= LA.round * 2 * Math.PI; if (Math.abs(d) < 1.6) LA.round = 0; const [x, s] = one(d, LA.vy, late); v.yaw = LA.yaw + x; LA.vy = s; lastYaw = v.yaw; }
+    if (going || LA.since > 0.28) { const [x, s] = one(v.pitch - to, LA.vp, late); v.pitch = to + x; LA.vp = s; lastPitch = v.pitch; if (!going && Math.abs(x) < 0.004) LA.mine = false; }
+  }
+  if (!going && (!LA.mine && LA.since > 0.5 || LA.since > 3 || me.wings || me.bow > 0)) { LA.kind = ""; LA.since = 9; }
+}
+
 export function update(dt) {
   const me = S.me, c = gfx.camera, v = S.view, set = save.settings, big = sizeOf(me), near = lerp(1, big, 0.45); if (lockT && (lockT.dead || lockT.ghost || Math.hypot(lockT.x - me.x, lockT.z - me.z) > 45)) lockT = null; pressing(dt); S.locked = lockT; S.duel = duel && !!lockT;
   /* somebody big is framed this way whether or not you hold the button */ const P = lockT && (duel || lockT.h > 2.6) ? party(me) : null, apart = lockT ? Math.hypot((P || lockT).x - me.x, (P || lockT).z - me.z) : 0, fit = P ? frame(me, P, apart, near, c.aspect, set.fov) : null; rig.far = damp(rig.far, fit ? fit[0] : 4.2 * near, fit ? 3 : 2, dt);
   if (fit) { const k = smooth(lockT.r * 0.6 + 0.4, lockT.r + 2.4, apart); v.yaw += wrapA(P.yaw - v.yaw) * (1 - Math.exp(-dt * 6 * k)); v.pitch = damp(v.pitch, fit[1], 4, dt); }
   else if (lockT) { const dx = lockT.x - me.x, dz = lockT.z - me.z, d = Math.hypot(dx, dz), want = Math.atan2(-dx, -dz), wp = clamp(Math.atan2(lockT.y + lockT.h * 0.5 - me.y - 1.75 * big, d + 3) - 0.1, -0.9, 0.5), k = smooth(0.8, 3, d); v.yaw += wrapA(want - v.yaw) * (1 - Math.exp(-dt * 6.5 * k)); v.pitch = damp(v.pitch, wp, 4.5, dt); }
+  launching(me, v, dt);
   const at = me.at || me, x = at.x, y = at.y, z = at.z, sp = Math.hypot(me.vx, me.vz), full = me.wings || me.gliding ? Math.hypot(sp, me.vy) : Math.hypot(sp, Math.max(0, Math.abs(me.vy) - 7)); if (Math.hypot(piv.x - x, piv.z - z) > 12 || Math.abs(piv.y - y) > 14 || !piv.k) { piv.x = last.x = x; piv.y = last.y = y; piv.z = last.z = z; piv.k = 1; ahead.x = ahead.z = 0; dist = 3; }
   // the lead: slack at first, taut when you are truly moving, so it never falls far behind
   if (me.onGround) rig.floor = y; const hop = !me.onGround && !me.wings && !me.gliding && !me.climbing && me.hook !== 2 && y > rig.floor - 0.4 && y < rig.floor + 1.5; // a hop is the body's, not the view's
@@ -98,9 +127,10 @@ export function update(dt) {
 
   const chat = S.talkTo && S.ui && !S.talkTo.ghost && !S.talkTo.down ? S.talkTo : null; talk = damp(talk, chat ? 1 : 0, chat ? 5 : 7, dt); if (chat) { talkYaw = Math.atan2(-(chat.x - me.x), -(chat.z - me.z)); talkUp = (chat.y + 1.55 * sizeOf(chat) - me.y - 1.55 * big) * 0.5; } if (talk < 0.004) talk = 0;
   const aiming = me.cast || me.bow > 0 || me.lunge === 1, base = fit ? rig.far * lerp(1, set.dist, 0.5) + clamp((sp - 6) * 0.07, 0, 0.8) + rig.whip * K : (me.wings ? 6 : aiming ? 2.9 : me.gliding ? 5 : 4.2) * set.dist * near + (lockT ? clamp(apart * 0.12, 0, 2) + (lockT.h > 2.2 ? 0.9 : 0) : 0) + clamp((sp - 6) * 0.07, 0, 0.8) + (lockT ? 0 : clamp((rig.crowd - 1) * 0.45, 0, 1.6)) + rig.vw * 3.4 + rig.iw * 1.4 + rig.whip * K + rig.zone * 0.7 - rig.close * 0.75 * (me.wings || me.gliding ? 0 : 1);
+  { const near_ = LA.since < 0.4, look = near_ && LA.kind === "wall" ? (-Math.sin(v.yaw) * LA.n[0] - Math.cos(v.yaw) * LA.n[2]) * Math.cos(v.pitch) : 0; LA.thru = damp(LA.thru, smooth(0.1, 0.45, look), near_ ? 16 : 5, dt); LA.roof = damp(LA.roof, near_ && LA.kind === "roof" ? 1 : 0, 7, dt); }
   const yaw = v.yaw + wrapA(talkYaw + 0.42 - v.yaw) * talk, pitch = lerp(v.pitch, clamp(-0.04 + talkUp * 0.25, -0.3, 0.3), talk), sy = Math.sin(yaw), cy = Math.cos(yaw); side = damp(side, (chat ? 0.62 : aiming ? 0.62 : fit ? 0.75 : lockT ? 0.5 : 0.34) * near, 6, dt); eye = damp(eye, me.wings ? 1.0 : (rig.low > 0 ? 1.05 : 1.5) * big + (me.swim ? 0.3 + (1 - big) * 1.1 : 0) - rig.close * 0.1 * big + rig.zone * 0.12 + rig.vw * 0.75 + clamp(rig.crowd - 1, 0, 2) * 0.12, me.wings || me.swim ? 9 : 6, dt); const hy = piv.y + eye + (lockT ? 0.12 : 0) + talkUp * talk, ox = piv.x + ahead.x * (1 - talk), oz = piv.z + ahead.z * (1 - talk);
-  W.trace(x, y + eye, z, ox + cy * side, hy, oz - sy * side, 0.17, 0.17, 0.17, TR); const hx = TR.x, h0 = TR.y, hz = TR.z, D = lerp(base, 2.1 + Math.abs(talkUp) * 0.8, talk), climb = over(hx, h0, hz, yaw, pitch, D, dt), bp = pitch - climb, bc = Math.cos(bp), gx = -sy * bc, gy = Math.sin(bp), gz = -cy * bc, bx = hx - gx * D, by = h0 - gy * D + 0.12, bz = hz - gz * D, thin = back(hx, h0, hz, bx, by, bz, 0.17), fat = back(hx, h0, hz, bx, by, bz, 0.46), hard = Math.max(0.45, D * thin - 0.02), soft = Math.max(0.45, Math.min(hard, D * Math.max(fat, thin * 0.72)));
-  rig.zoom = Math.max(0, rig.zoom - dt); dist = Math.min(hard, damp(dist, soft, soft < dist || rig.zoom > 0 ? 13 : 3.2, dt)); let px = hx - gx * dist, py = h0 - gy * dist + 0.12, pz = hz - gz * dist; const g = height(px, pz); py = Math.max(py, g + 0.28); if (py < 0.18 && py > -0.6 && g < 0) py = me.y < -1.8 ? -0.6 : 0.18;
+  W.trace(x, y + eye, z, ox + cy * side, hy, oz - sy * side, 0.17, 0.17, 0.17, TR); const hx = TR.x, h0 = TR.y, hz = TR.z, D = lerp(base, 2.1 + Math.abs(talkUp) * 0.8, talk), climb = over(hx, h0, hz, yaw, pitch, D, dt), under = LA.roof > 0.01 ? -Math.asin(clamp((LA.k * LA.n[1] - 0.52 - h0) / D, -0.3, 1)) : -9, bp = LA.roof > 0.01 ? lerp(pitch - climb, Math.max(pitch - climb, under), LA.roof) : pitch - climb, bc = Math.cos(bp), gx = -sy * bc, gy = Math.sin(bp), gz = -cy * bc, bx = hx - gx * D, by = h0 - gy * D + 0.12, bz = hz - gz * D, open = LA.thru < 0.01 ? 0 : LA.thru * (height(bx, bz) < by - 0.3 ? 1 : 0), thin = lerp(back(hx, h0, hz, bx, by, bz, 0.17), 1, open), fat = lerp(back(hx, h0, hz, bx, by, bz, 0.46), 1, Math.max(open, LA.roof)), hard = Math.max(0.45, D * thin - 0.02), soft = Math.max(0.45, Math.min(hard, D * Math.max(fat, thin * 0.72)));
+  rig.zoom = Math.max(0, rig.zoom - dt); dist = Math.min(hard, damp(dist, soft, soft < dist || rig.zoom > 0 ? 13 : 3.2 + 9 * open, dt)); let px = hx - gx * dist, py = h0 - gy * dist + 0.12, pz = hz - gz * dist; const g = height(px, pz); py = Math.max(py, g + 0.28); if (py < 0.18 && py > -0.6 && g < 0) py = me.y < -1.8 ? -0.6 : 0.18;
 
   /* what is felt. In talk the lens alone tips down, which lifts both faces clear of the page of words below them. */
   for (const [p, q] of [["p", "vp"], ["y", "vy"]]) { const s = Math.min(dt, 0.03); kick[q] += (-kick[p] * 210 - kick[q] * 21) * s; kick[p] += kick[q] * s; } kick.f = damp(kick.f, 0, 5, dt); const q = Math.min(0.5, takeShake(dt) * K); let sx = 0, sz = 0; if (q > 0.004) { const t = performance.now() * 0.001; sx = (Math.sin(t * 53) + Math.sin(t * 87 + 1)) * q * 0.09; sz = (Math.sin(t * 61 + 2) + Math.sin(t * 79)) * q * 0.08; }
@@ -112,12 +142,14 @@ export function update(dt) {
   let aP = hum(now, 0.61, 1.07, 0.29) * 0.0042 * rest * (1 + hurt * 2) - beatH * 0.006, aY = hum(now, 0.43, 0.83, 0.21) * 0.0048 * rest, aR = hum(now, 0.37, 0.71, 0.19) * 0.003 * rest, aV = beatH * 0.8, oy = rig.dip * 0.22, oxx = 0;
   oy += -Math.cos(ph * 2 - 1.2) * lerp(0.007, 0.02, smooth(3, 8, sp)) * go * big; oxx += Math.sin(ph) * 0.012 * go * big; aR += Math.sin(ph) * 0.0032 * go; aP += Math.cos(ph * 2) * 0.0016 * go;
   aR += clamp(rig.turn * 0.0085, -0.03, 0.03) * smooth(1, 6, sp); aP += hum(now, 5.1, 8.3, 3.7) * (0.0035 * gale + 0.006 * air); aY += hum(now, 4.3, 7.1, 2.9) * (0.0035 * gale + 0.005 * air); aR += hum(now, 3.1, 6.3, 1.9) * (0.005 * gale + 0.011 * air) + sea * Math.sin(now * 0.8) * 0.022; aP += sea * Math.sin(now * 0.63 + 1) * 0.012;
-  if (talk > 0) { aP += hum(now, 0.9, 1.7, 0.47) * 0.005 * talk; aY += hum(now, 0.7, 1.3, 0.39) * 0.006 * talk; } if (rig.idle > 7) { const w = smooth(7, 13, rig.idle); aY += Math.sin((rig.idle - 7) * 0.16) * 0.09 * w * Math.min(1, K); aP += Math.sin((rig.idle - 7) * 0.11) * 0.025 * w * Math.min(1, K); } if (me.lunge === 1) aV -= 6 * (me.lungeCharge || 0); aV += rig.vw * 6 - rig.iw * 7 - (S.beat > 0 ? 5 : 0) - rig.close * 1.5;
+  if (talk > 0) { aP += hum(now, 0.9, 1.7, 0.47) * 0.005 * talk; aY += hum(now, 0.7, 1.3, 0.39) * 0.006 * talk; } if (rig.idle > 7) { const w = smooth(7, 13, rig.idle); aY += Math.sin((rig.idle - 7) * 0.16) * 0.09 * w * Math.min(1, K); aP += Math.sin((rig.idle - 7) * 0.11) * 0.025 * w * Math.min(1, K); } if (me.lunge === 1) aV -= 6 * (me.lungeCharge || 0) * (1 - LA.roof); aV += 7 * LA.roof; aV += rig.vw * 6 - rig.iw * 7 - (S.beat > 0 ? 5 : 0) - rig.close * 1.5;
   aP *= steady; aY *= steady; aR *= steady; oy *= steady; oxx *= steady; aP += rig.vw * 0.035;
   roll = damp(roll, me.wallSlide ? 0.09 * Math.sign(me.wsnx * cy - me.wsnz * sy) : me.wings ? clamp(wrapA(Math.atan2(-me.vx, -me.vz) - v.yaw) * 0.45, -0.35, 0.35) : 0, 5, dt); c.position.set(px + cy * (sx + oxx), Math.max(py + sz + oy, g + 0.2), pz - sy * (sx + oxx)); c.rotation.set(tip + kick.p + aP - 0.25 * talk, yaw + kick.y + aY, roll * Math.min(1, K) + aR, "YXZ");
-  const wide = clamp((full - 7.5) * 0.72, 0, 22) * lerp(0.45, 1, clamp(set.shake, 0, 1)); c.fov = damp(c.fov, lerp(set.fov + wide + kick.f + aV * Math.min(1, K) - (me.bow > 0 ? me.bow * 13 + (me.steady || 0) * 14 : 0), 46, talk), 6, dt); c.updateProjectionMatrix(); c.updateMatrixWorld(); S.cam.x = px; S.cam.y = py; S.cam.z = pz; S.cam.dist = dist; S.cam.talk = talk;
+  const wide = clamp((full - 7.5) * 0.72, 0, 22) * lerp(0.45, 1, clamp(set.shake, 0, 1)); c.fov = damp(c.fov, lerp(set.fov + wide + kick.f + aV * Math.min(1, K) - (me.bow > 0 ? me.bow * 13 + (me.steady || 0) * 14 : 0), 46, talk), 6, dt); through(c, px, py, pz, -sy * tc, Math.sin(tip), -cy * tc); c.updateProjectionMatrix(); c.updateMatrixWorld(); S.cam.x = px; S.cam.y = py; S.cam.z = pz; S.cam.dist = dist; S.cam.talk = talk;
   aim(me, px, py, pz, -sy * tc, Math.sin(tip), -cy * tc);
 }
+/* Stood behind the wall you hang from, the lens sees nothing nearer than that wall's face: as near as the face comes anywhere in the picture, so that you are never cut into yourself. What is left of a wall at the edge is its back, and backs are not drawn. */
+const NEAR = 0.12; function through(c, x, y, z, fx, fy, fz) { const n = LA.n, deep = LA.thru > 0.01 ? LA.k - (x * n[0] + y * n[1] + z * n[2]) : -1; if (deep < -0.05) { c.near = NEAR; return; } const f = fx * n[0] + fy * n[1] + fz * n[2], u = Math.tan(c.fov * Math.PI / 360) * Math.max(1, c.aspect); c.near = clamp((deep + 0.04) / (f + Math.sqrt(Math.max(0, 1 - f * f)) * u), NEAR, Math.max(NEAR, dist * 0.8)); }
 /* what the middle of the screen is on */
 function aim(me, px, py, pz, fx, fy, fz) {
   const reach = me.bow > 0.9 ? 190 : 90; /* an eye down an arrow sees further than one looking for a door */ W.trace(px + fx * dist, py + fy * dist, pz + fz * dist, px + fx * reach, py + fy * reach, pz + fz * reach, 0.02, 0.02, 0.02, TR); let far = dist + (reach - dist) * TR.fraction, body = null, best = 1e9; const lax = coarse ? 0.09 : 0.024;
