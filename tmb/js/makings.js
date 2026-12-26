@@ -5,7 +5,7 @@
  * nothing can be found that is of no use and nothing is wanted that cannot be found.
  *
  * Pure. */
-import { CANVAS } from "./scripts.js"; import * as I from "./items.js"; import { S } from "./state.js"; import { ground, nearPlaces, riverDist, ravine, CHUNK, WORLD_TREE } from "./world/geo.js"; import { streamDist } from "./world/streams.js"; import { railDist } from "./world/railroute.js"; import { mulberry, hash2, clamp, smooth, TAU } from "./util.js";
+import { CANVAS } from "./scripts.js"; import { PIGMENT, FIX, LIGHT } from "./dyes.js"; import * as I from "./items.js"; import { S } from "./state.js"; import { ground, nearPlaces, riverDist, ravine, CHUNK, WORLD_TREE } from "./world/geo.js"; import { streamDist } from "./world/streams.js"; import { railDist } from "./world/railroute.js"; import { mulberry, hash2, clamp, smooth, TAU } from "./util.js";
 const M = I.MATS; export const rare = (k) => M[k][3];
 
 /* ---------------------------------------------------------------
@@ -110,5 +110,5 @@ const gearOf = (k) => { const l = new Set(); for (const b of I.KINDS) if (bodies
 /** Said shortly, for the pouch: [[glyph, words]]. */
 export function usesOf(k) {
   const o = [], t = TASTE[k], g = gearOf(k), s = I.setOfMat(k); if (t) o.push(["pot", k === "salt" ? "Makes any pot more so" : Object.keys(t).filter((e) => EFFECT[e] && t[e] > 0).map((e) => EFFECT[e][0]).join(", ") + (t.food ? "" : ", in a brew")]); if (g.length) o.push(["hammer", "The body of " + g.join(" and ")]); if (LEAN[k]) o.push(["thread", "Binds towards " + I.TEMPER[LEAN[k]].name]); if (s) o.push(["core", "At the heart: " + I.SETS[s].name]); else if (I.GEM_EL[k]) o.push(["gem", "Set in gear"]); else if (k === "core" || k === "shard") o.push(["core", "At the heart: finer work"]);
-  for (const n in INK) if (INK[n].some((q) => q[0] === k)) o.push(["inkpot", I.INKS[n][0]]); for (const d in DRAUGHTS) if (DRAUGHTS[d].some((q) => q[0] === k)) o.push(["flask", I.POTIONS[d][0]]); for (const c of CANVAS) if (c.need.some((q) => q[0] === k)) o.push(["canvas", c.name]); if (k === "wood") o.push(["pot", "Two make a fire"]); if (k === "core") o.push(["hammer", "Upgrades past +6"]); if (k === "dust") o.push(["quill", "Drawing pages on things"]); return o;
+  for (const n in INK) if (INK[n].some((q) => q[0] === k)) o.push(["inkpot", I.INKS[n][0]]); for (const d in DRAUGHTS) if (DRAUGHTS[d].some((q) => q[0] === k)) o.push(["flask", I.POTIONS[d][0]]); for (const c of CANVAS) if (c.need.some((q) => q[0] === k)) o.push(["canvas", c.name]); if (PIGMENT[k]) o.push(["vat", PIGMENT[k] + " dye"]); else if (k === FIX) o.push(["vat", "Holds a dye in"]); else if (LIGHT[k]) o.push(["vat", "Glowing paint"]); if (k === "wood") o.push(["pot", "Two make a fire"]); if (k === "core") o.push(["hammer", "Upgrades past +6"]); if (k === "dust") o.push(["quill", "Drawing pages on things"]); return o;
 }

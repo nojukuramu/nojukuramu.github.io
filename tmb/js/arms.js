@@ -9,7 +9,7 @@
  * What is written on them is written properly: the marks are signs.js's own, stroke for stroke, and what a guard, a
  * shield or the head of a staff carries is a circle that means something: a ring, what, and the signs round it saying how. */
 import * as THREE from "three";
-import { Geo, mixc, shade } from "./mesh.js"; import { paint } from "./paint.js"; import { L } from "./surfaces.js"; import { fam } from "./items.js"; import { SIGILS } from "./magic/signs.js"; import * as W from "./marks.js";
+import { Geo, mixc, shade } from "./mesh.js"; import { paint } from "./paint.js"; import * as coat from "./coat.js"; import { L } from "./surfaces.js"; import { fam } from "./items.js"; import { SIGILS } from "./magic/signs.js"; import * as W from "./marks.js";
 const cache = new Map(), GOLD = 0xc99a4a, TAU = Math.PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
 /** A few points a hand would mark, and the curve through them: { p, r, c, f } each. */
@@ -35,7 +35,7 @@ const SIZE = { shortbow: 0.8, greatbow: 1.18, buckler: 0.66, tower: 1.32 }, SHAP
 
 /** The tools of the bench, set to one weapon's tier and colours. */
 function bench(t, m, lay) {
-  const g = new Geo(); g.at(lay); const gem = m.gem ?? 0x8fd8ff, trim = t >= 3 ? shade(mixc(m.b, GOLD, 0.8), 0.9) : t ? mixc(m.b, 0x9a7a4a, 0.25) : mixc(m.b, 0x5c5c62, 0.45), flat = shade(m.a, 0.78), edge = shade(mixc(m.a, 0xffffff, 0.35), 0.98), dark = shade(m.a, 0.34);
+  const g = new Geo(); g.at(lay); const gem = m.gem ?? 0x8fd8ff, trim = m.dye ? m.b : t >= 3 ? shade(mixc(m.b, GOLD, 0.8), 0.9) : t ? mixc(m.b, 0x9a7a4a, 0.25) : mixc(m.b, 0x5c5c62, 0.45), flat = shade(m.a, 0.78), edge = shade(mixc(m.a, 0xffffff, 0.35), 0.98), dark = shade(m.a, 0.34);
   const metal = (s) => g.on(L.steel).set(0, s == null ? 0.75 : s), fine = (s) => g.on(t > 1 ? L.gilt : L.metal).set(0, s == null ? 0.7 : s), lit = (v) => g.on(0).set(v == null ? 0.8 : v, 0.5), hide = () => g.on(L.hide).set(0, 0.04), wood = () => g.on(L.bone).set(0, 0.08), cloth = () => g.on(L.weave).set(0, 0);
   const B = {
     g, gem, trim, flat, edge, dark, metal, fine, lit, hide, wood, cloth,
@@ -244,13 +244,16 @@ const MAKE = {
 };
 const OWN = { f: "greatsword", w: "spear", a: "bow", e: "greatsword", l: "sword", d: "daggers", seventh: "daggers" };
 export function weaponGeo(kind, t, m) {
-  kind = SHAPE[kind] || kind; t = Math.max(0, Math.min(4, t | 0)); const key = [kind, t, m.a, m.b, m.g, m.gem, m.el].join(); if (cache.has(key)) return cache.get(key);
+  kind = SHAPE[kind] || kind; t = Math.max(0, Math.min(4, t | 0)); const key = [kind, t, m.a, m.b, m.g, m.gem, m.el, m.dye].join(); if (cache.has(key)) return cache.get(key);
   const fig = kind.split("_")[0], lay = kind === "bow" ? null : kind === "shield" ? new THREE.Matrix4().compose(new THREE.Vector3(-0.05, -0.02, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)), new THREE.Vector3(1, 1, 1)) : LAY, B = bench(t, m, lay);
   if (MAKE[fig]) MAKE[fig](B, t, m, fig === kind ? (OWN[m.el] === kind ? m.el : null) : kind);
   const out = B.g.at(null).build(); cache.set(key, out); return out;
 }
+/** Whether a part of it (dyes.js partsOf) is anywhere to be seen: a plain sword has no stone, and nobody should pay to have it blue. */
+export function shows(kind, t, m, k) { const q = (v) => weaponGeo(kind, t, Object.assign({}, m, { dye: 1, [k]: v })).attributes.color.array, a = q(0x204060), b = q(0xe0c0a0); if (a.length !== b.length) return true; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 0.05) return true; return false; }
 export function weaponMesh(kind, t, m) {
-  const tint = { value: new THREE.Vector4(0, 0, 0, 0) }, o = new THREE.Group(), me = new THREE.Mesh(weaponGeo(kind, t, m), paint({ local: true, rim: 0.4, tint })); me.castShadow = true; o.add(me); o.userData = { tint, kind: fam(kind), t }; if (SIZE[kind]) o.scale.setScalar(SIZE[kind]);
+  const tint = { value: new THREE.Vector4(0, 0, 0, 0) }, o = new THREE.Group(), geo = weaponGeo(kind, t, m); let mat = paint({ local: true, rim: 0.4, tint }), flat = null; if (m.art) { const u = coat.uniforms(); flat = coat.lieFlat(geo, fam(kind) === "shield"); coat.flatSheet(m.art, flat.asp, u); mat = coat.coated(mat, u); }
+  const me = new THREE.Mesh(geo, mat); me.castShadow = true; o.add(me); o.userData = { tint, kind: fam(kind), t, bits: flat && [{ g: geo, depth: flat.depth, row: 1 }], asp: flat && flat.asp }; if (SIZE[kind]) o.scale.setScalar(SIZE[kind]);
   if (fam(kind) === "bow") { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.62, 0.11, 0, 0, 0.11, 0, -0.62, 0.11], 3)); const s = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xe8e2d4 })); o.add(s); o.userData.string = s; }
   o.position.set(0, -0.07, fam(kind) === "bow" ? -0.02 : 0); return o;
 }

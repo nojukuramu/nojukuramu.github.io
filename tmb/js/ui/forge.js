@@ -71,10 +71,10 @@ function store() {
    The page as it looks
    --------------------------------------------------------------- */
 /* How the page is being looked at: nearer or further, and which part. Nothing on it changes by being looked at. The book has one, the air has its own. */
-const view = () => ({ z: 1, x: 0, y: 0 }), V = view(), ZOOM = [0.7, 9];
-function aimAt(v, z, p) { const k = clamp(z, ...ZOOM); if (p) { v.x = p[0] - (p[0] - v.x) * v.z / k; v.y = p[1] - (p[1] - v.y) * v.z / k; } v.z = k; v.x = clamp(v.x, -1.1, 1.1); v.y = clamp(v.y, -1.1, 1.1); }
+export const view = () => ({ z: 1, x: 0, y: 0 }); const V = view(), ZOOM = [0.7, 9];
+export function aimAt(v, z, p) { const k = clamp(z, ...ZOOM); if (p) { v.x = p[0] - (p[0] - v.x) * v.z / k; v.y = p[1] - (p[1] - v.y) * v.z / k; } v.z = k; v.x = clamp(v.x, -1.1, 1.1); v.y = clamp(v.y, -1.1, 1.1); }
 /* Two fingers, or a wheel, or a button held: the same three things in the book and on the air. px: a pointer's place in half-pages, before the view is counted. */
-function looker(v, px) {
+export function looker(v, px) {
   const F2 = new Map(); let was = null; const mid = () => { const l = [...F2.values()], c = [(l[0][0] + l[1][0]) / 2, (l[0][1] + l[1][1]) / 2]; return { c, d: Math.max(0.02, dist(l[0], l[1])) }; }, to = (q) => [v.x + q[0] / v.z, v.y + q[1] / v.z];
   return { get two() { return F2.size > 1; }, down(e, pan) { F2.set(e.pointerId, px(e)); if (F2.size === 2) { was = Object.assign(mid(), { pan: false }); return true; } if (pan) { was = { c: px(e), pan: true }; return true; } return F2.size > 1; },
     move(e) { if (!F2.has(e.pointerId)) return false; F2.set(e.pointerId, px(e)); if (!was) return false; if (was.pan) { const c = px(e); v.x -= (c[0] - was.c[0]) / v.z; v.y -= (c[1] - was.c[1]) / v.z; was.c = c; aimAt(v, v.z); return true; } if (F2.size < 2) return true; const m = mid(), at0 = to(was.c); aimAt(v, v.z * m.d / was.d); v.x = clamp(at0[0] - m.c[0] / v.z, -1.1, 1.1); v.y = clamp(at0[1] - m.c[1] / v.z, -1.1, 1.1); was.c = m.c; was.d = m.d; return true; },

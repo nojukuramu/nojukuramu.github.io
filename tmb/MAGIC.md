@@ -363,6 +363,11 @@ strain, like anything else: rag 7, linen 10, vellum 14, moonsilk 19, dawnweave 2
 not wake. Better cloth also spills less and wakes sooner. No canvas, no page: there is only the slate, where anything can be tried and
 nothing is kept.
 
+**Dye is not ink.** Ink is ground with mana dust, and that is why mana will run along it. Dye repels mana, by its nature, so a circle painted on a coat at a dye house never wakes, however truly it is drawn. It is
+a skin and not a wall: too thin to keep anything out, no harm to whoever wears it, and nothing to a page inscribed on the same coat, whose ink goes in under the colour and shows through it alight. Makers have always known this. The
+circles on a good cloak or breastplate are worked in dyed thread and enamel, so that nobody's wardrobe goes off. What glows in glowing paint is the moss, which has no mana in it either. And a Blade takes no dye at all: there
+is so much mana in one that the colour runs off.
+
 **Ink is spent.** All the mana of a circle goes through its lines, every time, and the door has its toll (law 5): each casting takes a
 little of the ink along with it. So a script fades, and it fades by *how much has gone through it*. A village fireball cast every
 Saturday for a year is a little brown. Something that has called down a star nine times is blank cloth with a hum in it. That is what

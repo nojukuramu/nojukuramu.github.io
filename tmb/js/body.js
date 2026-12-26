@@ -73,10 +73,16 @@ export function close(F, side, k) { const o = side < 0 ? 0 : 3, f = F.fingers; i
 
 /* ---------------- a body for a crowd ---------------- */
 const DOT = [1984 / 2048, 1728 / 2048];
+/** Corners of a sculpt (R: p, n, j, w) where they are when it stands at rest in our stance; E is fitTo's matrices. j and w, if given, are told which of our own bones they hang on. */
+function settle(R, V, E, fit, p, n, j, w) {
+  for (let k = 0; k < V; k++) { const x = R.p[k * 3], y = R.p[k * 3 + 1], z = R.p[k * 3 + 2], a = R.n[k * 3], b = R.n[k * 3 + 1], d = R.n[k * 3 + 2]; for (let q = 0; q < 4; q++) { const W = R.w[k * 4 + q]; if (!W) continue; const i = R.j[k * 4 + q], h = i < 22 ? i : EXTRA[i - 22], e = E[h], J = fit.J[h]; for (let r = 0; r < 3; r++) { p[k * 3 + r] += W * (e[r] * x + e[4 + r] * y + e[8 + r] * z + e[12 + r] + J[r]); n[k * 3 + r] += W * (e[r] * a + e[4 + r] * b + e[8 + r] * d); } if (j) { j[k * 4 + q] = h; w[k * 4 + q] = W; } } const l = Math.hypot(n[k * 3], n[k * 3 + 1], n[k * 3 + 2]) || 1; for (let r = 0; r < 3; r++) n[k * 3 + r] /= l; }
+}
+/** The same for a shape already made (clothed), for whoever wants to know where on a body it is (coat.js). */
+export function atRest(g, body, fit) { const A = g.attributes, V = A.position.count, p = new Float32Array(V * 3), n = new Float32Array(V * 3); settle({ p: A.position.array, n: A.normal.array, j: A.skinIndex.array, w: A.skinWeight.array }, V, fitTo(body, fit).inv.map((m) => m.elements), fit, p, n); return { p, n }; }
 /** Thinned parts and the tailor's work (g, already let out) in one shape at rest in our stance: one draw for one person. */
 export function crowdShape(list, body, fit, g) {
   const R = gather(list, body, true), { inv } = fitTo(body, fit), V = R.p.length / 3, G = g.p.length / 3, N = V + G, p = new Float32Array(N * 3), n = new Float32Array(N * 3), t = new Float32Array(N * 2), c = new Float32Array(N * 3).fill(1), aux = new Float32Array(N * 3), dye = new Float32Array(N), j = new Uint8Array(N * 4), w = new Float32Array(N * 4), E = inv.map((m) => m.elements);
-  for (let k = 0; k < V; k++) { const x = R.p[k * 3], y = R.p[k * 3 + 1], z = R.p[k * 3 + 2], a = R.n[k * 3], b = R.n[k * 3 + 1], d = R.n[k * 3 + 2]; for (let q = 0; q < 4; q++) { const W = R.w[k * 4 + q]; if (!W) continue; const i = R.j[k * 4 + q], h = i < 22 ? i : EXTRA[i - 22], e = E[h], J = fit.J[h]; for (let r = 0; r < 3; r++) { p[k * 3 + r] += W * (e[r] * x + e[4 + r] * y + e[8 + r] * z + e[12 + r] + J[r]); n[k * 3 + r] += W * (e[r] * a + e[4 + r] * b + e[8 + r] * d); } j[k * 4 + q] = h; w[k * 4 + q] = W; } const l = Math.hypot(n[k * 3], n[k * 3 + 1], n[k * 3 + 2]) || 1; for (let r = 0; r < 3; r++) n[k * 3 + r] /= l; }
+  settle(R, V, E, fit, p, n, j, w);
   t.set(R.t); aux.set(R.aux); dye.set(R.dye); p.set(g.p, V * 3); n.set(g.n, V * 3); c.set(g.c, V * 3); aux.set(g.a, V * 3); j.set(g.si, V * 4); w.set(g.sw, V * 4); for (let k = V; k < N; k++) { t[k * 2] = DOT[0]; t[k * 2 + 1] = DOT[1]; }
   const i = R.i; for (const q of g.i) i.push(q + V); const o = geometry({ p, n, t, aux, dye, j, w, i }); o.getAttribute("color").array.set(c); return o;
 }
