@@ -8,7 +8,7 @@
  *
  * Written new: Hacks bakes light into fixed rooms through a lightmap, which a continent that builds itself as you walk
  * has no texture to keep in. */
-import * as THREE from "three"; import { S } from "../state.js"; import { scene } from "../gfx.js"; import { height } from "./terrain.js"; import { clamp, smooth } from "../util.js"; import { airUniforms } from "../paint.js";
+import * as THREE from "three"; import { S } from "../state.js"; import { scene } from "../gfx.js"; import { height } from "./terrain.js"; import { lies } from "../flesh.js"; import { clamp, smooth } from "../util.js"; import { airUniforms } from "../paint.js";
 
 /* Eight ways to look, three steps each: near enough for a doorway, far enough for a street. */
 const DIR = []; for (let i = 0; i < 8; i++) DIR.push([Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]); const STEP = [0.8, 2.1, 4.6];
@@ -57,7 +57,8 @@ function make() {
   spots = new THREE.InstancedMesh(g, m, MAX); spots.geometry.setAttribute("dark", new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1)); spots.frustumCulled = false; spots.renderOrder = 1; scene.add(spots);
 }
 export function update() {
-  if (!spots) make(); const d = spots.geometry.attributes.dark; let n = 0; const put = (b) => {
+  if (!spots) make(); const d = spots.geometry.attributes.dark; let n = 0; const at = { x: 0, y: 0, z: 0 }, put = (q) => {
+    let b = q; const f = q && q.dead && q.fig, X_ = f && lies(f.body || f); if (X_) { at.x = X_[0]; at.y = height(X_[0], X_[2]); at.z = X_[2]; at.r = q.r; at.fig = q.fig; at.onGround = true; b = at; } // whoever fell is where they fell
     if (n >= MAX || !b || b.gone || b.y == null || Math.hypot(b.x - S.cam.x, b.z - S.cam.z) > 60 || b.fig && b.fig.root && !b.fig.root.visible) return; const g = height(b.x, b.z), y = b.onGround || Math.abs(b.y - g) < 0.3 ? b.y : b.y > g ? g : b.y, up = b.y - y; if (up > 7 || g < -0.1 && y <= g + 0.2) return;
     const r = (b.r || 0.35) * 1.75 * (1 + up * 0.12), e = 0.5, on = Math.abs(y - g) < 0.35; Y.set(on ? height(b.x - e, b.z) - height(b.x + e, b.z) : 0, 2 * e, on ? height(b.x, b.z - e) - height(b.x, b.z + e) : 0).normalize(); X.set(1, 0, 0).addScaledVector(Y, -Y.x).normalize(); Z.crossVectors(X, Y); M.makeBasis(X.multiplyScalar(r), Y, Z.multiplyScalar(r)); M.setPosition(b.x, y + 0.035, b.z); spots.setMatrixAt(n, M); d.array[n++] = 0.62 * (1 - up / 7); };
   if (S.mode !== "title") { put(S.me); for (const b of S.foes) put(b); for (const b of S.folk) put(b); } spots.count = n; spots.visible = n > 0; if (n) { spots.instanceMatrix.needsUpdate = true; d.needsUpdate = true; }

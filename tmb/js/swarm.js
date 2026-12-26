@@ -40,6 +40,15 @@ export function shape(k, lo) {
   g = new THREE.InstancedBufferGeometry(); const put = (name, arr, s, norm) => g.setAttribute(name, new THREE.BufferAttribute(arr, s, norm)); put("position", P, 3); put("normal", N, 3); put("color", C, 3); put("aux", A, 3); put("sj", j.slice(0, n * 4), 4); put("sw", w.slice(0, n * 4), 4, true); if (lo) flat.delete(k); g.setIndex(new THREE.BufferAttribute(lo ? i1 : i0, 1)); geos.set(key, g); return g;
 }
 
+/** How long each bone's flesh is and how round, measured off the skin: [x, y, z of its far end from its joint, how round]. For anatomy.js, which wants to know what a bear is made of. */
+export function girth(k) {
+  if (!has(k)) return null; const e = D.j.beasts[k], J = e.J, g = shape(k, true).attributes, p = g.position.array, j = g.sj.array, w = g.sw.array, n = J.length, m = J.map(() => [0, 0, 0, 0]), out = []; const of = (v) => { let b = 0; for (let c = 1; c < 4; c++) if (w[v * 4 + c] > w[v * 4 + b]) b = c; return j[v * 4 + b]; };
+  for (let v = 0; v < p.length / 3; v++) { const b = of(v), q = m[b]; for (let c = 0; c < 3; c++) q[c] += p[v * 3 + c] - J[b][c]; q[3]++; }
+  for (let b = 0; b < n; b++) { const q = m[b]; if (q[3] < 4) { out.push(null); continue; } const l = Math.hypot(q[0], q[1], q[2]) || 1; out.push([q[0] / l, q[1] / l, q[2] / l, 0, 0, 0]); }          // along the middle of its own flesh
+  for (let v = 0; v < p.length / 3; v++) { const o = out[of(v)]; if (!o) continue; const b = of(v), x = p[v * 3] - J[b][0], y = p[v * 3 + 1] - J[b][1], z = p[v * 3 + 2] - J[b][2], a = x * o[0] + y * o[1] + z * o[2]; o[3] = Math.max(o[3], a); o[4] += Math.sqrt(Math.max(0, x * x + y * y + z * z - a * a)); o[5]++; }
+  return out.map((o) => o && [o[0] * o[3], o[1] * o[3], o[2] * o[3], Math.max(0.008, o[4] / o[5])]);
+}
+
 /* ---------------- the shader's half ---------------- */
 const HEAD = `
 uniform highp sampler2D uRows; attribute vec4 sj, sw; attribute vec2 iRow; attribute vec4 iTint; attribute vec3 iCoat; varying vec4 vTint; varying float vFade; varying vec3 vCoat;
@@ -89,6 +98,16 @@ export function strip(k, make) { let s = strips.get(k); if (!s) { s = {}; const 
 /** One of a flock: it says which clip and how far through (0..1), and is drawn. */
 export function flock(k, o) { o = o || {}; const F = base(k, o), h = herd(k); F.strip = strips.get(k); F.clip = "run"; F.u = Math.random(); F.soft = o.soft || 0; F.reach = o.reach || 1e9; F.once = false; F.row = F.was = null; F.now = ""; F.at = -9; F.grip = () => {}; F.root.scale.setScalar(F.scale); h.all.add(F); F.dispose = () => { h.all.delete(F); if (F.root.parent) F.root.parent.remove(F.root); }; return F; }
 
+/** Bones, lent to one of a flock and set as it is posed now: a figure of its own at the same root, drawn instead while its `on` is set. keep: leave them as they were, somebody else has them. */
+const _r = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _g = new THREE.Quaternion();
+export function embody(F, keep) {
+  if (!F.strip) return null; let q = F.body; const e = D.j.beasts[F.model], J = e.J, P = e.P; if (!q) { const bones = J.map(() => new THREE.Bone()); bones.forEach((b, i) => { const p = P[i] < 0 ? [0, 0, 0] : J[P[i]]; b.userData.rest = b.position.set(J[i][0] - p[0], J[i][1] - p[1], J[i][2] - p[2]).clone(); if (P[i] >= 0) bones[P[i]].add(b); }); q = F.body = { root: F.root, bones, scale: F.scale, model: F.model, kind: F.kind, par: P, rest: J, rel: J.map(() => new THREE.Matrix4()), row: new Float32Array(J.length * 12), turns: J.map(() => new THREE.Quaternion()), at: J.map(() => new THREE.Vector3()), on: false, fresh: true, hold: {} }; }
+  if (keep && q.on) return q; const W = J.length * 12; let R; if (F.soft) R = between(F, W); else { const c = F.strip[F.clip] || F.strip.run, n = c.length; R = c[Math.min(n - 1, Math.max(0, Math.floor((F.u - Math.floor(F.u)) * n)))]; }
+  for (let i = 0; i < J.length; i++) { const o = i * 12, [x, y, z] = J[i]; _r.set(R[o], R[o + 1], R[o + 2], 0, R[o + 4], R[o + 5], R[o + 6], 0, R[o + 8], R[o + 9], R[o + 10], 0, 0, 0, 0, 1); _r.decompose(_p, q.turns[i], _s); q.at[i].set(R[o] * x + R[o + 1] * y + R[o + 2] * z + R[o + 3], R[o + 4] * x + R[o + 5] * y + R[o + 6] * z + R[o + 7], R[o + 8] * x + R[o + 9] * y + R[o + 10] * z + R[o + 11]); const b = q.bones[i], p = P[i]; b.scale.copy(_s); if (p < 0) { b.quaternion.copy(q.turns[i]); b.position.copy(q.at[i]); } else { _g.copy(q.turns[p]).invert(); b.quaternion.copy(_g).multiply(q.turns[i]); b.scale.divide(q.bones[p].userData.big || ONE3); b.position.copy(b.userData.rest); } (b.userData.big || (b.userData.big = new THREE.Vector3())).copy(_s); }
+  return q;
+}
+const ONE3 = new THREE.Vector3(1, 1, 1);
+
 /** The pose a soft one is in: between two kept ones, and as far off that as is left of what it was doing before, with the speed it was doing it at (inertia.js, which
  * says why, for bones; here it is the numbers of the row, since a flock has no bones). F.once: a clip that ends instead of coming round, and one that goes back to its
  * beginning has begun again. Nobody drew it for a third of a second: then there is nothing to come from. */
@@ -110,7 +129,7 @@ function gather() {
     if (h.all.size > h.cap) h.room(h.all.size); for (const s of h.sets) s.n = 0; let row = 0; const W = h.nb * 12;
     for (const F of h.all) {
       const r = F.root; seen.figures++; if (!r.parent || !r.visible || F.fade.value <= 0.01) continue; const p = r.position, d = Math.hypot(p.x - cx, p.y - cy, p.z - cz), big = D.j.beasts[h.k].s * F.scale; if (d > 190 + big * 14) continue; if (d > 22 + big && !_f.intersectsSphere(_sph.set(_v.set(p.x, p.y + big * 0.5, p.z), big * 1.25))) continue;
-      r.updateMatrix(); r.matrixWorld.copy(r.matrix); if (F.soft && d < F.reach) { h.data.set(between(F, W), row * W); } else if (F.strip) { const c = F.strip[F.clip] || F.strip.run, n = c.length; h.data.set(c[Math.min(n - 1, Math.max(0, Math.floor((F.u - Math.floor(F.u)) * n)))], row * W); } else { if (F.stale) { settle(F); F.stale = false; } h.data.set(F.row, row * W); }
+      r.updateMatrix(); r.matrixWorld.copy(r.matrix); if (F.body && F.body.on) { h.data.set(settle(F.body), row * W); } else if (F.soft && d < F.reach) { h.data.set(between(F, W), row * W); } else if (F.strip) { const c = F.strip[F.clip] || F.strip.run, n = c.length; h.data.set(c[Math.min(n - 1, Math.max(0, Math.floor((F.u - Math.floor(F.u)) * n)))], row * W); } else { if (F.stale) { settle(F); F.stale = false; } h.data.set(F.row, row * W); }
       const lo = d > near + big * 2.2, t = F.tint.value; for (const s of h.sets) { if (!!s.lo !== lo || s.line && (!Q.ink || d > 26 + big * 3)) continue; const i = s.n++; r.matrix.toArray(s.m.instanceMatrix.array, i * 16); s.R.array[i * 2] = row; s.R.array[i * 2 + 1] = F.fade.value; s.T.array[i * 4] = t.x; s.T.array[i * 4 + 1] = t.y; s.T.array[i * 4 + 2] = t.z; s.T.array[i * 4 + 3] = t.w; const c = F.coat; s.K.array[i * 3] = c[0]; s.K.array[i * 3 + 1] = c[1]; s.K.array[i * 3 + 2] = c[2]; }
       if (F.rel && d < 60 && F.fade.value > 0.4) for (const [side, bi] of HANDS) { const q = F.hold[side]; if (q && q.visible) arm(q, _w.multiplyMatrices(r.matrix, F.rel[bi]).multiply(q.matrix)); } row++; seen.drawn++;
     }

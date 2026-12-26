@@ -33,15 +33,15 @@ await p.evaluate(() => {
   const doing = (a) => (typeof a === "string" ? a && DO[a] && DO[a]() : DO.move(a)), name = (a) => (typeof a === "string" ? a : a[0]);
   window.FL = {
     kind(k) { // without a breath: every pause lets the page paint itself, which here takes a processor seconds
-      const mv = foes.KIND[k].moves, H0 = { step: 0.06, jolt: 0.04 }, worst = { step: 0, jolt: 0, ws: "", wj: "" }; let bad = 0, runs = 0; const t0 = performance.now();
+      const mv = foes.KIND[k].moves, H0 = { step: 0.06, jolt: 0.04 }, worst = { step: 0, jolt: 0, ws: "", wj: "" }, fell = { step: 0, jolt: 0, ws: "", wj: "" }; let bad = 0, runs = 0; const t0 = performance.now();
       const rest = () => { stand(k); for (let i = 0; i < 24; i++) tick(); };
       for (const m of [...mv, "walk"]) { rest(); start(); doing(m); const n = m === "walk" ? 60 : b.flk ? 60 : (m[2] + 1.0) * 60; for (let i = 0; i < n; i++) { tick(); look(i > 3); } bad += seen.bad; H0.step = Math.max(H0.step, seen.step); H0.jolt = Math.max(H0.jolt, seen.jolt); }
       const As = [...mv.slice(0, 4), "walk"], Bs = [...mv.slice(0, 3), "flinch", "stagger", "freeze", "lift", "lose", "die"]; let n = 0;
       for (const a of As) for (const c of Bs) for (const u of a === "walk" ? [0.5] : [[0.6, 0.97], [1.1], [0.6, 1.25]][n % 3]) {
-        n++; rest(); start(); doing(a); const w = a === "walk" ? 0.4 : b.flk ? 0.32 : a[2]; for (let i = 0; i < w * u * 60; i++) { tick(); look(false); } doing(c); for (let i = 0; i < 22; i++) { tick(); look(c !== "freeze" || i > 0); } runs++; bad += seen.bad;
-        const t = `${name(a)} at ${u} cut by ${name(c)}`; if (seen.step > worst.step) { worst.step = seen.step; worst.ws = t + " bone " + seen.sb; } if (seen.jolt > worst.jolt) { worst.jolt = seen.jolt; worst.wj = t + " bone " + seen.jb; }
+        n++; rest(); start(); doing(a); const w = a === "walk" ? 0.4 : b.flk ? 0.32 : a[2]; for (let i = 0; i < w * u * 60; i++) { tick(); look(false); } doing(c); let down = false; for (let i = 0; i < 22; i++) { tick(); look(c !== "freeze" || i > 0); const o = b.flk ? b.fig.body : b.fig; down = down || !!(o && o.flesh && o.flesh.rag); } runs++; bad += seen.bad;
+        const t = `${name(a)} at ${u} cut by ${name(c)}`; const W = down ? fell : worst; if (seen.step > W.step) { W.step = seen.step; W.ws = t + " bone " + seen.sb; } if (seen.jolt > W.jolt) { W.jolt = seen.jolt; W.wj = t + " bone " + seen.jb; }
       }
-      const people = k === "ratling" || !b.fig.many && !b.fig.jelly && !b.flk && k !== "gnawer"; foes.remove(b); b = null; return { k, people, honest: H0, worst, bad, runs, ms: performance.now() - t0 };
+      const people = k === "ratling" || !b.fig.many && !b.fig.jelly && !b.flk && k !== "gnawer"; foes.remove(b); b = null; return { k, people, honest: H0, worst, fell, bad, runs, ms: performance.now() - t0 };
     },
     /** What a cut leaves behind it: nothing. Each line is true when it is so. */
     after() {
@@ -51,7 +51,7 @@ await p.evaluate(() => {
       up("ogre"); doing(mv("ogre", "slam")); go(40); const r = b.marks && b.marks[0]; foes.remove(b); o.push([!!r && r.c.end > 0, "and with whoever drew it"]);
       up("gnawer"); doing(mv("gnawer", "burrow")); go(20); b.hp = b.maxHp * 0.6; go(4); o.push([b.move && b.move[0] === "roar" && !b.sink, "a change of heart on the way down brings the Gnawer up"]);
       up("boar"); doing(mv("boar", "charge")); go(60); DO.die(); go(45); o.push([Math.hypot(b.vx, b.vz) < 0.5, "the dead do not go on charging"]); up("wolf"); doing(mv("wolf", "leap")); go(36); DO.die(); go(60); o.push([Math.hypot(b.vx, b.vz) < 0.5, "or leaping"]);
-      up("bear"); b.st.frozen = 3; go(2); const w = read(); go(60); o.push([Math.max(...read().map((q, i) => turn(q, w[i]))) < 0.01, "what is frozen keeps still"]); DO.die(); go(40); o.push([b.fig.bones[0].quaternion.angleTo(b.fig.root.quaternion.clone().identity()) > 1, "and falls over if it dies of it"]);
+      up("bear"); b.st.frozen = 3; go(2); const w = read(); go(60); o.push([Math.max(...read().map((q, i) => turn(q, w[i]))) < 0.01, "what is frozen keeps still"]); DO.die(); go(95); o.push([b.fig.bones[0].quaternion.angleTo(b.fig.root.quaternion.clone().identity()) > 1 || b.fig.bones[0].position.y < b.fig.bones[0].userData.rest.y * 0.75, "and falls over if it dies of it"]);
       up("wraith"); b.st.frozen = 3; go(2); const y = b.fig.bones[0].position.y; go(60); o.push([Math.abs(b.fig.bones[0].position.y - y) < 0.01, "ice does not lift a wraith"]);
       up("wolf"); me.x = b.x - Math.sin(b.face) * 1.6; b.fury = 5; doing(mv("wolf", "bite")); go(2); o.push([Math.abs(b.wnd - 0.3 * 0.88) < 1e-6, "an angry one is drawn on the clock it bites by"]);
       up("bear"); const near = spot.slice(); spot[2] = b.z + 2.2; b.face = b.want = Math.PI; doing(mv("bear", "bite")); const H1 = b.hits; go(14, 0.1); o.push([H1.size > 0 && !b.move && read().flat().every(Number.isFinite), "ten steps a second and the blow still lands, once"]); [spot[0], spot[1], spot[2]] = near;
@@ -64,10 +64,13 @@ await p.evaluate(() => {
   };
 });
 /* Twenty radians a second is a limb in a hurry; less than that is no jump whatever its owner's habits. What goes on two legs swings a weapon two and three times as fast (pose.js), and a blow cut at its height has that much speed to lose. */
+/* A body that has been let go of (js/anim/ragdoll.js) hits the ground, and stopping dead is what the ground is for. Its own rule: no piece of it turns faster than ten radians a second,
+ * so two that meet at a joint go no more than 0.4 of a radian a frame against each other, however they landed. */
+const FELL = { step: 0.46, jolt: 0.6 };
 const FLOOR = { gnawer: 0.55 }; // under the ground at a gallop, round a corner of his own making
 const all = (await p.evaluate(() => FL.kinds)).filter((k) => !only || only.includes(k)), kinds = PART ? all.filter((k, i) => i % 3 === PART - 1) : all; let fail = 0; const f = (v) => v.toFixed(2).padStart(5);
 console.log("kind             turn a frame: own  cut   jolt: own  cut   (radians)");
-for (const k of kinds) { const r = await p.evaluate((k) => FL.kind(k), k), lim = Math.max(r.people ? 1 : FLOOR[k] || 0.34, r.honest.step * 1.25), jl = Math.max(r.people ? 1.4 : FLOOR[k] || 0.34, r.honest.jolt * 1.25), ok = !r.bad && r.worst.step <= lim && r.worst.jolt <= jl; if (!ok) fail++; console.log(`${ok ? "  ok  " : "  FAIL"} ${k.padEnd(15)} ${f(r.honest.step)} ${f(r.worst.step)}      ${f(r.honest.jolt)} ${f(r.worst.jolt)}   ${r.runs} cuts ${Math.round(r.ms)} ms${r.bad ? "  " + r.bad + " NOT NUMBERS" : ""}${ok ? "" : "\n         " + r.worst.ws + "; jolt: " + r.worst.wj}`); }
+for (const k of kinds) { const r = await p.evaluate((k) => FL.kind(k), k), lim = Math.max(r.people ? 1 : FLOOR[k] || 0.34, r.honest.step * 1.25), jl = Math.max(r.people ? 1.4 : FLOOR[k] || 0.34, r.honest.jolt * 1.25), down = r.fell.step <= Math.max(FELL.step, lim) && r.fell.jolt <= Math.max(FELL.jolt, jl), ok = !r.bad && down && r.worst.step <= lim && r.worst.jolt <= jl; if (!ok) fail++; console.log(`${ok ? "  ok  " : "  FAIL"} ${k.padEnd(15)} ${f(r.honest.step)} ${f(r.worst.step)}      ${f(r.honest.jolt)} ${f(r.worst.jolt)}   fell ${f(r.fell.step)} ${f(r.fell.jolt)}   ${r.runs} cuts ${Math.round(r.ms)} ms${r.bad ? "  " + r.bad + " NOT NUMBERS" : ""}${ok ? "" : "\n         " + r.worst.ws + "; jolt: " + r.worst.wj + "; fell: " + r.fell.ws + "; jolt: " + r.fell.wj}`); }
 if (!PART || PART === 1) for (const [ok, m] of await p.evaluate(() => FL.after())) { if (!ok) fail++; console.log((ok ? "  ok   " : "  FAIL ") + m); }
 /* And to be looked at: from the side, a few frames either side of the moment. */
 if (shots) for (const [k, a, c, u] of [["wolf", "leap", "stagger", 1.25], ["wolf", "bite", "leap", 1.1], ["boar", "charge", "die", 1.3], ["bear", "bite", "freeze", 1.0], ["spider", "leap", "die", 1.2], ["harpy", "dive", "stagger", 1.1], ["drake", "breath", "tail", 1.2], ["mimic", "bite", "die", 1.1], ["ratling", "leap", "die", 1.1], ["gnawer", "sweep", "bite", 1.1], ["bat", "dive", "die", 1.1]]) {

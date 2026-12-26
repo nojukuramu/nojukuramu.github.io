@@ -5,7 +5,7 @@
  * how fast they are going. */
 import * as THREE from "three";
 import { Geo, mixc, shade } from "./mesh.js"; import { paint, ink, U } from "./paint.js"; import { L } from "./surfaces.js"; import { Q } from "./gfx.js"; import { thin, watch, forget } from "./lod.js"; import { TAU, clamp, damp, smooth, turnTo } from "./util.js";
-import { buildBody, defaultLook } from "./people.js"; import * as swarm from "./swarm.js"; import * as slimes from "./slime.js"; import { pose } from "./pose.js";
+import { buildBody, defaultLook } from "./people.js"; import * as swarm from "./swarm.js"; import * as slimes from "./slime.js"; import { pose } from "./pose.js"; import * as flesh from "./flesh.js";
 
 /* four legs: 0 rump 1 chest 2 neck 3 head 4-5 fl 6-7 fr 8-9 bl 10-11 br 12-13 tail */
 const PQ = [-1, 0, 1, 2, 1, 4, 1, 6, 0, 8, 0, 10, 0, 12];
@@ -65,13 +65,14 @@ export function makeBeast(kind, o) {
 /** Golems, goblins and Wardens go on two legs: people's bones, other flesh. */
 export function golemBody() { const g = new Geo(true), { J } = buildBody(defaultLook(), { chest: { style: "cloth", a: 0, b: 0, t: 0 } }, "person"), c = 0x9a9086, d = 0x6f6860, m = 0x7fb04c; const R = (b, x, y, z, r, q) => { g.bone = [b, b, 0]; g.on(L.rock).ball(x, y, z, r, r * 0.88, r * 0.92, q || c, 7, d, 0.18); }; R(2, 0, 1.28, 0, 0.32); R(0, 0, 0.96, 0, 0.22, d); R(1, 0, 1.1, 0.02, 0.2); R(4, 0, 1.58, -0.04, 0.14); for (const s of [-1, 1]) { const o = s < 0 ? 0 : 3, l = s < 0 ? 0 : 3; R(5 + o, s * 0.3, 1.36, 0, 0.2); R(5 + o, s * 0.24, 1.18, 0, 0.12, d); R(6 + o, s * 0.24, 1.0, 0, 0.16); R(7 + o, s * 0.24, 0.8, -0.02, 0.19); R(11 + l, s * 0.13, 0.76, 0, 0.14, d); R(12 + l, s * 0.13, 0.42, 0, 0.15); R(13 + l, s * 0.13, 0.12, -0.04, 0.17); g.bone = [2, 2, 0]; g.on(0).ball(s * 0.18, 1.52, 0.03, 0.15, 0.05, 0.14, m, 7); } g.bone = [4, 4, 0]; g.on(0).set(1); for (const s of [-1, 1]) g.ball(s * 0.05, 1.6, -0.165, 0.022, 0.018, 0.012, 0xffc04a, 6); g.bone = [2, 2, 0]; g.ball(0, 1.3, -0.29, 0.06, 0.08, 0.03, 0xffa030, 7); g.set(0); return { g, J }; }
 
-/** st: { speed, vy, act {k, t}, fly, dead, frozen, alert, graze } */
-export function poseBeast(F, st, dt) {
+/** st: { speed, vy, act {k, t}, fly, dead, frozen, alert, graze, loose, later: whoever asked has more to put on it, and will give it to flesh.js themselves } */
+export function poseBeast(F, st, dt) { posed(F, st, dt); if (!st.later && F.bones.length && !(st.frozen && F.anim)) flesh.run(F, st, dt); }
+function posed(F, st, dt) {
   if (F.jelly) return slimes.pose(F, st, dt); if (st.frozen && F.anim) { if (F.model !== "gnawer") return; dt = 0; } if (F.sculpt) { F.stale = true; const p = POSER[F.model]; if (p) return p(F, st, dt); }
   const A = F.anim || (F.anim = { t: Math.random() * 9, ph: Math.random() * 6, cur: new Float64Array(F.bones.length * 3), sq: 0, sqv: 0 }); A.t += dt; const t = A.t, sp = st.speed || 0, act = st.act, u = act ? act.t : 0;
   if (F.mesh) { if (F.kind === "slime") { const want = act ? (u < 0.4 ? -0.35 : 0.35) : clamp((st.vy || 0) * 0.08, -0.2, 0.35) + Math.sin(t * 3.4) * 0.04; A.sqv += ((want - A.sq) * 160 - A.sqv * 11) * Math.min(dt, 0.03); A.sq += A.sqv * Math.min(dt, 0.03); F.mesh.scale.set(1 - A.sq * 0.45, 1 + A.sq * 0.9, 1 - A.sq * 0.45); if (st.dead != null) F.mesh.scale.set(1 + st.dead, Math.max(0.05, 1 - st.dead * 2.4), 1 + st.dead); } else { F.mesh.position.y = Math.sin(t * 2.2) * 0.1; F.mesh.rotation.y = Math.sin(t * 0.9) * 0.4; const k = 1 + Math.sin(t * 7) * 0.05 + (act ? Math.sin(u * 3.14) * 0.5 : 0); F.mesh.scale.setScalar(st.dead != null ? Math.max(0.01, 1 - st.dead * 1.5) : k); } return; }
   const T = A.T || (A.T = new Float64Array(A.cur.length)), S = (b, x, y, z) => { T[b * 3] = x; T[b * 3 + 1] = y || 0; T[b * 3 + 2] = z || 0; }, M = (b, x, y, z) => { T[b * 3] += x; T[b * 3 + 1] += y || 0; T[b * 3 + 2] += z || 0; }; T.fill(0); let hy = 0, k = 13;
-  if (QUAD[F.kind]) {
+  if (F.spec && F.spec.h) {
     const go = smooth(0.1, 1, sp), run = A.run = damp(A.run || 0, smooth(3, 6, sp), 7, dt); A.ph += dt * (go ? 4 + sp * 1.5 / Math.sqrt(F.scale) : 0); const p = A.ph;
     if (st.dead != null) { const d = smooth(0, 0.6, st.dead); S(0, 0, 0, 1.5 * d); hy = -(F.spec.h - F.spec.r) * d; for (let i = 0; i < 4; i++) S(4 + i * 2, 0.4 * (i % 2 ? 1 : -1), 0, 0); } else { for (let i = 0; i < 4; i++) { const back = i > 1, off = ((i === 0 || i === 3) ? 0 : Math.PI) * (1 - run) + ((back ? Math.PI * 0.95 : 0) + (i % 2) * 0.5) * run, s = Math.sin(p + off), c = Math.cos(p + off), amp = (0.45 + run * 0.35) * go; S(4 + i * 2, s * amp + (back ? -0.05 : 0)); S(5 + i * 2, (back ? 1 : -1) * Math.max(0, c) * 0.95 * go * (back ? 0.8 : 1)); } hy = Math.abs(Math.sin(p)) * 0.05 * go + Math.sin(p * 1) * 0.06 * run; S(0, Math.sin(p) * 0.09 * run); S(1, -Math.sin(p) * 0.12 * run); S(2, st.graze ? -1.25 : 0.03 * Math.sin(t * 1.3) + Math.sin(p) * 0.08 * go - (st.alert ? -0.15 : 0), st.lookY ? clamp(st.lookY, -0.7, 0.7) * 0.5 : 0); S(3, st.graze ? -0.4 + Math.sin(t * 6) * 0.05 : 0.02 * Math.sin(t * 1.7), st.lookY ? clamp(st.lookY, -0.7, 0.7) * 0.5 : Math.sin(t * 0.5) * 0.2 * (1 - go)); S(12, -0.5 + run * 0.45 + (st.alert ? 0.4 : 0), Math.sin(t * (F.kind === "dog" ? 9 : 2)) * 0.3); S(13, 0.2, Math.sin(t * 2 - 0.8) * 0.25);
       // off the ground: reaching on the way up, all four feelers out on the way down, and the legs take it when it lands
@@ -92,7 +93,7 @@ export function poseBeast(F, st, dt) {
    The sculpted ones
    --------------------------------------------------------------- */
 const COAT = (o) => o.coat || (o.vary ? [0, 1, 2].map(() => 0.88 + Math.random() * 0.22) : [1, 1, 1]);
-function sculpted(own, o, kind) { const F = swarm.figure(own, Object.assign({}, o, { coat: o.col && kind === "wisp" ? tone(o.col) : COAT(o) })); F.biped = !!BIPED[kind]; F.beast = !F.biped; F.spec = QUAD[kind] ? Object.assign({}, QUAD[kind], o.tone) : null; F.kind = kind; F.four = !!(QUAD[kind] || WING[kind] && kind !== "wyvern"); return F; }
+function sculpted(own, o, kind) { const F = swarm.figure(own, Object.assign({}, o, { coat: o.col && kind === "wisp" ? tone(o.col) : COAT(o) })); F.biped = !!BIPED[kind]; F.beast = !F.biped; F.spec = QUAD[kind] ? Object.assign({}, QUAD[kind], o.tone) : F.par.length === 14 ? { h: F.rest[0][1], r: F.rest[0][1] * 0.3 } /* a cat, a fox, a stag, a horse: they had no line in QUAD and were posed as hens */ : null; F.kind = kind; F.four = !!(F.spec || WING[kind] && kind !== "wyvern"); return F; }
 const tone = (c) => { const v = mixc(c, c, 0); return v.map((q) => 0.25 + q * 0.9); };
 /* who stands on people's bones */
 const BIPED = { goblin: 1, hobgoblin: 1, goblinShaman: 1, goblinKing: 1, orc: 1, twinOrc: 1, twinOrcB: 1, ratling: 1, ogre: 1, troll: 1, treant: 1, rootguard: 1, golem: 1, stoneTitan: 1, gargoyle: 1, wraith: 1, harpy: 1, harpyMatron: 1 };

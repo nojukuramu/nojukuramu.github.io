@@ -14,10 +14,10 @@ export function gone(b) { const i = S.bodies.indexOf(b); if (i >= 0) S.bodies.sp
 export function wound(b, v, kind, from, info) {
   if (b.dead || b.ghost || b.immortal || !(v > 0)) return 0; info = info || {};
   if (!info.tick && !info.magic && from && from !== b && (kind === "blow" || kind === "arrow")) askRooms(from, "strike", b);
+  if (b.fig && !info.tick) { b.fig.hitN = (b.fig.hitN || 0) + 1; b.fig.hitP = Math.min(1, v / b.maxHp * 2.2) * (b.boss || b.lord ? 0.35 : 1); b.fig.hitY = info.y != null ? info.y - b.y : null; if (from && from.x != null) b.fig.hitA = Math.atan2(-(from.x - b.x), -(from.z - b.z)) - (b.face || 0); } // where, how hard and from where: flesh.js does the rest
   if (S.net.role === "guest" && b.kind === "foe" && !b.mine) { emit("claim", b, v, kind, from, info); emit("hurt", b, v, kind, from, info, true); b.flash = 0.12; return v; }
   if (!info.tick) { if (!info.magic) v *= ward(b, v, from); const V = virtues(b); v *= throughArmour((b.armour || 0) * (1 - (info.pierce || 0)), from && from.lvl || b.lvl) * (kind === "blow" || kind === "arrow" ? 1 : 0.55 + 0.45 * 1); v /= 1 + (V.guard || 0) * 1.3; if (b.soak) v = b.soak(v, kind, from, info); }
   if (!(v > 0)) return 0; b.hp -= v; b.flash = 0.12; b.lastHurt = S.time; b.lastFrom = from; if (!info.tick && v > b.maxHp * 0.09) b.stagger = Math.max(b.stagger, (b.boss || b.lord) ? 0.12 : clamp(v / b.maxHp * 2.2, 0.25, 1));
-  if (from && from.x != null && b.fig && !info.tick) b.fig.hitA = Math.atan2(-(from.x - b.x), -(from.z - b.z)) - (b.face || 0);
   if (kind === "blow" && !info.magic && !info.tick && from && from !== b && !from.dead && from.st && b.virt && b.virt.length && Math.hypot(from.x - b.x, from.z - b.z) < 4 + (from.r || 0.4)) answer(b, from);
   if (!info.tick && from && from !== b && b.hp > 0) askRooms(b, "hurt", from.x != null ? from : null);
   emit("hurt", b, v, kind, from, info); if (b.hp <= 0) { b.hp = 0; b.dead = true; b.deadT = 0; if (b.die) b.die(from, kind); emit("died", b, from, kind); } return v;

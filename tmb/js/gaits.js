@@ -8,7 +8,7 @@
  *   ready(k, sp)     makes the strip of a model once. sp: { rig: "hoof" | "paw" | "hop" | "low" | "crab" | "wing", ... }
  *   stride(k, clip)  metres covered by one round of a clip at scale 1, so that feet do not slide
  * Bones: four legs as beasts.js has them (rabbits have ears 14, 15); birds and crabs as tools/bake-fauna.py lists them. */
-import * as swarm from "./swarm.js"; import { smooth, clamp, TAU } from "./util.js";
+import * as swarm from "./swarm.js"; import { hold } from "./flesh.js"; import { smooth, clamp, TAU } from "./util.js";
 const sin = Math.sin, cos = Math.cos, bump = (u, a, b) => smooth(a, (a + b) / 2, u) * (1 - smooth((a + b) / 2, b, u)); const LEN = {};
 export const stride = (k, clip) => (LEN[k] && LEN[k][clip]) || 1;
 
@@ -64,5 +64,5 @@ const RIG = { hoof: four, paw: four, hop, low, crab, wing }, LAND = { idle: 24, 
 /** Makes the strip of a model, once. False if its shape is not here. */
 export function ready(k, sp) {
   if (LEN[k]) return true; if (!swarm.has(k)) return false; const L = (LEN[k] = {}), J = swarm.rig(k).J, fn = RIG[sp.rig];
-  swarm.strip(k, (F, keep) => { const C = Object.assign({}, LAND, EXTRA[sp.rig]); for (const clip in C) for (let i = 0, n = C[clip]; i < n; i++) { const A = F.bones.map(() => [0, 0, 0]), P = [0, 0, 0], Zs = F.bones.map(() => 1); const l = fn(F, clip, clip === "dead" ? i / (n - 1) : i / n, (b, x, y, z) => { const q = A[b]; if (q) { q[0] += x || 0; q[1] += y || 0; q[2] += z || 0; } }, P, sp, J, (b, s) => { Zs[b] = s; }); if (l) L[clip] = l; F.bones.forEach((b, j) => { b.rotation.set(A[j][0], A[j][1], A[j][2]); b.scale.setScalar(Zs[j]); b.position.copy(b.userData.rest); if (!j) { b.position.x += P[0]; b.position.y += P[1]; b.position.z += P[2]; } }); keep(clip); } }); return true;
+  swarm.strip(k, (F, keep) => { const C = Object.assign({}, LAND, EXTRA[sp.rig]); for (const clip in C) for (let i = 0, n = C[clip]; i < n; i++) { const A = F.bones.map(() => [0, 0, 0]), P = [0, 0, 0], Zs = F.bones.map(() => 1); const l = fn(F, clip, clip === "dead" ? i / (n - 1) : i / n, (b, x, y, z) => { const q = A[b]; if (q) { q[0] += x || 0; q[1] += y || 0; q[2] += z || 0; } }, P, sp, J, (b, s) => { Zs[b] = s; }); if (l) L[clip] = l; F.bones.forEach((b, j) => { b.rotation.set(A[j][0], A[j][1], A[j][2]); b.scale.setScalar(Zs[j]); b.position.copy(b.userData.rest); if (!j) { b.position.x += P[0]; b.position.y += P[1]; b.position.z += P[2]; } }); hold(F); keep(clip); } }); return true;
 }

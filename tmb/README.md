@@ -115,6 +115,15 @@ Far things lose their own colour to the air before they are hidden by it, and a 
 What was looked at: notes on miHoYo's talk about Genshin Impact's console pipeline ("fresh, bright, clean and anime-like"), Kuro Games on Wuthering Waves (grading strong enough to read as a filter,
 and care for gradients), Ghost of Tsushima's clumped grass and few plants to a place, how Genshin gives a region its own instruments and Breath of the Wild its silences, and 80.lv on painting stone.
 
+## Bodies
+
+Every movement in the game, drawn, acted or baked, a person's or a crane's, ends in [`js/anim`](js/anim/README.md), which knows nothing of the game and works on any skeleton: one nobody has described, it looks at and works out.
+
+- **Anatomy**: each bone is a leg, a neck, a wing; each joint goes as far as that joint goes and no further.
+- **Feet** are placed. Where the next one will land is worked out from how the animation has been walking, the ground there is tried, and the swing is bent to the best of it. One that is down stays where it is put. Pushed over, a body puts a foot where that would stop the fall.
+- **Blows** land where they land: that part gives, slackens and comes back, and a hand goes to it.
+- **Falling** is a body with muscles still trying: it stumbles, reaches for the ground, tucks its chin, and lies still, after which it costs nothing. Settings, Graphics, Ragdoll turns that off.
+
 ## How it stays smooth
 
 Nothing heavy may happen while somebody is watching. These are the rules.
@@ -135,6 +144,8 @@ node tools/mana.mjs              # what follows what, the drawn shape and the sk
 node tools/e2e.js                # the game in Chromium
 node tools/gallery.mjs <folder>   # every model photographed on contact sheets: arms, armour, beasts, fauna, forms, boxes…; --one "wolf,bear" for one from four sides
 node tools/cuts.mjs              # every movement of a person cut short by every other: does a limb jump?
+node tools/bodies.mjs            # everybody killed and struck: joints, rest and ground; --shots <folder> to look at them
+node tools/steps.mjs             # where feet go on stairs, hills and rough ground, before and after
 node tools/flinch.mjs            # the same for beasts and monsters, and tools/manners.mjs for townspeople
 node tools/steel.mjs             # parries and strings of blows, against things that hit back
 node tools/smooth.mjs            # does it stand still? shaders made in view (none), and the worst frame after a curtain, in the open and in a fight
