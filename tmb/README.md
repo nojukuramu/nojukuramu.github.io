@@ -86,6 +86,7 @@ of them parts of longer ones.
 - **Animals**, twenty-two kinds, each where it would be: herds on the plains with their young, coveys in the grass, geese overhead, ibex where you cannot follow. They mind your noise and the wind. Most have one among them that hardly anybody has seen ([`js/quarry.js`](js/quarry.js) says who, [`js/fauna.js`](js/fauna.js) gives them their lives).
 - **The World Tree** has a way in under its roots. **Caer Nod** is a castle, and it is up there somewhere.
 - **Shacks** at the ends of the land, fifty-six of them, and in most squares of the map **something somebody left behind**: a chest or a bag, and round it what happened, with no words. Some want digging up, cutting down or thawing out.
+- **People in the middle of something**, fifty kinds of it, anywhere from the blind end of an alley to country where nobody goes ([`js/meetings.js`](js/meetings.js) says who, where and what they say; [`js/encounters.js`](js/encounters.js) puts them up). Somebody with a story, a purse being stolen, a cow on trial, a queue for nothing, a patrol with more wolves than it wanted. Who is about changes every three hours of the day, and whoever you have met before comes round less. Fights go on without you; help, and you are paid.
 - **Sealed things**, about a thousand, of nineteen kinds, and not a word of explanation on any of them ([`js/riddles.js`](js/riddles.js) thinks, [`js/puzzles.js`](js/puzzles.js) shows). Hand, blade, arrow or spell, all of them work. What you have opened, and what you left half done, is kept on this device.
 
 ## Two players
@@ -181,6 +182,8 @@ node tools/bake-plans.mjs         # after moving anything in a town: where every
 node tools/walk-check.mjs         # every gate to every shop, on foot; shack-check.mjs for the shacks
 node tools/riddles.mjs            # every kind of sealed thing dealt and solved, and where they stand
 node tools/caches.mjs build      # where things were left, and that each scene can be built
+node tools/encounters.mjs         # who is met where, and how often, over the whole map (validate.js runs it too)
+node tools/meet.mjs               # all of them met in a browser, talked to and fought beside; --part 1 to 4 side by side, --shots <folder>, --only "patrol,queue"
 ```
 
 The picture can be drawn small and enlarged with FidelityFX Super Resolution 1 or Contrast Adaptive Sharpening, or only sharpened, and smoothed over time ([`js/taa.js`](js/taa.js)) (Settings, Graphics, Upscaling; [`js/fsr.js`](js/fsr.js)). All of that is off until it is asked for.

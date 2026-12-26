@@ -17,7 +17,7 @@ function state(id) { const e = book()[id]; return !e ? [0, false] : S.day - e[0]
 function spec(id, make, x, z, r) { const [gen, open] = state(id), k = known.get(id); if (k && k.gen === gen) { k.empty = open; return k.s; } if (known.size > 400) known.clear(); if (told(x, z, r) && (!mull || mull.id !== id || mull.gen !== gen)) mull = { id, gen, open, it: make(gen) }; }
 /* A square being thought about: a step or two each frame, and never before the worker has said where the sealed things round it stand, or it would have to work that out itself. */
 let mull = null; function think() { if (!mull) return; const t = performance.now(); do { const r = mull.it.next(); if (r.done) { known.set(mull.id, { gen: mull.gen, s: r.value, empty: mull.open }); mull = null; } } while (mull && performance.now() - t < (S.hurry ? 8 : 1.2)); }
-const told = (x, z, r) => { let all = true; const K = (v) => Math.floor(v / KNOT); for (let i = K(x - r) - 1; i <= K(x + r) + 1; i++) for (let j = K(z - r) - 1; j <= K(z + r) + 1; j++) if (knotSoon(i, j, errand) === undefined) all = false; return all; };
+export const told = (x, z, r) => { let all = true; const K = (v) => Math.floor(v / KNOT); for (let i = K(x - r) - 1; i <= K(x + r) + 1; i++) for (let j = K(z - r) - 1; j <= K(z + r) + 1; j++) if (knotSoon(i, j, errand) === undefined) all = false; return all; };
 
 /* ---------------------------------------------------------------
    Up and down

@@ -19,7 +19,7 @@ export function lie(x, z) {
 }
 const HARD = new Set(["stump", "log", "rock", "boulder", "bush", "pine"]), SOFT = new Set(["flower", "fern", "reed", "pebbles", "fungi", "bone", "tuft"]);
 /** Nothing with a trunk within r. */
-function bare(x, z, r) { const C = geo.CHUNK; for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const f of plants(i, j)) if (!SOFT.has(f[0]) && Math.hypot(f[1] - x, f[2] - z) < r + (HARD.has(f[0]) ? 0.4 : 0.8 + f[3] * 0.6)) return false; return true; }
+export function bare(x, z, r) { const C = geo.CHUNK; for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const f of plants(i, j)) if (!SOFT.has(f[0]) && Math.hypot(f[1] - x, f[2] - z) < r + (HARD.has(f[0]) ? 0.4 : 0.8 + f[3] * 0.6)) return false; return true; }
 const grown = new Map(); function plants(i, j) { const k = i * 4096 + j; let l = grown.get(k); if (!l) { if (grown.size > 160) grown.clear(); grown.set(k, (l = geo.flora(i, j))); } return l; }
 
 function* choose(id, gen, spots, rnd) {
