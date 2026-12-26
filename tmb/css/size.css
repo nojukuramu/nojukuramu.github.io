@@ -7,7 +7,7 @@
 #task, #compassBox, #clock, #boss, #use, #swift { transform-origin: 0 0; } #vit, #magic, #magicName, #coach { transform-origin: 0 100%; } #disc, #toasts, #touch .tTop { transform-origin: 100% 0; } #purse, #pip { transform-origin: 100% 100%; } #plate { transform-origin: 50% 0; } #mid { transform-origin: 50% 100%; bottom: 25%; }
 /* what stands on or under another piece keeps its distance at the scale of that piece */
 #clock { top: calc(6px + 51px * var(--hs) + var(--st)); } #boss { top: calc(6px + 76px * var(--hs) + var(--st)); } #hud.disc #toasts { top: calc(12px + 178px * var(--hs) + var(--st)); } #pip { bottom: calc(18px + 96px * var(--hs) + var(--sb)); } #coach { bottom: calc(14px + 94px * var(--hs) + var(--sb)); } #magicName { bottom: calc(14px + 76px * var(--hs) + var(--sb)); }
-/* things picked up, moved to the lower half of a phone: the heap grows up, not down over the belt */
+/* things picked up, moved to the lower half of a phone: the heap grows up, not down over your hands */
 #toasts.up { flex-direction: column-reverse; transform: translateY(calc(-100% + 34px)); }
 #compass .over { display: none; }
 #use .ptouch, #use kbd, #use .ppad { margin-right: 0.45em; }

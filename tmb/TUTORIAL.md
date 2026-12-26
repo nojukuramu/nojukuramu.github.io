@@ -33,6 +33,8 @@ She was not invented for it. She is First Edge of the Whetted School, can be met
 5. **One thing at the start.** Wick teaches that a circle drawn on the air goes off, and that the same circle can be got ready on cloth. That is all of it. Everything else is a favour in Aldermill, *What Wick Remembers*, and each part of it is asked about first.
 6. **What you are taught with, you are given**, when the chapter is done, but for the star and the dragon. The same scripts are sold by inscribers and dropped by what you fight, for whoever would sooner not be taught.
 7. **What is lent goes back**, and nothing done with it is written in the journey. The list of it stays (Paused, Pip's lessons), with how to come by each; and when you have grown enough to have one, Pip says so, once.
+8. **What is asked for is what does it.** Told to shoot somebody with the string right back, they do not go down to steel, fire or a tapped arrow (`kill`); got to the far side some other way, you are put back (`must`). Pip says why. *Let Pip do this one* is always the way past.
+9. **The course is there for whoever is being taught on it**, and for nobody else. From the road there is a light in the low field and a mark on the compass.
 
 ## The chapters
 
@@ -40,7 +42,7 @@ She was not invented for it. She is First Edge of the Whetted School, can be met
 |---|---|---|---|
 | Waking | Wick | looking, walking; then a quarter of a minute of [Dame Ilse Harrow](js/show.js) doing nearly everything there is | |
 | First words | Wick | a circle on the air, ghosted a mark at a time; the same one prepared on a page | a fireball, and whichever weapon you choose |
-| Borrowed pages | the low field, Aldermill | fire kept inside, water, light | Kindled Arms, Quench, Mending |
+| Borrowed pages | the low field, Aldermill | fire kept inside, water, light; and the wheel of a wand | a wand with Kindled Arms, Quench and Mending in it |
 | Steel | the low field | running, sliding, dashing; a string of blows, a dodge, a parry, a spell on the blade | Ring of Fire, Lantern |
 | A longer reach | the low field | the full draw, the quick shots, a spell on the arrow | a bow |
 | What Wick remembers | over the field | climbing, the wall kick, a downhill slide, the wall ride, the tether, the dash in the air | a tether, Gust |

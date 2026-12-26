@@ -19,7 +19,7 @@ const PARTS = {
   }),
   ride: () => p.evaluate(async () => {
     const { S, H, I, step, foes, input } = TMB, G = await import("./js/giants.js"), THREE = await import("three"), o = [], m = H.me; S.noWild = S.byHand = true; foes.clearAll(); const run = (s, fn) => { for (let i = 0; i < Math.round(s * 60); i++) { S.blind = true; step(1 / 60); if (fn && fn()) return true; } return false; };
-    H.hero.hot = [I.make("sword", 1, 1), null, null, null, null, null]; H.hero.sel = 0; H.refresh(true);
+    H.hero.hot = [I.make("sword", 1, 1)]; H.hero.sel = 0; H.refresh(true);
     for (const k of (window.ONLY || ["stoneTitan", "dragonElder", "slimeSovereign"])) {
       foes.clearAll(); H.moveTo(-1560, 2080, 0); const f = foes.spawn(k, m.x, m.z - 10, 40, {}); f.still = f.asleep = false; f.st.root = 99; run(1.5, () => { f.rest = 9; f.aggro = m; m.hp = m.maxHp; return false; }); f.st.root = 0; /* up, and settled: one that gets up under you throws you, and may */ const top = () => { const l = G.near.get(f).k, hi = Math.max(...l.map((q) => q.max[1])) - f.y, wide = (q) => (q.max[0] - q.min[0]) * (q.max[2] - q.min[2]); return l.filter((q) => q.max[1] - f.y > hi * 0.6).sort((a, q) => wide(q) - wide(a))[0]; };
       const back = () => { const l = G.near.get(f).k, hi = Math.max(...l.map((q) => q.max[1])), mid = (q) => Math.hypot((q.min[0] + q.max[0]) / 2 - f.x, (q.min[2] + q.max[2]) / 2 - f.z); return l.filter((q) => q.max[1] - f.y > (hi - f.y) * 0.45).sort((a, q) => mid(a) - mid(q))[0]; }; const q = k === "stoneTitan" ? top() : back(); H.moveTo((q.min[0] + q.max[0]) / 2, (q.min[2] + q.max[2]) / 2, 0, q.max[1] + 0.3); const on = run(3, () => G.mount(m) === f); o.push([on, `${k}: dropped on it, and it holds you, ${(m.y - f.y).toFixed(1)} m up`]);

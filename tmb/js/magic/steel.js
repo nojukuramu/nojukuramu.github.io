@@ -7,7 +7,7 @@
 import { substance, blend } from "./substance.js"; import { against } from "./react.js";
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** [sharp, blunt] as the smith, or nature, left it. */
-export const MAKE = { sword: [0.7, 0.35], greatsword: [0.6, 0.85], spear: [0.8, 0.3], daggers: [0.85, 0.12], staff: [0.05, 0.55], bow: [0.1, 0.3], shield: [0, 0.95], axe: [0.6, 0.6], rapier: [0.95, 0.12], hammer: [0, 1.2], glaive: [0.75, 0.45], sickles: [0.8, 0.15], sceptre: [0.05, 0.75], shortbow: [0.1, 0.2], greatbow: [0.1, 0.4], buckler: [0, 0.7], tower: [0, 1.1], fists: [0, 0.35], claw: [0.6, 0.35], bite: [0.65, 0.4], slam: [0, 1], arrow: [0.9, 0.12] };
+export const MAKE = { sword: [0.7, 0.35], greatsword: [0.6, 0.85], spear: [0.8, 0.3], daggers: [0.85, 0.12], staff: [0.05, 0.55], wand: [0.02, 0.1], bow: [0.1, 0.3], shield: [0, 0.95], axe: [0.6, 0.6], rapier: [0.95, 0.12], hammer: [0, 1.2], glaive: [0.75, 0.45], sickles: [0.8, 0.15], sceptre: [0.05, 0.75], shortbow: [0.1, 0.2], greatbow: [0.1, 0.4], buckler: [0, 0.7], tower: [0, 1.1], fists: [0, 0.35], claw: [0.6, 0.35], bite: [0.65, 0.4], slam: [0, 1], arrow: [0.9, 0.12] };
 /** How much a substance lends to an edge, and how much to a weight: -0.5..1 and 0..1. */
 export function lends(s) {
   const keen = s.crystal * 1.3 + (s.frozen ? 0.8 * Math.min(1, s.rigid) : 0) + s.push * 0.8 + s.charge * 0.9 + s.mend * 0.5 + (s.molten ? 0 : s.heat * 0.6) + s.nul * 1.2 - s.mud * 0.8 - s.dust * 0.3;

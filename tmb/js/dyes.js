@@ -21,7 +21,7 @@ export const BULK = { chest: 6, cloak: 6, weapon: 4, second: 4, head: 3, hands: 
 export const takes = (i, B) => !!(i && B[i.k] && BULK[B[i.k].slot] && !i.el);
 /** The parts of a thing that can be done by themselves: [key, name]. */
 export function partsOf(k, base) {
-  const s = base.slot, st = base.style; if (s === "weapon" || s === "second") return [["a", { bow: "Limbs", staff: "Head", shield: "Face" }[base.like || k] || "Metal"], ["b", "Fittings"], ["g", (base.like || k) === "staff" ? "Shaft" : "Grip"], ["gem", "Stone"]];
+  const s = base.slot, st = base.style; if (s === "weapon" || s === "second") return [["a", { bow: "Limbs", staff: "Head", wand: "Shaft", shield: "Face" }[base.like || k] || "Metal"], ["b", "Fittings"], ["g", (base.like || k) === "staff" ? "Shaft" : "Grip"], ["gem", "Stone"]];
   const l = [["a", { plate: "Plates", mail: "Rings", leather: "Leather" }[st] || "Cloth"], ["b", "Trim"]]; if (s === "chest") { if (st === "plate" || st === "mail" || st === "leather") l.push(["u", "Shirt"]); if (st !== "robe") l.push(["s", "Trousers"]); } if (k === "vest_head" || s === "chest" && st === "robe") l.push(["gem", "Stone"]); return l;
 }
 
