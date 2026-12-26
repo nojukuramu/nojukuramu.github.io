@@ -21,6 +21,7 @@ export const DIALS = [
   { id: "fsr", label: "Upscaling", kind: "pick", opts: [[0, "Off"], [5, "Full size, sharpened"], [1, "Finest"], [2, "Quality"], [3, "Balanced"], [4, "Performance"]], at: [0, 0, 0, 0, 0] },
   { id: "upby", label: "Upscaling by", kind: "pick", opts: [[0, "FSR 1"], [1, "CAS"]], at: [0, 0, 0, 0, 0] },
   { id: "sharp", label: "Upscaling sharpness", kind: "range", min: 0, max: 1, step: 0.1, at: [0.5, 0.5, 0.5, 0.5, 0.5] },
+  { id: "self", label: "Your figure", kind: "pick", opts: [[0, "As the world"], [1, "Sharper"], [2, "Finest"]], at: [0, 1, 1, 2, 2] },
   { id: "view", label: "View distance", kind: "pick", opts: [[0, "Near"], [1, "Short"], [2, "Medium"], [3, "Far"], [4, "To the sea"]], at: [0, 1, 2, 3, 4] },
   { id: "detail", label: "Near detail", kind: "pick", opts: [[2, "Low"], [3, "Medium"], [4, "High"], [5, "Highest"]], at: [2, 2, 3, 3, 4] },
   { id: "shadow", label: "Shadows", kind: "pick", opts: [[0, "Off"], [1024, "Low"], [2048, "Medium"], [3072, "High"], [4096, "Highest"]], at: [0, 1024, 2048, 2048, 4096] },
@@ -116,7 +117,7 @@ export function apply() {
   while (lamps.length > Q.lamps) { const l = lamps.pop(); scene.remove(l); l.dispose(); }
   while (lamps.length < Q.lamps) { const l = new THREE.PointLight(0xffffff, 0, 16, 1.6); lamps.push(l); scene.add(l); }
   if (post) { post.dispose(); post = null; }
-  retune(!Q.paint); if (Q.post || Q.aa || Q.edges || Q.brush || Q.nook || Q.shafts || Q.fsr) { if (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float")) post = makePost(); }
+  retune(!Q.paint); if (Q.post || Q.aa || Q.edges || Q.brush || Q.nook || Q.shafts || Q.fsr || Q.self) { if (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float")) post = makePost(); }
   camera.far = Math.max(1200, viewFar() * 3.4); camera.updateProjectionMatrix();
   size(true); emit("quality");
 }
@@ -125,7 +126,7 @@ export function size(force) {
   if (!force && w === W && h === H) return;
   W = w; H = h; const up = post && Q.fsr ? clamp((dpr > 1.3 ? 1.7 : 1) * Q.scale, 0.5, dpr * 1.5) : 0, k = up ? Math.max(0.3, up * RATIO[Q.fsr] * ease) : clamp((dpr > 1.3 ? 1.35 : 1) * Q.scale * ease, 0.3, dpr * 1.5); // with FSR the scale is that of what comes out, and what goes in is a share of it
   // the canvas keeps its size while the picture behind it gives ground: the last pass stretches it and puts the edge back
-  const out = up || post ? up || clamp((dpr > 1.3 ? 1.35 : 1) * Math.max(1, Q.scale), k, Math.max(k, dpr)) : k; renderer.setPixelRatio(out); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+  const own = post && Q.self ? dpr * Math.min(1, Math.max(0.75, Q.scale)) : 0; /* and it is as fine as the glass if you are to be drawn finer than the world (glass_) */ const out = Math.max(own, up || post ? up || clamp((dpr > 1.3 ? 1.35 : 1) * Math.max(1, Q.scale), k, Math.max(k, dpr)) : k); renderer.setPixelRatio(out); renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
   TEXU.fine.value = post && Q.aa === 3 ? 0.6 * (up ? RATIO[Q.fsr] : 1) : 1; /* only with time to smooth it: alone, it sparkles */ U.pixel.value = h * k; if (post) post.size(Math.round(w * k), Math.round(h * k));
 }
 export const shape = () => ({ w: W, h: H });
@@ -186,7 +187,7 @@ export function ship() {
 }
 /** Is there a last pass, that can darken the picture? */ export const veils = () => !!post;
 /** The world itself, less what is not worth it (cull.js). */
-function world() { cull.begin(camera, U.pixel.value, viewFar() * 1.2); try { renderer.render(scene, camera); } finally { cull.end(); } }
+function world(tall) { cull.begin(camera, tall || U.pixel.value, viewFar() * 1.2); try { renderer.render(scene, camera); } finally { cull.end(); } }
 /** The last while was not play, and says nothing about how fast this machine is. */
 export const forgive = () => { seen = 0; slowFor = 0; mean = Math.min(mean, 16); };
 /** Other settings want other shaders. They are made on the side while the last picture stays where it is, and not all at once in the middle of the next. */
@@ -227,6 +228,21 @@ export const MIRROR = { tex: { value: null }, vp: { value: new THREE.Matrix4() }
 /* ---------------------------------------------------------------
    Glow, rays, film
    --------------------------------------------------------------- */
+/* You, finer than the world. The picture is mostly country, and a machine that has to draw it small draws you small with it, face and all. So round you, and only there, it is taken again
+   through a window: the same camera with the same everything in it, spells and rain and water in front of you and the hill behind, at more dots than the glass has. You were not cut out and laid
+   on top: that leaves a rim of the coarse you round the fine one, and puts you in front of your own fire. The last pass lets the window into the picture with a soft edge.
+   It costs what is in the window, so it has a most it may be (PANE), and gives way before anything else does when the machine is out of breath. */
+const PANE = [null, [768, 960], [1280, 1536]], FINE = [0, 1.5, 2], win = { on: false, x: 0, y: 0, w: 1, h: 1, cx: 0, cy: 0, rx: 1, ry: 1, k: 1 };
+/** Where the window is, in dots of the glass (w, h of them). False: there is nobody to look at, or it would be no finer than what is there. */
+function frameYou(w, h, had) {
+  const me = S.me, f = me && me.fig, r = f && f.root; win.on = false; if (!Q.self || S.mode !== "play" || !r || !r.visible || strain > 1 || S.blind) return false;
+  const s = f.scale || 1; V3.copy(r.position); V3.y += 1 * s; if (me.dead && f.bones) f.bones[0].getWorldPosition(V3); V3.applyMatrix4(camera.matrixWorldInverse); const d = -V3.z - 0.35 * s; if (d < 0.25) return false; const e = camera.projectionMatrix.elements;
+  win.rx = 1.25 * s * e[0] / d / 2; win.ry = 1.45 * s * e[5] / d / 2; win.cx = V3.x * e[0] / -V3.z / 2 + 0.5; win.cy = V3.y * e[5] / -V3.z / 2 + 0.5; // shares of the picture, from its bottom left
+  const x0 = Math.max(0, Math.floor((win.cx - win.rx) * w)), x1 = Math.min(w, Math.ceil((win.cx + win.rx) * w)), y0 = Math.max(0, Math.floor((win.cy - win.ry) * h)), y1 = Math.min(h, Math.ceil((win.cy + win.ry) * h)); if (x1 - x0 < 8 || y1 - y0 < 8) return false;
+  win.x = x0; win.y = y0; win.w = x1 - x0; win.h = y1 - y0; const most = PANE[Q.self]; win.k = Math.min(FINE[Q.self] * (strain || ease < 0.7 ? 0.7 : 1), most[0] / win.w, most[1] / win.h); return (win.on = win.k > had / h * 1.12);
+}
+/** For the checks (tools/pane.mjs): what the window is doing. */
+export const pane = () => win;
 const VS = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 /* One point that is not a number becomes a white square the size of a house once the glow has softened it, so none gets that far. Asked this way round
    because a card may take it that nobody would write isnan and mean it. */
@@ -236,6 +252,7 @@ function makePost() {
   const val = (v) => ({ value: v });
   const target = (o) => new THREE.WebGLRenderTarget(4, 4, Object.assign({ type: THREE.HalfFloatType, depthBuffer: false }, o));
   const main = target({ depthBuffer: true, samples: Q.aa > 1 && Q.aa !== 3 ? Q.aa : 0 }); main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+  const glass_ = Q.self ? target({ depthBuffer: true, samples: 4 }) : null; if (glass_) glass_.setSize(...PANE[Q.self]); else win.on = false;
   const lv = Q.post ? [target(), target(), target()] : [], lw = lv.map(() => target()), ray = Q.post > 1 ? target() : null, ray2 = ray ? target() : null, dif = Q.post && (STYLE[Q.grade] || [])[6] ? target() : null, dif2 = dif ? target() : null;
   const pass = (u, fs, tm) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: "varying vec2 vUv;\n" + fs, depthTest: false, depthWrite: false, toneMapped: !!tm });
   /* Smoothing over time (taa.js): the last two results, by turns, and where the camera was for the last of them. */
@@ -278,11 +295,13 @@ function makePost() {
       gl_FragColor = vec4(min(c, vec3(4.0)), d); }`), mCalm = vol && pass({ t: val(null), d: val(new THREE.Vector2()) }, `uniform highp sampler2D t; uniform vec2 d; void main() { vec4 c = texture2D(t, vUv); vec3 s = c.rgb; float w = 1.0; for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec4 q = texture2D(t, vUv + d * float(i)); float k = max(0.0, 1.0 - abs(q.a - c.a) / (0.15 + c.a * 0.08)); s += q.rgb * k; w += k; } gl_FragColor = vec4(s / w, c.a); }`);
   /* The last picture, kept small with how far off each part of it was, for water to look into (sea.js). */
   const keep = Q.water > 2 ? target({ minFilter: THREE.LinearFilter }) : null, mKeep = keep && pass({ t: val(main.texture), z: val(main.depthTexture), nf: val(new THREE.Vector2()) }, `uniform highp sampler2D t, z; uniform vec2 nf; void main() { float d = texture2D(z, vUv).r; gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(4.0)), d > 0.99999 ? 60000.0 : nf.x * nf.y / (nf.y - d * (nf.y - nf.x))); }`); MIRROR.tex.value = keep ? keep.texture : null; MIRROR.on.value = 0;
-  const mEnd = pass({ ao: val(nook && nook.texture), raw: val(main.texture), t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), vol: val(vol && vol.texture), dif: val(dif && dif.texture), dk: val(dif ? STYLE[Q.grade][6] : 0), uLookA: U.lookA, uLookB: U.lookB, uLookC: U.lookC, crisp: val(0), glow: val(Q.post ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), edge: val(GRADE.edge), bk: val(1), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)), z: val(main.depthTexture), px: val(new THREE.Vector2()), nf: val(new THREE.Vector2(0.1, 1000)), fogC: val(new THREE.Color()) }, `
+  const mEnd = pass({ ao: val(nook && nook.texture), raw: val(main.texture), t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), vol: val(vol && vol.texture), dif: val(dif && dif.texture), dk: val(dif ? STYLE[Q.grade][6] : 0), uLookA: U.lookA, uLookB: U.lookB, uLookC: U.lookC, crisp: val(0), glow: val(Q.post ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), edge: val(GRADE.edge), bk: val(1), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)), z: val(main.depthTexture), px: val(new THREE.Vector2()), nf: val(new THREE.Vector2(0.1, 1000)), fogC: val(new THREE.Color()), fov: val(glass_ && glass_.texture), fAt: val(new THREE.Vector4(0, 0, 1, 1)), fEye: val(new THREE.Vector4(0, 0, 1, 1)), fPx: val(new THREE.Vector4()), fOn: val(0) }, `
     ${Q.fsr ? "#include <tonemapping_pars_fragment>" : ""}
     uniform highp sampler2D z; uniform vec2 px, nf; uniform vec3 fogC; float far1(vec2 u) { return nf.x * nf.y / (nf.y - texture2D(z, u).r * (nf.y - nf.x)); }
     uniform float crisp, dk; uniform highp sampler2D t, b0, b1, b2, r, dif, vol; uniform float rk, glow, hurt, warp, bk; uniform vec4 edge; uniform vec4 veil; uniform vec3 gGain, gLift; uniform vec2 gSC;
     ${Q.nook ? "uniform highp sampler2D ao, raw;" : ""}
+    ${glass_ ? `uniform highp sampler2D fov; uniform vec4 fAt, fEye, fPx; uniform float fOn; /* the window round you: four looks to a dot, since there are more dots in it than here */
+    vec3 pane(vec2 o) { return min(texture2D(fov, clamp(((vUv + o * fPx.xy) - fAt.xy) * fAt.zw, vec2(0.0), fPx.zw)).rgb, vec3(12.0)); }` : ""}
     float lum(vec3 c) { float l = dot(c, vec3(0.3, 0.6, 0.1)); return l / (1.0 + l); }
     /* the picture at a point, its stairs smoothed if nothing else has done it, and its edge put back if it was drawn small */
     ${SOUND}
@@ -296,7 +315,7 @@ function makePost() {
       #endif
       return sound(c); }
     vec3 dab(vec2 u) { return min(texture2D(t, u).rgb, vec3(6.0)); }
-    void main() { vec2 q = vUv - 0.5; float e = dot(q, q); vec3 c = look(vUv); if (warp > 0.001) { vec2 o = q * e * warp; c = vec3(texture2D(t, vUv - o).r, c.g, texture2D(t, vUv + o).b); }
+    void main() { vec2 q = vUv - 0.5; float e = dot(q, q); ${glass_ ? "vec2 fq = (vUv - fEye.xy) / fEye.zw; fq *= fq; float fm = fOn * (1.0 - smoothstep(0.5, 1.0, dot(fq * fq, vec2(1.0)))); if (fOn > 1.5) { fm *= 0.5; if (fm <= 0.0) discard; }" : ""} vec3 c = look(vUv); ${glass_ ? "if (fm > 0.0) { vec3 f4 = sound((pane(vec2(-0.25)) + pane(vec2(0.25, -0.25)) + pane(vec2(-0.25, 0.25)) + pane(vec2(0.25))) * 0.25); c = fOn > 1.5 ? f4 : mix(c, f4, fm); }" : ""} if (warp > 0.001) { vec2 o = q * e * warp; c = vec3(texture2D(t, vUv - o).r, c.g, texture2D(t, vUv + o).b); }
       ${Q.nook ? "{ float k = mix(1.0, texture2D(ao, vUv).r, clamp(texture2D(raw, vUv).a, 0.0, 1.0)); c *= mix(mix(vec3(0.34, 0.28, 0.42), vec3(1.0), k), vec3(1.0), smoothstep(1.2, 2.4, max(c.r, max(c.g, c.b)))); }" : ""}
       ${Q.brush ? `{ // a painter's brush: of the four corners round this point take the calmest, and lay its colour down flat
         vec3 bc = c; float bv = 1e9; for (int k = 0; k < 4; k++) { vec2 s = vec2(k < 2 ? -1.0 : 1.0, mod(float(k), 2.0) < 0.5 ? -1.0 : 1.0) * px * ${Q.brush > 1 ? "1.9" : "1.15"}; vec3 m = vec3(0.0), q2 = vec3(0.0); for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec3 d = dab(vUv + s * vec2(float(i), float(j))); m += d; q2 += d * d; } m /= 9.0; vec3 v = q2 / 9.0 - m * m; float w = (v.r + v.g + v.b) / (0.02 + dot(m, m)); if (w < bv) { bv = w; bc = m; } } c = mix(c, bc, ${Q.brush > 1 ? "0.95" : "0.7"} * smoothstep(3.0, 11.0, far1(vUv))); } /* not across a face: its features are smaller than the brush */` : ""}
@@ -309,21 +328,28 @@ function makePost() {
       gl_FragColor = vec4(c, 1.0);
       ${Q.fsr ? "gl_FragColor.rgb = CustomToneMapping(gl_FragColor.rgb);" : "#include <tonemapping_fragment>"}
       { vec3 k = gl_FragColor.rgb; k = k * gGain + gLift * (1.0 - k) * (1.0 - k); float l = dot(k, vec3(0.2126, 0.7152, 0.0722)); k = mix(vec3(l), k, gSC.x); k = clamp(k, 0.0, 1.0); vec3 s = pow(k, vec3(0.4545)); s = mix(s, s * s * (3.0 - 2.0 * s), gSC.y); gl_FragColor.rgb = lookOf(pow(s, vec3(2.2))); }
-      ${Q.fsr ? "{ vec3 v = max(gl_FragColor.rgb, 0.0); gl_FragColor.rgb = mix(pow(v, vec3(0.41666)) * 1.055 - 0.055, v * 12.92, vec3(lessThanEqual(v, vec3(0.0031308)))); }" : "#include <colorspace_fragment>\n      gl_FragColor.rgb += (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5) / 255.0;"} }`, true);
+      ${Q.fsr ? "{ vec3 v = max(gl_FragColor.rgb, 0.0); gl_FragColor.rgb = mix(pow(v, vec3(0.41666)) * 1.055 - 0.055, v * 12.92, vec3(lessThanEqual(v, vec3(0.0031308)))); }" : "#include <colorspace_fragment>\n      gl_FragColor.rgb += (fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5) / 255.0;"} ${glass_ ? "if (fOn > 1.5) gl_FragColor.a = fm;" : ""} }`, true);
+  /* Enlarged afterwards, what is fine would only be made coarse again: there the window is laid over the enlarged picture, by the same pass and with the same colours. */
+  const mOver = glass_ && Q.fsr ? new THREE.ShaderMaterial({ uniforms: Object.assign({}, mEnd.uniforms, { fOn: val(2) }), vertexShader: mEnd.vertexShader, fragmentShader: mEnd.fragmentShader, depthTest: false, depthWrite: false, toneMapped: false /* it does the film itself, and must not be given it twice */, transparent: true }) : null;
   /* three.js puts the film and the screen's curve on only for what goes to the screen, and with FSR (fsr.js) the last pass does not: it does them itself, above. */
   const flat8 = () => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), low = Q.fsr ? flat8() : null, cas = low && Q.upby === 1, high = low && !cas ? flat8() : null, mUp = low && pass({ t: val(low.texture), small: val(new THREE.Vector2()), big: val(new THREE.Vector2()), sharp: val(0.5) }, cas ? CAS : EASU), mKeen = high && pass({ t: val(high.texture), sharp: val(0.5) }, RCAS);
   const draw = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(stage, flat); };
   const soften = (a, b) => { mSoft.uniforms.t.value = a.texture; mSoft.uniforms.d.value.set(1 / a.width, 0); draw(mSoft, b); mSoft.uniforms.t.value = b.texture; mSoft.uniforms.d.value.set(0, 1 / a.height); draw(mSoft, a); };
-  const s4 = new THREE.Vector4(), all = [main, ...lv, ...lw, ...(ray ? [ray, ray2] : []), ...(dif ? [dif, dif2] : []), ...(vol ? [vol, vol2] : []), ...(nook ? [nook, nook2] : []), ...(keep ? [keep] : []), ...(old || []), ...(low ? [low] : []), ...(high ? [high] : [])];
+  const s4 = new THREE.Vector4(), D2 = new THREE.Vector2(), all = [main, ...(glass_ ? [glass_] : []), ...lv, ...lw, ...(ray ? [ray, ray2] : []), ...(dif ? [dif, dif2] : []), ...(vol ? [vol, vol2] : []), ...(nook ? [nook, nook2] : []), ...(keep ? [keep] : []), ...(old || []), ...(low ? [low] : []), ...(high ? [high] : [])];
   return {
     main, size(w, h) { const at = (r, k) => r.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0)); at(main, 1); if (old) { at(old[0], 1); at(old[1], 1); fresh = true; } lv.forEach((r, i) => { at(r, 4 << i); at(lw[i], 4 << i); }); if (ray) { at(ray, 4); at(ray2, 4); mRay.uniforms.asp.value = w / h; } if (dif) { at(dif, 4); at(dif2, 4); } if (vol) { at(vol, 2); at(vol2, 2); } if (nook) { at(nook, 2); at(nook2, 2); } if (keep) at(keep, 2); const r = renderer.getPixelRatio() * H / Math.max(1, h); if (low) { at(low, 1); renderer.getDrawingBufferSize(mUp.uniforms.big.value); const b = mUp.uniforms.big.value; if (high) { high.setSize(b.x, b.y); mKeen.uniforms.sharp.value = Q.sharp; } mUp.uniforms.sharp.value = Q.sharp; mUp.uniforms.small.value.set(low.width, low.height); } mEnd.uniforms.crisp.value = low ? 0 : Math.max(old ? 0.3 : 0, r > 1.04 ? Math.min(0.6, (r - 1) * 1.2) : 0); },
     render(fx) {
-      let pic = main.texture; if (old) { P0.copy(camera.projectionMatrix); const [jx, jy] = JITTER[step++ % JITTER.length], e = camera.projectionMatrix.elements; e[8] += jx * 2 / main.width; e[9] += jy * 2 / main.height; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); mTime.uniforms.jit.value.set(-jx / main.width, -jy / main.height); }
+      let pic = main.texture; const you = glass_ && frameYou(renderer.getDrawingBufferSize(D2).x, D2.y, main.height); if (old) { P0.copy(camera.projectionMatrix); const [jx, jy] = JITTER[step++ % JITTER.length], e = camera.projectionMatrix.elements; e[8] += jx * 2 / main.width; e[9] += jy * 2 / main.height; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); mTime.uniforms.jit.value.set(-jx / main.width, -jy / main.height); }
       renderer.setRenderTarget(main); renderer.clear(); world();
       if (old) {
         camera.projectionMatrix.copy(P0); camera.projectionMatrixInverse.copy(P0).invert(); const u = mTime.uniforms, to = old[step % 2], C = camera.matrixWorld.elements; turnM.copy(camera.matrixWorldInverse).setPosition(0, 0, 0).premultiply(P0); u.back.value.copy(turnM).invert(); u.then.value.copy(seenBy); u.moved.value.set(C[12] - eye.x, C[13] - eye.y, C[14] - eye.z); if (u.moved.value.length() > 6) fresh = true; // put somewhere else: there is no last picture of it
         u.px.value.set(1 / main.width, 1 / main.height); u.nf.value.set(camera.near, camera.far); u.was.value = old[(step + 1) % 2].texture; u.fresh.value = fresh ? 1 : 0; name(u, C); draw(mTime, to); fresh = false; seenBy.copy(turnM); eye.set(C[12], C[13], C[14]); pic = to.texture; mEnd.uniforms.t.value = pic; if (ray) mRay.uniforms.t.value = pic;
       }
+      if (you) { // the window: the same camera, looking through a part of itself
+        const w = Math.round(win.w * win.k), h = Math.round(win.h * win.k), auto = scene.matrixWorldAutoUpdate, px = U.pixel.value, u = mEnd.uniforms; glass_.viewport.set(0, 0, w, h); glass_.scissor.set(0, 0, w, h); glass_.scissorTest = true;
+        camera.setViewOffset(D2.x, D2.y, win.x, D2.y - win.y - win.h, win.w, win.h); scene.matrixWorldAutoUpdate = false; U.pixel.value = D2.y * win.k; try { renderer.setRenderTarget(glass_); renderer.clear(); world(U.pixel.value); } finally { camera.clearViewOffset(); scene.matrixWorldAutoUpdate = auto; U.pixel.value = px; }
+        u.fAt.value.set(win.x / D2.x, win.y / D2.y, D2.x / win.w * w / glass_.width, D2.y / win.h * h / glass_.height); u.fEye.value.set(win.cx, win.cy, win.rx, win.ry); u.fPx.value.set(1 / D2.x, 1 / D2.y, (w - 0.5) / glass_.width, (h - 0.5) / glass_.height);
+      } if (glass_) mEnd.uniforms.fOn.value = you && !low ? 1 : 0;
       if (Q.post) { mBright.uniforms.t.value = pic; mBright.uniforms.px.value.set(1.5 / main.width, 1.5 / main.height); draw(mBright, lv[0]); soften(lv[0], lw[0]); for (let i = 1; i < 3; i++) { mSoft.uniforms.t.value = lv[i - 1].texture; mSoft.uniforms.d.value.set(1 / lv[i - 1].width, 0); draw(mSoft, lv[i]); soften(lv[i], lw[i]); } }
       if (vol) {
         const u = mVeil.uniforms, e = camera.projectionMatrix.elements, map = sun.shadow.map; u.pj.value.set(1 / e[0], 1 / e[5]); u.nf.value.set(camera.near, camera.far); u.lampK.value = VEIL.lamp; const k = SUNNY && map && sun.castShadow ? VEIL.sun * 0.0065 * sun.intensity : 0; u.sunC.value.set(sun.color.r * k, sun.color.g * k, sun.color.b * k);
@@ -338,7 +364,7 @@ function makePost() {
       if (ray) { const d = U.sunDir.value; s4.set(d.x, d.y, d.z, 0).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix); const x = s4.x / s4.w * 0.5 + 0.5, y = s4.y / s4.w * 0.5 + 0.5, off = Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) - 0.5, k = s4.w > 0 && d.y > -0.05 ? clamp(1 - off / 0.4, 0, 1) * (1 - U.night.value) : 0; if (k > 0.01) { mRay.uniforms.at.value.set(x, y); draw(mRay, ray); soften(ray, ray2); E.rk.value = k * (vol ? 0.34 : 0.55) * GRADE.rays; } }
       E.gSC.value.set(...lay(E.gGain.value, E.gLift.value));
       fx = fx || {}; E.bk.value = GRADE.bloom; E.hurt.value = fx.hurt || 0; E.warp.value = (fx.warp || 0) * 0.12; E.veil.value.set(...(fx.veil || [0, 0, 0, 0]));
-      if (low) { draw(mEnd, low); draw(mUp, high); if (high) draw(mKeen, null); } else draw(mEnd, null);
+      if (low) { draw(mEnd, low); draw(mUp, high); if (high) draw(mKeen, null); if (you) { const auto = renderer.autoClear; renderer.autoClear = false; draw(mOver, null); renderer.autoClear = auto; } } else draw(mEnd, null);
     },
     dispose() { main.depthTexture.dispose(); for (const r of all) r.dispose(); }
   };
