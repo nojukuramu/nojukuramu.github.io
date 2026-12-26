@@ -439,7 +439,7 @@ export function pose(F, st, dt) {
   if (F.cape) flow(F, st, dt, Z.wing);
   F.bones[20].rotation.set(-Z.cape[0] * 0.55 - nod * 0.75, 0, -s1 * 0.07 * walk + Z.lean + Z.sway * 0.6); F.bones[21].rotation.set(-Z.cape[1] * 0.8, 0, -s1 * 0.12 * walk + Z.sway * 0.8);
   /* the face lives */
-  F.blink -= dt; if (F.blink < 0) F.blink = 2 + Math.random() * 4; const mood = st.dead != null ? 1 : st.stagger > 0.3 || st.limp > 0.75 && Math.sin(t * 0.8) > 0.4 ? 4 : F.blink < 0.11 ? 1 : st.talk && Math.sin(t * 11) > 0 || man && man.gape ? 5 : st.act || st.charge > 0 || st.dash ? 3 : st.happy || st.wonder > 0.35 || P && manner.GLAD[st.pose] ? 2 : 0; F.setMood(mood);
+  F.blink -= dt; if (F.blink < 0) F.blink = 2 + Math.random() * 4; const mood = st.dead != null ? 1 : st.stagger > 0.3 || st.limp > 0.75 && Math.sin(t * 0.8) > 0.4 ? 4 : F.blink < 0.11 ? 1 : st.talk && Math.sin(t * 11) > 0 || man && man.gape ? 5 : st.act || st.charge > 0 || st.dash ? 3 : st.happy || st.wonder > 0.35 || P && manner.GLAD[st.pose] ? 2 : 0; if (st.feel && F.feel) F.feel(st.feel, dt, st.dead == null && F.blink < 0.11, man && man.gape ? 0.75 : st.talk ? 0.25 + 0.5 * Math.max(0, Math.sin(t * 11)) * (0.6 + 0.4 * Math.sin(t * 3.7)) : 0); else F.setMood(mood);
 }
 const NOBODY = { f: 0, m: 1, k: 0, beat: 0 };
 export const POSE_NAMES = Object.keys(POSES);

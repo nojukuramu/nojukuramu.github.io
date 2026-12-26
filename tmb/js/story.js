@@ -6,7 +6,7 @@
  *
  * Between two shots the picture is black, and stays black until the next place is all there: "nextShot" is said and main.js answers with go(). It is seldom
  * long, because "ahead" was said a shot earlier and the place has been made ready behind the one on the screen. */
-import { S, emit, on } from "./state.js"; import { hero, me, giveScript, award, equip, all, placeOf, move, moveTo, giveXp, give, giveCoin, cast, plan, stats, keep, answerLimit } from "./hero.js"; import { DRAGON_OF } from "./scripts.js"; import { substance } from "./magic/substance.js"; import * as fields from "./magic/fields.js"; import { height } from "./world/terrain.js"; import { placeById, realmAt, places } from "./world/geo.js"; import * as sky from "./world/sky.js"; import { spawn, clearAll, WARDENS, wake } from "./foes.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { scene } from "./gfx.js"; import { puff, mote } from "./magic/magicfx.js"; import { setMain } from "./quests.js"; import * as I from "./items.js"; import { REALMS } from "./world/places.js"; import { clamp, lerp, smooth, damp, pick, wrapA } from "./util.js"; import { prop } from "./folk.js"; import { up } from "./world/towns.js"; import { newTrace } from "./world/brush.js";
+import { S, emit, on } from "./state.js"; import * as pip from "./pip.js"; import { hero, me, giveScript, award, equip, all, placeOf, move, moveTo, giveXp, give, giveCoin, cast, plan, stats, keep, answerLimit } from "./hero.js"; import { DRAGON_OF } from "./scripts.js"; import { substance } from "./magic/substance.js"; import * as fields from "./magic/fields.js"; import { height } from "./world/terrain.js"; import { placeById, realmAt, places } from "./world/geo.js"; import * as sky from "./world/sky.js"; import { spawn, clearAll, WARDENS, wake } from "./foes.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { scene } from "./gfx.js"; import { puff, mote } from "./magic/magicfx.js"; import { setMain } from "./quests.js"; import * as I from "./items.js"; import { REALMS } from "./world/places.js"; import { clamp, lerp, smooth, damp, pick, wrapA } from "./util.js"; import { prop } from "./folk.js"; import { up } from "./world/towns.js"; import { newTrace } from "./world/brush.js";
 
 /* ---------------------------------------------------------------
    Scenes
@@ -26,7 +26,7 @@ let play = null;
 /* A shot is written down as two points and a line between, and towns are built (and rebuilt) without asking it: so before one is shown its line is flown in the dark. Wherever a wall, a roof or a tree is in
  * the way, or so near that it fills the glass, the line goes over it, and begins to rise well before and comes down well after, so that nobody sees it dodge. The same is asked of what stands between it
  * and what it is looking at, but only near by: a chimney far off is a town, a chimney at arm's length is a mistake. */
-const N = 48, TR = newTrace(); let W = null; export const setWorld = (w) => { W = w; };
+const N = 48, TR = newTrace(); let W = null; export const setWorld = (w) => { W = w; pip.init(w); };
 const mix3 = (a, b, e) => [0, 1, 2].map((i) => lerp(a[i], b[i], e));
 /** Is there room for a lens here, and does it see? */
 export function open(p, l) {
@@ -56,25 +56,11 @@ let burnT = 0; function burnWick(dt) { burnT -= dt; if (burnT > 0) return; burnT
 /* ---------------------------------------------------------------
    Pip
    --------------------------------------------------------------- */
-let pip = null; export const pipAt = () => pip;
-function callPip() { if (pip) return; const f = makeBeast("pip", { col: 0x9fe8ff, scale: 0.34 }); scene.add(f.root); pip = { f, x: me.x + 1, y: me.y + 2.2, z: me.z + 1, act: 0 }; puff(substance({ l: 1 }), pip.x, pip.y, pip.z, 0.4, 2, 30); }
-export function dropPip() { if (pip) { pip.f.dispose(); pip = null; } }
-/* Pip's temper is the place's: behind your shoulder when something is near, all over the sky when something is won, small
-   in the fen, bright at a view, asleep on your hood when nothing has happened for long enough; and it goes and hovers
-   over what you have not noticed. */
-let pipLight = 1, nap = 0, spot = null, spotT = 0, turned = 0;
-export function pipTick(dt) {
-  if (!me || S.mode === "title") return dropPip(); if (!pip) callPip(); const M = S.mood, fear = Math.min(1, Math.max(M.near, M.fight, M.scar * 0.6, M.danger * 0.45)), joy = M.joy, still = Math.hypot(me.vx, me.vz) < 0.5; nap = still && M.calm > 0.95 && fear < 0.2 && !joy && !pip.act ? nap + dt : 0; const asleep = nap > 14, h = 0.15 + 1.8 * (me.fig ? me.fig.scale : 1);
-  spotT -= dt; if (spotT < 0) { spotT = 1.2; spot = null; if (fear < 0.4 && !asleep) for (const t of up.values()) for (const s of t.spots) if (!s.done && (s.role === "chest" || s.role === "read" || s.role === "blade") && !(s.role === "read" && hero.read && hero.read[s.story])) { const d = Math.hypot(s.x - me.x, s.z - me.z); if (d < 15 && d > 3 && (!spot || d < spot.d)) spot = { x: s.x, y: (s.y || me.y) + 1.7, z: s.z, d }; } }
-  const side = S.view.yaw + 0.85, back = S.view.yaw; let tx = me.x + Math.cos(side) * 0.95 + Math.sin(side) * 0.5, tz = me.z - Math.sin(side) * 0.95 + Math.cos(side) * 0.5, ty = me.y + h + Math.sin(S.time * 1.6) * 0.12, k = 3.2, look = Math.atan2(-(me.x - pip.x), -(me.z - pip.z));
-  if (asleep) { tx = me.x + Math.cos(back) * 0.24; tz = me.z - Math.sin(back) * 0.24; ty = me.y + h * 0.83 + Math.sin(S.time * 0.8) * 0.015; k = 2; } else if (joy > 0.05) { const a = S.time * 6.5; tx = me.x + Math.cos(a) * 1.2; tz = me.z + Math.sin(a) * 1.2; ty = me.y + h * 0.75 + Math.sin(S.time * 9) * 0.35 * joy; k = 9; } else if (fear > 0.35) { tx = me.x + Math.cos(back) * 0.42 + Math.sin(back) * 0.4; tz = me.z - Math.sin(back) * 0.42 + Math.cos(back) * 0.4; ty = me.y + h * 0.8 + Math.sin(S.time * 23) * 0.012 * fear; k = 6; } else if (spot && still) { const l = spot.d, r = Math.min(l - 1, 4.5); tx = me.x + (spot.x - me.x) / l * r; tz = me.z + (spot.z - me.z) / l * r; ty = me.y + 1.6 + Math.abs(Math.sin(S.time * 5)) * 0.25; look = Math.atan2(-(spot.x - pip.x), -(spot.z - pip.z)); k = 2.4; }
-  pip.x = damp(pip.x, tx, k, dt); pip.y = damp(pip.y, ty, k, dt); pip.z = damp(pip.z, tz, k, dt); if (Math.hypot(pip.x - me.x, pip.z - me.z) > 16) { pip.x = tx; pip.z = tz; pip.y = me.y + 2; } turned += wrapA(look - turned) * Math.min(1, dt * 8);
-  pipLight = damp(pipLight, asleep ? 0.55 : 1 + M.wonder * 0.45 + joy * 0.3 - (M.realm === "dusk" ? 0.28 : 0) - M.scar * 0.3 - M.grief * 0.25, 2, dt); pip.f.root.scale.setScalar(0.34 * Math.max(0.5, pipLight)); pip.f.root.position.set(pip.x, pip.y, pip.z); pip.f.root.rotation.y = turned; pip.f.tint.value.set(0.12, 0.2, 0.42, Math.max(0, 1 - pipLight) * 0.8); pip.act = Math.max(0, pip.act - dt); poseBeast(pip.f, { act: pip.act > 0 ? { k: "x", t: 1 - pip.act } : null }, asleep ? dt * 0.3 : dt); if (Math.random() < dt * 5 * pipLight * (asleep ? 0.3 : 1)) mote(pip.x, pip.y, pip.z, 0, -0.2, 0, 1, 0.05, 0.01, 0, 0, 0xffffff, 0x7fd0ff);
-}
-export const say = (t, secs) => { if (pip) pip.act = 0.8; emit("pip", t, secs || Math.max(4, t.length * 0.062)); };
+export { at as pipAt, drop as dropPip, tick as pipTick } from "./pip.js";       // who Pip is, and where
+export const say = (t, secs) => { pip.speak(t); emit("pip", t, secs || Math.max(4, t.length * 0.062)); };
 
 /* Once in a long while (limit.js). It is said nowhere else. */
-on("limitFull", () => { if (pip) pip.act = 0.8; emit("choice", { who: "Pip", steady: true, text: "You've reached Limit Break. You want to use it now?", opts: [["Yes", () => answerLimit(true)], ["Not yet", () => answerLimit(false)]] }); });
+on("limitFull", () => { pip.speak("You have reached it."); emit("choice", { who: "Pip", steady: true, text: "You've reached Limit Break. You want to use it now?", opts: [["Yes", () => answerLimit(true)], ["Not yet", () => answerLimit(false)]] }); });
 
 /* ---------------------------------------------------------------
    The lessons
