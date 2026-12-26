@@ -91,6 +91,7 @@ of them parts of longer ones.
 - **The railway** runs a loop through Corrin, Dunmark, Vantry, Solenne and Merrow in real time, tunnels and bridges and all. Pay for a window seat or ride the roof. The branch to Mirehold is broken, and there is a reason.
 - **Nests** of nine kinds, ranked E to S like the guild: cleared by paid notice or by walking into one. Hosts, swarms, pairs that fight as one, and dragons.
 - **Gathering and making**: sixty-five materials, each with somewhere it comes from and something it is for. Pot, anvil, needle and inkwell.
+- **Dye houses**, one in every town with a guild. Clothes, armour and arms can be dipped whole, done a part at a time, or painted by hand, front and back, on a sheet that is the thing itself ([`js/ui/dye.js`](js/ui/dye.js), [`js/coat.js`](js/coat.js)). Any colour is mixed out of five common pigments and salt ([`js/dyes.js`](js/dyes.js)); paint that glows wants glowmoss and amber too, which is dear. What you paint is kept, and a friend sees it. Dye repels mana, so a painted circle is only a picture ([MAGIC.md, section 14](MAGIC.md)); a page an inscriber draws on your gear is real, and shows on it, alight.
 - **Animals**, twenty-two kinds, each where it would be: herds on the plains with their young, coveys in the grass, geese overhead, ibex where you cannot follow. They mind your noise and the wind. Most have one among them that hardly anybody has seen ([`js/quarry.js`](js/quarry.js) says who, [`js/fauna.js`](js/fauna.js) gives them their lives).
 - **The World Tree** has a way in under its roots. **Caer Nod** is a castle, and it is up there somewhere.
 - **Shacks** at the ends of the land, fifty-six of them, and in most squares of the map **something somebody left behind**: a chest or a bag, and round it what happened, with no words. Some want digging up, cutting down or thawing out.
@@ -109,7 +110,7 @@ browsers and steps aside; after that only your name, look, position and magic pa
 Models are code or sculpture; there is nothing drawn in a modelling program. Weapons ([`js/arms.js`](js/arms.js)), armour
 ([`js/people.js`](js/people.js)), buildings and props are written; beasts are cut out of a solid by `tools/bake-beasts.py` and
 `tools/bake-fauna.py`. All of them are dressed from one array of surfaces ([`js/surfaces.js`](js/surfaces.js)): the land and its buildings, and nine that
-were drawn for the game by `tools/bake-crafted.py`. Every inn, smith, shop, inscriber, healer, guild, coach, waystone, station and library has one picture and one colour ([`js/facilities.js`](js/facilities.js)), and
+were drawn for the game by `tools/bake-crafted.py`. Every inn, smith, shop, inscriber, dye house, healer, guild, coach, waystone, station and library has one picture and one colour ([`js/facilities.js`](js/facilities.js)), and
 the maps, the compass, the lamps at the doors, the posts in the squares and the seals over the roofs ([`js/world/seals.js`](js/world/seals.js)) all take it from there. What is written on a sword, a cloak, a waystone or a golem is always the grimoire's own
 signs ([`js/marks.js`](js/marks.js)), so whoever has learned to draw a circle can read them.
 
@@ -194,6 +195,7 @@ node tools/holster.mjs            # hands put away and taken out: script, steel,
 node tools/giants.mjs             # is a giant somewhere you can go, and does what carries you (a titan, a train) carry you smoothly? --part train,shape,ride
 node tools/arenas.mjs             # every kind of standing stone, climbed, kicked and ridden; and all sixty-seven places that have them. --sums, --places 0/2
 node tools/looks.mjs              # every dial at both ends: skin the right way out, eyes that shut, the page that sets them; --shots <folder> for a sheet of faces, --sums without a browser
+node tools/dye.mjs                # mixing, the bill, every way of dyeing, and is what you paint where you painted it? --sums without a browser, --part page|look, --shots <folder>
 node tools/pane.mjs               # are you drawn finer than the world, and is what is in front of you still in front of you?
 node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
 node tools/bake-plans.mjs         # after moving anything in a town: where every shop is and the shape of the streets, for the map

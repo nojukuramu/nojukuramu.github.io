@@ -14,7 +14,7 @@ registerHooks({ resolve: (s, c, next) => (s === "three" ? { url: three, shortCir
 const geo = await import(new URL("js/world/geo.js", root)), { buildPlace, buildBridge, gatesOf } = await import(new URL("js/world/build.js", root)), { makeWorld, newTrace } = await import(new URL("js/world/brush.js", root)), { padsOf } = await import(new URL("js/world/cities.js", root));
 
 const HW = 0.35, HH = 0.85, STEP = 0.44, SUB = 4, WADE = -1.1, tr = newTrace(), args = process.argv.slice(2);
-const GOALS = new Set(["clerk", "board", "waystone", "inn", "smith", "ink", "coach", "healer", "shop", "lord", "tome", "plaque", "scholar"]);
+const GOALS = new Set(["clerk", "board", "waystone", "inn", "smith", "ink", "dye", "coach", "healer", "shop", "lord", "tome", "plaque", "scholar"]);
 const list = args.includes("--all") ? geo.places.filter((p) => ["city", "town", "village", "academy"].includes(p.t)) : args.length ? args.map((a) => geo.placeById[a]) : geo.places.filter((p) => p.t === "city" || p.t === "academy" || p.form === "stilts");
 buildPlace(geo.placeById.aldermill, geo.height); // warm, so the first city is not charged for the compiler
 

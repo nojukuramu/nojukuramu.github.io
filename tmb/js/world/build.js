@@ -289,7 +289,7 @@ function shrine(S, p, rnd) {
    --------------------------------------------------------------- */
 /** Where the roads come into a place, as angles about its middle. */
 export function gatesOf(p) { const out = []; for (const r of roadLines) { if (r.a !== p.id && r.b !== p.id) continue; const pts = r.a === p.id ? r.pts : r.pts.slice().reverse(); for (const q of pts) if (Math.hypot(q[0] - p.x, q[1] - p.z) > p.r * 0.93) { const a = Math.atan2(q[1] - p.z, q[0] - p.x); if (!out.some((b) => Math.abs(((a - b + Math.PI * 3) % TAU) - Math.PI) < 0.25)) out.push(a); break; } } return out; }
-export const SHOPS = [{ role: "inn", sign: "inn" }, { role: "smith", sign: "smith" }, { role: "ink", sign: "ink" }, { role: "coach", sign: "coach" }];
+export const SHOPS = [{ role: "inn", sign: "inn" }, { role: "smith", sign: "smith" }, { role: "ink", sign: "ink" }, { role: "coach", sign: "coach" }, { role: "dye", sign: "dye" }];
 export const ring = (n, f) => { for (let i = 0; i < n; i++) f(i / n * TAU, i); };
 
 /* ---------------- where things stand in a square ----------------

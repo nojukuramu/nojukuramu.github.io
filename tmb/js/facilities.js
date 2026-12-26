@@ -11,6 +11,7 @@ export const FAC = {
   smith: { name: "Smith", icon: "hammer", c: 0x55606f, does: "Steel, upgrades, and the lend of an anvil." },
   shop: { name: "Trader", icon: "bag", c: 0x2f7a48, does: "Armour, bows, cloaks and draughts. Buys anything." },
   ink: { name: "Inscriber", icon: "quill", c: 0x5c46ac, does: "Magic Scripts and canvas, and pages drawn on gear or skin." },
+  dye: { name: "Dye House", icon: "vat", c: 0x9a2f86, does: "Colour for clothes, armour and arms, and paint that glows." },
   healer: { name: "Healer", icon: "heal", c: 0xb23a62, does: "Mends you, and stops the rot." },
   guild: { name: "Guild", icon: "flag", c: 0xa8342c, does: "The board: take work, hand work in." },
   coach: { name: "Coach", icon: "coach", c: 0x1f7480, does: "Rides to towns you have already been to." },
@@ -19,7 +20,7 @@ export const FAC = {
   book: { name: "Library", icon: "book", c: 0x7a3c74, does: "Books on magic, free to read." }
 };
 export const KINDS = Object.keys(FAC);
-const ROLE = { inn: "inn", smith: "smith", shop: "shop", ink: "ink", healer: "healer", clerk: "guild", coach: "coach", waystone: "stone" };
+const ROLE = { inn: "inn", smith: "smith", shop: "shop", ink: "ink", dye: "dye", healer: "healer", clerk: "guild", coach: "coach", waystone: "stone" };
 /** What the spots of a place (build.js) come to: [{ k, s }]. A library is a hundred books and one door, so it is told once. */
 export function facsOf(spots) {
   const o = []; for (const s of spots) if (ROLE[s.role]) o.push({ k: ROLE[s.role], s });

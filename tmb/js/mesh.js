@@ -10,8 +10,9 @@ import * as THREE from "three";
 const _c = new THREE.Color(), _v = new THREE.Vector3(), _n = new THREE.Vector3(), _m3 = new THREE.Matrix3();
 const colours = new Map();
 export function rgb(c) { if (Array.isArray(c)) return c; let v = colours.get(c); if (!v) { _c.set(c); colours.set(c, (v = [_c.r, _c.g, _c.b])); } return v; }
-export const shade = (c, k) => { const v = rgb(c); return [v[0] * k, v[1] * k, v[2] * k]; };
-export const mixc = (a, b, t) => { a = rgb(a); b = rgb(b); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+/* A colour may have a fourth number, how lit it is (dyes.js): made darker or mixed, it stays lit by its share. */
+export const shade = (c, k) => { const v = rgb(c), o = [v[0] * k, v[1] * k, v[2] * k]; if (v[3]) o.push(v[3]); return o; };
+export const mixc = (a, b, t) => { a = rgb(a); b = rgb(b); const o = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; if (a[3] || b[3]) o.push((a[3] || 0) * (1 - t) + (b[3] || 0) * t); return o; };
 
 /** A few numbers down a profile, and the curve through them: rows of [anything, …], n steps between each. */
 export function flowing(P, n) { const o = [], q = (i) => P[Math.max(0, Math.min(P.length - 1, i))]; for (let i = 0; i < P.length - 1; i++) for (let k = 0; k < n; k++) { const t = k / n, [a, b, c, d] = [q(i - 1), q(i), q(i + 1), q(i + 2)]; o.push(b.map((_, e) => 0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t * t * t))); } o.push(P[P.length - 1]); return o; }
@@ -27,7 +28,7 @@ export class Geo {
   v(x, y, z, nx, ny, nz, c, bone) {
     _v.set(x, y, z); _n.set(nx, ny, nz);
     if (this.m) { _v.applyMatrix4(this.m); _n.applyMatrix3(_m3).normalize(); }
-    this.p.push(_v.x, _v.y, _v.z); this.n.push(_n.x, _n.y, _n.z); this.c.push(c[0], c[1], c[2]); this.a.push(this.glow, this.shine, this.lay);
+    this.p.push(_v.x, _v.y, _v.z); this.n.push(_n.x, _n.y, _n.z); this.c.push(c[0], c[1], c[2]); this.a.push(c[3] > this.glow ? c[3] : this.glow, this.shine, this.lay);
     if (this.uv) this.uv.push(0, 0);
     if (this.skinned) { const b = bone || this.bone; this.si.push(b[0], b[1], 0, 0); this.sw.push(1 - b[2], b[2], 0, 0); }
     return this.p.length / 3 - 1;
@@ -70,7 +71,7 @@ export class Geo {
     const w = seg + 1;
     for (let r = 0; r < rows - 1; r++) { const up = rings[r + 1].y >= rings[r].y !== !!o.inside; for (let s = 0; s < seg; s++) { const i = base + r * w + s, j = i + 1, k = i + w, l = k + 1; if (up) this.i.push(i, k, j, j, k, l); else this.i.push(i, j, k, j, l, k); } }
     // the ends have rims of their own, facing straight up or down: shared ones would shade a floor like a barrel
-    if (!o.open && full) for (const e of [0, rows - 1]) { const R = rings[e], up = (e === 0) === (rings[rows - 1].y >= rings[0].y) ? -1 : 1, c = this.v(R.x, R.y + (R.cap || 0) * up, R.z, 0, up, 0, rgb(R.cf ? R.cf(1, 0) : R.c), R.b), b = base + e * w, r0 = this.p.length / 3; for (let s = 0; s <= seg; s++) { const i = (b + s) * 3, m = this.m; this.m = null; this.v(this.p[i], this.p[i + 1], this.p[i + 2], 0, up, 0, [this.c[i], this.c[i + 1], this.c[i + 2]], R.b); this.m = m; } if (this.m) for (let s = 0; s <= seg; s++) { const i = (r0 + s) * 3; this.n[i] = this.n[c * 3]; this.n[i + 1] = this.n[c * 3 + 1]; this.n[i + 2] = this.n[c * 3 + 2]; } for (let s = 0; s < seg; s++) up > 0 ? this.i.push(c, r0 + s + 1, r0 + s) : this.i.push(c, r0 + s, r0 + s + 1); }
+    if (!o.open && full) for (const e of [0, rows - 1]) { const R = rings[e], up = (e === 0) === (rings[rows - 1].y >= rings[0].y) ? -1 : 1, c = this.v(R.x, R.y + (R.cap || 0) * up, R.z, 0, up, 0, rgb(R.cf ? R.cf(1, 0) : R.c), R.b), b = base + e * w, r0 = this.p.length / 3; for (let s = 0; s <= seg; s++) { const i = (b + s) * 3, m = this.m; this.m = null; this.v(this.p[i], this.p[i + 1], this.p[i + 2], 0, up, 0, [this.c[i], this.c[i + 1], this.c[i + 2], this.a[i]], R.b); this.m = m; } if (this.m) for (let s = 0; s <= seg; s++) { const i = (r0 + s) * 3; this.n[i] = this.n[c * 3]; this.n[i + 1] = this.n[c * 3 + 1]; this.n[i + 2] = this.n[c * 3 + 2]; } for (let s = 0; s < seg; s++) up > 0 ? this.i.push(c, r0 + s + 1, r0 + s) : this.i.push(c, r0 + s, r0 + s + 1); }
     return this;
   }
   /** A tube along any path: pts [{ p: [x,y,z], r, c, b, f (flatten 0..1) }], for horns, hair, limbs that bend, roots. */

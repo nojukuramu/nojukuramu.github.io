@@ -1,7 +1,7 @@
 /* The Magic Blades service worker — the shell, cached so it opens at once and plays with no connection.
    Lifted from Hacks (hacks/sw.js), the house pattern: it never takes over by itself, it answers "skip-waiting", and CACHE
    carries the same number as TMB_VERSION in index.html. `node tools/validate.js --shell` writes the list below. */
-var CACHE = "tmb-v33";
+var CACHE = "tmb-v34";
 var SHELL = [
   "./", "./index.html",
   "./assets/fonts/alegreya-500.woff2",
@@ -266,6 +266,7 @@ var SHELL = [
   "./js/camera.js",
   "./js/cape.js",
   "./js/clock.js",
+  "./js/coat.js",
   "./js/combat.js",
   "./js/combos.js",
   "./js/controls.js",
@@ -274,6 +275,7 @@ var SHELL = [
   "./js/crowd.js",
   "./js/cull.js",
   "./js/device.js",
+  "./js/dyes.js",
   "./js/encounters.js",
   "./js/face.js",
   "./js/facilities.js",
@@ -363,6 +365,7 @@ var SHELL = [
   "./js/tales.js",
   "./js/touch.js",
   "./js/trade.js",
+  "./js/ui/dye.js",
   "./js/ui/forge.js",
   "./js/ui/hud.js",
   "./js/ui/icons.js",

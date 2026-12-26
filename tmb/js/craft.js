@@ -11,7 +11,7 @@
  *
  * The tables and the sums are makings.js; this spends, gives and remembers, and ui/menus.js draws it. Nothing like it was found
  * in the other apps to start from. */
-import { S, on, emit } from "./state.js"; import * as I from "./items.js"; import { hero, me, stats, pay, give, giveMat, refresh } from "./hero.js"; import { touch } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import * as K from "./makings.js"; import { CANVAS } from "./scripts.js"; const { EFFECT, TASTE, DISHES, DRAUGHTS, AT, FREE, LEAN, INK, rare, stew, needOf, labour } = K;
+import { S, on, emit } from "./state.js"; import * as I from "./items.js"; import { hero, me, stats, pay, give, giveMat, refresh } from "./hero.js"; import { touch } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import * as K from "./makings.js"; import { CANVAS } from "./scripts.js"; import * as Dye from "./dyes.js"; const { EFFECT, TASTE, DISHES, DRAUGHTS, AT, FREE, LEAN, INK, rare, stew, needOf, labour } = K;
 
 const M = I.MATS, who = () => ({ rank: hero.guild.rank, made: hero.known.made || 0, by: hero.name }); export const have = (k) => (hero.mats[k] || 0);
 const spend = (l) => { for (const [k, n] of l) hero.mats[k] = Math.max(0, have(k) - n); }; export const enough = (l) => { const t = {}; for (const [k, n] of l) t[k] = (t[k] || 0) + n; return Object.keys(t).every((k) => have(k) >= t[k]); };
@@ -54,6 +54,16 @@ export function stretch(t) { const q = CANVAS[t]; if (!enough(q.need)) return "Y
 export const setPrice = (i) => 12 + i.t * 14; export const WARD = { f: "fire", w: "cold", a: "charge", e: "blow", l: "light", d: "dark" };
 export function socket(i, g) { if (!have(g)) return "You have none."; if (!pay(setPrice(i))) return "Not enough coin."; spend([[g, 1]]); i.sock = g; refresh(true); emit("inscribed"); return ""; }
 export const sockLine = (i) => { const el = I.GEM_EL[i.sock], n = { f: "fire", w: "frost", a: "lightning", e: "stone", l: "light", d: "dark" }[el]; return I.BASE[i.k].dmg ? "Every blow carries a little " + n + "." : el === "e" ? "Turns a little of every blow." : "Keeps out some " + n + "."; };
+
+/* ---------------------------------------------------------------
+   The vats
+   --------------------------------------------------------------- */
+/** What it would take to make its coat this one. */
+export const dyeBill = (i, coat) => Dye.bill(I.BASE[i.k].slot, i.t, i.coat, Dye.clean(coat));
+/** Done, or a line saying why not. */
+export function dye(i, coat) {
+  if (!Dye.takes(i, I.BASE)) return "That will not take a dye."; const c = Dye.clean(coat), b = Dye.bill(I.BASE[i.k].slot, i.t, i.coat, c); if (!enough(b.need)) return "You are short of something."; if (!pay(b.coin)) return "Not enough coin."; spend(b.need); if (c) i.coat = c; else delete i.coat; refresh(true); emit("dyed", i); emit("gear"); return "";
+}
 
 /* ---------------------------------------------------------------
    What it does while you wear it

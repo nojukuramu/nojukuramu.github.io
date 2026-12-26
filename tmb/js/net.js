@@ -12,7 +12,7 @@
  * Every message is checked on the way in: numbers in range, names from our own tables, no more of anything than there
  * should be. */
 import "./peer.js";
-import { S, emit, on } from "./state.js"; import { living, gone } from "./combat.js"; import { suffer, storedIn, pack, gist, unpack } from "./magic/react.js"; import * as par from "./magic/parcels.js"; import * as aloft from "./magic/aloft.js"; import { bareNode } from "./magic/compile.js"; import { normal, NOTHING, substance } from "./magic/substance.js";
+import { S, emit, on } from "./state.js"; import { cleanPage } from "./magic/compile.js"; import { living, gone } from "./combat.js"; import { suffer, storedIn, pack, gist, unpack } from "./magic/react.js"; import * as par from "./magic/parcels.js"; import * as aloft from "./magic/aloft.js"; import { bareNode } from "./magic/compile.js"; import { normal, NOTHING, substance } from "./magic/substance.js";
 import * as foes from "./foes.js"; import { hero, stats, outfit, armFigure, sheathe, shoot, moveTo, resting } from "./hero.js"; import { makeFigure, cleanLook } from "./people.js"; import { pose, SWINGS, POSE_NAMES } from "./pose.js"; import { string as bowString } from "./archery.js"; import { forget, ice } from "./crowd.js"; import * as THREE from "three"; import { clean as cleanItem, SLOTS, fam } from "./items.js"; import { LUNGE, HOOK, mantleOf } from "./movement.js"; import { FEET } from "./combos.js";
 import { showCircle } from "./magic/magicfx.js"; import { scene } from "./gfx.js"; import { clamp, damp, smooth, wrapA } from "./util.js";
 import { height } from "./world/terrain.js";
@@ -30,8 +30,8 @@ function send(m, except) { if (!link) return; if (S.net.role === "guest") link.s
 /* ---------------------------------------------------------------
    A friend's body
    --------------------------------------------------------------- */
-function cleanEq(e) { const o = {}; for (const s of SLOTS) { const i = e && cleanItem(e[s]); if (i) { delete i.page; o[s] = i; } } return o; }
-const myGear = () => { const e = {}; for (const s of SLOTS) if (hero.eq[s]) { e[s] = Object.assign({}, hero.eq[s]); if (e[s].k !== "script") delete e[s].page; } return e; };
+function cleanEq(e) { const o = {}; for (const s of SLOTS) { const i = e && cleanItem(e[s]); if (i) { if (i.page && i.k !== "script") i.page = cleanPage(i.page); /* only to be seen (dyes.js, inscribed): what it does is its owner's business */ else delete i.page; o[s] = i; } } return o; }
+const myGear = () => { const e = {}; for (const s of SLOTS) if (hero.eq[s]) { e[s] = Object.assign({}, hero.eq[s]); } return e; };
 const hello = () => ({ t: "hello", v: VERSION(), k: key, name: hero.name, look: hero.look, eq: myGear(), lvl: hero.lvl, s: snap() });
 function befriend(pid, m) {
   const eq = cleanEq(m.eq), s = m.s || {}, p = arr(s.p, 3), old = friends.get(pid); if (old) part(pid, true);
