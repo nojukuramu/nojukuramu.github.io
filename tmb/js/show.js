@@ -9,8 +9,12 @@
  * dragon, no star: those are nobody's to show, and Pip has something to say about them later. She is a night too late, as everybody was. She does not say so.
  *
  * It is a puppet: a list of places with a time to each, and what the body is doing on the way. The body is posed by pose.js as anybody's is, the spells are real pages run by parcels.js, and the hollow are real
- * hollow that have been asked to stand still. You can walk about in it, and hit them, and it goes on. */
-import * as THREE from "three"; import { S, emit, on } from "./state.js"; import { scene, Q } from "./gfx.js"; import { makeFigure } from "./people.js"; import { armFigure, sheathe, me } from "./hero.js"; import { pose } from "./pose.js"; import { living, gone } from "./combat.js"; import { spawn, remove } from "./foes.js"; import * as I from "./items.js"; import { ILSE } from "./folk.js"; import * as par from "./magic/parcels.js"; import { compile } from "./magic/compile.js"; import { PRIMER } from "./magic/primer.js"; import { puff, mote, shakeAt } from "./magic/magicfx.js"; import { substance } from "./magic/substance.js"; import { Geo, shade } from "./mesh.js"; import { paint } from "./paint.js"; import { L } from "./surfaces.js"; import { box } from "./world/brush.js"; import { placeById } from "./world/geo.js"; import { height } from "./world/terrain.js"; import { clamp, lerp, smooth, wrapA } from "./util.js";
+ * hollow that have been asked to stand still. It goes on whatever else does.
+ *
+ * It is filmed (film, SHOTS). The lens leaves your shoulder as she drops off the roof, has a place for each thing she does, and comes back to your shoulder, slowly, while she walks up to you; so it is over at
+ * the moment there is somebody to talk to, and the first thing you see out of your own eyes is her. You stand still for it, and may have seen enough whenever you like. The shape is the railway's
+ * (world/railcine.js): a list of shots, each a place for the lens that knows how to move. Hers know what is coming, so there is nothing to choose; and the way back is new. */
+import * as THREE from "three"; import { S, emit, on } from "./state.js"; import { scene, Q } from "./gfx.js"; import { makeFigure } from "./people.js"; import { armFigure, sheathe, me } from "./hero.js"; import { pose } from "./pose.js"; import { living, gone } from "./combat.js"; import { spawn, remove } from "./foes.js"; import * as I from "./items.js"; import { ILSE } from "./folk.js"; import * as par from "./magic/parcels.js"; import { compile } from "./magic/compile.js"; import { PRIMER } from "./magic/primer.js"; import { puff, mote, shakeAt } from "./magic/magicfx.js"; import { substance } from "./magic/substance.js"; import { Geo, shade } from "./mesh.js"; import { paint } from "./paint.js"; import { L } from "./surfaces.js"; import { box, newTrace } from "./world/brush.js"; import { placeById } from "./world/geo.js"; import { height } from "./world/terrain.js"; import { clamp, lerp, smooth, wrapA } from "./util.js";
 
 let W = null, A = null; export const init = (w) => { W = w; };
 const O = () => [placeById.wick.x + 7, placeById.wick.z - 11], TOP = 5.9, SPEED = 1; // clear ground for eleven metres round, north of the well (measured)
@@ -39,7 +43,7 @@ const BEATS = [
   [18.2, () => { puff(AIR, A.b.x, A.b.y + 0.2, A.b.z, 0.7, 8, 36, 1); ring(A.b.x, A.b.y, A.b.z, AIR, 24, 9); emit("swing", "leap", A.b); }], [18.6, () => emit("showSay", "And that's her gone. There'll be another bell.")]];
 
 function arch() {
-  const g = new Geo(), c = 0x9a948a; g.on(L.ashlar); for (const s of [-1, 1]) { g.box(s * 2.9 - 0.5, -0.6, -0.8, s * 2.9 + 0.5, TOP + 0.05, 0.8, shade(c, 0.95), 0.08); g.on(L.rock).ball(s * 2.9, 0, 0.7, 0.7, 0.4, 0.5, shade(c, 0.8), 7).on(L.ashlar); } g.box(-3.7, TOP, -0.95, 3.7, TOP + 0.95, 0.95, c, 0.1); g.on(0).set(0.8).box(-0.5, TOP + 0.3, 0.95, 0.5, TOP + 0.62, 0.98, 0xffc36a).set(0);
+  const g = new Geo(), c = 0x9a948a; g.on(L.ashlar); for (const s of [-1, 1]) { g.box(s * 2.9 - 0.5, -0.6, -0.8, s * 2.9 + 0.5, TOP + 0.05, 0.8, shade(c, 0.95), 0.08); g.on(L.rock).ball(s * 2.9, 0, 0.7, 0.7, 0.4, 0.5, shade(c, 0.8), 7).on(L.ashlar); } g.box(-3.7, TOP, -0.95, 3.7, TOP + 0.95, 0.95, c, 0.1, "B"); /* with its underside: that is where she stands, and where it is looked at from */ g.on(0).set(0.8).box(-0.5, TOP + 0.3, 0.95, 0.5, TOP + 0.62, 0.98, 0xffc36a).set(0);
   const fade = { value: 0 }, mat = paint({ local: true, rim: 0.4, fade, tint: { value: new THREE.Vector4(0, 0, 0, 0) } }), m = new THREE.Mesh(g.build(), mat); m.castShadow = m.receiveShadow = true; scene.add(m); return { m, fade, mat, solid: null };
 }
 /** Begin. False if there is nobody to see it. */
@@ -48,7 +52,7 @@ export function start() {
   A = { t: 0, x, z, f, b: living({}, { kind: "folk", team: 1, neutral: true, name: "Dame Ilse Harrow", hp: 1e6, r: 0.4 }), foes: [], arch: 0, A: null, beat: 0, flip: 0, face: 0, act: null, over: null, lit: 0, near: true, sp: 0, done: false }; A.b.fig = f; A.b.x = x; A.b.z = z; A.b.y = height(x, z);
   for (const [k, u, v] of FOES) { const b = spawn(k, x + u, z + v, 1, { quest: "show" }); b.st.root = 9999; b.rest = 9999; b.lessonStill = 1; b.aggro = A.b; b.maxHp = b.hp = 400; A.foes.push(b); } return true;
 }
-export const going = () => !!A && !A.done; export const over = () => !A || A.done || A.t > 19.6; export const who = () => A && A.b;
+export const going = () => !!A && !A.done; export const over = () => !A || A.done || A.t > 19.6; export const who = () => A && A.b, debugT = () => (A ? A.t : 99);
 const V = new THREE.Vector3(), QF = new THREE.Quaternion(), QY = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(0, 0, 1);
 /** Where she is t seconds in: [x, y above the ground, z, what she is doing, how far through it]. */
 export function at(t) { let i = 1; while (i < PATH.length - 1 && PATH[i][0] < t) i++; const a = PATH[i - 1], b = PATH[i], k = b[4], u = clamp((t - a[0]) / (b[0] - a[0]), 0, 1), e = k === "fall" || k === "strike" ? u * u * 0.6 + u * 0.4 : k === "launch" || k === "dash" || k === "slide" ? 1 - (1 - u) * (1 - u) : k === "wings" ? u * u * (2 - u) : u; return [lerp(a[1], b[1], e), lerp(a[2], b[2], k === "over" ? u : e) + (b[5] || 0) * 4 * u * (1 - u), lerp(a[3], b[3], e), k, u]; }
@@ -69,5 +73,34 @@ export function update(dt) {
   for (const e of A.foes) if (!e.dead) { e.rest = 9999; e.aggro = b; } if (t > 21.6) { const n = A; clear(); void n; }
 }
 function drop() { const o = A && A.A; if (!o) return; if (o.solid) for (const s of o.solid) W.remove(s); scene.remove(o.m); o.m.geometry.dispose(); o.mat.dispose(); A.A = null; }
+/* ---------------- the lens ---------------- */
+/* [from when, how long it takes to get there from the last one (0 is a cut), where it is and what it looks at, u of the way through: both from the middle of the square, y from the ground; how wide]. p: her. */
+const SHOTS = [
+  [0, 0, (u) => [lerp(-6.5, -4.6, u), 1.1, lerp(7.6, 6.6, u)], (p) => [p[0], p[1] + 1, p[2]], [56, 44]],                                             // up at the roof, and down with her
+  [1.22, 0, (u, p) => [p[0] + Math.cos(0.5 + u * 1.5) * 3.7, 0.85 + u * 0.5, p[2] + Math.sin(0.5 + u * 1.5) * 3.7], (p) => [p[0], p[1] + 0.95, p[2]], [54, 48]],   // round her, through the slide and the three cuts
+  [3.06, 0, (u) => [lerp(2.4, -1.4, u), 1.25, lerp(4.6, 4.0, u)], (p) => [p[0] - 0.6, p[1] + 1, p[2]], [50, 44]],                                         // beside the dash
+  [4.3, 0.3, (u) => [lerp(4.8, 3.6, u), lerp(1.5, 0.55, u), lerp(5.2, 4.4, u)], (p, u) => [lerp(p[0], -1.6, 0.6 * smooth(0.1, 0.5, u)), lerp(p[1] + 1.1, 3.6, smooth(0.1, 0.5, u) * 0.7), lerp(p[2], -2.2, 0.6)], [60, 64]], // under the arch as it comes up
+  [6.36, 0, (u) => [lerp(2.2, 0.9, u), lerp(4.3, 4.7, u), lerp(2.2, 1.4, u)], (p) => [p[0] - 0.8, p[1] - 1.4, p[2]], [52, 44]],                              // level with her, and she is the wrong way up
+  [8.42, 0, (u) => [lerp(-0.9, -1.9, u), 0.75, lerp(3.6, 2.2, u)], (p) => [p[0], p[1] + 1, p[2]], [62, 50]],                                               // from the foot of the arch, and she arrives
+  [9.62, 0, (u) => [lerp(9.4, 8.2, u), lerp(1.6, 3.2, u), lerp(1.2, 3.4, u)], (p) => [lerp(p[0], 4, 0.45), lerp(p[1] + 1, 1.2, 0.45), lerp(p[2], -4.2, 0.45)], [58, 52]], // off the wall, over the last three
+  [11.35, 0.5, (u) => [lerp(7.6, 5.4, u), lerp(1.5, 1.35, u), lerp(6.4, 8.2, u)], (p) => [p[0], p[1] + 1.15, p[2]], [48, 40]]                               // she lands, and gets up, and puts it away
+], BACK = [12.7, 15.6], OUT = 1.1;   // when it starts home and when it is there; how long it takes to leave
+const LENS = { w: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), look: new THREE.Vector3(), n: -1, fov: 50, p0: new THREE.Vector3(), q0: new THREE.Quaternion(), f0: 50, cut: 0 }, M4 = new THREE.Matrix4(), P0 = new THREE.Vector3(), HIT = newTrace(), ease = (u) => u * u * u * (u * (u * 6 - 15) + 10);
+/** Whether the picture is hers just now, and your hands are to be still. */
+export const filming = () => !!A && A.t < BACK[1] - 0.7;
+/** After the camera has done what it does (main.js): the same lens, taken somewhere else, by as much as it is hers. What it would have been is what it goes back to, so there is no join. */
+export function film(c, dt) {
+  const L_ = LENS, t = A ? A.t : 99, want = t < BACK[0] ? ease(clamp(t / OUT, 0, 1)) : 1 - ease(clamp((t - BACK[0]) / (BACK[1] - BACK[0]), 0, 1)); if (S.film !== filming()) document.body.classList.toggle("filming", S.film = filming()); if (A) L_.w = want; else L_.w = Math.max(0, L_.w - dt / 0.9); /* told to stop in the middle: home, but not at once */ if (L_.w <= 0) { L_.n = -1; return; }
+  if (A) {
+    const y = height(A.x, A.z), p = [A.b.x - A.x, A.b.y - y, A.b.z - A.z], calm = matchMedia("(prefers-reduced-motion: reduce)").matches; let n = 0; while (n < SHOTS.length - 1 && SHOTS[n + 1][0] <= t) n++; const [from, over_, where, what, fov] = SHOTS[n], end = n < SHOTS.length - 1 ? SHOTS[n + 1][0] : BACK[1], u0 = clamp((t - from) / (end - from), 0, 1), u = calm ? 0.5 : lerp(u0, u0 * u0 * (3 - 2 * u0), 0.5);
+    if (n !== L_.n) { L_.p0.copy(L_.p); L_.q0.copy(L_.q); L_.f0 = L_.fov; L_.cut = L_.n < 0 ? 0 : over_; L_.n = n; const l = what(p, u); L_.look.set(A.x + l[0], y + l[1], A.z + l[2]); }
+    const l = what(p, u), w = where(u, p), k = 1 - Math.exp(-dt * 20); L_.look.x += (A.x + l[0] - L_.look.x) * k; L_.look.y += (y + l[1] - L_.look.y) * k; L_.look.z += (A.z + l[2] - L_.look.z) * k; P0.set(A.x + w[0], y + w[1], A.z + w[2]); P0.y = Math.max(P0.y, height(P0.x, P0.z) + 0.45);
+    // never the inside of a wall: as far out as there is room for
+    W.trace(L_.look.x, L_.look.y, L_.look.z, P0.x, P0.y, P0.z, 0.2, 0.2, 0.2, HIT); if (!HIT.startsolid && HIT.fraction < 1) P0.lerpVectors(L_.look, P0, Math.max(0.25, HIT.fraction)); L_.p.copy(P0); L_.q.setFromRotationMatrix(M4.lookAt(L_.p, L_.look, UP)); L_.fov = lerp(fov[0], fov[1], u);
+    if (L_.cut && t - from < L_.cut) { const e = ease((t - from) / L_.cut); L_.p.lerpVectors(L_.p0, P0, e); L_.q.slerpQuaternions(L_.q0, L_.q.clone(), e); L_.fov = lerp(L_.f0, L_.fov, e); }
+    if (t < BACK[0] + 0.4) { S.view.yaw = Math.atan2(-(A.x - me.x), -(A.z - me.z)); S.view.pitch = -0.04; }   // so that home is facing her
+  }
+  const w = L_.w; c.position.lerp(L_.p, w); c.position.y = Math.max(c.position.y, height(c.position.x, c.position.z) + 0.3); c.quaternion.slerp(L_.q, w); c.fov = lerp(c.fov, L_.fov, w); c.updateProjectionMatrix(); c.updateMatrixWorld(); S.cam.x = c.position.x; S.cam.y = c.position.y; S.cam.z = c.position.z;
+}
 export function clear() { if (!A) return; drop(); for (const b of A.foes) if (S.foes.includes(b) && !b.dead) remove(b); gone(A.b); A.f.dispose(); A = null; }
-on("title", clear);
+on("title", () => { clear(); LENS.w = 0; S.film = false; document.body.classList.remove("filming"); });

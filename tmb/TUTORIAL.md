@@ -11,16 +11,16 @@ Written before [`js/lessons.js`](js/lessons.js), which obeys it. The lessons tha
 | The same | Help to be asked for did good in the complicated game and harm in a simple one | It is there, under Paused, and nobody is sent to it |
 | George Fan, [ten tutorial tips](https://www.gamedeveloper.com/design/gdc-2012-10-tutorial-tips-from-i-plants-vs-zombies-i-creator-george-fan), GDC 2012 | Do and not read; once is enough to learn it; few words; do not stop play; speak up only to whoever is stuck; use what people know already | A goal is one line, and what to press is pictures. More is said only after a while of not managing it (`help`) |
 | Nintendo's four steps, as [Koichi Hayashida tells them](https://www.engadget.com/2015/03/17/super-mario-3d-world-design/) | A thing is met safely, grows, is turned round, and is finished with | Dash: on the ground, through a blow, then in the air. Fire: thrown, kept inside, put on steel, put in dust |
-| Celeste's prologue, [taken apart](https://www.pointnthink.fr/en/celeste-philosophy/) | The place does the teaching, and the last move is taught at the moment it saves you | Each gap over Wick can be crossed by the thing it is about, and by nothing else |
+| Celeste's prologue, [taken apart](https://www.pointnthink.fr/en/celeste-philosophy/) | The place does the teaching, and the last move is taught at the moment it saves you | Each gap in the course can be crossed by the thing it is about, and by nothing else |
 | Celia Hodent, *The Gamer's Brain* | Working memory is small; load it a little at a time, more as it becomes habit | One new thing to a step, and three to six steps to a chapter |
-| Apple's [onboarding guidance](https://developer.apple.com/app-store/onboarding-for-games/) | Several short lessons at the right moments; a way past; a way back | Eight chapters, most of them offered; *Later*; and any of them again whenever it is wanted |
+| Apple's [onboarding guidance](https://developer.apple.com/app-store/onboarding-for-games/) | Several short lessons at the right moments; a way past; a way back | Two short chapters at Wick, and nine more that are a favour in the next town, asked for one at a time; and any of them again whenever it is wanted |
 | Players, on [games that begin strong and take it away](https://www.neogaf.com/threads/losing-your-powers-at-the-start-of-the-game-for-or-against.1268874/) | Some love it. Others say that being shown and robbed turns finding a thing from a wonder into a chore | It is lent and not taken: it is said beforehand, it ends when it was said to, and you are told how to get your own |
 
 The last three rows are advice and opinion, and not measurement. The first is the only one with numbers, and its three games were not this one.
 
 ## Somebody to be
 
-The very first thing after getting up is not a lesson. It is somebody who has already had all of them. She drops off a roof, slides, strings blows together with fire in the steel, puts up a stone arch, hangs from the underside of it, freezes the tall one from there and arrives, kicks off the leg of it, and lets the fire out over the last three; and then she walks up to you, and is polite, and goes. It is near the beginning because it is what the rest is *for*: each thing taught afterwards is a thing you have seen used. It is after the first steps and not before them, so that it is your own head you turn to watch.
+The very first thing after getting up is not a lesson. It is somebody who has already had all of them. She drops off a roof, slides, strings blows together with fire in the steel, puts up a stone arch, hangs from the underside of it, freezes the tall one from there and arrives, kicks off the leg of it, and lets the fire out over the last three; and then she walks up to you, and is polite, and goes. It is near the beginning because it is what the rest is *for*: each thing taught afterwards is a thing you have seen used. It is after the first steps and not before them, so that you are somebody by then, standing somewhere. It is filmed: the view leaves your shoulder as she drops, has a place for each thing she does, and comes back to your shoulder slowly while she walks up to you, so that the first thing you see out of your own eyes again is her.
 
 She was not invented for it. She is First Edge of the Whetted School, can be met there, remembers you if you go, and does nothing here that is not said of her or of her school elsewhere. She is lent nothing and lends nothing: that is Pip's business, near the end.
 
@@ -30,20 +30,26 @@ She was not invented for it. She is First Edge of the Whetted School, can be met
 2. **The world asks and the hands answer.** If a gap can be crossed without the thing being taught, the gap is wrong. `tools/lessons.mjs` crosses each with it and tries to without.
 3. **One new thing at a time**, and each comes back later beside another.
 4. **Failing costs nothing.** Fall, and you are back where the part began, unhurt. After three falls, or most of a minute, Pip offers to do it.
-5. **Nothing is made to be sat through.** Waking, First words and Your own are the story, and short. The other five are asked about first.
-6. **What is lent goes back**, and nothing done with it is written in the journey. The list of it stays (Paused, Pip's lessons), with how to come by each; and when you have grown enough to have one, Pip says so, once.
+5. **One thing at the start.** Wick teaches that a circle drawn on the air goes off, and that the same circle can be got ready on cloth. That is all of it. Everything else is a favour in Aldermill, *What Wick Remembers*, and each part of it is asked about first.
+6. **What you are taught with, you are given**, when the chapter is done, but for the star and the dragon. The same scripts are sold by inscribers and dropped by what you fight, for whoever would sooner not be taught.
+7. **What is lent goes back**, and nothing done with it is written in the journey. The list of it stays (Paused, Pip's lessons), with how to come by each; and when you have grown enough to have one, Pip says so, once.
 
 ## The chapters
 
-| | Teaches | Lent |
-|---|---|---|
-| Waking | looking, walking; then twenty seconds of [Dame Ilse Harrow](js/show.js) doing nearly everything there is, and Pip saying that you can; then running, sliding, dashing | |
-| First words | drawing a page, throwing it, keeping it inside; that water, fire and light each mean something | |
-| Steel | a string of blows, a dodge, a parry, a spell on the blade | |
-| What Wick remembers | climbing, the wall kick, a downhill slide, the wall ride, the tether, the dash in the air | a tether |
-| Up | the held launch, the launch on a spell, gliding, wings | Tailwind, wind in the boots, two cloaks |
-| One thing and another | dust and fire, water and ice, water and lightning, that a wall you made is a wall | five scripts |
-| On loan | all of it at once, and a reason for it | a star, a dragon, thunder, wings, and as much mana as you like |
-| Your own | a page nobody has drawn | |
+| | Where | Teaches | Given for it |
+|---|---|---|---|
+| Waking | Wick | looking, walking; then a quarter of a minute of [Dame Ilse Harrow](js/show.js) doing nearly everything there is | |
+| First words | Wick | a circle on the air, ghosted a mark at a time; the same one prepared on a page | a fireball, and whichever weapon you choose |
+| Borrowed pages | the low field, Aldermill | fire kept inside, water, light | Kindled Arms, Quench, Mending |
+| Steel | the low field | running, sliding, dashing; a string of blows, a dodge, a parry, a spell on the blade | Ring of Fire, Lantern |
+| A longer reach | the low field | the full draw, the quick shots, a spell on the arrow | a bow |
+| What Wick remembers | over the field | climbing, the wall kick, a downhill slide, the wall ride, the tether, the dash in the air | a tether, Gust |
+| Up | over the field | the held launch, the launch on a spell, gliding, wings | Tailwind, a cloak that opens |
+| One thing and another | the low field | dust and fire, water and ice, water and lightning, that a wall you made is a wall | the four scripts |
+| On loan | the low field | all of it at once, and a reason for it | a ring |
+| Your own | the low field | a page nobody has drawn | |
+| The last of Wick | the low field | nothing new. Three rounds, with something off the rack before each, on people who take a great deal of hitting and hit softly | Thunder Strike, and what you finished with |
+
+The two courses and the last fight are timed, against a time to beat and your own best. The course can be seen from the walls for as long as the favour is waiting.
 
 A new lesson is a step in a list in `js/lessons.js`. A new thing to lend wants a line in `LENT`, so that nobody is shown what they are never told how to find.
