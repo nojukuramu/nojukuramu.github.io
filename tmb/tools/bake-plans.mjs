@@ -6,7 +6,7 @@
  * A town is only put up as you come near it, and putting one up costs a tenth of a second, so the map cannot build thirty to
  * find thirty inns. They come out the same every time, so it is done here once. Run it after moving anything in a town. */
 import { registerHooks } from "node:module"; import fs from "node:fs";
-const root = new URL("../", import.meta.url), three = new URL("vendor/build/three.module.min.js", root).href; registerHooks({ resolve: (s, c, next) => (s === "three" ? { url: three, shortCircuit: true } : next(s, c)) });
+const root = new URL("../", import.meta.url), three = new URL("vendor/build/three.tmb.min.js", root).href; registerHooks({ resolve: (s, c, next) => (s === "three" ? { url: three, shortCircuit: true } : next(s, c)) });
 const geo = await import(new URL("js/world/geo.js", root)), { buildPlace } = await import(new URL("js/world/build.js", root)), { facsOf } = await import(new URL("js/facilities.js", root)), rail = await import(new URL("js/world/railroute.js", root));
 /** A brush written by Site.solid, back as a box on the ground: middle, size, turn. */
 const plan = (b) => { if (b.np !== 10 || b.kind === "pad" || b.max[1] - b.min[1] < 2.2) return null; const p = b.planes, w = p[3] + p[7], d = p[11] + p[15], U = (p[3] - p[7]) / 2, V = (p[11] - p[15]) / 2, c = p[0], s = -p[2]; return w < 2.4 || d < 2.4 || w * d > 700 ? null : [U * c + V * s, V * c - U * s, w, d, Math.atan2(s, c)]; };

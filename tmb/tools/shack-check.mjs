@@ -5,7 +5,7 @@
  * walk-check.mjs's flood fill on a finer grid (a shack is five metres across, and a chair is an obstacle in it), from the ground
  * outside. Both the thing to read and the chest have to be within arm's reach of somewhere you can stand. */
 import { registerHooks } from "node:module";
-const root = new URL("../", import.meta.url), three = new URL("vendor/build/three.module.min.js", root).href;
+const root = new URL("../", import.meta.url), three = new URL("vendor/build/three.tmb.min.js", root).href;
 registerHooks({ resolve: (s, c, next) => (s === "three" ? { url: three, shortCircuit: true } : next(s, c)) });
 const geo = await import(new URL("js/world/geo.js", root)), { buildPlace } = await import(new URL("js/world/build.js", root)), { makeWorld, newTrace } = await import(new URL("js/world/brush.js", root));
 const HW = 0.35, HH = 0.85, STEP = 0.44, C = 0.22, FAR = 11.6, tr = newTrace(), part = (process.argv[2] || "0/1").split("/").map(Number), list = geo.sites.filter((p) => p.t === "shack").filter((_, i) => i % part[1] === part[0]);

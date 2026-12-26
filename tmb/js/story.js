@@ -2,7 +2,10 @@
  *
  * The opening is flown through the real continent, not a film of it: a list of camera moves with a line under each. The
  * lessons are a list too: what Pip says, and the thing you have to actually do before Pip will say anything else. Nothing
- * is explained that has not just happened, and any of it can be skipped. */
+ * is explained that has not just happened, and any of it can be skipped.
+ *
+ * Between two shots the picture is black, and stays black until the next place is all there: "nextShot" is said and main.js answers with go(). It is seldom
+ * long, because "ahead" was said a shot earlier and the place has been made ready behind the one on the screen. */
 import { S, emit, on } from "./state.js"; import { hero, me, giveScript, award, equip, all, placeOf, move, moveTo, giveXp, give, giveCoin, cast, plan, stats, keep, answerLimit } from "./hero.js"; import { DRAGON_OF } from "./scripts.js"; import { substance } from "./magic/substance.js"; import * as fields from "./magic/fields.js"; import { height } from "./world/terrain.js"; import { placeById, realmAt, places } from "./world/geo.js"; import * as sky from "./world/sky.js"; import { spawn, clearAll, WARDENS, wake } from "./foes.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { scene } from "./gfx.js"; import { puff, mote } from "./magic/magicfx.js"; import { setMain } from "./quests.js"; import * as I from "./items.js"; import { REALMS } from "./world/places.js"; import { clamp, lerp, smooth, damp, pick, wrapA } from "./util.js"; import { prop } from "./folk.js"; import { up } from "./world/towns.js";
 
 /* ---------------------------------------------------------------
@@ -22,12 +25,15 @@ export const OPENING = () => { const w = P("wick"), v = P("vantry"), k = P("b_f"
 let play = null;
 export const scening = () => !!play;
 /** Fly a list of shots. Resolves when it ends or is skipped. */
-export function roll(shots, done) { play = { shots, i: 0, t: 0, done, fade: 1 }; S.mode = "scene"; S.clock = shots[0].h || S.clock; emit("scene", true); emit("caption", shots[0].line); }
-export function skip() { if (!play) return; const d = play.done; play = null; emit("caption", ""); emit("scene", false); if (d) d(); }
+export function roll(shots, done) { play = { shots, i: 0, t: 0, done, fade: 1, hold: false, wish: false }; const a = shots[0].a; S.cam.x = a[0]; S.cam.y = a[1]; S.cam.z = a[2]; S.mode = "scene"; S.clock = shots[0].h || S.clock; emit("scene", true); emit("caption", shots[0].line); }
+/** Behind the curtain it is remembered, and done as the curtain goes up. */
+export function skip() { if (!play) return; if (S.busy) { play.wish = true; return; } const d = play.done; play = null; emit("caption", ""); emit("scene", false); if (d) d(); }
+/** The next place is ready: on with it. */
+export function go() { if (!play) return; play.hold = false; if (play.wish) return skip(); const q = play.shots[play.i + 1]; if (q) emit("ahead", q.a[0], q.a[2]); }
 export function sceneTick(dt, cam) {
-  if (!play) return false; const q = play.shots[play.i]; play.t += dt; const u = clamp(play.t / q.t, 0, 1), e = u * u * (3 - 2 * u), L = (a, b) => [0, 1, 2].map((i) => lerp(a[i], b[i], e)), p = L(q.a, q.b), l = L(q.la, q.lb), g = Math.max(height(p[0], p[2]), 0) + 1.2; if (p[1] < g) p[1] = g; cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = damp(cam.fov, 48, 2, dt); cam.updateProjectionMatrix(); S.cam.x = p[0]; S.cam.y = p[1]; S.cam.z = p[2]; play.fade = Math.max(1 - smooth(0, 0.9, play.t), smooth(q.t - 0.7, q.t, play.t)); if (q.h != null) S.clock = q.h;
+  if (!play) return false; const q = play.shots[play.i]; if (!play.hold) play.t += dt; const u = clamp(play.t / q.t, 0, 1), e = u * u * (3 - 2 * u), L = (a, b) => [0, 1, 2].map((i) => lerp(a[i], b[i], e)), p = L(q.a, q.b), l = L(q.la, q.lb), g = Math.max(height(p[0], p[2]), 0) + 1.2; if (p[1] < g) p[1] = g; cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = damp(cam.fov, 48, 2, dt); cam.updateProjectionMatrix(); S.cam.x = p[0]; S.cam.y = p[1]; S.cam.z = p[2]; play.fade = Math.max(1 - smooth(0, 0.9, play.t), smooth(q.t - 0.7, q.t, play.t)); if (q.h != null) S.clock = q.h;
   if (q.motes) for (let i = 0; i < 4; i++) mote(p[0] + (Math.random() - 0.5) * 60 + (l[0] - p[0]) * 0.2, Math.max(1, p[1] - Math.random() * 30), p[2] + (Math.random() - 0.5) * 60 + (l[2] - p[2]) * 0.2, 0, 1.5, 0, 3, 0.25, 0.05, 0, 0, 0xaee4ff, 0x5a9cf0, 0.9); if (q.fire) burnWick(dt);
-  if (play.t >= q.t) { play.i++; play.t = 0; if (play.i >= play.shots.length) skip(); else { emit("caption", play.shots[play.i].line); } } return true;
+  if (play.t >= q.t) { play.i++; play.t = 0; if (play.i >= play.shots.length) skip(); else { emit("caption", play.shots[play.i].line); play.hold = true; const n = play.shots[play.i].a; S.cam.x = n[0]; S.cam.y = n[1]; S.cam.z = n[2]; emit("nextShot"); } } return true;
 }
 export const fadeOf = () => (play ? play.fade : 0);
 let burnT = 0; function burnWick(dt) { burnT -= dt; if (burnT > 0) return; burnT = 1.2; const w = P("wick"); for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = 12 + Math.random() * 22; fields.soak(w.x + Math.cos(a) * r, w.z + Math.sin(a) * r, 1.4, substance({ f: 1 }), 5, null); } }

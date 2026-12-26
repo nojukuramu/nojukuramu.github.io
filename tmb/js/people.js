@@ -11,7 +11,7 @@
 
 import * as THREE from "three";
 import { Geo, mixc, shade, rgb } from "./mesh.js";
-import { paint, ink } from "./paint.js"; import { thin, watch, forget } from "./lod.js";
+import { paint, ink } from "./paint.js"; import { thin, watch, forget } from "./lod.js"; import { join } from "./parade.js";
 import { L } from "./surfaces.js";
 import { Q } from "./gfx.js";
 import { mulberry, TAU, hashStr } from "./util.js";
@@ -412,7 +412,7 @@ export function makeFigure(look, gear, o) {
   const F = { root, bones, look, gear, kind: o.kind || "person", tint, fade, parts: [], hold: { R: null, L: null }, face: null, mood: 0, blink: 2 + Math.random() * 3, scale: (look.tall || 1) * (o.scale || 1) };
   const key = !o.make && sculpt.has() ? bodyKey(look) : null, SC = key && Object.assign({ k: key }, sculpt.bodyOf(key)), warden = F.kind === "hollow" || F.kind === "warden", dyes = { value: Array.from({ length: 12 }, () => new THREE.Vector3(1, 1, 1)) };
   let rest = null, big = null; const mat = paint({ local: true, rim: 0.55, tint, fade }), flesh = SC ? sculpt.dyed({ rim: 0.5, tint, fade }, dyes) : null; let worn = [];
-  const line = SC && !o.plain ? sculpt.dyedInk(dyes) : null, put = (geo, m, sk, edge, how) => { thin(geo, geo.morphAttributes.position ? 0.026 : 0.064); const b = new THREE.SkinnedMesh(geo, m); b.bind(sk, new THREE.Matrix4()); b.frustumCulled = false; root.add(b); F.parts.push(b); if (m !== inkMat && m !== line) b.castShadow = b.receiveShadow = true; if (edge && !o.plain) { inkMat = inkMat || ink(0.0042); const l = put(edge, how || inkMat, sk); l.visible = !!inkOn(); l.userData.ink = true; } return b; };
+  const line = SC && !o.plain ? sculpt.dyedInk(dyes) : null, put = (geo, m, sk, edge, how) => { thin(geo, geo.morphAttributes.position ? 0.026 : 0.064); const b = new THREE.SkinnedMesh(geo, m); b.bind(sk, new THREE.Matrix4()); b.frustumCulled = false; root.add(b); F.parts.push(b); b.userData.flesh = !!flesh && (m === flesh || m === line); if (m !== inkMat && m !== line) b.castShadow = b.receiveShadow = true; if (edge && !o.plain) { inkMat = inkMat || ink(0.0042); const l = put(edge, how || inkMat, sk); l.visible = !!inkOn(); l.userData.ink = true; } return b; };
   const shed = () => { for (const m of F.parts) { root.remove(m); if (!m.userData.shared && !m.userData.ink) m.geometry.dispose(); } F.parts = []; for (const e of worn) sculpt.release(e); worn = []; F.face = null; };
   F.dress = (gr) => {
     F.gear = gr; shed(); const made = o.make ? o.make(look, gr) : buildBody(look, gr, F.kind, o.plain, SC), { g, J, head: hs, net } = made; cape.shed(F); if (made.fit) F.fit = made.fit.S;
@@ -435,7 +435,7 @@ export function makeFigure(look, gear, o) {
   /** Put something in a hand. */
   F.grip = (side, mesh) => { const b = bones[side === "R" ? 10 : 7]; if (F.hold[side]) b.remove(F.hold[side]); F.hold[side] = mesh; if (mesh) b.add(mesh); if (SC) grips(); };
   root.scale.setScalar(F.scale);
-  watch(F); F.dispose = () => { forget(F); const f = F.face; shed(); cape.shed(F); if (!SC && f) f.geometry.dispose(); mat.dispose(); if (flesh) flesh.dispose(); if (line) line.dispose(); if (F.sculpted) F.sculpted.dispose(); if (F.skeleton) F.skeleton.dispose(); if (root.parent) root.parent.remove(root); };
+  if (SC && F.kind !== "goblin") { F.dyes = dyes.value; join(F); } watch(F); F.dispose = () => { forget(F); const f = F.face; shed(); cape.shed(F); if (!SC && f) f.geometry.dispose(); mat.dispose(); if (flesh) flesh.dispose(); if (line) line.dispose(); if (F.sculpted) F.sculpted.dispose(); if (F.skeleton) F.skeleton.dispose(); if (root.parent) root.parent.remove(root); };
   return F;
 }
 export const lookFor = (seed) => randomLook(mulberry(typeof seed === "string" ? hashStr(seed) : seed));

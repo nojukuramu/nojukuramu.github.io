@@ -3,13 +3,14 @@
  * Three sizes of it at once: chunks of 64 m round you, tiles of 256 m to the edge of the view, and the whole
  * continent as one coarse sheet behind them, so from any hill you see the real mountains and the real sea.
  * A smaller size punches its own square out of the larger one (paint.js, clip) only when every piece of that
- * square has arrived, so nothing flickers and nothing is ever missing.
+ * square has arrived, so nothing flickers and nothing is ever missing. The pieces of a new ring, and all that grows on them, are kept out of the
+ * picture until then too, and come into it together (cull.js, group). What the worker made of a place is kept for a while after you leave it.
  *
  * Near heights also go into a texture that wraps round the world, two metres to a pixel: the grass grows out
  * of it and the water knows its own depth from it, with nothing moved by the processor. */
 
 import * as THREE from "three";
-import { scene, renderer, Q, viewFar } from "../gfx.js";
+import { scene, renderer, Q, viewFar, send, PHONE } from "../gfx.js"; import { setGround, topIn } from "../cull.js";
 import { paint, U } from "../paint.js";
 import { JOBS, NEAR_N, MID, MID_N, FAR_N } from "./tiles.js";
 import { CHUNK, height as trueHeight } from "./geo.js";
@@ -28,7 +29,18 @@ function hire() {
 function ask(job, a, b, done) { const w = { job, a, b, done }; if (failed || !worker) { slow.push(w); return; } const id = jobId++; waiting.set(id, w); worker.postMessage({ id, job, a, b }); }
 /** For other sums that would hold a frame up (JOBS, tiles.js): fn(result), later. */
 export const errand = ask;
-const pending = () => waiting.size + slow.length + come.length;
+const pending = () => waiting.size + slow.length + come.length - early;
+/* What the worker has made and nobody is standing on: country just left, and country about to be shown (fetch). Oldest out first. */
+const kept = new Map(), coming = new Map(), wish = [], KEEP = PHONE ? 150 : 420; let early = 0; const keyOf = (job, i, j) => job + i + "," + j;
+function keep(job, i, j, r) { const k = keyOf(job, i, j); kept.delete(k); kept.set(k, r); for (const o of kept.keys()) { if (kept.size <= KEEP) break; kept.delete(o); } }
+/** A piece for whoever stands here: out of the cupboard if it is there, off the bench if it is being made already. */
+function bring(job, i, j, done) { const k = keyOf(job, i, j), r = kept.get(k), c = coming.get(k); if (r) { kept.delete(k); done(r); } else if (c) { if (!c.done) early--; c.done = done; } else ask(job, i, j, done); }
+/** Have the country round here made ready while the worker has nothing better to do. */
+export function fetch(x, z) {
+  wish.length = 0; if (failed) return; const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), tx = Math.floor(x / MID), tz = Math.floor(z / MID), far = Math.min(midR, 3); for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) wish.push([i * i + j * j, "near", cx + i, cz + j]); for (let j = -far; j <= far; j++) for (let i = -far; i <= far; i++) wish.push([(i * i + j * j) * 9, "mid", tx + i, tz + j]); wish.sort((a, b) => a[0] - b[0]);
+}
+function errands() { while (wish.length && waiting.size < 3 && !failed) { const [, job, i, j] = wish.shift(), k = keyOf(job, i, j); if ((job === "near" ? near : mid).has(nKey(i, j)) || coming.has(k)) continue; if (kept.has(k)) { keep(job, i, j, kept.get(k)); continue; } const c = { done: null }; coming.set(k, c); early++; ask(job, i, j, (r) => { coming.delete(k); if (c.done) c.done(r); else { early--; keep(job, i, j, r); } }); } }
+export const fetching = () => wish.length + early;
 
 /* ---------------- shared pieces ---------------- */
 function gridIndex(m) { const ix = m * m > 65535 ? new Uint32Array((m - 1) * (m - 1) * 6) : new Uint16Array((m - 1) * (m - 1) * 6); let k = 0; for (let j = 0; j < m - 1; j++) for (let i = 0; i < m - 1; i++) { const a = j * m + i, b = a + 1, c = a + m, d = c + 1; ix[k++] = a; ix[k++] = c; ix[k++] = b; ix[k++] = b; ix[k++] = c; ix[k++] = d; } return new THREE.BufferAttribute(ix, 1); }
@@ -77,7 +89,7 @@ export let groundTex = null;
 let farMesh = null, midThin = null, radius = 3, midR = 3, at = [1e9, 1e9], midAt = [1e9, 1e9];
 
 export function init() {
-  hire();
+  hire(); setGround(lowest, () => news);
   nearMat = paint({ detail: LAND, ground: true, rim: 0.04 }); midMat = paint({ detail: LAND, ground: true, clip: 1, rim: 0.04 }); farMat = paint({ clip: 2, rim: 0.04 });
   nearIx = gridIndex(NEAR_N + 3); midIx = gridIndex(MID_N + 3); midThin = thinIndex(MID_N + 3);
   groundTex = new THREE.DataTexture(new Float32Array(TEX * TEX * 4), TEX, TEX, THREE.RGBAFormat, THREE.FloatType);
@@ -110,6 +122,14 @@ export function height(x, z) {
 }
 export function fuel(x, z) { const c = near.get(nKey(Math.floor(x / CHUNK), Math.floor(z / CHUNK))); if (!c || !c.fuel) return 0.4; const i = Math.min(NEAR_N - 1, Math.floor((x / CHUNK - Math.floor(x / CHUNK)) * NEAR_N)), j = Math.min(NEAR_N - 1, Math.floor((z / CHUNK - Math.floor(z / CHUNK)) * NEAR_N)); return c.fuel[j * NEAR_N + i] / 255; }
 
+/* The lowest the ground that is drawn can be at a point, for telling what is behind a hill (cull.js). Near by from the heights you stand on, further off from the corners of the tile. */
+let news = 0, tileKey = NaN, tileP = null; const MS = MID / MID_N, MW = MID_N + 3;
+function lowest(x, z) {
+  const c = near.get(nKey(Math.floor(x / CHUNK), Math.floor(z / CHUNK))); if (c && c.shown && c.h) { const i = Math.min(NEAR_N - 1, Math.floor((x - c.cx * CHUNK) / STEP)), a = Math.min(NEAR_N - 1, Math.floor((z - c.cz * CHUNK) / STEP)) * P + i, h = c.h; return Math.min(h[a], h[a + 1], h[a + P], h[a + P + 1]) - 0.3; }
+  const tx = Math.floor(x / MID), tz = Math.floor(z / MID), k = nKey(tx, tz); if (k !== tileKey) { const t = mid.get(k); tileKey = k; tileP = t && t.shown && t.r ? t.r.pos : null; } if (!tileP) return -1e9;
+  const a = (Math.min(MID_N - 1, Math.floor((z - tz * MID) / MS)) + 1) * MW + Math.min(MID_N - 1, Math.floor((x - tx * MID) / MS)) + 1, p = tileP; return Math.min(p[a * 3 + 1], p[a * 3 + 4], p[(a + MW) * 3 + 1], p[(a + MW) * 3 + 4]) - 1.5;
+}
+
 /* ---------------- keeping up with you ---------------- */
 const come = [];
 /** Pieces are unpacked a little at a time, nearest first: a frame is never asked to take in a whole hillside. */
@@ -117,23 +137,23 @@ function unpack(hurry) { const t0 = performance.now(); while (come.length) { con
 export function update(x, z, hurry) {
   unpack(hurry);
   // where workers are refused: one piece a frame, here
-  if (slow.length) { const n = hurry ? 4 : 1; for (let i = 0; i < n && slow.length; i++) { const w = slow.shift(); w.done(JOBS[w.job](w.a, w.b)); } }
+  if (slow.length) { const n = hurry ? 4 : 1; for (let i = 0; i < n && slow.length; i++) { const w = slow.shift(); w.done(JOBS[w.job](w.a, w.b)); } } errands();
   const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), tx = Math.floor(x / MID), tz = Math.floor(z / MID);
   if (cx !== at[0] || cz !== at[1]) {
     at = [cx, cz];
     const want = [];
     for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) if (!near.has(nKey(cx + i, cz + j))) want.push([i * i + j * j, cx + i, cz + j]);
     want.sort((a, b) => a[0] - b[0]);
-    for (const [, i, j] of want) { const c = { cx: i, cz: j, mesh: null, h: null, flora: null }; near.set(nKey(i, j), c); ask("near", i, j, (r) => come.push([arrive, c, r])); }
-    for (const c of near.values()) if (c.mesh) emit("chunkLod", c, away(c)); ring();
+    for (const [, i, j] of want) { const c = { cx: i, cz: j, mesh: null, h: null, flora: null }; near.set(nKey(i, j), c); bring("near", i, j, (r) => come.push([arrive, c, r])); }
+    for (const c of near.values()) if (c.mesh) { if (away(c) < 2) appear(c); emit("chunkLod", c, away(c)); } ring();
   }
   if (tx !== midAt[0] || tz !== midAt[1]) {
     midAt = [tx, tz]; for (const c of mid.values()) midLook(c);
     const want = [];
     for (let j = -midR; j <= midR; j++) for (let i = -midR; i <= midR; i++) if (!mid.has(nKey(tx + i, tz + j))) want.push([i * i + j * j, tx + i, tz + j]);
     want.sort((a, b) => a[0] - b[0]);
-    for (const [, i, j] of want) { const c = { cx: i, cz: j, mesh: null }; mid.set(nKey(i, j), c); ask("mid", i, j, (r) => come.push([arriveMid, c, r])); }
-    for (const [k, c] of mid) if (Math.max(Math.abs(c.cx - tx), Math.abs(c.cz - tz)) > midR + 1) { drop(c); mid.delete(k); emit("midGone", c); }
+    for (const [, i, j] of want) { const c = { cx: i, cz: j, mesh: null }; mid.set(nKey(i, j), c); bring("mid", i, j, (r) => come.push([arriveMid, c, r])); }
+    for (const [k, c] of mid) if (Math.max(Math.abs(c.cx - tx), Math.abs(c.cz - tz)) > midR + 1) { drop(c, "mid"); mid.delete(k); emit("midGone", c); }
     midRing();
   }
 }
@@ -141,26 +161,31 @@ export function update(x, z, hurry) {
 export const away = (c) => Math.max(Math.abs(c.cx - at[0]), Math.abs(c.cz - at[1]));
 export const awayMid = (c) => Math.max(Math.abs(c.cx - midAt[0]), Math.abs(c.cz - midAt[1]));
 function midLook(c) { if (!c.mesh) return; const thin = awayMid(c) > 2; if (c.thin !== thin) { c.thin = thin; c.mesh.geometry.setIndex(thin ? midThin : midIx); } emit("midLod", c, awayMid(c)); }
-function drop(c) { c.gone = true; if (c.mesh) { scene.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; } }
+function drop(c, job) { c.gone = true; news++; tileKey = NaN; if (c.r) { keep(job, c.cx, c.cz, c.r); c.r = null; } if (c.mesh) { scene.remove(c.mesh); c.mesh.geometry.dispose(); c.mesh = null; } }
+/* All of a piece, sent to the card before it is wanted in a picture: what it is made of and what grows on it. */
+function pack(c, then) { const l = [c.mesh, ...(c.plants || [])]; c.unsent = l.length; for (const m of l) { m.userData.group = c; if (m.userData.top == null) m.userData.top = topIn(m.geometry); send(m, () => { if (--c.unsent === 0 && !c.gone) then(); }); } }
+function appear(c) { if (c.shown) return; c.shown = true; news++; tileKey = NaN; }
 function arrive(c, r) {
-  if (c.gone) return;
-  c.mesh = new THREE.Mesh(sheetGeo(r, nearIx), nearMat); c.mesh.receiveShadow = true; c.mesh.matrixAutoUpdate = false; c.mesh.renderOrder = 1; /* after all that stands on it: most of it is behind something */ scene.add(c.mesh);
+  if (c.gone) return keep("near", c.cx, c.cz, r);
+  c.mesh = new THREE.Mesh(sheetGeo(r, nearIx), nearMat); c.mesh.receiveShadow = true; c.mesh.userData.ao = r.ao || (r.ao = {}); /* whose shade is in these colours already (towns.js, soil) */ c.r = r; c.mesh.matrixAutoUpdate = false; c.mesh.still = true; c.mesh.renderOrder = 1; /* after all that stands on it: most of it is behind something */ scene.add(c.mesh);
   c.h = r.h; c.fuel = r.fuel; c.flora = r.flora; lastKey = NaN;
   const src = new THREE.DataTexture(r.tex, NEAR_N, NEAR_N, THREE.RGBAFormat, THREE.FloatType), wrap = (v) => ((v * NEAR_N) % TEX + TEX) % TEX;
   { const D = groundTex.image.data, x0 = wrap(c.cx), z0 = wrap(c.cz); for (let j = 0; j < NEAR_N; j++) D.set(r.tex.subarray(j * NEAR_N * 4, (j + 1) * NEAR_N * 4), ((z0 + j) * TEX + x0) * 4); } // and kept here too: a phone may take the card's memory away, and this is what is sent again
   renderer.state.activeTexture(renderer.getContext().TEXTURE0); /* r160 forgets to pick the unit, and the heights went nowhere */ renderer.copyTextureToTexture(new THREE.Vector2(wrap(c.cx), wrap(c.cz)), src, groundTex);
-  emit("chunk", c); ring();
+  emit("chunk", c); pack(c, ring); if (away(c) < 2) appear(c);
 }
-function arriveMid(c, r) { if (c.gone) return; c.mesh = new THREE.Mesh(sheetGeo(r, midIx), midMat); c.mesh.receiveShadow = false; c.mesh.matrixAutoUpdate = false; c.mesh.renderOrder = 2; scene.add(c.mesh); c.flora = r.flora; emit("mid", c); midLook(c); midRing(); cover(); }
+function arriveMid(c, r) { if (c.gone) return keep("mid", c.cx, c.cz, r); c.r = r; c.mesh = new THREE.Mesh(sheetGeo(r, midIx), midMat); c.mesh.receiveShadow = false; c.mesh.matrixAutoUpdate = false; c.mesh.still = true; c.mesh.renderOrder = 2; scene.add(c.mesh); c.flora = r.flora; emit("mid", c); midLook(c); pack(c, midRing); if (awayMid(c) < 1) appear(c); cover(); }
 /* The square punched out of the next size moves only when all of it is here; only then does what is behind go. */
 function ring() {
-  for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) { const c = near.get(nKey(at[0] + i, at[1] + j)); if (!c || !c.mesh) return; }
+  for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) { const c = near.get(nKey(at[0] + i, at[1] + j)); if (!c || !c.mesh || c.unsent) return; }
+  for (const c of near.values()) if (c.mesh && !c.unsent) appear(c);
   U.clip0.value.set((at[0] - radius) * CHUNK, (at[1] - radius) * CHUNK, (at[0] + radius + 1) * CHUNK, (at[1] + radius + 1) * CHUNK);
-  for (const [k, c] of near) if (Math.max(Math.abs(c.cx - at[0]), Math.abs(c.cz - at[1])) > radius) { drop(c); near.delete(k); lastKey = NaN; emit("chunkGone", c); }
+  for (const [k, c] of near) if (Math.max(Math.abs(c.cx - at[0]), Math.abs(c.cz - at[1])) > radius) { drop(c, "near"); near.delete(k); lastKey = NaN; emit("chunkGone", c); }
   cover();
 }
 function midRing() {
-  for (let j = -midR; j <= midR; j++) for (let i = -midR; i <= midR; i++) { const c = mid.get(nKey(midAt[0] + i, midAt[1] + j)); if (!c || !c.mesh) return; }
+  for (let j = -midR; j <= midR; j++) for (let i = -midR; i <= midR; i++) { const c = mid.get(nKey(midAt[0] + i, midAt[1] + j)); if (!c || !c.mesh || c.unsent) return; }
+  for (const c of mid.values()) if (c.mesh && !c.unsent) appear(c);
   U.clip1.value.set((midAt[0] - midR) * MID, (midAt[1] - midR) * MID, (midAt[0] + midR + 1) * MID, (midAt[1] + midR + 1) * MID); cover();
 }
 /** How much of the ground round here has arrived, 0..1. */

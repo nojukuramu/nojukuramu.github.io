@@ -21,7 +21,7 @@ import { box } from "./brush.js";
 import { L, TEXU } from "../surfaces.js";
 import { mulberry, hashStr, TAU } from "../util.js";
 import { isShape, leafy, merge, loom, solidsOf } from "./shapes.js";
-import { realmAt } from "./geo.js";
+import { realmAt } from "./geo.js"; import { topOf } from "../cull.js";
 
 const BARK = { oak: 0x6a4b35, round: 0x73543c, birch: 0xe6e0d4, willow: 0x5d5340, pine: 0x5b4032, gold: 0x8a6a4a, dead: 0x4a4048, dark: 0x3a3036 };
 const LEAF = { oak: [0x74ad50, 0x2f6e58], round: [0x98bf5c, 0x3d7f5c], birch: [0xb6cb6c, 0x5a8f62], willow: [0x8dba78, 0x3b7568], pine: [0x4c8c6c, 0x20504f], gold: [0xffd24a, 0xd98a2e], dead: [0x6b5a72, 0x3c3046], dark: [0x4f6a5a, 0x26383f] };
@@ -100,20 +100,20 @@ const M = new THREE.Matrix4(), QT = new THREE.Quaternion(), E = new THREE.Euler(
 function stand(list, geos, mat, shadow) {
   const m = new THREE.InstancedMesh(geos, mat, list.length); m.castShadow = !!shadow; m.receiveShadow = !!shadow; m.matrixAutoUpdate = false; if (shadow && mat === matTree) m.customDepthMaterial = shadowMat;
   list.forEach((f, i) => { const [, x, z, s, t, tone, h] = f; E.set(0, t, 0); M.compose(V.set(x, h - 0.06, z), QT.setFromEuler(E), SC.set(s, s * (0.9 + tone * 0.25), s)); m.setMatrixAt(i, M); m.setColorAt(i, COL.setRGB(0.88 + tone * 0.22, 0.92 + ((tone * 7) % 1) * 0.14, 0.86 + ((tone * 3) % 1) * 0.2)); });
-  m.computeBoundingSphere(); m.userData.n = list.length; scene.add(m); return m;
+  m.computeBoundingSphere(); m.userData.n = list.length; m.userData.top = topOf(geos, list); scene.add(m); return m;
 }
 /* Landforms (shapes.js): everything of a chunk in one mesh, or two if some of it has leaves; the tallest first, so that the
    small end of the list is let go by drawing less of it. */
 function rooted(m) { const prev = m.onBeforeCompile; m.onBeforeCompile = (sh) => { prev(sh); sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 root;").replace("#include <begin_vertex>", "#include <begin_vertex>\nif (root.x > clip0.x && root.y > clip0.y && root.x < clip0.z && root.y < clip0.w) transformed *= 0.0;"); }; m.customProgramCacheKey = () => "formfar"; }
 function upTo(g, least) { const l = g.userData.looms, e = g.userData.ends; let n = 0; while (n < l.length && l[n] >= least) n++; g.setDrawRange(0, n ? e[n - 1] : 0); }
 const melt = (l, q, far) => { const g = merge(l, q, realmAt, far); g.userData.looms = l.map(loom); return g; };
-function formMesh(list, mat) { const l = list.slice().sort((a, b) => loom(b) - loom(a)), m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.matrixAutoUpdate = false; m.receiveShadow = true; if (mat === matSoft) m.customDepthMaterial = shadowMat; m.userData = { form: l, made: [], own: true }; scene.add(m); return m; }
+function formMesh(list, mat) { const l = list.slice().sort((a, b) => loom(b) - loom(a)), m = new THREE.Mesh(new THREE.BufferGeometry(), mat); m.matrixAutoUpdate = false; m.still = true; m.receiveShadow = true; if (mat === matSoft) m.customDepthMaterial = shadowMat; m.userData = { form: l, made: [], own: true }; scene.add(m); return m; }
 function formLook(m, d) { const q = d <= (Q.detail > 3 ? 1 : 0) && Q.detail > 2 ? 0 : d > 0 && Q.detail < 3 ? 2 : 1, u = m.userData, g = u.made[q] || (u.made[q] = melt(u.form, q)); m.geometry = g; upTo(g, d > 2 ? 0.6 : d > 1 ? 0.35 : 0); m.castShadow = Q.shadow > 0 && d <= 1; m.visible = Q.detail > 2 || d < 2 || m.material === matHard; }
 function plant(c) {
   c.plants = []; c.solids = []; const shapes = c.flora.filter((f) => isShape(f[0])), soft = shapes.filter((f) => leafy(f[0])), hard = shapes.filter((f) => !leafy(f[0])); if (hard.length) c.plants.push(formMesh(hard, matHard)); if (soft.length) c.plants.push(formMesh(soft, matSoft));
   for (const f of c.flora) solidsOf(f, c.solids);
   const by = {}; for (const f of c.flora) if (NEAR[f[0]]) { const k = f[0] + (NEAR[f[0]].length > 1 && f[5] > 0.5 ? 1 : 0); (by[k] = by[k] || []).push(f); }
-  for (const k in by) { const kind = by[k][0][0], v = k.length > kind.length ? 1 : 0, solid = BARK[kind]; const m = stand(by[k], NEAR[kind][v], solid ? matTree : matSmall, solid); m.userData.kind = kind; m.userData.v = v; c.plants.push(m); }
+  for (const k in by) { const kind = by[k][0][0], v = +k.slice(-1), /* which of the two there are; asked by length it was always the second, and a fern has only one, so none was ever seen */ solid = BARK[kind]; const m = stand(by[k], NEAR[kind][v], solid ? matTree : matSmall, solid); m.userData.kind = kind; m.userData.v = v; c.plants.push(m); }
   look(c, away(c));
   for (const f of c.flora) if (BARK[f[0]]) { const r = (f[0] === "birch" ? 0.2 : 0.34) * f[3]; c.solids.push(box(f[1] - r, f[6] - 1, f[2] - r, f[1] + r, f[6] + 5 * f[3], f[2] + r, { kind: "wood", tree: f })); }
   for (const b of c.solids) world.add(b);
@@ -122,12 +122,12 @@ function plant(c) {
 function look(c, d) { const whole = Q.detail > 3 ? 1 : Q.detail > 2 ? 1 : 0, small = Q.detail > 3 ? 2 : 1, cast = Q.shadow > 2048 ? 2 : 1; for (const m of c.plants || []) { const k = m.userData.kind; if (m.userData.form) formLook(m, d); else if (BARK[k]) { m.geometry = (d <= whole ? NEAR : HALF)[k][m.userData.v]; m.castShadow = Q.shadow > 0 && d <= cast; } else m.visible = d <= small; } }
 const UP = new THREE.Vector3(0, 1, 0);
 function plantFar(c) {
-  c.plants = []; const shapes = c.flora.filter((f) => isShape(f[0])).sort((a, b) => loom(b) - loom(a)); if (shapes.length) { const m = new THREE.Mesh(melt(shapes, 2, true), matFarForm); m.matrixAutoUpdate = false; m.userData = { form: shapes, own: true }; scene.add(m); c.plants.push(m); }
+  c.plants = []; const shapes = c.flora.filter((f) => isShape(f[0])).sort((a, b) => loom(b) - loom(a)); if (shapes.length) { const m = new THREE.Mesh(melt(shapes, 2, true), matFarForm); m.matrixAutoUpdate = false; m.still = true; m.userData = { form: shapes, own: true }; scene.add(m); c.plants.push(m); }
   const by = { crown: [], pine: [] }; for (const f of c.flora) if (!isShape(f[0])) by[f[0] === "pine" ? "pine" : "crown"].push(f);
   for (const k in by) { const l = by[k]; if (!l.length) continue; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(((l[i][5] * 997) % 1) * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } // shuffled, so a tile seen from far off can drop the tail of the list and thin evenly
     const g = FAR[k].clone(); g.setDrawRange(...g.userData.near); const cell = new Float32Array(l.length), m = new THREE.InstancedMesh(g, matFar, l.length); m.matrixAutoUpdate = false;
     l.forEach((f, i) => { const [kind, x, z, s, t, tone, h] = f, hi = kind === "birch" ? 1.25 : kind === "willow" ? 0.95 : 1, L = FAR_COL[kind] || (FAR_COL[kind] = rgb(mixc(LEAF[kind][1], LEAF[kind][0], 0.62))), q = 0.86 + tone * 0.26; cell[i] = CARD[kind]; M.compose(V.set(x, h - 0.06, z), QT.setFromAxisAngle(UP, t), SC.set(s * (kind === "birch" ? 0.72 : 1), s * hi, s * (kind === "birch" ? 0.72 : 1))); m.setMatrixAt(i, M); m.setColorAt(i, COL.setRGB(L[0] * q, L[1] * q, L[2] * q)); });
-    g.setAttribute("cell", new THREE.InstancedBufferAttribute(cell, 1)); m.computeBoundingSphere(); m.userData.n = l.length; m.userData.own = true; scene.add(m); c.plants.push(m); }
+    g.setAttribute("cell", new THREE.InstancedBufferAttribute(cell, 1)); m.computeBoundingSphere(); m.userData.n = l.length; m.userData.top = topOf(FAR[k], l); m.userData.own = true; scene.add(m); c.plants.push(m); }
 }
 function uproot(c) { for (const m of c.plants || []) { scene.remove(m); if (m.userData.made) for (const g of m.userData.made) g && g.dispose(); else if (m.userData.own) m.geometry.dispose(); if (m.dispose) m.dispose(); } for (const b of c.solids || []) world.remove(b); c.plants = c.solids = null; }
 let world = null; export const setWorld = (w) => { world = w; };
