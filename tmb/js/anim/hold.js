@@ -63,7 +63,7 @@ function bend(A, l, b, q, k, dt) {
     if (i < 4) { times(back(qL, q1), qE, q3); if (bound(A, l.f, q3.x, q3.y, q3.z, q3.w, true)) { q3.x = OUT[0]; q3.y = OUT[1]; q3.z = OUT[2]; q3.w = OUT[3]; } if (q.live) toward(q.hq, q3, 15 * dt); same(hand, q3); } /* how it is set on the arm is settled by now, and what is left is to get it there */ same(q3, hand); times(qL, q3, q2); const same_ = abs(q2.x * qE.x + q2.y * qE.y + q2.z * qE.z + q2.w * qE.w); same(qE, q2); if (same_ > 0.99999 && i) break;
   }
   same(q.hq, q3); q.fold = fold; q.tw = tw; put(q.ap, ap[0], ap[1], ap[2]); q.live = true;
-times(back(qB, q1), qU, q2); q.past = past(A, l.i, q2); if (q.past && (q.m === 1 || q.past > 0.1)) { /* on its way it need not be anywhere to the inch, and does not go where no leg goes */ q1.x = OUT[0]; q1.y = OUT[1]; q1.z = OUT[2]; q1.w = OUT[3]; times(back(qU, qP), qL, q3); times(qB, q1, qU); same(qL, times(qU, q3, q2)); same(q3, hand); } times(qL, q3, qE); if (q.busy) { same(qU, lay(q.off, 0, qU)); same(qL, lay(q.off, 3, qL)); same(qE, lay(q.off, 6, qE)); } set(b[l.i], qB, qU); set(b[l.b], qU, qL); set(b[l.f], qL, qE); return over / (a + c);
+times(back(qB, q1), qU, q2); q.past = past(A, l.i, q2); if (q.past && (q.m === 1 || q.past > 0.1)) { /* on its way it need not be anywhere to the inch, and does not go where no leg goes */ q1.x = OUT[0]; q1.y = OUT[1]; q1.z = OUT[2]; q1.w = OUT[3]; times(back(qU, qP), qL, q3); times(qB, q1, qU); same(qL, times(qU, q3, q2)); same(q3, hand); } times(qL, q3, qE); if (q.busy) { same(qU, lay(q.off, 0, qU)); same(qL, lay(q.off, 3, qL)); same(qE, lay(q.off, 6, qE)); } same(qU, set(b[l.i], qB, qU, q, l.i, dt)); same(qL, set(b[l.b], qU, qL, q, l.b, dt)); set(b[l.f], qL, qE, q, l.f, dt); return over / (a + c);
 }
 /* The upper bone, when the joint below it is h out towards e, x along: both bones are turned so that what is between them folds the only way it can. X is left as what it folds about. */
 function upper(l, e, x, h, a) { if (l.arm) cross(e, D, X); else cross(D, e, X); put(Y, -(D[0] * x + e[0] * h) / a, -(D[1] * x + e[1] * h) / a, -(D[2] * x + e[2] * h) / a); unit(Y); cross(X, Y, Z); times(basis(X, Y, Z, q2), l.ru, qU); }
@@ -76,7 +76,10 @@ function toward(p, q, most) { let d = p.x * q.x + p.y * q.y + p.z * q.z + p.w * 
 /* How far a joint is asked past what it does. */
 const past = (A, i, q) => (bound(A, i, q.x, q.y, q.z, q.w, true) ? 2 * acos(min(1, abs(q.x * OUT[0] + q.y * OUT[1] + q.z * OUT[2] + q.w * OUT[3]))) : 0);
 /* What is left of how a bone was before this began, over how it is to be. Both as they are turned in the room and not against one another: an upper arm that was only wrung another way is no reason for the hand to be elsewhere. */
-const lay = (off, o, q) => times(spun(off[o], off[o + 1], off[o + 2], q1), q, qP), set = (bone, up, q) => { times(back(up, q1), q, q2); bone.quaternion.set(q2.x, q2.y, q2.z, q2.w); };
+const lay = (off, o, q) => times(spun(off[o], off[o + 1], off[o + 2], q1), q, qP);
+/* And however it is asked, a limb on its way is swung there and not switched: so far in a picture from how it was last drawn, and no further. Gives back how it is turned in the room. */
+function set(bone, up, r, q, i, dt) { times(back(up, q1), r, q2); if (q.m === 1 && WAS) { const o = i * 4; q3.x = WAS[o]; q3.y = WAS[o + 1]; q3.z = WAS[o + 2]; q3.w = WAS[o + 3]; toward(q3, q2, 40 * dt); } bone.quaternion.set(q2.x, q2.y, q2.z, q2.w); return times(up, q2, qP); }
+let WAS = null;
 /* How far each bone was drawn from where it has just been put: that is what is to die away. held: reckoned in the room, for one that is reaching or holds; or against the bone above, for one let go. Then for this picture it is where it was. */
 function catchUp(b, l, q, was, held) {
   const B3 = [l.i, l.b, l.f]; q.busy = true; if (held) { socket(l, b); times(qB, b[l.i].quaternion, TO[0]); times(TO[0], b[l.b].quaternion, TO[1]); times(TO[1], b[l.f].quaternion, TO[2]); } for (let i = 0; i < 3; i++) { const o = B3[i] * 4, p = b[B3[i]].quaternion; if (!held) same(TO[i], p); p.set(was[o], was[o + 1], was[o + 2], was[o + 3]); }
@@ -137,7 +140,7 @@ function climb(F, A, S, H, L, dt) {
 }
 const pow = Math.pow, loose = (q) => { q.m = 0; };
 /* Where a limb will be wanted in t seconds, on the wall. A little to one side or the other each time: nobody's hands go up a ladder where there is none. */
-function landing(S, L, l, q, t, tired) { const s = M.s, w = sin(q.n * 2.4 + l.i * 1.7), y = l.arm ? l.j[1] + sqrt(max(0.01, pow((L.arm + 0.075) * 0.9, 2) - pow(0.32 * L.arm / 0.5, 2))) * (1 - 0.06 * abs(w)) - 0.1 * tired : l.j[1] - L.leg * (0.36 + 0.04 * w), a = l.side * (abs(l.j[0]) + (l.arm ? 0.045 : 0.085)) + 0.025 * w; const x = M.x + S.v[0] * t + S.x[0] * a * s - S.n[0] * gap(S) * s, z = M.z + S.v[2] * t + S.x[2] * a * s - S.n[2] * gap(S) * s; return find(S, x, M.y + S.v[1] * t + y * s, z, 0.4); }
+function landing(S, L, l, q, t, tired) { const s = M.s, w = sin(q.n * 2.4 + l.i * 1.7), y = l.arm ? l.j[1] + sqrt(max(0.01, pow((L.arm + 0.075) * 0.93, 2) - pow(0.46 * L.leg, 2))) * (1 - 0.06 * abs(w)) - 0.1 * tired : l.j[1] - L.leg * (0.36 + 0.04 * w), a = l.side * (abs(l.j[0]) + (l.arm ? 0.045 : 0.085)) + 0.025 * w; const x = M.x + S.v[0] * t + S.x[0] * a * s - S.n[0] * gap(S) * s, z = M.z + S.v[2] * t + S.x[2] * a * s - S.n[2] * gap(S) * s; return find(S, x, M.y + S.v[1] * t + y * s, z, 0.4); }
 
 /* Where a limb hangs from, in the room: where it did in the last picture, or near enough. Into G. */
 function root_(A, S, l, q) { if (q.sure) return put(G, q.s[0], q.s[1], q.s[2]); const j = A.J[0], p = l.j; rot(spun(S.t[0], S.t[1], S.t[2], q1), p[0] - j[0], p[1] - j[1], p[2] - j[2], G); G[0] += j[0] + S.p[0]; G[1] += j[1] + S.p[1]; G[2] += j[2] + S.p[2]; return G; }
@@ -247,7 +250,7 @@ const DO = { climb, edge, cling, ride, kick, rope };
 export function run(F, A, S, H, dt, was) {
   const L = limbsOf(A); if (!L) return null; if (H && !DO[H.kind]) H = null; if (!H && !S) return null; const r = F.root, b = F.bones; M.x = r.position.x; M.y = r.position.y; M.z = r.position.z; M.s = F.scale || 1; M.q = r.quaternion; if (!S) { S = fresh(L); S.x = [1, 0, 0]; S.u = [0, 1, 0]; } const k = SIZE.of(F), h = min(dt, 0.05);
   if (S.r && dt > 0) { const e = 1 - exp(-dt * 30), jump = hypot(M.x - S.r[0], M.y - S.r[1], M.z - S.r[2]) > 2.5; if (jump) { S.v.fill(0); for (const q of S.limbs) loose(q); } else for (let c = 0; c < 3; c++) { const w = ((c ? c > 1 ? M.z : M.y : M.x) - S.r[c]) / dt; S.v[c] += (w - S.v[c]) * (S.sure ? e : 1); } S.sure = !jump; } S.r = S.r || v3(); put(S.r, M.x, M.y, M.z);
-  S.first = !!H && H.kind !== S.kind; if (S.first) { S.kind = H.kind; S.n_ = 0; S.got = false; S.e = null; S.out = null; S.firstRun = false; S.soft = 24; S.give = 0; } if (!H) S.kind = "";
+  WAS = was; S.first = !!H && H.kind !== S.kind; if (S.first) { S.kind = H.kind; S.n_ = 0; S.got = false; S.e = null; S.out = null; S.firstRun = false; S.soft = 24; S.give = 0; } if (!H) S.kind = "";
   for (let i = 0; i < 4; i++) { const q = S.limbs[i]; q.was = q.m; }
   if (H) DO[H.kind](F, A, S, H, L, dt); else { S.P.fill(0); S.T.fill(0); S.B.fill(0); for (const q of S.limbs) loose(q); }
   // the trunk first, on its springs
@@ -256,7 +259,7 @@ export function run(F, A, S, H, dt, was) {
   for (let i = 0; i < 4; i++) {
     const l = L[i], q = S.limbs[i]; socket(l, b); put(q.s, hip[0], hip[1], hip[2]); q.sure = true; if (q.busy) { let m = 0; for (let c = 0; c < 9; c++) { settle(q.off, q.ov, c, 0, q.m ? q.wo : 20, h); m = max(m, abs(q.off[c]), abs(q.ov[c]) * 0.03); } if (m < 0.002) q.busy = false; }
     if (q.m) {
-      const start = !q.was || q.swap; q.swap = false; if (start) { q.live = q.busy = false; if (was) from(b, l, was, q, k); } if (q.m === 1) travel(S, q, dt); { const o = q.over; q.over = bend(A, l, b, q, k, h); q.far = q.over + max(off_(S, h) / ((l.a + l.c) * M.s), q.was === 2 && !start ? min(0.15, q.over - o) : 0); } /* and will be, by the next picture */ if (start && was) { catchUp(b, l, q, was, true); }
+      const start = !q.was || q.swap; q.swap = false; if (start) { q.live = q.busy = false; if (was) from(b, l, was, q, k); } if (q.m === 1) travel(S, q, dt); { const o = q.over; q.over = bend(A, l, b, q, k, h); q.far = q.over + max(off_(S, h) / ((l.a + l.c) * M.s), q.was === 2 && !start ? min(0.15, q.over - o) : 0); if (q.m === 2 && (q.past > 0.02 || q.over > 0.015)) q.m = 3; /* pulled off it: it slips, and the next picture lets it go or finds it somewhere better */ } /* and will be, by the next picture */ if (start && was) { catchUp(b, l, q, was, true); }
     } else { if (q.was && was) catchUp(b, l, q, was); else if (q.busy) { let j = 0; for (const n of [l.i, l.b, l.f]) { nudge(b[n], q.off[j], q.off[j + 1], q.off[j + 2]); j += 3; const o = b[n].quaternion; if (bound(A, n, o.x, o.y, o.z, o.w, true)) o.set(OUT[0], OUT[1], OUT[2], OUT[3]); } } }
     if (q.busy) left += 1; if (q.m) left += 1;
   }
