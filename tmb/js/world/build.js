@@ -245,17 +245,6 @@ export function tower(S, x, z, r, h, roof, c) {
   S.solid(-r * 0.8, -3, -r * 0.8, r * 0.8, h + 1.4, r * 0.8);
 }
 export function flag(S, x, y, z, h, col) { S.g.on(0).cyl(x, y, z, 0.05, y + h, 0.04, 0x5a4a3a, 5); S.g.on(L.linen); const p = (i) => [x + 0.05 + i * 0.4, y + h - 0.1 - i * 0.08, z + Math.sin(i * 1.5) * 0.18]; for (let i = 0; i < 4; i++) { const a = p(i), b = p(i + 1), H = 0.95 - i * 0.16, K = 0.95 - (i + 1) * 0.16, m = (q, k) => [q[0], q[1] - k, q[2]]; S.g.quad(m(a, H), m(b, K), b, a, col); S.g.quad(m(b, K), m(a, H), a, b, col); } }
-export function cityWall(S, p, r, h, gates) {
-  const n = Math.round(TAU * r / 17), c = mixc(S.R.wall, STONE, 0.55), open = (a) => gates.some((g) => Math.abs(((a - g + Math.PI * 3) % TAU) - Math.PI) < 8.5 / r);
-  for (let i = 0; i < n; i++) {
-    const a = i / n * TAU, b = (i + 1) / n * TAU, m = (a + b) / 2, x = p.x + Math.cos(m) * r, z = p.z + Math.sin(m) * r, w = r * Math.sin((b - a) / 2) * 1.02;
-    if (open(m)) continue;
-    S.go(x, z, -m + Math.PI / 2, p.y); const low = Math.min(0, S.H(x, z) - p.y); if (S.H(x, z) < -1) continue;
-    S.box(-w, low - 3, -1.3, w, h, 1.3, c, L.ashlar, true, 0); S.g.box(-w, h, 0.9, w, h + 0.4, 1.45, c); crenel(S, -w, w, h + 0.4, 0.95, 1.4, c); S.g.on(L.planks); 
-    if (i % 3 === 0) { tower(S, p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, 2.7, h + 2.6, S.R.roof, c); }
-  }
-  for (const g of gates) { const x = p.x + Math.cos(g) * r, z = p.z + Math.sin(g) * r; if (S.H(x, z) < 0) continue; for (const s of [-1, 1]) { const q = g + s * 7.2 / r; tower(S, p.x + Math.cos(q) * r, p.z + Math.sin(q) * r, 3, h + 4.5, S.R.roof, c); } S.go(x, z, -g + Math.PI / 2, p.y); S.box(-5.2, 5.2, -1.4, 5.2, h + 2.2, 1.4, c, L.ashlar, true, 0, "B"); crenel(S, -5.2, 5.2, h + 2.2, 0.9, 1.4, c); banner(S, 0, h + 1.6, 1.45, 1.6, 3.2, S.R.roof, S.R.el); banner(S, 0, h + 1.6, -1.45, 1.6, 3.2, S.R.roof, S.R.el, true); S.spot("guard", -4.2, 3, 0, { gate: true }).spot("guard", 4.2, 3, 0, { gate: true }); }
-}
 export function banner(S, x, y, z, w, h, col, el, back) { const g = S.g.on(L.linen), q = back ? (a, b, c, d, k) => g.quad(b, a, d, c, k) : (a, b, c, d, k) => g.quad(a, b, c, d, k), o = back ? -0.04 : 0.04; q([x - w / 2, y - h * 0.86, z + o], [x + w / 2, y - h * 0.86, z + o], [x + w / 2, y, z + o], [x - w / 2, y, z + o], col); g.face(back ? [[x + w / 2, y - h * 0.86, z + o], [x, y - h, z + o], [x - w / 2, y - h * 0.86, z + o]].reverse() : [[x - w / 2, y - h * 0.86, z + o], [x, y - h, z + o], [x + w / 2, y - h * 0.86, z + o]], col); const s = SIGILS[el]; if (s) { g.on(0); const k = w * 0.28, oo = back ? -0.06 : 0.06; for (const st of s.strokes) for (let i = 1; i < st.length; i++) { const a = st[i - 1], b = st[i], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * 0.12, ny = dx / l * 0.12, P = (p, m) => [x + (p[0] + nx * m) * k * (back ? -1 : 1), y - h * 0.42 - (p[1] + ny * m) * k, z + oo], f = [P(a, 1), P(b, 1), P(b, -1), P(a, -1)]; g.quad(...f, 0xfff2cc); g.quad(...f.reverse(), 0xfff2cc); } } }
 /** The Adventurers' Guild: the same long red-roofed hall in every town of the continent, open at the front. */
 export function guild(S, x, z, a) {
