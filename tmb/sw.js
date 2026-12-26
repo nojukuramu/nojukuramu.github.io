@@ -252,6 +252,7 @@ var SHELL = [
   "./js/ambience.js",
   "./js/anim/README.md",
   "./js/anim/anatomy.js",
+  "./js/anim/hold.js",
   "./js/anim/ragdoll.js",
   "./js/anim/react.js",
   "./js/anim/step.js",

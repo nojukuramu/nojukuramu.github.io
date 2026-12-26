@@ -82,6 +82,8 @@ The books are true: what they say about circles is what the game does.
 Between them are about 440 smaller places. Every one has its own line or story ([`js/world/lore.js`](js/world/lore.js)), some
 of them parts of longer ones.
 
+**Walls.** Climbing, ledges, sliding along a wall, hanging from one or from a ceiling: hands and feet are put on real holds and stay on them ([`js/anim/hold.js`](js/anim/hold.js)). Winding up a launch on a wall turns the view straight out from it; any look of yours has the last word.
+
 **Fighting something enormous.** Anything about three metres tall is solid to you ([`js/giants.js`](js/giants.js)): climb its leg, stand on its back, hang off its side with a lunge held. After a while it shivers, and then throws you, unless you are holding on. The ground round every Blade, the Scar and every den of rank D or worse is made for it too ([`js/world/arena.js`](js/world/arena.js)): a perch with stairs for whoever casts, a cleft to kick up between, a wall to ride, a needle to climb, a hump to slide off, and low cover. What is up on a perch is out of reach but not out of a rock's way.
 
 ### Out in it
@@ -187,6 +189,7 @@ node tools/parade.mjs            # everybody drawn together against everybody dr
 node tools/hidden.mjs            # does leaving things out leave anything out? the same picture with it and without, laid over one another
 node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
 node tools/lessons.mjs            # can Pip's lessons be done? each gap with what it teaches and without; then every chapter played. --sums for the first half, --part steel,feet
+node tools/holds.mjs              # hands and feet on walls, edges and ceilings: do they hold, and hold still? --only still, --film file.mp4
 node tools/holster.mjs            # hands put away and taken out: script, steel, shield, bow and tether, in a fight and after one
 node tools/giants.mjs             # is a giant somewhere you can go, and does what carries you (a titan, a train) carry you smoothly? --part train,shape,ride
 node tools/arenas.mjs             # every kind of standing stone, climbed, kicked and ridden; and all sixty-seven places that have them. --sums, --places 0/2
