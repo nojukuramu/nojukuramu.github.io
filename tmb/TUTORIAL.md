@@ -52,6 +52,6 @@ She was not invented for it. She is First Edge of the Whetted School, can be met
 | Your own | the low field | a page nobody has drawn | |
 | The last of Wick | the low field | nothing new. Three rounds, with something off the rack before each, on people who take a great deal of hitting and hit softly | Thunder Strike, and what you finished with |
 
-The two courses and the last fight are timed, against a time to beat and your own best. The course can be seen from the walls for as long as the favour is waiting.
+The two courses and the last fight are timed, against a time to beat and your own best.
 
 A new lesson is a step in a list in `js/lessons.js`. A new thing to lend wants a line in `LENT`, so that nobody is shown what they are never told how to find.
