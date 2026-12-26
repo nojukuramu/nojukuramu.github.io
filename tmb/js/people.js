@@ -432,6 +432,8 @@ export function makeFigure(look, gear, o) {
   F.dress(gear);
   if (!SC && (F.kind === "person" || F.kind === "goblin")) { F.face = faceMesh(look); const n = [0, 1.49, 0], k = big || [1, 1, 1]; F.face.scale.set(...k); F.face.position.set(-n[0] * k[0], -n[1] * k[1], -n[2] * k[2]); bones[4].add(F.face); }
   F.setMood = (m) => { if (!F.face) return; if (SC) { F.mood = m; look1(); return; } if (F.mood === m) return; F.mood = m; F.face.userData.tex.offset.set((m % 3) / 3, Math.floor(m / 3) / 2); };
+  /** A face that is a mixture (face.js): six amounts, in the order of WANT. Quick to come, slow to go, whatever the frame rate; `shut` is a blink, `say` a mouth in the middle of a word. */
+  F.feel = (m, dt, shut, say) => { const w = F.face && F.face.morphTargetInfluences; if (!SC || !w) { F.setMood(shut ? 1 : say ? 5 : m[0] > 0.55 ? (m[3] > 0.4 ? 4 : 1) : m[4] > 0.5 ? 3 : m[3] > 0.7 ? 4 : m[1] > 0.5 ? 2 : 0); return; } for (let i = 0; i < 6; i++) { let v = m[i]; if (i === 0 && shut) v = 1; if (i === 2 && say) v = Math.max(v, say); const up = v > w[i]; w[i] += (v - w[i]) * (1 - Math.exp(-dt * (i === 0 ? 34 : i === 2 ? 22 : up ? 15 : 6))); if (w[i] < 0.004) w[i] = 0; } };
   /** Put something in a hand. */
   F.grip = (side, mesh) => { const b = bones[side === "R" ? 10 : 7]; if (F.hold[side]) b.remove(F.hold[side]); F.hold[side] = mesh; if (mesh) b.add(mesh); if (SC) grips(); };
   root.scale.setScalar(F.scale);

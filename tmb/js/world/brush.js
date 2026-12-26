@@ -134,8 +134,8 @@ const each = (b, fn) => { for (let cx = Math.floor(b.min[0] / CELL); cx <= Math.
 /** height(x, z) is the ground; every body, spell and arrow uses the same one the hills are drawn from. */
 export function makeWorld(height) {
   const W = { grid: new Map(), stamp: 0, height, count: 0 };
-  W.add = (b) => { b.seen = 0; each(b, (k) => { let l = W.grid.get(k); if (!l) W.grid.set(k, (l = [])); l.push(b); }); W.count++; return b; };
-  W.remove = (b) => { each(b, (k) => { const l = W.grid.get(k); if (!l) return; const i = l.indexOf(b); if (i >= 0) { l[i] = l[l.length - 1]; l.pop(); } if (!l.length) W.grid.delete(k); }); W.count--; };
+  W.add = (b) => { b.seen = 0; each(b, (k) => { let l = W.grid.get(k); if (!l) W.grid.set(k, (l = [])); l.push(b); }); W.count++; if (W.stir) W.stir(b); return b; };
+  W.remove = (b) => { each(b, (k) => { const l = W.grid.get(k); if (!l) return; const i = l.indexOf(b); if (i >= 0) { l[i] = l[l.length - 1]; l.pop(); } if (!l.length) W.grid.delete(k); }); W.count--; if (W.stir) W.stir(b); };   // W.stir: ways.js, which has to look again
   W.trace = (sx, sy, sz, ex, ey, ez, hx, hy, hz, tr) => trace(W, sx, sy, sz, ex, ey, ez, hx, hy, hz, tr);
   return W;
 }
