@@ -7,17 +7,17 @@
  * And a circle said while the string is back goes on the arrow, not out of the hand (hero.js, nock): it happens where the arrow does. Another said on top of that goes as circles go. */
 export const TAP = 0.17, TRUE = 0.16, STEADY = 0.85;               // a press shorter than this is a tap; how long "just as it comes full" lasts; how long it takes to steady, seconds all
 /* k: the body's name for it (SWINGS and SHOTS in pose.js). time: seconds; dmg: of a full draw's; v: m/s, of the bow's own; n, fan: how many and how wide, radians; at: turned from where you look [up, across]; the rest as in combos.js:
-   pin: seconds held where they stand; pierce: how many it goes through; kick: what it does to you, [forward, up]. press: how to get it, for the sheet. */
+   pin: seconds held where they stand; foot: how the feet go under it (FEET, combos.js), and none for those that are let go on the move; pierce: how many it goes through; kick: what it does to you, [forward, up]. press: how to get it, for the sheet. */
 export const SHOTS = {
   snap: { k: "snap", time: 0.36, dmg: 0.42, v: 0.72 }, snap2: { k: "snap2", time: 0.34, dmg: 0.42, v: 0.72 },
   twin: { name: "Pair", k: "twin", time: 0.42, dmg: 0.36, v: 0.74, n: 2, fan: 0.045, press: "Three taps" },
-  volley: { name: "Volley", k: "volley", time: 0.62, dmg: 0.36, v: 0.7, n: 5, fan: 0.42, knock: 1.3, press: "Five taps" },
-  pin: { name: "Pinned", k: "pin", time: 0.5, dmg: 0.8, v: 1, pin: 1.6, press: "A tap or two, <b>a beat</b>, then a tap: it holds them where they stand" },
-  split: { name: "Heartseeker", k: "pin", time: 0.56, dmg: 1.15, v: 1.15, pierce: 2, press: "Three or four taps, <b>a beat</b>, then a tap: it goes through them" },
+  volley: { name: "Volley", k: "volley", foot: "root", time: 0.62, dmg: 0.36, v: 0.7, n: 5, fan: 0.42, knock: 1.3, press: "Five taps" },
+  pin: { name: "Pinned", k: "pin", foot: "plant", time: 0.5, dmg: 0.8, v: 1, pin: 1.6, press: "A tap or two, <b>a beat</b>, then a tap: it holds them where they stand" },
+  split: { name: "Heartseeker", k: "pin", foot: "plant", time: 0.56, dmg: 1.15, v: 1.15, pierce: 2, press: "Three or four taps, <b>a beat</b>, then a tap: it goes through them" },
   passing: { name: "Passing shot", k: "passing", time: 0.42, dmg: 0.4, v: 0.8, n: 3, fan: 0.2, press: "<k>dash</k>, then tap" },
   low: { name: "Low shot", k: "low", time: 0.42, dmg: 0.7, v: 0.85, trip: 0.9, press: "Tap while sliding" },
   running: { name: "Running shot", k: "running", time: 0.38, dmg: 0.5, v: 0.85, swift: true, press: "Tap at a sprint: the faster, the harder" },
-  rising: { name: "Rising shot", k: "rising", time: 0.46, dmg: 0.62, v: 0.85, up: 8.5, press: "<k>crouch</k> and tap: it takes them off their feet" },
+  rising: { name: "Rising shot", k: "rising", foot: "plant", time: 0.46, dmg: 0.62, v: 0.85, up: 8.5, press: "<k>crouch</k> and tap: it takes them off their feet" },
   hail: { name: "", k: "hail", time: 0.36, dmg: 0.34, v: 0.8, n: 3, fan: 0.13, kick: [0, 1.6], press: "Tap in the air" },
   stoop: { name: "Stoop", k: "stoop", time: 0.44, dmg: 1, v: 1, down: true, up: 4, kick: [0, 7.5], press: "<k>crouch</k> and tap in the air: straight down, and it sends you up" },
   wall: { name: "Off the wall", k: "running", time: 0.42, dmg: 1.05, v: 1.1, pierce: 1, press: "Tap after a wall jump" },

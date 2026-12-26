@@ -158,6 +158,7 @@ export function newBody(x, y, z, yaw) {
     lunge: L_IDLE, lungeT: 0, lungeCharge: 0, lungeStuck: false, lnx: 0, lny: 0, lnz: 0, lungeHeld: false, lungeCd: 0, lungePower: 0,
     lungeDir: [0, 0, 0],
     stepT: 0, stepX: 0, stepZ: 0, stepCd: 0, airStep: true,      // a dash under way, and whether there is one left before you touch something again
+    brace: 1, push: 0, pushX: 0, pushZ: 0,   // feet set under a blow: how much harder the ground stops you, and a step (m/s, and which way) taken on it. Set afresh each tick by whoever moves the body
     // the grapple: where its hook is, which way it flies, how long the rope is, and whom it holds (-1: the world)
     hook: H_IDLE, hx: 0, hy: 0, hz: 0, hdx: 0, hdy: 0, hdz: 0, hLen: 0, hStart: 0, hFrom: 0, hTarget: -1, hookT: 0, hookCd: 0, hookHeld: false,
     yank: null,             // set by game.js for a tick while somebody's hook holds this body: where it is pulled to
@@ -295,7 +296,7 @@ function friction(p, dt) {
   const speed = Math.hypot(p.vx, p.vy, p.vz);
   if (speed < 0.01) return;
   const control = speed < PM.stopspeed ? PM.stopspeed : speed;
-  const drop = control * PM.friction * (p.slick ? 0.09 : 1) * dt; // p.slick: whoever moves this body says it stands on ice
+  const drop = control * PM.friction * (p.brace || 1) * (p.slick ? 0.09 : 1) * dt; // p.slick: whoever moves this body says it stands on ice
   const ns = Math.max(0, speed - drop) / speed;
   p.vx *= ns; p.vy *= ns; p.vz *= ns;
 }
@@ -970,6 +971,8 @@ function walkMove(W, p, cmd, dt, o) {
     const w = wish(p, cmd, maxSpeed(p, o));
     if (w[2] > 0) accelerate(p, w[0], w[1], w[2], PM.accelerate, dt);
   }
+  // a step taken under a blow: at least this fast that way, and nothing much across it. What you were already doing that way is not taken off you; friction has seen to that
+  if (p.push > 0 && !p.sliding && p.stepT <= 0) { const on = p.vx * p.pushX + p.vz * p.pushZ, k = Math.exp(-14 * dt), to = Math.max(on, p.push * (p.slick ? 0.5 : 1)); p.vx = (p.vx - on * p.pushX) * k + to * p.pushX; p.vz = (p.vz - on * p.pushZ) * k + to * p.pushZ; }
   p.vy = 0;
   const s = hspeed(p);
   if (s < 0.02) { p.vx = p.vz = 0; return; }

@@ -41,7 +41,9 @@ you further the more you upgrade it. Fourteen kinds of weapon, each with its own
 Movement is Hacks': slides, wall jumps, wall rides, climbs, mantles, and the held charge that launches you off
 whatever you stand on: on legs alone it is a better jump, and what makes it more is magic in your boots and whatever you cast while holding it ([MAGIC.md, section 15](MAGIC.md), [`js/magic/launch.js`](js/magic/launch.js)). A cloak drifts; at +5, inscribed with air, or cut by Vantry, it opens into wings that fly by elytra rules. A dash (F, or its button) is a short step any way you like, once on the ground and once in the air, for a little mana; what would have hit you during it does not, gives the mana back, and leaves a gap for your next blow. A tether, for the off hand, pulls you to what it bites and costs mana and breath.
 
-A tap of the launch button (or C) parries. Whoever is stronger has their way, and what is shut in the steel counts: some of it makes an edge keener, some a blow heavier, and by that their weapon is cut or knocked away and an arrow or a spell goes back where it came from ([MAGIC.md, section 13](MAGIC.md)). One button strikes, and which blow it is depends on what your body is doing: six in a row standing, and others off a dash, a slide, a sprint, a wall, crouched, in the air and coming down.
+A tap of the launch button (or C) parries. Whoever is stronger has their way, and what is shut in the steel counts: some of it makes an edge keener, some a blow heavier, and by that their weapon is cut or knocked away and an arrow or a spell goes back where it came from ([MAGIC.md, section 13](MAGIC.md)). One button strikes, and which blow it is depends on what your body is doing: six in a row standing, and others off a dash, a slide, a sprint, a wall, crouched, in the air and coming down. A string is struck from the feet, stop and go: one blow steps in, the next is planted and stops your run, the third lunges; wait a breath between two of them and the next press is a different blow (`FEET`, `WALK` and `HELD` in [`js/combos.js`](js/combos.js)).
+
+A bow is held to draw and let go to shoot. Stand still at full draw and it steadies: further, flatter and harder. A circle said with the string back rides the arrow and goes off where it lands. Tapped, it has a string of its own, and other shots out of a dash, a slide, a sprint, a crouch, a wall and the air ([`js/archery.js`](js/archery.js)).
 
 Every key can be changed (Settings, Keys), a pad's buttons too, and on a phone every button and every piece of the hud can be moved, sized or hidden (all of it starts at a size taken from the height of the screen, `css/size.css`) (small, large or left-handed to start from). Whatever you are holding, the prompts are drawn for it ([`js/ui/prompts.js`](js/ui/prompts.js)).
 
@@ -148,6 +150,7 @@ node tools/bodies.mjs            # everybody killed and struck: joints, rest and
 node tools/steps.mjs             # where feet go on stairs, hills and rough ground, before and after
 node tools/flinch.mjs            # the same for beasts and monsters, and tools/manners.mjs for townspeople
 node tools/steel.mjs             # parries and strings of blows, against things that hit back
+node tools/bow.mjs               # every shot, what rides the arrow, and the hand on the string; --shots <folder> to look at them
 node tools/smooth.mjs            # does it stand still? shaders made in view (none), and the worst frame after a curtain, in the open and in a fight
 node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
 node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
