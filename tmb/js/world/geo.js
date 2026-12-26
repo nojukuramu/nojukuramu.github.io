@@ -202,16 +202,45 @@ function route(a, b) {
   return curve(pts, 9, 80, 22);
 }
 export const roadLines = ROADS.map(([a, b]) => ({ a, b, pts: route(placeById[a], placeById[b]) }));
+/* A road comes to a town as it finds the land, and a street goes straight in. The path-finder's curve used to be carried on to the
+   middle, so the road lay up to twenty metres to one side of the street that was built for it and went in under the houses. From the
+   gate on, the road is the street. Two roads that arrive side by side share a gate, and a school has only the one: the others go
+   round to it. Nothing here is moved outside a town's own ground, so what was dealt out along the roads lies where it lay. */
+const TOWN = (p) => !p.form && (p.t === "town" || p.t === "village" || p.t === "abandoned" || p.t === "academy"), turn = (a, b) => ((a - b + Math.PI * 3) % TAU) - Math.PI;
+for (const p of places) {
+  if (!TOWN(p)) continue; const gates = [], on = (r, a) => [p.x + Math.cos(a) * r, p.z + Math.sin(a) * r];
+  for (const r of roadLines) {
+    if (r.a !== p.id && r.b !== p.id) continue; const l = r.a === p.id ? r.pts : r.pts.slice().reverse(), far = (q) => Math.hypot(q[0] - p.x, q[1] - p.z), i = l.findIndex((q) => far(q) > p.r * 0.93); if (i < 0) continue;
+    const a = Math.atan2(l[i][1] - p.z, l[i][0] - p.x); let g = gates.find((b) => Math.abs(turn(a, b)) < 0.25); if (g == null && p.t === "academy" && gates.length) g = gates[0]; const own = g == null; if (own) gates.push((g = a));
+    const o = [[p.x, p.z]]; for (const k of [0.22, 0.44, 0.66, 0.89]) o.push(on(p.r * k, g)); const d = turn(a, g); o.push(on(p.r * 0.985, g)); if (Math.abs(d) >= 0.25) for (let k = 1, n = Math.ceil(Math.abs(d) / 0.2); k <= n; k++) o.push(on(p.r * 0.985, g + d * k / n));
+    o.push(...l.slice(i + 1)); r.pts = r.a === p.id ? o : o.reverse();
+  }
+}
 for (const r of roadLines) for (let i = 1; i < r.pts.length; i++) addSeg(roads, r.pts[i - 1], r.pts[i], r);
 for (const p of places) p.gates = roadLines.filter((r) => r.a === p.id || r.b === p.id).map((r) => { const q = (r.a === p.id ? r.pts : r.pts.slice().reverse()).find((u) => Math.hypot(u[0] - p.x, u[1] - p.z) > p.r * 0.97) || [p.x + 1, p.z]; return Math.atan2(q[1] - p.z, q[0] - p.x); }).filter((a, i, l) => l.findIndex((b) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.25) === i);
 /* What an academy has paved or built over, in the school's own frame (academies.js: u right, v towards its gate): [u0, v0, u1, v1, half width]. No grass there. */
 const PAVED = {
-  ring: [[0, 0, 0, 0, 22], [0, 20, 0, 76, 3.2], [0, -20, 0, -33, 3.2], [0, -46, 0, -46, 16.5], [-41, -46, -41, -46, 13], [41, -46, 41, -46, 13], [-19.5, 57, -19.5, 57, 10], [19.5, 57, 19.5, 57, 10], [-14, 57, 14, 57, 1.8], [-30, -33, -22, -20, 1.6], [30, -33, 22, -20, 1.6], [-26, -44, 26, -44, 2.4], ...[0.72, 1.18, 1.64, -1.64, -1.18, -0.72].flatMap((a) => { const s = Math.sin(a), c = Math.cos(a); return [[s * 57, c * 57, s * 57, c * 57, 5.4], [s * 21, c * 21, s * 56, c * 56, 1.5]]; })],
-  edge: [[-9, 12, 9, 12, 17], [0, 27, 0, 73, 3.8], [-14, -4, -8, -30, 2.4], [14, -4, 8, -30, 2.4], [-8, -42, 8, -42, 13.5], [33, -34, 33, -34, 6.5], [-30, -1, -30, 25, 3], [31, 0, 31, 22, 3.4], [16, -28, 28, -33, 1.8], [-36.5, -42, -36.5, -26, 8.5], [-28, -34, -16, -34, 2], [36, -51.5, 36, -51.5, 10], [-36, 38, -36, 38, 10], [-28, 38, 0, 40, 1.8]],
-  work: [[0, 4, 0, 4, 25], [0, 27, 0, 76, 3.8], [0, -20, 0, -34, 3.4], [-9, -44, 9, -44, 14], [36, -30, 36, -30, 10], [-37, -26, -37, -26, 10], [22, 22, 36, 11, 3.2], [20, -12, 30, -24, 2], [-20, -10, -30, -20, 2], [20, 18, 27, 40, 2], [27, 40, 27, 40, 4], [-16, 20, -27, 41, 2], [-27, 41, -27, 41, 4], [-58, -2, -58, 14, 9], [59, -3, 59, 11, 9], [-50, 6, -24, 5, 2.4], [52, 4, 24, 4, 2.4], [-24, 57.5, -24, 57.5, 10], [24, 57.5, 24, 57.5, 10], [-18, 57.5, 18, 57.5, 1.8]]
+  ring: [[0, 0, 0, 0, 22], [0, 20, 0, 76, 3.2], [0, -20, 0, -33, 3.2], [0, -46, 0, -46, 16.5], [-41, -46, -41, -46, 13], [41, -46, 41, -46, 13], [-19.5, 57, -19.5, 57, 10], [19.5, 57, 19.5, 57, 10], [-14, 57, 14, 57, 2.1], [-35, -38, -14.5, -15.2, 2.2], [35, -38, 14.5, -15.2, 2.2], [-26, -44, 26, -44, 2.4], ...[0.72, 1.18, 1.64, -1.64, -1.18, -0.72].flatMap((a) => { const s = Math.sin(a), c = Math.cos(a); const e = Math.abs(a) === 1.18 ? Math.sign(a) * 1.29 : a, u = Math.sin(e), v = Math.cos(e); /* between two columns, and not at one */ return [[s * 57, c * 57, s * 57, c * 57, 5.4], [u * 21, v * 21, u * 37, v * 37, 2.1], [u * 37, v * 37, s * 54, c * 54, 2.1]]; })],
+  edge: [[-9, 12, 9, 12, 17], [0, 27, 0, 73, 3.8], [-14, -4, -8, -30, 2.4], [14, -4, 8, -30, 2.4], [-8, -42, 8, -42, 13.5], [33, -34, 33, -34, 6.5], [-30, -1, -30, 25, 3], [31, 0, 31, 22, 3.4], [14, -31, 28, -34, 2.2], [26, -51, 24, -35, 2.2], [-36.5, -42, -36.5, -26, 8.5], [-28, -34, -8, -31, 2.2], [36, -51.5, 36, -51.5, 10], [-36, 38, -36, 38, 10], [-28, 38, 0, 40, 2.1]],
+  work: [[0, 4, 0, 4, 25], [0, 27, 0, 76, 3.8], [0, -20, 0, -34, 3.4], [-9, -44, 9, -44, 14], [36, -30, 36, -30, 10], [-37, -26, -37, -26, 10], [22, 22, 36, 11, 3.2], [20, -12, 30, -24, 2], [-20, -10, -30, -20, 2], [20, 18, 27, 40, 2], [27, 40, 27, 40, 4], [-16, 20, -27, 41, 2], [-27, 41, -27, 41, 4], [-58, -2, -58, 14, 9], [59, -3, 59, 11, 9], [-50, 6, -24, 5, 2.4], [52, 4, 24, 4, 2.4], [-24, 57.5, -24, 57.5, 10], [24, 57.5, 24, 57.5, 10], [-18, 57.5, 18, 57.5, 2.1]]
 };
 for (const p of places) if (p.t === "academy") { const g = p.gates[0] || 0, c = Math.sin(g), s = Math.cos(g); p.paved = PAVED[p.school].map(([a, b, d, e, w]) => [p.x + a * c + b * s, p.z - a * s + b * c, p.x + d * c + e * s, p.z - d * s + e * c, w]); }
 const pavedAt = (p, x, z) => { let k = 0; for (const [a, b, c, d, w] of p.paved) { const u = c - a, v = d - b, t = clamp(((x - a) * u + (z - b) * v) / (u * u + v * v || 1), 0, 1), e = Math.hypot(x - a - u * t, z - b - v * t); if (e < w + 0.9) k = Math.max(k, smooth(w + 0.9, w - 0.5, e)); } return k; };
+/* The streets of a town, a village or what is left of one: `ways` run out from the square (its gates, then two more through the
+   widest gaps: { a, w, gate }), `rings` go round it (their radii), and `sq` is how far the square reaches: to the doors. build.js puts
+   houses along them and ground() lays them, so what looks like a street is one, and it is worked out here because the land is
+   coloured where nothing is built (worker.js). The five cities have their own (cities.js, ways). */
+const RINGS = { town: [41.2, 61.2, 81.5], village: [33], abandoned: [] }, SQUARE = { town: 24, village: 16, abandoned: 0 }, BUILT = { town: 79, village: 43, abandoned: 47 };
+for (const p of places) {
+  if (!TOWN(p) || p.t === "academy") continue; const o = []; for (const a of p.gates) if (o.every((q) => Math.abs(turn(q.a, a)) >= 0.25)) o.push({ a: (a + TAU * 2) % TAU, w: 6, gate: true }); if (!o.length) o.push({ a: 0.4, w: 6, gate: true });
+  for (let i = 0; i < 2; i++) { o.sort((u, v) => u.a - v.a); let gap = -1, at = 0; o.forEach((q, k) => { const n = k + 1 < o.length ? o[k + 1].a : o[0].a + TAU; if (n - q.a > gap) { gap = n - q.a; at = q.a + gap / 2; } }); if (gap < 0.8) break; o.push({ a: at % TAU, w: 4.6 }); }
+  p.streets = { ways: o, rings: RINGS[p.t], sq: SQUARE[p.t], built: BUILT[p.t] };
+}
+/** How much of a town's paving lies here. `d` is how far from its middle, `n` the ragged edge of it. The land is coloured every two metres, so
+    paving that stopped at the wall would leave a strip of grass along it: it goes a stride in under the house, where nobody will look. */
+const laid = (p, x, z, d, n) => { const q = p.streets; let k = q.sq ? smooth(q.sq + 1.7, q.sq + 0.5, d + n) : 0; for (const r of q.rings) k = Math.max(k, smooth(4.3, 3.1, Math.abs(d - r) + n)); if (d < p.r) for (const w of q.ways) { const c = Math.cos(w.a), s = Math.sin(w.a); if ((x - p.x) * c + (z - p.z) * s > 0) k = Math.max(k, smooth(w.w / 2 + 1.8, w.w / 2 + 0.5, Math.abs((x - p.x) * s - (z - p.z) * c) + n) * smooth(p.r, p.r * 0.9, d)); } return k; };
+/** How far a point is from any road that goes by a town without coming in: nobody builds on one. */
+const goingBy = new Map(); export function byRoad(p, x, z) { let l = goingBy.get(p.id); if (!l) { goingBy.set(p.id, (l = [])); for (const r of roadLines) if (r.a !== p.id && r.b !== p.id) for (let i = 1; i < r.pts.length; i++) if (Math.hypot(r.pts[i][0] - p.x, r.pts[i][1] - p.z) < p.r * 1.5) l.push([...r.pts[i - 1], ...r.pts[i]]); } let e = 1e9; for (const [a, b, c, d] of l) { const u = c - a, v = d - b, t = clamp(((x - a) * u + (z - b) * v) / (u * u + v * v || 1), 0, 1); e = Math.min(e, Math.hypot(x - a - u * t, z - b - v * t)); } return e; }
 export const roadDist = (x, z) => nearest(roads, x, z).d;
 export const riverDist = (x, z) => { const n = nearest(rivers, x, z); return n.d - (n.tag ? n.tag.w : 0); };
 
@@ -300,12 +329,13 @@ export const siteById = Object.fromEntries(sites.map((s) => [s.id, s]));
 export const everywhere = [...places, ...sites];
 /* bridges: where a road goes over water */
 export const bridges = [];
-/** The land under a road with nothing laid over it: water, ravines and what cities do. */
-function under(x, z) { let h = withRiver(x, z, raw(x, z, false)); for (const p of places) if (p.form) { const d = Math.hypot(x - p.x, z - p.z); if (d < REACH(p)) h = lerp(h, p.y + FORM[p.form](p, d, Math.atan2(z - p.z, x - p.x), x, z), smooth(REACH(p), HOLD(p), d)); } return h; }
+/** The land under a road with nothing laid over it: water, ravines and what cities do. A town with no form of its own is level ground too,
+    and whatever ran there was filled in when it was levelled: a bridge over it stood on dry grass from the well to the last house. */
+function under(x, z) { let h = withRiver(x, z, raw(x, z, false)), dug = ravine(x, z); for (const p of places) { if (p.t === "tree" || p.t === "vista") continue; const d = Math.hypot(x - p.x, z - p.z); if (d < REACH(p)) { const k = smooth(REACH(p), HOLD(p), d); h = lerp(h, p.y + (p.form ? FORM[p.form](p, d, Math.atan2(z - p.z, x - p.x), x, z) : 0), k); if (!p.form) dug *= 1 - k; } } return dug > 2.2 ? -1 : h; }
 for (const r of roadLines) {
   // walk the road in short steps; a gap opens where the ground drops away and closes where it comes back
   const w = [], L = []; for (let i = 1; i < r.pts.length; i++) { const a = r.pts[i - 1], b = r.pts[i]; for (let k = 0; k < 4; k++) L.push([a[0] + (b[0] - a[0]) * k / 4, a[1] + (b[1] - a[1]) * k / 4]); }
-  for (const [x, z] of L) { const p = places.find((q) => (q.form === "sky" || q.form === "canals" || q.form === "stilts") && Math.hypot(q.x - x, q.z - z) < q.r * 1.02); w.push(!p && (under(x, z) < 0.7 || ravine(x, z) > 2.2)); }
+  for (const [x, z] of L) { const p = places.find((q) => (q.form === "sky" || q.form === "canals" || q.form === "stilts") && Math.hypot(q.x - x, q.z - z) < q.r * 1.02); w.push(!p && under(x, z) < 0.7); }
   let from = -1; for (let i = 0; i < L.length; i++) { if (w[i] && from < 0) from = i; if (!w[i] && from >= 0) { if (w[i + 1] || w[i + 2]) continue; const a = L[Math.max(0, from - 1)], b = L[Math.min(L.length - 1, i)]; from = -1; if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 260 && !bridges.some((q) => Math.hypot((q.ax + q.bx) / 2 - (a[0] + b[0]) / 2, (q.az + q.bz) / 2 - (a[1] + b[1]) / 2) < 20)) bridges.push({ ax: a[0], az: a[1], bx: b[0], bz: b[1] }); } }
 }
 /** Named land: the ravines, the tops of the ranges, the lakes. Found by standing in them. */
@@ -389,12 +419,16 @@ export function ground(x, z, h, ny) {
   if (sd < SCAR_R * 1.5) { const k = smooth(SCAR_R * 1.5, SCAR_R * 0.9, sd); c = mix3(c, [0.33, 0.27, 0.36], k); g *= 1 - k * 0.92; tree *= 1 - k; }
   const l = flat.get(Math.floor(x / FB) * 4096 + Math.floor(z / FB));
   let town = 0;
-  if (l) for (const p of l) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r * 1.25) { const k = smooth(p.r * 1.25, p.r, d); tree *= 1 - k; if (p.t === "city" || p.t === "town" || p.t === "village" || p.t === "abandoned" || p.t === "shrine" || p.t === "academy") { const u = smooth(p.r * 1.04, p.r * 0.9, d) * (p.t === "city" ? 0.95 : p.t === "town" ? 0.6 : p.t === "academy" ? 0.34 : 0.25) * (0.7 + 0.3 * n2 + (p.t === "city" ? 0.2 : 0)); town = Math.max(town, clamp(u, 0, 1)); c = mix3(c, p.t === "city" ? [0.7, 0.67, 0.62] : [0.62, 0.53, 0.38], clamp(u * (p.t === "city" ? 2 : 1), 0, 1) * (p.t === "city" ? 0.97 : 0.85)); g *= 1 - clamp(u * 1.3, 0, 1); } if (p.form === "canals" || p.form === "sky" || p.form === "stilts") { town = 0; } if (p.t === "shack" && d < 7.5) town = Math.max(town, 0.25); /* no boulder through the floor */ if (p.t === "camp") { const u = smooth(p.r * 0.7, p.r * 0.3, d); c = mix3(c, soil, u * 0.8); g *= 1 - u; } } }
+  if (l) for (const p of l) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r * 1.25) { const k = smooth(p.r * 1.25, p.r, d); tree *= 1 - k; if (p.streets || p.paved) { const u = smooth(p.r * 1.04, p.r * 0.95, d); town = Math.max(town, 0.22 * u); if (p.paved) g *= 1 - 0.3 * u; } /* what lies in the streets and the yards of these is laid below; a school has mown lawns, and its paths show on them */ else if (p.t === "city" || p.t === "town" || p.t === "village" || p.t === "abandoned" || p.t === "shrine" || p.t === "academy") { const u = smooth(p.r * 1.04, p.r * 0.9, d) * (p.t === "city" ? 0.95 : p.t === "town" ? 0.6 : p.t === "academy" ? 0.34 : 0.25) * (0.7 + 0.3 * n2 + (p.t === "city" ? 0.2 : 0)); town = Math.max(town, clamp(u, 0, 1)); c = mix3(c, p.t === "city" ? [0.7, 0.67, 0.62] : [0.62, 0.53, 0.38], clamp(u * (p.t === "city" ? 2 : 1), 0, 1) * (p.t === "city" ? 0.97 : 0.85)); g *= 1 - clamp(u * 1.3, 0, 1); } if (p.form === "canals" || p.form === "sky" || p.form === "stilts") { town = 0; } if (p.t === "shack" && d < 7.5) town = Math.max(town, 0.25); /* no boulder through the floor */ if (p.t === "camp") { const u = smooth(p.r * 0.7, p.r * 0.3, d); c = mix3(c, soil, u * 0.8); g *= 1 - u; } } }
   const o = { realm: REALM_IDS[at], c, grass: clamp(g, 0, 1), tree: clamp(tree, 0, 1), fuel: 0, town, road, rock: steep, sand: shore, snow };
   const f = town < 0.05 && formAt(x, z); if (f) tint(f, x, z, h, o);
   if (l) for (const p of l) if (p.paved && Math.hypot(x - p.x, z - p.z) < p.r * 1.1) { const k = pavedAt(p, x, z); if (k > 0) { o.grass *= 1 - k; o.tree *= 1 - k; o.fuel = k > 0.5 ? 0.001 : 0; o.town = Math.max(o.town, k * 0.95); o.c = mix3(o.c, [0.7, 0.67, 0.61], k * 0.9); } }
   const wx = x - WT.x, wz = z - WT.z, wd = wx * wx + wz * wz; // the World Tree drinks what falls near it, and nothing grows on the stairs
   if (wd < 220900) { o.tree *= smooth(130, 260, Math.sqrt(wd)); if ((wd < 7000 || inLane(x, z)) && h < surface(x, z) - 1.5) { o.under = true; o.tree = o.grass = 0; o.rock = Math.max(o.rock, 0.3); o.c = mix3(o.c, [0.3, 0.25, 0.22], 0.6); } }
+  if (l) for (const p of l) if (p.streets) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r) {
+    // behind the houses and down the lanes the ground is only walked on: bare in a town, thin in a village, and coming back where nobody is left
+    const B = p.streets.built, wear = smooth(B + 6, B - 1, d + n2 * 1.5) * (p.t === "town" ? 0.97 : p.t === "village" ? 0.55 : 0.3); if (wear > 0) { o.grass *= 1 - wear; o.c = mix3(o.c, [0.58, 0.5, 0.37], wear * 0.92); }
+    const k = laid(p, x, z, d, n2 * 0.25) * (p.t === "town" ? 1 : p.t === "village" ? 0.85 : 0.5); if (k > 0) { o.grass *= 1 - k; o.fuel = k > 0.5 ? 0.001 : 0; if (p.t === "town") { o.town = Math.max(o.town, k * 0.95); o.road *= 1 - k; o.c = mix3(o.c, [0.68, 0.63, 0.55], k * 0.85); } else { o.road = Math.max(o.road, k * 0.9); o.c = mix3(o.c, ROAD, k * 0.94); } } } }
   const rl = rail.railDist(x, z, h); if (rl < 9) { o.tree = 0; const k = smooth(4.2, 2.8, rl); o.grass *= 1 - k; o.c = mix3(o.c, [0.5, 0.47, 0.44], k); o.road = Math.max(o.road, k * 0.8); o.rock *= 1 - k; }
   const sw = streams.streamDist(x, z); if (sw < 3.5) { const k = smooth(3.5, 0.6, sw + n2 * 0.8); o.tree *= 1 - k; o.grass *= 1 - k * 0.85; o.c = mix3(o.c, [0.46, 0.44, 0.38], k * 0.75); o.sand = Math.max(o.sand, k * 0.6); }
   o.fuel = o.fuel || fuel * clamp(o.grass + o.tree * 0.5, 0, 1); return o;
