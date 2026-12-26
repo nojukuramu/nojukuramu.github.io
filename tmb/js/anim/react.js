@@ -7,6 +7,7 @@
  *   poised     (asked for by pose.js before it places the feet) a push has to be stood up to. The body is a weight on a stick; where it would have to put a foot to
  *              stop is x + v·√(h/g) (Pratt's capture point), and if that is not between its feet, a foot goes there
  *   stepped    where the next foot goes, and where the last one stays (step.js)
+ *   holding    hands and feet on a wall, an edge, a ceiling: whatever is not the floor (hold.js), when st.grip says so
  *   held       no joint past what it can do (anatomy.js)
  *   fallen     and when it is dead, or in the air and not by choice, ragdoll.js has it until it is not
  * The first four are for everybody, always, and cost a few millionths of a second. The last can be turned off (ENV.ragdoll): then they fall the way they are drawn falling.
@@ -15,10 +16,10 @@
  *   poise(F, st, dt, on)  { x, z: how far the body has gone, L, R: [across, ahead, up] for each foot } or null
  *   F.hitN, hitP, hitA, hitY: whoever strikes it counts the blow, how hard 0..1, from which side (0 ahead of it), how high up. st.stagger going up is taken for one too.
  * Looks only: nothing here moves anybody in the game's own reckoning, so a friend's machine need not agree about how an arm fell. */
-import { anatomy, fit } from "./anatomy.js"; import * as rag from "./ragdoll.js"; import * as walk from "./step.js";
+import { anatomy, fit } from "./anatomy.js"; import * as rag from "./ragdoll.js"; import * as walk from "./step.js"; import * as hold_ from "./hold.js";
 /* What it needs to know of wherever it is, set by whoever has it (js/flesh.js, for this game). A figure is { root, bones, scale }: anything with position and quaternion will do, three.js or not. */
 export const ENV = { now: () => performance.now() / 1000, eye: { x: 0, y: 0, z: 0 }, far: 46 /* metres past which nobody can see an arm give */, always: () => false, ragdoll: () => true, most: () => 8, steps: () => 4, feet: () => 22 /* metres within which feet look for the ground */, girth: () => null, key: (F) => F.model || null };
-export const setWorld = (w) => { rag.setWorld(w); walk.setWorld(w); }; const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+export const setWorld = (w) => { rag.setWorld(w); walk.setWorld(w); hold_.setWorld(w); }; const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const { sin, cos, exp, hypot, min, max, abs, sqrt } = Math;
 
 /* ---------------- whose body ---------------- */
@@ -110,7 +111,8 @@ export function run(F, st, dt) {
   if (L.rag) { const R = L.rag; if (L.toSprings && R.t > 0.05) { const B = L.blow, y = r.rotation.y, c = cos(y), n = sin(y); R.knock({ x: R.X[0], y: r.position.y + B.y * 0.5, z: R.X[2], dx: B.x * c + B.z * n, dy: 0.3, dz: -B.x * n + B.z * c, p: 1.5 * B.p }); if (R.asleep) rag.live.add(R); } L.toSprings = L.toBalance = 0; if (R.hold) R.tether(); if (dt > 0) R.step(min(dt, 0.1)); R.write(dt); L.px = r.position.x; L.py = r.position.y; L.pz = r.position.z; L.at = ENV.now(); L.vx = L.vy = L.vz = 0; keep(b, L, dt); return true; }
   spring(F, A, L, st, dt, near);
   const feel = near && WALKS[A.kind] && A.legs.length > 1 ? ENV.feet() : 0, close = d < feel; if (close || feel && L.feet && L.feet.w > 0) { const p = L.push || (L.push = [0, 0]), q = exp(-dt * 2.6), y = r.rotation.y; p[0] *= q; p[1] *= q; if (L.stepped !== L.n) { L.stepped = L.n; if (L.blow && S_(L) > 0.6) { const c = cos(y), n = sin(y), k = L.blow.p * 2.2; p[0] += (L.blow.x * c + L.blow.z * n) * k; p[1] += (-L.blow.x * n + L.blow.z * c) * k; } }
-    const on = close && st.ground !== false && !st.off && !st.fly && dead == null && !st.sit && !st.swim && !st.climb && !st.mantle && !st.slide && !st.dash && !st.step && st.roll == null && st.dodge == null && st.wings == null && b[0].position.y > (b[0].userData.rest || b[0].position).y * 0.55; G_.vx = L.vx; G_.vz = L.vz; G_.fx = p[0]; G_.fz = p[1]; L.feet = walk.step(F, A, L.feet, on, G_, dt, close); }
+    const on = close && st.ground !== false && !st.off && !st.fly && dead == null && !st.sit && !st.swim && !st.climb && !st.mantle && !st.slide && !st.dash && !st.step && st.roll == null && st.dodge == null && st.wings == null && !st.grip && b[0].position.y > (b[0].userData.rest || b[0].position).y * 0.55; G_.vx = L.vx; G_.vz = L.vz; G_.fx = p[0]; G_.fz = p[1]; L.feet = walk.step(F, A, L.feet, on, G_, dt, close); }
+  if (st.grip || L.grip) L.grip = d < 60 && dead == null && dt > 0 ? hold_.run(F, A, L.grip, st.grip, dt, L.wasDt ? L.was : null) : dt > 0 ? null : L.grip;
   if (d < 70) fit(A, b, L.fix, dt);
   back(A, L, b, dt);
   if (near) keep(b, L, dt); else L.wasDt = 0; return L.live || !!L.from;

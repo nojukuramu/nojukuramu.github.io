@@ -2,9 +2,10 @@
  *
  * js/anim is the whole of the animation of bodies and knows nothing of this place (js/anim/README.md): anatomy.js what they are, react.js what they do about what is done to them,
  * ragdoll.js how they fall. pose.js, beasts.js and gaits.js make the movements, and every one of them ends here. */
-import { S } from "./state.js"; import { Q, PHONE } from "./gfx.js"; import { save } from "./save.js"; import * as swarm from "./swarm.js"; import * as react from "./anim/react.js";
+import { S } from "./state.js"; import { Q, PHONE } from "./gfx.js"; import { save } from "./save.js"; import * as swarm from "./swarm.js"; import * as react from "./anim/react.js"; import { SIZE } from "./anim/hold.js";
 const MOST = [5, 8, 12, 16], STEPS = [3, 4, 4, 5], dial = () => Q.folk ?? 2;
 Object.assign(react.ENV, { now: () => S.time, eye: S.cam, always: () => S.mode !== "play", ragdoll: () => save.settings.ragdoll !== false, most: () => Math.max(2, Math.round(MOST[dial()] * (PHONE ? 0.6 : 1))), steps: () => STEPS[dial()], feet: () => (PHONE ? 14 : 24), girth: (F) => (F.model ? swarm.girth(F.model) : null) });
+SIZE.of = (F) => (F.fit ? F.fit[13][1] : 1);
 export const run = react.run, poise = react.poise, clutch = react.clutch, hold = react.hold, drop = react.drop, bodyOf = react.bodyOf, fallen = react.fallen, lies = react.lies, drawn = react.drawn, falls = react.ENV.ragdoll;
 /** Do its own feet find the ground? Then nobody else need put them on it. */
 export const walks = (F) => !!(F.flesh && F.flesh.feet && F.flesh.feet.w > 0.05);

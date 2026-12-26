@@ -279,6 +279,18 @@ function plant(F, th, sh, ft, dy, tilt) {
   qb.copy(H.quaternion).multiply(b[th].quaternion).multiply(b[sh].quaternion).invert(); q5.setFromEuler(eu.set(tilt || 0, 0, 0)); b[ft].quaternion.copy(qb).multiply(q5).multiply(qc);
 }
 
+/* What there is besides a floor to hold on to, for anim/hold.js: null nearly always. */
+function holds(st, Z) {
+  if (st.dead != null || st.frozen) return null; const g = Z.grip || (Z.grip = { kind: "" });
+  if (st.mantle) { const m = st.ledge; g.kind = "edge"; g.x = m ? m.x0 : null; g.z = m ? m.z0 : null; g.fx = m ? m.fx : null; g.fz = m ? m.fz : null; g.top = m ? m.y1 : null; return g; }
+  if (st.climb) { g.kind = "climb"; g.vy = st.vy; g.left = st.left; return g; }
+  if (st.charge > 0 && !st.ground && (st.stuck || st.left == null) && !st.act) { g.kind = "cling"; g.n = st.stuck; g.q = st.charge; g.arm = st.hold === "bow" ? 1 : -1; return g; }
+  if (st.ride && !st.act && !st.charge) { g.kind = "ride"; g.n = st.wall; g.side = st.ride; g.floor = !!st.slide; return g; }
+  if (st.kick && !st.ground && !st.act && !st.charge && !st.dash) { g.kind = "kick"; g.n = st.kick; return g; }
+  if (st.hang && st.rope && !st.act && !st.over) { g.kind = "rope"; g.x = st.rope[0]; g.y = st.rope[1]; g.z = st.rope[2]; return g; }
+  return null;
+}
+
 /* How fast the legs are to think they are going. Under a blow with its feet set, the burst of a step is not a sprint: what is left of the run dies out of them, and it comes back when the feet are given back. */
 function tame(Z, st, F, dt) { const sp = st.speed || 0; if (!F || F === FEET.drift || st.act.t < F.on - 0.06) { if (Z.cap == null) return sp; Z.cap = damp(Z.cap, sp, 16, dt); if (Math.abs(Z.cap - sp) < 0.2) { Z.cap = null; return sp; } return Math.min(sp, Z.cap); } if (Z.cap == null) Z.cap = sp; Z.cap = st.act.t > F.free ? damp(Z.cap, sp, 12, dt) : damp(Z.cap, Math.min(sp, 0.8), 18, dt); return Math.min(sp, Z.cap); }
 
@@ -317,8 +329,8 @@ export function pose(F, st, dt) {
     // a crawl when going, treading when not: one arm reaches as the other pulls, and the body rolls with it
     FT.fk = true; const go = walk, w = Z.crawl = (Z.crawl || 0) + dt * lerp(2.6, 4.6, smooth(2, 5, sp)), a = Math.sin(w), c = Math.cos(w), kick = Math.sin(Z.kick = (Z.kick || 0) + dt * lerp(4, 11, go)); set(B.hips, -lerp(0.3, 1.25 - (st.dive || 0) * 0.6, go), 0, a * 0.18 * go); set(B.chest, 0.1 * go, a * 0.3 * go); set(B.head, 0.2 + 0.75 * go, -a * 0.35 * go);
     set(B.armR, lerp(1.2 + a * 0.35, 1.7 + a * 1.45, go), 0, lerp(0.8 + c * 0.4, 0.25 + Math.max(0, c) * 0.7, go)); set(B.armL, lerp(1.2 - a * 0.35, 1.7 - a * 1.45, go), 0, -lerp(0.8 - c * 0.4, 0.25 + Math.max(0, -c) * 0.7, go)); set(B.foreR, lerp(0.7, 0.35 + Math.max(0, -a) * 0.9, go)); set(B.foreL, lerp(0.7, 0.35 + Math.max(0, a) * 0.9, go)); set(B.legL, 0.08 + kick * 0.32 + 0.35 * (1 - go), 0, -0.08 - 0.2 * (1 - go)); set(B.legR, 0.08 - kick * 0.32 + 0.35 * (1 - go), 0, 0.08 + 0.2 * (1 - go)); set(B.shinL, -0.3 - Math.max(0, kick) * 0.35 - 0.6 * (1 - go)); set(B.shinR, -0.3 - Math.max(0, -kick) * 0.35 - 0.6 * (1 - go)); set(B.footL, -0.7); set(B.footR, -0.7); HP[1] = -0.05 + 0.03 * Math.sin(w * 2); k = 11; }
-  else if (st.climb || st.mantle) {
-    FT.fk = true; const w = t * 8.2, a = Math.sin(w), m = st.mantle || 0, R = Math.max(0, a), l = Math.max(0, -a); set(B.hips, 0, 0, a * 0.12 * (1 - m)); set(B.spine, -0.08 - m * 0.55, a * 0.15 * (1 - m)); set(B.armR, 1.85 + R * 1.05 - m * 1.6, 0, 0.32 - R * 0.15); set(B.armL, 1.85 + l * 1.05 - m * 1.6, 0, -0.32 + l * 0.15); set(B.foreR, 1.25 - R * 1.0 + m * 0.2); set(B.foreL, 1.25 - l * 1.0 + m * 0.2); set(B.legR, 0.5 + l * 1.15 + m * 0.9, 0, 0.3); set(B.legL, 0.5 + R * 1.15, 0, -0.3); set(B.shinR, -0.7 - l * 1.05 - m * 0.4); set(B.shinL, -0.7 - R * 1.05); set(B.footL, 0.4); set(B.footR, 0.4); set(B.head, 0.45 - m * 0.3); HP[1] = 0.04 * Math.abs(a); k = 20; }
+  else if (st.climb || st.mantle) { // near enough for whoever is a long way off. Where the hands and feet go, and what the back does about it, is anim/hold.js's
+    FT.fk = true; const m = st.climb ? 0 : 1; set(B.armR, 2.3 - m * 1.2, 0, 0.35); set(B.armL, 2.3 - m * 1.2, 0, -0.35); set(B.foreR, 0.9); set(B.foreL, 0.9); set(B.legR, 0.95, 0, 0.4); set(B.legL, 0.6 + m * 0.6, 0, -0.4); set(B.shinR, -1.4); set(B.shinL, -1.0 - m * 0.6); set(B.footL, 0.3); set(B.footR, 0.3); k = 20; }
   else if (st.wings != null) { FT.fk = true; const b = clamp(Z.turn, -1.4, 1.4), fl = Math.sin(t * 6) * 0.03; set(B.hips, -1.5 + st.wings * 0.9, 0, b * 0.6); set(B.head, 0.95 - st.wings * 0.3, -b * 0.4); set(B.chest, 0.14 + fl); set(B.armR, -0.35 + fl, 0, 0.42 + Math.max(0, b) * 0.5); set(B.armL, -0.35 + fl, 0, -0.42 + Math.min(0, b) * 0.5); set(B.foreR, 0.12); set(B.foreL, 0.12); set(B.legL, -0.12 + fl * 2, 0, -0.03); set(B.legR, -0.12 - fl * 2, 0, 0.03); set(B.shinL, -0.1); set(B.shinR, -0.16); set(B.footL, -0.8); set(B.footR, -0.8); k = 9; }
   else if (st.glide) { FT.fk = true; const s = Math.sin(t * 1.3), b = clamp(Z.turn, -1, 1); set(B.hips, -0.45 - run * 0.2, 0, b * 0.35 + s * 0.04); set(B.head, 0.4 + run * 0.1); set(B.armR, 0.25, 0, 1.95 + s * 0.05); set(B.armL, 0.25, 0, -1.95 + s * 0.05); set(B.foreR, 0.35); set(B.foreL, 0.35); set(B.legL, 0.05 + s * 0.1, 0, -0.06); set(B.legR, 0.25 - s * 0.1, 0, 0.06); set(B.shinL, -0.45 + s * 0.08); set(B.shinR, -0.95 - s * 0.08); set(B.footL, -0.5); set(B.footR, -0.4); k = 7; }
   else if (st.slide) { FT.fk = true; const j = Math.sin(t * 31) * 0.012 * run; HP[1] = -0.64 + j; set(B.hips, 0.7, st.ride ? -st.ride * 0.3 : 0.1, st.ride ? -st.ride * 0.45 : 0.08); set(B.spine, -0.08); set(B.chest, -0.18, 0.28); set(B.head, -0.15, -0.3); set(B.legR, 0.5, 0, 0.05); set(B.shinR, -0.16); set(B.footR, 0.25); set(B.legL, 0.95, 0, -0.6); set(B.shinL, -1.75); set(B.footL, -0.5); set(B.armL, -1.0 + j * 4, 0, -0.6); set(B.foreL, 0.2); set(B.armR, 0.95, 0, 0.55); set(B.foreR, 0.9); k = 15;
@@ -434,7 +446,7 @@ export function pose(F, st, dt) {
   // a dash along the ground is over it and not through it: the legs there are swung and not placed, so it is the hips that see to it
   if (Z.leapt && st.ground !== false && FT.fk && st.step) F.bones[0].position.y += Math.max(0, 0.075 - Math.min(ankle(F, B.legL, B.shinL, B.footL), ankle(F, B.legR, B.shinR, B.footR)));
   /* and then it is a body. Whoever has a tail or wings to put on after this (beasts.js) has it done when they are on */
-  st.off = FT.fk; if (!F.sculpt) flesh.run(F, st, dt);
+  st.off = FT.fk; if (!st.grip) st.grip = holds(st, Z); if (!F.sculpt) flesh.run(F, st, dt);
   /* which way is down, for whatever hangs from the back and the head */
   vU.set(0, 1, 0); qa.copy(F.bones[0].quaternion).multiply(F.bones[1].quaternion).multiply(F.bones[2].quaternion); vU.applyQuaternion(qa); let lay = clamp(Math.atan2(vU.z, vU.y), -1.25, 0.7), roll = clamp(-Math.atan2(vU.x, vU.y), -0.8, 0.8); vU.set(0, 1, 0); qa.multiply(F.bones[3].quaternion).multiply(F.bones[4].quaternion); vU.applyQuaternion(qa); let nod = clamp(Math.atan2(vU.z, vU.y), -1.2, 0.9); if (st.dead != null || flesh.fallen(F)) { lay = Z.lay = damp(Z.lay || 0, lay, 10, dt); roll = Z.rolled = damp(Z.rolled || 0, roll, 10, dt); nod = Z.nod = damp(Z.nod || 0, nod, 10, dt); } else { Z.lay = lay; Z.rolled = roll; Z.nod = nod; } // head over heels, down goes from one side to the other all at once
   { const h = Math.min(dt, 0.03), want = clamp(-Z.turn * 0.3 * (0.4 + run) - (st.side || 0) * 0.12 * walk, -0.6, 0.6) + Math.sin(t * 1.7) * 0.02 * (1 + (st.wind || 0)); Z.swayV += ((want - Z.sway) * 60 - Z.swayV * 7) * h; Z.sway += Z.swayV * h; }
