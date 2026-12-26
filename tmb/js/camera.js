@@ -20,7 +20,7 @@ export const init = (world) => { W = world; coarse = matchMedia("(pointer: coars
 export const locked = () => lockT;
 /** Ride along with a floor that moves (a train), without the lag. */
 export const carry = (x, y, z) => { for (const p of [piv, last]) { p.x += x; p.y += y; p.z += z; } };
-export const reset = () => { piv.k = 0; lockT = null; duel = false; press = null; };
+S.carryCam = carry; export const reset = () => { piv.k = 0; lockT = null; duel = false; press = null; };
 /** How big somebody is drawn, against the ordinary. */
 export const sizeOf = (b) => (b && b.fig && b.fig.scale) || 1;
 const nearest = () => { let b = null, d = 30; for (const q of S.foes) { if (q.dead || q.asleep) continue; const x = q.x - S.me.x, z = q.z - S.me.z, e = Math.hypot(x, z), a = Math.abs(wrapA(Math.atan2(-x, -z) - S.view.yaw)); if (e * (1 + a) < d) { d = e * (1 + a); b = q; } } return b; };

@@ -468,6 +468,15 @@ export function tick(cmd, dt) {
 }
 /* Moved since then by something that is not you (a train, a lift, a waystone): both ends of the line go with it. */
 function follow() { if (GO.ex !== GO.ex) { GO.x = GO.ex = me.x; GO.y = GO.ey = me.y; GO.z = GO.ez = me.z; } const dx = me.x - GO.ex, dy = me.y - GO.ey, dz = me.z - GO.ez; if (dx || dy || dz) { GO.x += dx; GO.y += dy; GO.z += dz; GO.ex = me.x; GO.ey = me.y; GO.ez = me.z; if (dx * dx + dy * dy + dz * dz > 0.36) GO.lift = 0; } }
+/** Carried: what you are stood on, or hanging from, has moved, and you with it. m: where a point of it was to where that point is now; turn: how much it turned about, and whether you look round with it.
+ *  Where you are and where you are seen to be go together. A train used to move the first after the second had been said for that picture, so you were drawn as far behind it as it had gone since the last one:
+ *  a hand's breadth at sixty pictures a second, never the same twice, and what that looks like is shaking. */
+const CV = new THREE.Vector3(); export function carried(m, turn, look) {
+  const go = (p) => { CV.set(p.x, p.y, p.z).applyMatrix4(m); const x = CV.x - p.x, y = CV.y - p.y, z = CV.z - p.z; p.x = CV.x; p.y = CV.y; p.z = CV.z; return [x, y, z]; }; follow(); const was = { x: GO.x, y: GO.y, z: GO.z }, d = go(me); let up = 0; go(was); GO.x = was.x; GO.y = was.y; GO.z = was.z; GO.ex = me.x; GO.ey = me.y; GO.ez = me.z; if (me.at) { go(me.at); me.dy = me.at.y; }
+  /* A floor that has tipped has a corner in the square you stand on, or has left it: the feet are put back on it here, or they are thrown out of it by a hand's breadth and come down again over the next five pictures. */
+  if (me.onGround && me.gny > 0.3) { const e = m.elements, rest = (x, y, z) => (Math.abs(x) + Math.abs(z)) * PM.halfWidth / Math.max(0.3, y), nx = e[0] * me.gnx + e[4] * me.gny + e[8] * me.gnz, ny = e[1] * me.gnx + e[5] * me.gny + e[9] * me.gnz, nz = e[2] * me.gnx + e[6] * me.gny + e[10] * me.gnz; up = rest(nx, ny, nz) - rest(me.gnx, me.gny, me.gnz); me.gnx = nx; me.gny = ny; me.gnz = nz; me.y += up; GO.y += up; GO.ey = me.y; if (me.at) me.dy = me.at.y += up; }
+  if (turn) { const c = Math.cos(turn), s = Math.sin(turn), vx = me.vx; me.vx = vx * c + me.vz * s; me.vz = me.vz * c - vx * s; me.face += turn; me.yaw += turn; if (look) { S.view.yaw += turn; me.look += turn; } } if (S.carryCam) S.carryCam(...d); return d;
+}
 /** Where you are seen to be, this picture: said once, before the camera looks and before the body is drawn, so that the two cannot disagree. */
 export function place(dt, frac) { if (!me) return; follow(); const at = me.at || (me.at = { x: 0, y: 0, z: 0 }); GO.lift = Math.abs(GO.lift) < 1e-4 ? 0 : GO.lift * Math.exp(-dt * (me.onGround ? 18 : 60)); at.x = lerp(GO.x, me.x, frac); at.y = lerp(GO.y, me.y, frac) + GO.lift; at.z = lerp(GO.z, me.z, frac); me.dy = at.y; }
 function body(cmd, dt) {
