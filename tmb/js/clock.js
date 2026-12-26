@@ -1,5 +1,5 @@
 /* clock.js — real time in, a whole number of fixed ticks out.
- * Lifted unchanged from Hacks (hacks/js/clock.js): it is the contract movement.js is written against.
+ * makeClock is lifted unchanged from Hacks (hacks/js/clock.js): it is the contract movement.js is written against. makeBeat is this game's.
  *
  * The game never advances by "one frame". Each frame reports how much real
  * time passed (its delta), that time is banked, and the simulation is paid
@@ -34,5 +34,27 @@ export function makeClock(tick, maxSteps) {
     },
     reset() { acc = 0; },
     get banked() { return acc; }
+  };
+}
+
+/* The beat of the screen: V-Sync, as far as a page can have it. A browser already hands over whole pictures only, at the moments the screen turns over, so nothing here stops tearing: there is none.
+ * What a page can still get wrong is time. It is told roughly when each turn was, sometimes a millisecond or three out, and it may want a picture on every turn of a fast screen and manage it on two in
+ * three, which looks worse than one on every second. So: learn how long a turn is; call a picture that took nearly two of them two exactly; and on a fast screen that is not being kept up with,
+ * draw on every second turn (or third), as long as that is still sixty a second or near it. Below that, uneven is better than slow, and gfx.js gives up sharpness instead. Pure. */
+export function makeBeat() {
+  const gaps = []; let before = 0, turn = 1 / 60, shown = 0, owed = 0, every = 1, late = 0, tryAt = 0, patience = 8;
+  const learn = () => { const l = gaps.slice().sort((a, b) => a - b); turn = l[Math.floor(l.length * 0.2)] / 1000; };
+  return {
+    /** Every turn of the screen the page is told of, drawn on or not. */
+    seen(now) { const d = now - before; before = now; if (d > 2 && d < 70) { gaps.push(d); if (gaps.length > 60) gaps.shift(); if (gaps.length > 20 && gaps.length % 10 === 0 || gaps.length === 60) learn(); } },
+    /** Is this one to be drawn on? most: pictures a second, 0 for as many as there are. */
+    due(now, most) {
+      const step = Math.max(every, most ? Math.ceil(1 / turn / most - 0.15) : 1), n = Math.round((now - shown) / 1000 / turn); if (shown && n < step) return false;
+      if (n < 12) { late += (Math.min(3, n / step - 1) - late) * 0.03; if (late > 0.18 && 1 / turn / (step + 1) > 55) { every = step + 1; late = 0; tryAt = now + patience * 1000; patience = Math.min(120, patience * 2); } else if (every > 1 && now > tryAt && late < 0.03) { every--; late = 0; } }
+      shown = now; return true;
+    },
+    /** How long that picture was, in whole turns if it was near enough to them. What is shaved off is paid back, so that the clock on the wall and the one in the game agree. */
+    even(dt) { const n = Math.max(1, Math.round(dt / turn)), w = n * turn; if (Math.abs(dt - w) > turn * 0.3 || n > 4) { const d = Math.max(0, dt + owed); owed = 0; return d; } owed += dt - w; if (Math.abs(owed) > turn * 0.5) { const d = w + owed; owed = 0; return d; } return w; },
+    get turn() { return turn; }, get every() { return every; }
   };
 }

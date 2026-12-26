@@ -11,7 +11,7 @@ export const ACTIONS = [
   { id: "use", label: "Talk / take / use", def: ["KeyE", ""] }, { id: "swap", label: "Swap hands", def: ["KeyX", ""] }, { id: "potion", label: "Drink", def: ["KeyQ", ""] },
   { id: "m1", label: "Belt slot 1", def: ["Digit1", ""] }, { id: "m2", label: "Belt slot 2", def: ["Digit2", ""] }, { id: "m3", label: "Belt slot 3", def: ["Digit3", ""] }, { id: "m4", label: "Belt slot 4", def: ["Digit4", ""] },
   { id: "m5", label: "Belt slot 5", def: ["Digit5", ""] }, { id: "m6", label: "Belt slot 6", def: ["Digit6", ""] }, { id: "next", label: "Next slot", def: ["WheelDown", ""] }, { id: "prev", label: "Previous slot", def: ["WheelUp", ""] },
-  { id: "draw", label: "Draw in the air", def: ["KeyT", ""] }, { id: "lock", label: "Hold a target", def: ["KeyV", ""] },
+  { id: "draw", label: "Draw in the air", def: ["KeyT", ""] }, { id: "lock", label: "Look at a target (tap) / lock the view (hold)", def: ["KeyV", ""] },
   { id: "bag", label: "Bag and gear", def: ["KeyI", "Tab"] }, { id: "book", label: "Grimoire", def: ["KeyB", ""] }, { id: "map", label: "Map", def: ["KeyM", ""] }, { id: "journal", label: "Journal", def: ["KeyJ", ""] }
 ];
 /* The binding screen's headings, and what goes under each. */

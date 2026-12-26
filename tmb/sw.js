@@ -1,7 +1,7 @@
 /* The Magic Blades service worker — the shell, cached so it opens at once and plays with no connection.
    Lifted from Hacks (hacks/sw.js), the house pattern: it never takes over by itself, it answers "skip-waiting", and CACHE
    carries the same number as TMB_VERSION in index.html. `node tools/validate.js --shell` writes the list below. */
-var CACHE = "tmb-v23";
+var CACHE = "tmb-v24";
 var SHELL = [
   "./", "./index.html",
   "./assets/fonts/alegreya-500.woff2",
@@ -281,6 +281,7 @@ var SHELL = [
   "./js/folk.js",
   "./js/fsr.js",
   "./js/gaits.js",
+  "./js/gate.js",
   "./js/gather.js",
   "./js/gfx.js",
   "./js/guard.js",
@@ -415,7 +416,23 @@ self.addEventListener("install", function (e) {
      cache: "reload" skips the HTTP cache, so a version's shell is never
      assembled from files the previous deploy left there. */
   e.waitUntil(caches.open(CACHE).then(function (c) {
-    return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: "reload" }); }));
+    /* What addAll does, eight at a time and out loud: js/gate.js draws the
+       bar from it. One file that will not come still fails the whole of it. */
+    var next = 0, kept = 0;
+    function tell() {
+      return self.clients.matchAll({ includeUncontrolled: true }).then(function (l) {
+        l.forEach(function (w) { w.postMessage({ kept: kept, of: SHELL.length }); });
+      });
+    }
+    function one() {
+      if (next >= SHELL.length) return null;
+      var u = SHELL[next++];
+      return fetch(new Request(u, { cache: "reload" })).then(function (res) {
+        if (!res.ok) throw new Error(u + " " + res.status);
+        return c.put(u, res);
+      }).then(function () { kept++; if (kept % 5 === 0) tell(); return one(); });
+    }
+    return Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(one));
   }));
 });
 

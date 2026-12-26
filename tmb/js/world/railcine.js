@@ -43,17 +43,19 @@ const SHOTS = {
   stand: { w: (c) => (c.stop && c.left > 6 ? 5 : 0), secs: 8, make: (c) => { const st = c.st, e = c.dir * st.side > 0 ? 1 : -1, side = c.dir; return (u) => [c.line(st.s + c.dir * lerp(-24, -16, u), 6.6 * side, 2.7), c.line(st.s + c.dir * 14, 3.2 * side, 2.2), 54]; } },
   tree: { w: (c) => { const p = c.line(c.s, 0, 0), d = Math.hypot(WORLD_TREE.x - p[0], WORLD_TREE.z - p[2]); return c.dark || viewFar() < 800 || d > 2600 ? 0 : 3; }, secs: 9, make: (c) => { return (u) => { const p = c.line(c.at(0), TRACKS * c.dir, 2), dx = WORLD_TREE.x - p[0], dz = WORLD_TREE.z - p[2], l = Math.hypot(dx, dz), R = 24 + 5 * u; return [[p[0] - dx / l * R, p[1] + 3.5 + 2.5 * u, p[2] - dz / l * R], [p[0] + dx * 0.3, p[1] + 9, p[2] + dz * 0.3], 50]; }; } }
 };
-const CALM = new Set(["window", "profile", "aisle", "hill", "cab", "stand", "arrive"]);
+const RIDES = new Set(["sigil", "wheels", "roofline", "glass"]), CALM = new Set(["window", "profile", "aisle", "hill", "cab", "stand", "arrive"]);
 
 let shot = null, recent = [], n = 0;
 export const now = () => shot && shot.k;
 export const stop = () => { shot = null; recent = []; n = 0; };
 /** Is this point in among the leaves of a tree? */
 function leaves(x, y, z) { for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) { if (i && j) continue; const c = chunkAt(x + i * 9, z + j * 9); if (c && c.flora) for (const f of c.flora) if (TREES.has(f[0]) && Math.abs(f[1] - x) < 5.5 * f[3] && Math.abs(f[2] - z) < 5.5 * f[3] && y < f[6] + 13 * f[3] && y > f[6] + 1.5 * f[3]) return true; } return false; }
+/* Three moments of a shot used to be looked at, and a lens the width of a finger: a house between two of them was flown through, and one beside it filled the glass. Now seven, an elbow's room, and the way between. */
+function room(c, p, was) { const q = was || p; c.W.trace(q[0], q[1], q[2], p[0], p[1] + 0.001, p[2], 0.45, 0.45, 0.45, TR); return !TR.startsolid && TR.fraction >= 1 || !!(TR.brush && TR.brush.rail); }
 /** Can the lens be there, and see it from there? */
 function clear(c, k, f) {
-  const inside = SHOTS[k].in; for (const u of [0.02, 0.5, 0.98]) { const keep = c.ahead; c.ahead = u * SHOTS[k].secs; const [p, l] = f(u); c.ahead = keep; if (inside) continue; const g = height(p[0], p[2]); if (p[1] < Math.max(g, -0.4) + 0.7) return false;
-    const rides = k === "sigil" || k === "wheels" || k === "roofline" || k === "glass"; if (rides) continue; if (leaves(...p)) return false; const dx = l[0] - p[0], dy = l[1] - p[1], dz = l[2] - p[2], d = Math.hypot(dx, dy, dz), end = clamp(1 - 4 / d, 0, 1); if (u === 0.5) for (const q of [6, 13, 22, 34]) if (q < d - 8 && leaves(p[0] + dx * q / d, p[1] + dy * q / d, p[2] + dz * q / d)) return false; for (let i = 1; i < 9; i++) { const t = end * i / 9; if (p[1] + dy * t < height(p[0] + dx * t, p[2] + dz * t) + 0.3) return false; }
+  const inside = SHOTS[k].in; let was = null; for (const u of [0.02, 0.18, 0.34, 0.5, 0.66, 0.82, 0.98]) { const keep = c.ahead; c.ahead = u * SHOTS[k].secs; const [p, l] = f(u); c.ahead = keep; if (inside) continue; const g = height(p[0], p[2]); if (p[1] < Math.max(g, -0.4) + 0.7) return false;
+    const rides = RIDES.has(k); if (rides) continue; if (!room(c, p, was)) return false; was = p; if (leaves(...p)) return false; const dx = l[0] - p[0], dy = l[1] - p[1], dz = l[2] - p[2], d = Math.hypot(dx, dy, dz), end = clamp(1 - 4 / d, 0, 1); if (u === 0.5) for (const q of [6, 13, 22, 34]) if (q < d - 8 && leaves(p[0] + dx * q / d, p[1] + dy * q / d, p[2] + dz * q / d)) return false; for (let i = 1; i < 9; i++) { const t = end * i / 9; if (p[1] + dy * t < height(p[0] + dx * t, p[2] + dz * t) + 0.3) return false; }
     c.W.trace(p[0], p[1], p[2], p[0] + dx * end, p[1] + dy * end, p[2] + dz * end, 0.12, 0.12, 0.12, TR); if (TR.startsolid || TR.fraction < 0.93 && !(TR.brush && TR.brush.rail)) return false; } return true;
 }
 function choose(c) {
@@ -65,7 +67,7 @@ function choose(c) {
 /** One frame of it. */
 export function frame(c, dt) {
   if (!shot || (shot.t += dt) > shot.D || shot.k === "stand" && !c.stop) { shot = choose(c); recent.push(shot.k); if (recent.length > 5) recent.shift(); n++; }
-  const u = clamp(shot.t / shot.D, 0, 1), [p, l, fov] = shot.f(c.still && !["whip", "arrive"].includes(shot.k) ? 0.5 : lerp(u, ease(u), 0.6), shot.t), out = !SHOTS[shot.k].in; if (out) { const g = Math.max(height(p[0], p[2]), -0.2) + 0.55; if (p[1] < g) p[1] = g; }
+  const u = clamp(shot.t / shot.D, 0, 1), [p, l, fov] = shot.f(c.still && !["whip", "arrive"].includes(shot.k) ? 0.5 : lerp(u, ease(u), 0.6), shot.t), out = !SHOTS[shot.k].in; if (out) { const g = Math.max(height(p[0], p[2]), -0.2) + 0.55; if (p[1] < g) p[1] = g; if (c.W && !RIDES.has(shot.k) && shot.t > 0.5) { c.W.trace(p[0], p[1], p[2], p[0], p[1] + 0.001, p[2], 0.12, 0.12, 0.12, TR); if (TR.startsolid && !(TR.brush && TR.brush.rail)) shot.t = 1e9; /* the train did not go as was reckoned: another shot, and not the inside of a barn */ } }
   const C = c.cam; C.position.set(p[0], p[1], p[2]); C.up.set(0, 1, 0); if (C.fov !== fov) { C.fov = fov; C.updateProjectionMatrix(); } C.lookAt(l[0], l[1], l[2]); const dx = l[0] - p[0], dy = l[1] - p[1], dz = l[2] - p[2]; Object.assign(S.cam, { x: p[0], y: p[1], z: p[2], yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)), dist: 9 }); return shot.k;
 }
 /** Break off whatever is on, and choose again. */

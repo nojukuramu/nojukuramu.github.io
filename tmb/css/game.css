@@ -26,6 +26,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; text-align: ce
 #loading b { font: 600 44px/1 var(--title); color: var(--goldlit); margin-top: 8px; }
 #loading span { font: italic 500 17px var(--lore); color: #c9b58c; }
 #loadBar { width: 210px; height: 2px; background: #5a4a36; } #loadBar i { display: block; height: 100%; width: 0; background: var(--goldlit); transition: width 0.3s; }
+#gate { display: flex; gap: 10px; margin-top: 6px; } #gate[hidden] { display: none; } #gate button { min-height: 44px; padding: 0 22px; border: 1px solid var(--goldlit); border-radius: 8px; background: #0004; color: #e8d6a8; font: 500 17px var(--lore); } #gate .go { background: var(--goldlit); color: #2a2030; }
 #trouble { position: absolute; inset: 0; z-index: 96; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; background: var(--night); font-size: 18px; } #trouble b { font: 600 26px/1.2 var(--title); color: var(--goldlit); } #trouble button { min-height: 44px; padding: 0 22px; border-radius: 6px; background: var(--goldlit); color: #2a1a0c; font-weight: 700; }
 #fade { position: absolute; inset: 0; background: #0b0908; opacity: 0; pointer-events: none; z-index: 20; }
 /* a journey that takes more than a moment says that it is still going on; it turns by transform, so it turns while the machine is busy */

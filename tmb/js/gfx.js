@@ -16,6 +16,7 @@ import { clamp } from "./util.js"; import { EASU, RCAS, CAS, RATIO } from "./fsr
 /* id, label, choices [value, label], and the value in each preset: Potato, Low, Medium, High, Ultra */
 export const DIALS = [
   { id: "steady", label: "Steady frame rate", kind: "flag", at: [1, 1, 1, 1, 0] },
+  { id: "vsync", label: "V-Sync (even pacing)", kind: "flag", at: [1, 1, 1, 1, 1] },
   { id: "scale", label: "Render scale", kind: "range", min: 0.35, max: 2, step: 0.05, at: [0.6, 0.85, 1, 1, 1.25] },
   { id: "fsr", label: "Upscaling", kind: "pick", opts: [[0, "Off"], [5, "Full size, sharpened"], [1, "Finest"], [2, "Quality"], [3, "Balanced"], [4, "Performance"]], at: [0, 0, 0, 0, 0] },
   { id: "upby", label: "Upscaling by", kind: "pick", opts: [[0, "FSR 1"], [1, "CAS"]], at: [0, 0, 0, 0, 0] },
@@ -190,11 +191,15 @@ function world() { cull.begin(camera, U.pixel.value, viewFar() * 1.2); try { ren
 export const forgive = () => { seen = 0; slowFor = 0; mean = Math.min(mean, 16); };
 /** Other settings want other shaders. They are made on the side while the last picture stays where it is, and not all at once in the middle of the next. */
 let changing = false; export function change() { if (changing) return; changing = true; warm(5000).finally(() => { changing = false; forgive(); }); }
+const stirring = () => { const m = S.me; return S.mode === "play" && !!m && (Math.hypot(m.vx, m.vy, m.vz) > 0.4 || !!m.act || S.riding || S.time - (S.lastFight || -99) < 4); };
+/** How far round you the sun's picture goes. */
+export const shadowReach = () => (Q.shadow > 3000 ? 62 : Q.shadow > 1024 ? 42 : 30) * [1, 0.76, 0.6][strain];
 export function render(fx) {
   if (lost || changing) return;
   steady(); ship();
-  // the sun moves slowly and so do you: on lesser machines its picture of the world is taken every other frame, or third
-  beat++; if (Q.shadow) renderer.shadowMap.needsUpdate = beat % ((Q.shadow <= 1024 ? 3 : Q.shadow <= 2048 && Q.steady ? 2 : 1) + strain) === 0 || beat < 4 || !!S.hurry;
+  // The sun moves slowly, so on lesser machines its picture of the world is taken every other frame, or third: but only while you stand about. Taken so while you run, your own shadow is where you
+  // were a picture or two ago, falls across your back, and is gone again in the next: sixty times a second. When it is all too much, it reaches less far instead (shadowReach).
+  beat++; if (Q.shadow) renderer.shadowMap.needsUpdate = stirring() || beat % ((Q.shadow <= 1024 ? 3 : Q.shadow <= 2048 && Q.steady ? 2 : 1) + strain) === 0 || beat < 4 || !!S.hurry;
   renderer.info.reset(); round++;
   { const e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, t = Math.tan(camera.fov * Math.PI / 360), half = Math.atan(t * Math.max(camera.aspect, 1) * 1.05); U.fwd.value.set(-e[8] / l, -e[10] / l, l < 0.72 ? -1 : Math.cos(Math.min(3, half / Math.max(0.3, l)))); } // which way you look along the ground, and how wide
   lod.update(camera.position.x, camera.position.y, camera.position.z); if (round % 40 === 0) settleDown();

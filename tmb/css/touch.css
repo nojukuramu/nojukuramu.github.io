@@ -4,6 +4,7 @@
 #touch button { position: absolute; padding: 0; margin: 0; border: 0; border-radius: 50%; background: radial-gradient(circle at 40% 28%, rgba(255, 244, 214, .2), transparent 55%), rgba(24, 18, 30, .5); box-shadow: 0 0 0 1px rgba(20, 10, 6, .7), 0 0 0 2.5px rgba(214, 168, 84, .75), 0 0 0 3.5px rgba(20, 10, 6, .5), inset 0 2px 8px rgba(0, 0, 0, .5); color: #fff6df; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; touch-action: none; }
 #touch button[hidden] { display: none; }
 #touch button svg { width: 48%; height: 48%; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .5)); }
+#touch .tBtn.held { border-color: #ffd97a; color: #ffe6a8; } #touch .tBtn.duel { background: #e0b24a; color: #2a2030; }
 #touch .tBtn.on { background: rgba(255, 226, 150, .5); transform: scale(.94); }
 #touch .t-fire { background: radial-gradient(circle at 40% 28%, rgba(255, 220, 190, .3), transparent 55%), rgba(132, 38, 30, .6); }
 #touch .t-cast { background: radial-gradient(circle at 40% 28%, rgba(210, 230, 255, .3), transparent 55%), rgba(40, 72, 156, .6); }
