@@ -23,10 +23,12 @@ function shape() {
   return g.build();
 }
 const ringGeo = () => { const g = new Geo(); g.on(0).set(1); g.tube(Array.from({ length: 41 }, (_, i) => ({ p: [Math.cos(i / 40 * Math.PI * 2) * C.HOOP, Math.sin(i / 40 * Math.PI * 2) * C.HOOP, 0], r: 0.16, c: GOLD })), 7); return g.build(); };
-/** Stand it up. Its stones hold from the first; what is seen comes up out of nothing. */
+const stones = () => C.brushes(...at()).map((b) => W.add(b));
+/** Stand it up. Its stones hold from the first; what is seen comes up out of nothing. Asked for again while the last of it is still going (one chapter straight after another), what is seen is
+ *  kept, but lower() has already taken the stones away: they have to be put back, or you sink through a floor you can see. */
 export function raise() {
-  if (M) { M.want = 1; return; } const o = at(), fade = { value: 0 }, mat = paint({ local: true, rim: 0.6, fade, tint: { value: new THREE.Vector4(0, 0, 0, 0) } }), mesh = new THREE.Mesh(shape(), mat); mesh.position.set(...o); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
-  const hg = ringGeo(), hoops = C.HOOPS.map((h, i) => { const m = new THREE.Mesh(hg, mat), n = C.HOOPS[i + 1] || [5, -30, 0], p = C.HOOPS[i - 1] || [49, 0, -170]; m.position.set(o[0] + h[0], o[1] + h[1], o[2] + h[2]); m.rotation.y = Math.atan2(n[0] - p[0], n[2] - p[2]); m.visible = false; scene.add(m); return m; }); M = { mesh, mat, fade, hoops, hg, want: 1, brushes: C.brushes(...o).map((b) => W.add(b)), done: 0 };
+  if (M) { if (!M.want) M.brushes = stones(); M.want = 1; return; } const o = at(), fade = { value: 0 }, mat = paint({ local: true, rim: 0.6, fade, tint: { value: new THREE.Vector4(0, 0, 0, 0) } }), mesh = new THREE.Mesh(shape(), mat); mesh.position.set(...o); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
+  const hg = ringGeo(), hoops = C.HOOPS.map((h, i) => { const m = new THREE.Mesh(hg, mat), n = C.HOOPS[i + 1] || [5, -30, 0], p = C.HOOPS[i - 1] || [49, 0, -170]; m.position.set(o[0] + h[0], o[1] + h[1], o[2] + h[2]); m.rotation.y = Math.atan2(n[0] - p[0], n[2] - p[2]); m.visible = false; scene.add(m); return m; }); M = { mesh, mat, fade, hoops, hg, want: 1, brushes: stones(), done: 0 };
 }
 /** Let it go. It holds nobody from now; what is seen goes a moment later. */
 export function lower() { if (!M || !M.want) return; M.want = 0; for (const b of M.brushes) W.remove(b); M.brushes = []; }
