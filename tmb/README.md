@@ -87,6 +87,8 @@ of them parts of longer ones.
 - **The World Tree** has a way in under its roots. **Caer Nod** is a castle, and it is up there somewhere.
 - **Shacks** at the ends of the land, fifty-six of them, and in most squares of the map **something somebody left behind**: a chest or a bag, and round it what happened, with no words. Some want digging up, cutting down or thawing out.
 - **People in the middle of something**, fifty kinds of it, anywhere from the blind end of an alley to country where nobody goes ([`js/meetings.js`](js/meetings.js) says who, where and what they say; [`js/encounters.js`](js/encounters.js) puts them up). Somebody with a story, a purse being stolen, a cow on trial, a queue for nothing, a patrol with more wolves than it wanted. Who is about changes every three hours of the day, and whoever you have met before comes round less. Fights go on without you; help, and you are paid.
+- **Everybody finds their own way** ([`js/ways.js`](js/ways.js)): over stairs, bridges and quays, round stalls and walls. A crowd shares the finding of it: one map to a place, one way along a street, and a pack goes where its leader went. Children who get somewhere play tag there.
+- **Your face** says what is going on ([`js/face.js`](js/face.js)), and **Pip** ([`js/pip.js`](js/pip.js)) keeps out of the picture.
 - **Sealed things**, about a thousand, of nineteen kinds, and not a word of explanation on any of them ([`js/riddles.js`](js/riddles.js) thinks, [`js/puzzles.js`](js/puzzles.js) shows). Hand, blade, arrow or spell, all of them work. What you have opened, and what you left half done, is kept on this device.
 
 ## Two players
@@ -179,6 +181,9 @@ node tools/hidden.mjs            # does leaving things out leave anything out? t
 node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
 node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
 node tools/bake-plans.mjs         # after moving anything in a town: where every shop is and the shape of the streets, for the map
+node tools/ways.mjs               # can the crowd walk every street it has been given?
+node tools/crowd.mjs              # townspeople and children, turned for a while: in a wall, in the air, in each other? --root for a before and an after
+node tools/pip.mjs                # is Pip ever in the way, does your face say what is happening, the close-ups in the bag; --part pip|face|bag, --shots <folder>
 node tools/walk-check.mjs         # every gate to every shop, on foot; shack-check.mjs for the shacks
 node tools/riddles.mjs            # every kind of sealed thing dealt and solved, and where they stand
 node tools/caches.mjs build      # where things were left, and that each scene can be built
