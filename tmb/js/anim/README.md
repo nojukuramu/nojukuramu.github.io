@@ -35,7 +35,7 @@ A two-legged walker asks `react.poise()` before it places its feet, and is told 
     st.grip = { kind: "climb", vy, left }                 // up the wall ahead, which it finds; left: how much climb there is still in it, 0..1
     st.grip = { kind: "edge", x, z, fx, fz, top }         // over a ledge, from (x, z), going (fx, fz). Without those it finds the ledge
     st.grip = { kind: "cling", n, q, arm }                // stuck to a wall or a ceiling with normal n (or the nearest), wound up q
-    st.grip = { kind: "ride", n, side, floor }            // along a wall: over seven metres a second it is run on, under that slid down
+    st.grip = { kind: "ride", n, side, floor }            // along a wall: slid along, one sole and one palm, at any pace
     st.grip = { kind: "kick", n }  { kind: "rope", x, y, z }
 
 - **A limb** is loose, reaching, holding or sliding (`S.limbs[i].m`, 0 to 3; `c` is where, in the world). What holds does not move. What can no longer hold says so by sliding for a picture, and lets go.
