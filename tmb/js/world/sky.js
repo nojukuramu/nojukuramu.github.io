@@ -11,7 +11,7 @@
  * the dome, so it holds on a machine with no picture passes at all; the grade only leans the same way. */
 
 import * as THREE from "three";
-import { scene, sun, hemi, Q, viewFar, followSun, GRADE, VEIL } from "../gfx.js";
+import { scene, sun, hemi, Q, viewFar, followSun, GRADE, VEIL, SKY } from "../gfx.js";
 import { U, AIR, MIST_GLSL, NOISE_TEX, airUniforms } from "../paint.js";
 import * as air from "./air.js"; import { makeSea, updateSea } from "./sea.js";
 import { S, on, emit } from "../state.js"; import { shows } from "../limit.js";
@@ -96,7 +96,7 @@ export function init() {
         #include <colorspace_fragment>
       }` }));
   const heaps = () => { const m = dome.material, q = Q.clouds; m.defines = { HEAPS: q > 2 ? 3 : q > 1 ? 2 : 0, PUFFS: q > 2 ? 13 : 9, FIELD: q > 1 ? 2 : 1 }; m.needsUpdate = true; }; heaps();
-  dome.frustumCulled = false; dome.renderOrder = 5; scene.add(dome);
+  dome.frustumCulled = false; dome.renderOrder = 5; scene.add(dome); SKY.dome = dome;
   makeSea(now); makeRain(); air.init(); on("quality", () => { heaps(); });
 }
 
