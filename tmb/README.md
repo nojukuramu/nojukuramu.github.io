@@ -33,7 +33,7 @@ document says.
 
 Two hands and a belt. The six slots along the bottom hold things, not spells; the one that is chosen is in your main hand, and anything can be in the off hand. Each hand has its own trigger, which does what the thing in it does: a sword strikes, a script is cast, a shield parries, a hook is thrown. Drag things about in the bag, or point at one and press a number. Pick anything to read what it is, what it does and where it came from ([`js/tales.js`](js/tales.js)); work in the journal and on the board opens the same way ([`js/briefs.js`](js/briefs.js)).
 
-You look like a man or a woman, and any hair, height and build goes with either. How you carry yourself goes with it ([`js/manner.js`](js/manner.js)): a woman, a man and a child each walk, run, jump, crouch, cast and stand about in their own way, and so does everybody you pass. Left alone, you stretch, put a hand on a hip or hop on one leg; by a fire you warm your hands, by water you wash your face. Dogs, cats and cows can be stroked. A cloak is cloth ([`js/cape.js`](js/cape.js)).
+You look like a man or a woman, and any hair, height and build goes with either. Under those there are sixty-four dials and a dozen colours, any colour at all ([`js/looks.js`](js/looks.js)): whole shapes and broad sliders first, then every part, from the bust and the length of a leg to the tilt of an eye, the ring inside the iris and the shape of the pupil. It can all be changed later (Paused, How you look). How you carry yourself goes with it ([`js/manner.js`](js/manner.js)): a woman, a man and a child each walk, run, jump, crouch, cast and stand about in their own way, and so does everybody you pass. Left alone, you stretch, put a hand on a hip or hop on one leg; by a fire you warm your hands, by water you wash your face. Dogs, cats and cows can be stroked. A cloak is cloth ([`js/cape.js`](js/cape.js)).
 
 No classes. Six tempers on a wheel ([`js/items.js`](js/items.js)): neighbours work together, opposites do not, and gear leans
 you further the more you upgrade it. Fourteen kinds of weapon, each with its own reach, pace and string of blows, a ring and a charm beside the armour, and most things do one small thing of their own besides ([`js/items.js`](js/items.js), `mods`). Every weapon was made by somebody ([`js/makers.js`](js/makers.js)): some signed, some left only a mark, and the six are Orsolay's. At an anvil you choose what yours is made of, how it is ground and drawn, what it is put out in, and what it is called. An axe is held as a sword is, so a new kind is a line in a table and a shape. Dying drops what you wear and carry where you fell.
@@ -48,6 +48,8 @@ A bow is held to draw and let go to shoot. Stand still at full draw and it stead
 The camera comes nearer and goes further with two fingers. A tap of the eye (V, or R3) looks at whoever is in front of you; held, it locks the view between you and everybody after you, far enough back for the largest of them, until it is tapped again ([`js/camera.js`](js/camera.js)).
 
 Every key can be changed (Settings, Keys), a pad's buttons too, and on a phone every button and every piece of the hud can be moved, sized or hidden (all of it starts at a size taken from the height of the screen, `css/size.css`) (small, large or left-handed to start from). Whatever you are holding, the prompts are drawn for it ([`js/ui/prompts.js`](js/ui/prompts.js)).
+
+Pip teaches it, in eight short chapters that are the first part of the story as well ([`js/lessons.js`](js/lessons.js); [`TUTORIAL.md`](TUTORIAL.md) is the why of it), along a course in the air made of what the village remembers ([`js/memory.js`](js/memory.js)). Much of what you are shown is only lent: a launch on a spell, wings, a dragon. The list of it, how to come by your own, and any chapter again are under Paused, Pip's lessons.
 
 ## The world
 
@@ -114,6 +116,7 @@ Far things lose their own colour to the air before they are hidden by it, and a 
 
 - **Surfaces** are painted, not photographed: stone, streets, walls, roofs, ground and bark by `tools/bake-painted.py`, leaves by `tools/bake-leaves.py`, steel and cloth by `tools/bake-crafted.py`. Each has its colour, relief, roughness, occlusion and whether it is metal, and is lit as a material (GGX), so rain makes a street shine.
 - **Grass** grows in tufts, with a finer layer under it close by, a sheen the wind drives, and the sun through its tips; each land has a flower of its own ([`js/world/flora.js`](js/world/flora.js)).
+- **You** are drawn finer than the country round you: a window of the picture, with you in it and everything in front of you, is taken again at up to two dots for each of the glass (`frameYou` in [`js/gfx.js`](js/gfx.js); Settings, Graphics, Your figure). Your eyes are worked out by the card and not painted (`EYE` in [`js/body.js`](js/body.js)).
 - **Weather**, fourteen kinds at any hour, some likelier in one land than another: `KINDS` and `ODDS` in [`js/world/sky.js`](js/world/sky.js). Snow settles. Lamps and windows go by how dark it is and not by the clock.
 - **Light in the air**: beams from the sun or the moon wherever something stands in their way, seen in fog, haze, woods and low sun, and a glow round lamps and spells ([`js/gfx.js`](js/gfx.js)).
 - **Sound** is recordings ([`js/audio.js`](js/audio.js), laid together by `tools/bake-foley.py`): eight kinds of ground under a foot, what you wear moving on you, steel by its weight. A spell has three moments, the gathering, the letting go and the landing, each said by what it is made of, and a mixture is two of them at once.
@@ -179,6 +182,9 @@ node tools/engine.mjs            # our three.js against theirs: the same picture
 node tools/parade.mjs            # everybody drawn together against everybody drawn alone, nose to nose too; --bare as an old browser would
 node tools/hidden.mjs            # does leaving things out leave anything out? the same picture with it and without, laid over one another
 node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
+node tools/lessons.mjs            # can Pip's lessons be done? each gap with what it teaches and without; then every chapter played. --sums for the first half, --part steel,feet
+node tools/looks.mjs              # every dial at both ends: skin the right way out, eyes that shut, the page that sets them; --shots <folder> for a sheet of faces, --sums without a browser
+node tools/pane.mjs               # are you drawn finer than the world, and is what is in front of you still in front of you?
 node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
 node tools/bake-plans.mjs         # after moving anything in a town: where every shop is and the shape of the streets, for the map
 node tools/ways.mjs               # can the crowd walk every street it has been given?

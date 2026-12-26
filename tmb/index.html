@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="css/touch.css">
 <link rel="stylesheet" href="css/size.css">
 <!-- One version number: sw.js carries it as its cache name, and tools/validate.js refuses to let the two drift. Bumping it is what publishes an update. -->
-<script>window.TMB_VERSION = "29"; addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.tmbInstall = e; dispatchEvent(new Event("tmb-offer")); }); // js/install.js makes the offer</script>
+<script>window.TMB_VERSION = "30"; addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.tmbInstall = e; dispatchEvent(new Event("tmb-offer")); }); // js/install.js makes the offer</script>
 <script type="importmap">{"imports":{"three":"./vendor/build/three.tmb.min.js"}}</script>
 <!-- early: written by node tools/validate.js --shell -->
 <link rel="modulepreload" href="js/ambience.js">
@@ -43,6 +43,7 @@
 <link rel="modulepreload" href="js/combat.js">
 <link rel="modulepreload" href="js/combos.js">
 <link rel="modulepreload" href="js/controls.js">
+<link rel="modulepreload" href="js/course.js">
 <link rel="modulepreload" href="js/craft.js">
 <link rel="modulepreload" href="js/crowd.js">
 <link rel="modulepreload" href="js/cull.js">
@@ -69,9 +70,11 @@
 <link rel="modulepreload" href="js/install.js">
 <link rel="modulepreload" href="js/items.js">
 <link rel="modulepreload" href="js/knots.js">
+<link rel="modulepreload" href="js/lessons.js">
 <link rel="modulepreload" href="js/life.js">
 <link rel="modulepreload" href="js/limit.js">
 <link rel="modulepreload" href="js/lod.js">
+<link rel="modulepreload" href="js/looks.js">
 <link rel="modulepreload" href="js/magic/aloft.js">
 <link rel="modulepreload" href="js/magic/compile.js">
 <link rel="modulepreload" href="js/magic/fields.js">
@@ -97,6 +100,7 @@
 <link rel="modulepreload" href="js/manner.js">
 <link rel="modulepreload" href="js/marks.js">
 <link rel="modulepreload" href="js/meetings.js">
+<link rel="modulepreload" href="js/memory.js">
 <link rel="modulepreload" href="js/mesh.js">
 <link rel="modulepreload" href="js/monsters.js">
 <link rel="modulepreload" href="js/mood.js">
@@ -135,6 +139,7 @@
 <link rel="modulepreload" href="js/ui/hud.js">
 <link rel="modulepreload" href="js/ui/icons.js">
 <link rel="modulepreload" href="js/ui/info.js">
+<link rel="modulepreload" href="js/ui/looks.js">
 <link rel="modulepreload" href="js/ui/map.js">
 <link rel="modulepreload" href="js/ui/menus.js">
 <link rel="modulepreload" href="js/ui/prompts.js">
