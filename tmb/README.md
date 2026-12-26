@@ -51,7 +51,7 @@ The camera comes nearer and goes further with two fingers. A tap of the eye (V, 
 
 Every key can be changed (Settings, Keys), a pad's buttons too, and on a phone every button and every piece of the hud can be moved, sized or hidden (all of it starts at a size taken from the height of the screen, `css/size.css`) (small, large or left-handed to start from). Whatever you are holding, the prompts are drawn for it ([`js/ui/prompts.js`](js/ui/prompts.js)).
 
-Pip teaches it, in eight short chapters that are the first part of the story as well ([`js/lessons.js`](js/lessons.js); [`TUTORIAL.md`](TUTORIAL.md) is the why of it), along a course in the air made of what the village remembers ([`js/memory.js`](js/memory.js)). Much of what you are shown is only lent: a launch on a spell, wings, a dragon. The list of it, how to come by your own, and any chapter again are under Paused, Pip's lessons.
+Pip teaches it ([`js/lessons.js`](js/lessons.js); [`TUTORIAL.md`](TUTORIAL.md) is the why of it). At Wick there is one thing to learn: a circle drawn on the air goes off, and the same circle can be prepared on a page; and then you choose a weapon. The rest is a favour for the inscriber in Aldermill, *What Wick Remembers*: nine lessons in the low field north of the walls, along a course in the air made of what the village remembers ([`js/memory.js`](js/memory.js)), with a last fight at the end. Each pays with the scripts and gear it was taught with, and the scripts are also sold by inscribers and dropped by foes. The list of it, how to come by your own, and any chapter again are under Paused, Pip's lessons.
 
 ## The world
 

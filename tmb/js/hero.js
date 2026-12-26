@@ -211,7 +211,7 @@ export function context(p, from) { const o = from || origin(), a = S.aim; let dx
 const over_ = () => (me.broken > 0 ? LIMIT.out : 1), owes = (cost) => (me.broken > 0 && (cost >= LIMIT.great || me.mana < cost) ? Math.max(0, cost - me.mana) : -1);
 function settleLimit(due) { if (due < 0) return; me.hp -= toll(due, me.hp, me.maxHp); me.broken = 0; me.spentT = LIMIT.spent; emit("limitSpent"); }
 let friendsNow = []; function limitTick(dt) {
-  const u = me.limit || (me.limit = { v: 0, t: 0 }); me.limitAsk = Math.max(0, (me.limitAsk || 0) - dt); me.immortal = me.limitAsk > 0; me.spentT = Math.max(0, (me.spentT || 0) - dt); if (me.broken > 0) { me.broken -= dt; if (me.broken <= 0) { me.broken = 0; emit("limitSpent"); } return; }
+  const u = me.limit || (me.limit = { v: 0, t: 0 }); me.limitAsk = Math.max(0, (me.limitAsk || 0) - dt); me.immortal = me.limitAsk > 0 || !!me.leaving /* a lesson has let go of you, and you are not back yet (lessons.js) */; me.spentT = Math.max(0, (me.spentT || 0) - dt); if (me.broken > 0) { me.broken -= dt; if (me.broken <= 0) { me.broken = 0; emit("limitSpent"); } return; }
   if (S.time < (me.limitAt || 0)) return; friendsNow = S.bodies.filter((b) => b !== me && b.kind === "player"); me.gravity = gravity(S.foes, me); me.woe = woe(me, stats.maxMana, friendsNow); fill(u, dt, me.gravity, me.woe);
   if (u.v >= 1 && me.gravity > 0 && !S.ui && !me.cast && S.time > (me.askAt || 0)) { me.askAt = S.time + LIMIT.ask; me.limitAsk = 5; emit("limitFull"); }
 }

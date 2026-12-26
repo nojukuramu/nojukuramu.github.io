@@ -15,7 +15,7 @@ import { REALMS, REALM_IDS, PLACES, ROADS, RIVERS, RANGES, LAKE_AT, SCAR_R, FARM
 import { VIGNETTES, RUIN_LINES, CAMP_LINES, FARM_LINES, CIRCLE_LINES, RAVINES, RAVINE_LINES, PEAKS, PEAK_LINES, LAKES, DENS, DEN_AT, DEN_WORD, SHACKS } from "./lore.js";
 import { CELL, DEAL, HIGH, SHORE, TIGHT, SIZE, TITLES, OWNERS, bend, tint, stand } from "./forms.js";
 import * as rail from "./railroute.js";
-import * as streams from "./streams.js";
+import * as streams from "./streams.js"; import { YARD } from "../course.js";
 
 export const HALF = 6000, CHUNK = 64;
 const SEED = 90210;
@@ -460,7 +460,7 @@ export function flora(cx, cz, big) {
     else if (a > 0.8 && a < 0.836 && g.town < 0.2 && g.road < 0.1 && g.rock < 0.5) { const k = g.tree > 0.25 ? (b < 0.4 ? "stump" : b < 0.7 ? "fungi" : "log") : g.sand > 0.4 ? "bone" : b < 0.5 ? "fungi" : "pebbles", t = b * 40; out.push([k, x, z, (k === "log" ? 0.45 : 0.7) + s * 0.4, t, s, h, k === "log" ? hx * Math.cos(t) - hz * Math.sin(t) : 0]); }
   }
   for (let i = Math.floor(x0 / CELL); i <= Math.floor((x0 + CHUNK - 0.01) / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor((z0 + CHUNK - 0.01) / CELL); j++) { const f = formOf(i, j); if (f) for (const p of stand(f, surface, fits)) if (p[1] >= x0 && p[1] < x0 + CHUNK && p[2] >= z0 && p[2] < z0 + CHUNK) out.push(p); }
-  return out;
+  const fx = YARD.x - x0 - CHUNK / 2, fz = YARD.z - z0 - CHUNK / 2, m = CHUNK / 2 + YARD.clear; if (Math.abs(fx) > m || Math.abs(fz) > m) return out; /* the low field is mown */ return out.filter((q) => q[0] === "flower" || q[0] === "pebbles" || Math.hypot(q[1] - YARD.x, q[2] - YARD.z) > YARD.clear);
 }
 /** How dangerous it is here: a level. Rises away from towns and from the Hearthlands. */
 export function danger(x, z) {
@@ -473,7 +473,7 @@ export function danger(x, z) {
 export function safety(x, z) {
   let s = 0;
   for (const p of nearPlaces(x, z)) if (p.t === "city" || p.t === "town" || p.t === "village" || p.t === "gate" || p.t === "farm" || p.t === "academy") s = Math.max(s, smooth(p.r * 1.6 + 18, p.r * 1.1, Math.hypot(x - p.x, z - p.z)));
-  return s;
+  return Math.max(s, 0.5 * smooth(YARD.r * 3, YARD.r * 2, Math.hypot(x - YARD.x, z - YARD.z))); // nothing wild comes up in the low field, and whatever is asked into it may stay
 }
 
 /* The best of the landforms have names, one to a square kilometre or so. The waterfalls with names are streams.js's: a stream cuts its own cliff to fall from, and the ravines' slopes never were one. */

@@ -115,6 +115,9 @@ const T = {
 export const taleOf = (k) => { const t = T[k]; return t ? { rank: t[0], hand: t[1], tale: own(t[2]) } : { rank: 0, hand: "Unsigned", tale: "" }; };
 export const rankOf = (k) => taleOf(k).rank;
 /** Never found, only given: the dragons, by the Blade each was drawn for. */
+/* The pages Pip's lessons are taught with (lessons.js). Given for doing the lesson they are in; and anybody who would sooner not can buy one (trade.js) or take it off something that was carrying it
+   (finds.js). The dragon in the last lesson is not here: she comes with a Blade and no other way. */
+export const TAUGHT = ["fireball", "vigour", "quench", "mending", "gust", "lantern", "ringfire", "tailwind", "cough", "wall", "icelance", "spark", "thunder", "meteor"];
 export const DRAGON_OF = { f: "firedragon", w: "dragon", a: "galedragon", e: "earthdragon", l: "dawndragon", d: "nightdragon" };
 const GIVEN = new Set(Object.values(DRAGON_OF));
 
