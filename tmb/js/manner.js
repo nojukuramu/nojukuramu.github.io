@@ -30,9 +30,9 @@ const pulse = (u, a, b, c, d) => smooth(a, b, u) * (1 - smooth(c, d, u)), hum = 
 /** g: { w walk 0..1, run 0..1, fast 0..1, c, s (cos and sin of the stride), dir, side, still } */
 export function gait(M, g) {
   const { w, run, fast, c, s, dir } = g, { f, m, k } = M, walk = w * (1 - run), go = w * run, two = abs(s);
-  if (f) { // the line walked is narrow, the hips do the travelling and the elbows stay near the ribs
+  if (f) { // the hips do the travelling and the elbows stay near the ribs
     const q = f * walk, r = f * go; add(B.hips, -0.01 * q, -c * 0.11 * q * dir - c * 0.05 * r * dir, -s * 0.075 * q - s * 0.06 * r); add(B.spine, 0.015 * q + 0.09 * r, c * 0.07 * q * dir, s * 0.085 * q + s * 0.05 * r); add(B.chest, 0.03 * (q + r), c * 0.02 * q * dir - c * 0.12 * r * dir, -s * 0.03 * q); add(B.head, -0.05 * r, 0, -s * 0.022 * q); HP[0] += -s * 0.014 * q;
-    FT.L[1] -= 0.045 * (q + r * 0.7); FT.R[1] -= 0.045 * (q + r * 0.7); const kick = 0.045 * r; if (FT.L[0] < 0) FT.L[2] += kick * two; if (FT.R[0] < 0) FT.R[2] += kick * two; HP[1] += 0.014 * r;
+    FT.L[1] -= 0.013 * r; FT.R[1] -= 0.013 * r; /* narrower than a man's, and still two lines: a woman's feet come down some 18 cm apart, and any nearer than this one boot is in the other */ const kick = 0.045 * r; if (FT.L[0] < 0) FT.L[2] += kick * two; if (FT.R[0] < 0) FT.R[2] += kick * two; HP[1] += 0.014 * r;
     // walking, the arms swing from the elbow with the hands a little out; running, the forearms are carried high and go across
     mixTo({ armL: [-c * 0.3 * dir + 0.02, 0, -0.1], armR: [c * 0.3 * dir + 0.02, 0, 0.1], foreL: [0.26 + max(0, -c * dir) * 0.3, 0, -0.08], foreR: [0.26 + max(0, c * dir) * 0.3, 0, 0.08], handL: [0.1, 0, -0.28], handR: [0.1, 0, 0.28] }, q * 0.75);
     mixTo({ armL: [-c * 0.52 * dir + 0.12, 0, -0.34], armR: [c * 0.52 * dir + 0.12, 0, 0.34], foreL: [1.72 - c * 0.12, 0, 0.42 - c * 0.2 * dir], foreR: [1.72 + c * 0.12, 0, -0.42 - c * 0.2 * dir], handL: [-0.12, 0, -0.34], handR: [-0.12, 0, 0.34] }, r * (1 - fast * 0.45));
