@@ -120,12 +120,27 @@ and care for gradients), Ghost of Tsushima's clumped grass and few plants to a p
 Nothing heavy may happen while somebody is watching. These are the rules.
 
 - **The curtain waits.** Before a scene is shown its first second is played in the dark (`rehearse` in [`js/main.js`](js/main.js)): houses up, people at their posts, every shader made, and a look each way so that the card has been sent it all. [`js/wardrobe.js`](js/wardrobe.js) holds up one of each thing that is not there yet, a wolf or a fireball, so that the first real one costs nothing. A shader once made is kept (`hold` in [`js/gfx.js`](js/gfx.js)).
+- **All of a place, or none of it.** A town, or a ring of new country, is built and sent to the card out of sight, and comes into the picture in one frame (`group` in [`js/cull.js`](js/cull.js), `send` in [`js/gfx.js`](js/gfx.js)).
+- **The next place is made while you watch this one.** Each shot of the telling has the one after it built behind it (`fetch` in [`js/world/terrain.js`](js/world/terrain.js) and [`js/world/towns.js`](js/world/towns.js)), and the cut stays dark until it is all there. The title does it for your last journey, and dying for your bed. Places you leave are kept for a while, whole.
+- **What is behind a hill is not drawn**, nor what is smaller than a pixel ([`js/cull.js`](js/cull.js)): from a twentieth to a third of it, by the lie of the land.
 - **One heavy thing to a frame.** Whoever builds something that can wait asks `turn()` in [`js/state.js`](js/state.js).
 - **What will be wanted is fetched and made early.** `index.html` asks for every script and shape at the start (`--shell` writes that list too). While the title is up, the shaders for people, beasts and spells are begun one at a time, and the landforms are shaped. Behind the curtain a country's own monsters and the animals are sent to the card.
 - **What nobody sees costs nothing.** No bones for the hidden, no pictures behind a black curtain, thirty a second behind a page, and what never moves is not asked whether it has.
 - **Long sums stop half way.** Towns, the shore and what is hidden in the grass are generators that do a few milliseconds a frame; sums with nothing to draw go to the worker.
 
-What was looked at: MDN's WebGL best practices (compile in parallel, and never ask a card how it is getting on while it works) and three.js's `compile`, which has to be told the target that will really be drawn to.
+### Our three.js
+
+The engine is three.js r160 with fifty-five places changed, made from their source by [`tools/bake-three.mjs`](tools/bake-three.mjs); each change is written down with its reason in [`tools/three/patches.mjs`](tools/three/patches.mjs). It is baked like a texture is: the game itself still has no build step.
+
+- **Many to a call.** A mesh that says `still = true` is kept in a shared page of memory with its neighbours, a third smaller, and all of one material are drawn at once ([`tools/three/arena.js`](tools/three/arena.js)). It must be baked where it stands: matrix the identity, not transparent, no `onBeforeRender`.
+- **People go by together.** No two are alike, so what is one person's own (pose, dyes, tint, fade, how far the face is pulled) is written in a table on the card, and all their shapes, all different, are drawn in a few calls that look up whose each is ([`js/parade.js`](js/parade.js)). A portrait is still drawn alone.
+- **Nothing is said twice.** Where a shape's numbers are, which texture is where, which shader a material wants on a house and on a tree: all of it was said again every picture, and is now remembered.
+- **What stands still is left alone.** Bones that have not moved are not worked out, nor sent. `matrixWorldAutoUpdate = false` is really obeyed: under a stock scene it never is.
+- **Only what is asked for is let out**, 529 KB for 670. A new `THREE.Something` in the game wants a new baking; `validate.js` says so.
+
+By `tools/engine.mjs --ms`, in software and with the drawing left out: in a town, three quarters fewer calls to the card, and about half the processor's time for a picture with everybody moving. No shader can be shipped ready compiled: a browser takes only the text. What can be done about that is above.
+
+What was looked at: MDN's WebGL best practices (compile in parallel, and never ask a card how it is getting on while it works) and three.js's `compile`, which has to be told the target that will really be drawn to; and, for leaving things out, three.js's forum on first-render hitches (it is the sending of shapes as much as the shaders) and on what one draw costs. Batching everything into one (`BatchedMesh`) was not taken: most of the world is already merged or instanced by the square, and is let go of by the square.
 
 ## Checks
 
@@ -138,6 +153,9 @@ node tools/cuts.mjs              # every movement of a person cut short by every
 node tools/flinch.mjs            # the same for beasts and monsters, and tools/manners.mjs for townspeople
 node tools/steel.mjs             # parries and strings of blows, against things that hit back
 node tools/smooth.mjs            # does it stand still? shaders made in view (none), and the worst frame after a curtain, in the open and in a fight
+node tools/engine.mjs            # our three.js against theirs: the same pictures? how much less is asked? --ms how much faster
+node tools/parade.mjs            # everybody drawn together against everybody drawn alone, nose to nose too; --bare as an old browser would
+node tools/hidden.mjs            # does leaving things out leave anything out? the same picture with it and without, laid over one another
 node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
 node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains
 node tools/bake-plans.mjs         # after moving anything in a town: where every shop is and the shape of the streets, for the map

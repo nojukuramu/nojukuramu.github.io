@@ -9,7 +9,7 @@
  * would say every bridge in Merrow could be taken away. Vantry's high isle is reached by its lift, so what stands on it is
  * looked for from the isle itself. Prints what each place costs as well. Exits 1 if anything cannot be reached. */
 import { registerHooks } from "node:module";
-const root = new URL("../", import.meta.url), three = new URL("vendor/build/three.module.min.js", root).href;
+const root = new URL("../", import.meta.url), three = new URL("vendor/build/three.tmb.min.js", root).href;
 registerHooks({ resolve: (s, c, next) => (s === "three" ? { url: three, shortCircuit: true } : next(s, c)) });
 const geo = await import(new URL("js/world/geo.js", root)), { buildPlace, buildBridge, gatesOf } = await import(new URL("js/world/build.js", root)), { makeWorld, newTrace } = await import(new URL("js/world/brush.js", root)), { padsOf } = await import(new URL("js/world/cities.js", root));
 

@@ -5,7 +5,7 @@
  *
  * Fails if a scene is never told, if one is told far too often, or if one cannot be built. */
 import { registerHooks } from "node:module";
-const root = new URL("../", import.meta.url), three = new URL("vendor/build/three.module.min.js", root).href; registerHooks({ resolve: (s, c, next) => (s === "three" ? { url: three, shortCircuit: true } : next(s, c)) });
+const root = new URL("../", import.meta.url), three = new URL("vendor/build/three.tmb.min.js", root).href; registerHooks({ resolve: (s, c, next) => (s === "three" ? { url: three, shortCircuit: true } : next(s, c)) });
 const geo = await import(new URL("js/world/geo.js", root)), plan = await import(new URL("js/strewn.js", root)), { SCENES, TRAILS, buildScene, BOX, boxShape } = await import(new URL("js/scenes.js", root)); let bad = 0; const say = (ok, t) => { if (!ok) { bad++; console.log("  FAIL " + t); } };
 const by = {}, one = {}, M = Math.floor(geo.HALF / plan.SQUARE), t0 = performance.now(); let land = 0, got = 0, slow = 0; for (let i = -M; i < M; i++) for (let j = -M; j < M; j++) { if ((i * 7 + j * 3 + 700) % 5) continue; const x = (i + 0.5) * plan.SQUARE, z = (j + 0.5) * plan.SQUARE; if (geo.height(x, z) < 1) continue; land++; const t = performance.now(), s = plan.inSquare(i, j, 0); slow = Math.max(slow, performance.now() - t); if (!s) continue; got++; by[s.k] = (by[s.k] || 0) + 1; one[s.k] = one[s.k] || s; }
 const ms = (performance.now() - t0) / land; for (const p of geo.sites) if (plan.HAUNTS[p.t] && Math.random() < 0.3) { const s = plan.bySite(p, 0); if (s) { by[s.k] = (by[s.k] || 0) + 1; one[s.k] = one[s.k] || s; } }
