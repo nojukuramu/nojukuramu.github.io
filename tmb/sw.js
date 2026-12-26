@@ -381,6 +381,7 @@ var SHELL = [
   "./js/world/academia.js",
   "./js/world/academies.js",
   "./js/world/air.js",
+  "./js/world/arena.js",
   "./js/world/brush.js",
   "./js/world/build.js",
   "./js/world/castle.js",
