@@ -130,14 +130,15 @@ Nothing heavy may happen while somebody is watching. These are the rules.
 
 ### Our three.js
 
-The engine is three.js r160 with some fifty places changed, made from their source by [`tools/bake-three.mjs`](tools/bake-three.mjs); each change is written down with its reason in [`tools/three/patches.mjs`](tools/three/patches.mjs). It is baked like a texture is: the game itself still has no build step.
+The engine is three.js r160 with fifty-five places changed, made from their source by [`tools/bake-three.mjs`](tools/bake-three.mjs); each change is written down with its reason in [`tools/three/patches.mjs`](tools/three/patches.mjs). It is baked like a texture is: the game itself still has no build step.
 
 - **Many to a call.** A mesh that says `still = true` is kept in a shared page of memory with its neighbours, a third smaller, and all of one material are drawn at once ([`tools/three/arena.js`](tools/three/arena.js)). It must be baked where it stands: matrix the identity, not transparent, no `onBeforeRender`.
+- **People go by together.** No two are alike, so what is one person's own (pose, dyes, tint, fade, how far the face is pulled) is written in a table on the card, and all their shapes, all different, are drawn in a few calls that look up whose each is ([`js/parade.js`](js/parade.js)). A portrait is still drawn alone.
 - **Nothing is said twice.** Where a shape's numbers are, which texture is where, which shader a material wants on a house and on a tree: all of it was said again every picture, and is now remembered.
 - **What stands still is left alone.** Bones that have not moved are not worked out, nor sent. `matrixWorldAutoUpdate = false` is really obeyed: under a stock scene it never is.
-- **Only what is asked for is let out**, 528 KB for 670. A new `THREE.Something` in the game wants a new baking; `validate.js` says so.
+- **Only what is asked for is let out**, 529 KB for 670. A new `THREE.Something` in the game wants a new baking; `validate.js` says so.
 
-By `tools/engine.mjs --ms`, in software and with the drawing left out: 38 to 68% fewer calls to the card, and a fifth to a quarter less of the processor's time for a picture with everybody moving. No shader can be shipped ready compiled: a browser takes only the text. What can be done about that is above.
+By `tools/engine.mjs --ms`, in software and with the drawing left out: in a town, three quarters fewer calls to the card, and about half the processor's time for a picture with everybody moving. No shader can be shipped ready compiled: a browser takes only the text. What can be done about that is above.
 
 What was looked at: MDN's WebGL best practices (compile in parallel, and never ask a card how it is getting on while it works) and three.js's `compile`, which has to be told the target that will really be drawn to; and, for leaving things out, three.js's forum on first-render hitches (it is the sending of shapes as much as the shaders) and on what one draw costs. Batching everything into one (`BatchedMesh`) was not taken: most of the world is already merged or instanced by the square, and is let go of by the square.
 
@@ -153,6 +154,7 @@ node tools/flinch.mjs            # the same for beasts and monsters, and tools/m
 node tools/steel.mjs             # parries and strings of blows, against things that hit back
 node tools/smooth.mjs            # does it stand still? shaders made in view (none), and the worst frame after a curtain, in the open and in a fight
 node tools/engine.mjs            # our three.js against theirs: the same pictures? how much less is asked? --ms how much faster
+node tools/parade.mjs            # everybody drawn together against everybody drawn alone, nose to nose too; --bare as an old browser would
 node tools/hidden.mjs            # does leaving things out leave anything out? the same picture with it and without, laid over one another
 node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
 node tools/mp-e2e.js             # two browsers sharing a code; --wilds meets them in a den, under the Tree, on the castle and by the trains

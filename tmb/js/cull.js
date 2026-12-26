@@ -37,8 +37,9 @@ function worth(o) {
   const wide = Math.asin(Math.min(1, r / flat)), a = Math.atan2(dz, dx), i0 = Math.floor((a - wide) / STEP), i1 = Math.ceil((a + wide) / STEP); // a ray to each side as well, so a gap between two of them is not taken for hill
   for (let i = i0; i <= i1; i++) if (up >= line[((i % RAYS + RAYS) % RAYS) * K + k]) return true; seen.behind++; return false;
 }
+/** Things that are only there for their shadow. */ export const shadeOnly = new Set();
 const inPicture = THREE.Frustum.prototype.intersectsObject;
-THREE.Frustum.prototype.intersectsObject = function (o) { const g = o.userData.group; if (g && !g.shown) return false; if (!inPicture.call(this, o)) return false; return !on || this === shade || worth(o); };
+THREE.Frustum.prototype.intersectsObject = function (o) { const g = o.userData.group; if (g && !g.shown) return false; if (o.crowd !== undefined && shadeOnly.has(o)) return this === shade; if (!inPicture.call(this, o)) return false; return !on || this === shade || worth(o); };
 /** The highest point of a lot of the same shape: list of [,x,z,scale,,,ground], for userData.top. */
 export function topOf(geo, list) { if (!geo.boundingBox) geo.computeBoundingBox(); let t = -1e9; const h = geo.boundingBox.max.y * 1.3; for (const f of list) t = Math.max(t, f[6] + h * f[3]); return t; }
 export const topIn = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return geo.boundingBox.max.y; };

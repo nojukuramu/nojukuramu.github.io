@@ -49,7 +49,7 @@ function give( free, at, n ) {
 
 function WebGLArena( gl, extensions, info, bindingStates ) {
 
-	const layouts = new Map(), entries = new WeakMap(), known = new WeakSet(); let layoutId = 0;
+	const layouts = new Map(), entries = new WeakMap(), known = new WeakSet(); let layoutId = 0, pageId = 0;
 	const ext = extensions.has( 'WEBGL_multi_draw' ) ? extensions.get( 'WEBGL_multi_draw' ) : null;
 	let staging = new ArrayBuffer( 65536 ), starts = new Int32Array( 256 ), counts = new Int32Array( 256 );
 
@@ -68,12 +68,12 @@ function WebGLArena( gl, extensions, info, bindingStates ) {
 
 	function layoutOf( geometry ) {
 
-		let key = ''; const A = geometry.attributes, names = Object.keys( A ).sort(); for ( const k of names ) key += k + A[ k ].itemSize + 't' + typeOf( A[ k ] ) + ( A[ k ].normalized ? 'n' : '' ) + ',';
+		let key = ''; const A = geometry.attributes, names = Object.keys( A ).sort(); for ( const k of names ) key += k + A[ k ].itemSize + 't' + typeOf( A[ k ] ) + ( A[ k ].normalized ? 'n' : '' ) + ( A[ k ].half === true ? 'h' : '' ) + ',';
 		let L = layouts.get( key ); if ( L !== undefined ) return L;
-		L = { id: ++ layoutId, stride: 0, parts: [], pages: [] };
+		L = { id: ++ layoutId, stride: 0, parts: [], pages: [], big: A.skinIndex !== undefined }; // a dressed body is ten thousand corners, and a square full of them should be few pages
 		for ( const k of names ) {
 
-			const a = A[ k ], n = a.itemSize, f = a.array instanceof Float32Array, how = f && n === 3 && pack[ k ] === 1 ? ( k === 'normal' ? 1 : 2 ) : f ? 0 : 3;
+			const a = A[ k ], n = a.itemSize, f = a.array instanceof Float32Array, how = f && n === 3 && ( pack[ k ] === 1 || a.half === true ) ? ( k === 'normal' ? 1 : 2 ) : f ? 0 : 3;
 			L.parts.push( { name: k, how, n, at: L.stride, size: how === 1 || how === 2 ? 4 : n, bytes: n * a.array.BYTES_PER_ELEMENT, type: how === 1 ? gl.INT_2_10_10_10_REV : how === 2 ? gl.HALF_FLOAT : typeOf( a ), norm: how === 1 || a.normalized } );
 			L.stride += how === 1 ? 4 : how === 2 ? 8 : ( n * a.array.BYTES_PER_ELEMENT + 3 ) & ~ 3;
 
@@ -85,7 +85,7 @@ function WebGLArena( gl, extensions, info, bindingStates ) {
 
 	function newPage( L, vertices, indices ) {
 
-		const V = Math.max( Math.floor( PAGE / L.stride ), vertices ), I = Math.max( Math.ceil( V * Math.max( 1.5, indices / vertices ) * 1.1 ), indices ) /* ground has six to a corner and houses two: by whoever comes first, or one runs out while the other stands empty */, p = { L, V, I, vb: gl.createBuffer(), ib: gl.createBuffer(), vaos: new Map(), vfree: [ [ 0, V ] ], ifree: [ [ 0, I ] ], used: 0 };
+		const V = Math.max( Math.floor( ( L.big ? 3 : 1 ) * PAGE / L.stride ), vertices ), I = Math.max( Math.ceil( V * Math.max( 1.5, indices / vertices ) * 1.1 ), indices ) /* ground has six to a corner and houses two: by whoever comes first, or one runs out while the other stands empty */, p = { L, V, I, vb: gl.createBuffer(), ib: gl.createBuffer(), vaos: new Map(), vfree: [ [ 0, V ] ], ifree: [ [ 0, I ] ], used: 0, id: ++ pageId };
 		bindingStates.reset(); // the list of triangles would otherwise be hung on whatever was drawn last
 		gl.bindBuffer( gl.ARRAY_BUFFER, p.vb ); gl.bufferData( gl.ARRAY_BUFFER, V * L.stride, gl.STATIC_DRAW );
 		gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, p.ib ); gl.bufferData( gl.ELEMENT_ARRAY_BUFFER, I * 4, gl.STATIC_DRAW ); L.pages.push( p ); return p;
@@ -182,11 +182,32 @@ function WebGLArena( gl, extensions, info, bindingStates ) {
 
 	}
 
+	/** Draw pieces of all shapes, [ { geometry, first, count } ], telling the shader where in its own list each call begins: uFrom + gl_DrawID, or uFrom alone where there is no such thing. */
+	function drawList( program, list ) {
+
+		let page = null; const u = program.getUniforms(), from = list.from; const out = ( k ) => {
+
+			if ( held === 0 ) return; if ( ext !== null ) { u.setValue( gl, 'uFrom', from + k - held ); flush(); return; }
+			for ( let i = 0; i < held; i ++ ) { u.setValue( gl, 'uFrom', from + k - held + i ); gl.drawElements( gl.TRIANGLES, counts[ i ], gl.UNSIGNED_INT, starts[ i ] ); } info.update( total, gl.TRIANGLES, 1 ); held = total = 0;
+
+		};
+
+		for ( let k = 0; k < list.length; k ++ ) {
+
+			const p = list[ k ], e = entries.get( p.geometry ); if ( e === undefined ) { out( k ); continue; } if ( e.page !== page ) { out( k ); page = e.page; bind( page, program ); }
+			if ( held === starts.length ) out( k ); starts[ held ] = ( e.i + p.first ) * 4; counts[ held ++ ] = p.count; total += p.count;
+
+		} out( list.length );
+
+	}
+
+	const pageOf = ( geometry ) => { const e = entries.get( geometry ); return e === undefined ? 0 : e.page.id; };
+
 	function releaseProgram( program ) { for ( const L of layouts.values() ) for ( const p of L.pages ) { const s = p.vaos.get( program.id ); if ( s !== undefined ) { bindingStates.reset(); gl.deleteVertexArray( s.object ); p.vaos.delete( program.id ); } } }
 
 	const layoutIdOf = ( geometry ) => { const e = entries.get( geometry ); return e === undefined ? 0 : e.layout.id; };
 	const stats = () => [ ...layouts.values() ].map( ( L ) => ( { stride: L.stride, pages: L.pages.length, pieces: L.pages.reduce( ( n, p ) => n + p.used, 0 ), mb: + ( L.pages.reduce( ( n, p ) => n + p.V * L.stride + p.I * 4, 0 ) / 1048576 ).toFixed( 1 ), full: L.pages.map( ( p ) => + ( 1 - p.vfree.reduce( ( n, q ) => n + q[ 1 ], 0 ) / p.V ).toFixed( 2 ) ) } ) );
-	return { takes, update, free, draw, releaseProgram, layoutIdOf, stats };
+	return { takes, update, free, draw, drawList, pageOf, releaseProgram, layoutIdOf, stats };
 
 }
 
