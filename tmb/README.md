@@ -45,6 +45,8 @@ A tap of the launch button (or C) parries. Whoever is stronger has their way, an
 
 A bow is held to draw and let go to shoot. Stand still at full draw and it steadies: further, flatter and harder. A circle said with the string back rides the arrow and goes off where it lands. Tapped, it has a string of its own, and other shots out of a dash, a slide, a sprint, a crouch, a wall and the air ([`js/archery.js`](js/archery.js)).
 
+The camera comes nearer and goes further with two fingers. A tap of the eye (V, or R3) looks at whoever is in front of you; held, it locks the view between you and everybody after you, far enough back for the largest of them, until it is tapped again ([`js/camera.js`](js/camera.js)).
+
 Every key can be changed (Settings, Keys), a pad's buttons too, and on a phone every button and every piece of the hud can be moved, sized or hidden (all of it starts at a size taken from the height of the screen, `css/size.css`) (small, large or left-handed to start from). Whatever you are holding, the prompts are drawn for it ([`js/ui/prompts.js`](js/ui/prompts.js)).
 
 ## The world
@@ -136,6 +138,7 @@ Nothing heavy may happen while somebody is watching. These are the rules.
 - **What is behind a hill is not drawn**, nor what is smaller than a pixel ([`js/cull.js`](js/cull.js)): from a twentieth to a third of it, by the lie of the land.
 - **One heavy thing to a frame.** Whoever builds something that can wait asks `turn()` in [`js/state.js`](js/state.js).
 - **What will be wanted is fetched and made early.** `index.html` asks for every script and shape at the start (`--shell` writes that list too). While the title is up, the shaders for people, beasts and spells are begun one at a time, and the landforms are shaped. Behind the curtain a country's own monsters and the animals are sent to the card.
+- **What moves is drawn where it is.** The world runs in ticks of 1/64 s and you are drawn between the last two (`place` in [`js/hero.js`](js/hero.js)); the camera follows that same place, near foes are posed for every picture, and the sun's picture is taken for each while you run. V-Sync (Settings, Graphics) counts time in whole turns of the screen (`makeBeat` in [`js/clock.js`](js/clock.js)).
 - **What nobody sees costs nothing.** No bones for the hidden, no pictures behind a black curtain, thirty a second behind a page, and what never moves is not asked whether it has.
 - **Long sums stop half way.** Towns, the shore and what is hidden in the grass are generators that do a few milliseconds a frame; sums with nothing to draw go to the worker.
 
@@ -166,6 +169,8 @@ node tools/steps.mjs             # where feet go on stairs, hills and rough grou
 node tools/flinch.mjs            # the same for beasts and monsters, and tools/manners.mjs for townspeople
 node tools/steel.mjs             # parries and strings of blows, against things that hit back
 node tools/bow.mjs               # every shot, what rides the arrow, and the hand on the string; --shots <folder> to look at them
+node tools/fluid.mjs              # do you shake on the screen as you run, at even frame rates and at uneven ones?
+node tools/gate.mjs               # the launcher: nothing new, something new, no network, a download that stalls
 node tools/smooth.mjs            # does it stand still? shaders made in view (none), and the worst frame after a curtain, in the open and in a fight
 node tools/engine.mjs            # our three.js against theirs: the same pictures? how much less is asked? --ms how much faster
 node tools/parade.mjs            # everybody drawn together against everybody drawn alone, nose to nose too; --bare as an old browser would
@@ -180,6 +185,6 @@ node tools/caches.mjs build      # where things were left, and that each scene c
 
 The picture can be drawn small and enlarged with FidelityFX Super Resolution 1 or Contrast Adaptive Sharpening, or only sharpened, and smoothed over time ([`js/taa.js`](js/taa.js)) (Settings, Graphics, Upscaling; [`js/fsr.js`](js/fsr.js)). All of that is off until it is asked for.
 
-`window.TMB_VERSION` in `index.html` and `CACHE` in `sw.js` carry one number; raising both publishes an update.
+`window.TMB_VERSION` in `index.html` and `CACHE` in `sw.js` carry one number; raising both publishes an update. The launcher ([`js/gate.js`](js/gate.js)) looks for one three times before the game starts, and there, where nobody is in the middle of anything, fetches it and starts again by itself; once you are playing it is only offered.
 
 Textures and fonts: [`assets/textures/CREDITS.md`](assets/textures/CREDITS.md). Sounds: [`assets/sounds/CREDITS.md`](assets/sounds/CREDITS.md).
