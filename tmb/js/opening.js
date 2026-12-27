@@ -14,7 +14,7 @@
  *
  *   shot: at (which place: two running in the same one are a cut, two in different ones a black), t secs, h hour (h2: what it becomes), sky (weather, at once), line (none: the last one stays),
  *         lens(u, t) says look(...), act(t, dt) moves whoever is in it, beats [[when, what]], see [who it is of, how high up them]: for tools/opening.mjs, which asks whether they are in the picture */
-import * as THREE from "three"; import { S, emit, on, turn } from "./state.js"; import { scene, Q, renderer } from "./gfx.js"; import { U, paint } from "./paint.js"; import { Geo, shade } from "./mesh.js"; import { L } from "./surfaces.js"; import { makeFigure, B } from "./people.js"; import { pose } from "./pose.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { flockFig } from "./foes.js"; import { weaponMesh } from "./arms.js"; import { me } from "./hero.js"; import * as I from "./items.js"; import { living, gone } from "./combat.js";
+import * as THREE from "three"; import { S, emit, on, turn } from "./state.js"; import { scene, Q, renderer } from "./gfx.js"; import { U, paint } from "./paint.js"; import { Geo, shade } from "./mesh.js"; import { L } from "./surfaces.js"; import { makeFigure, B } from "./people.js"; import { pose, LAND } from "./pose.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { flockFig, flockRate } from "./foes.js"; import { weaponMesh } from "./arms.js"; import { me } from "./hero.js"; import * as I from "./items.js"; import { living, gone } from "./combat.js";
 import * as par from "./magic/parcels.js"; import { compile, write } from "./magic/compile.js"; import { PRIMER, EDGES } from "./magic/primer.js"; import { puff, mote, bolt, flash, shakeAt, takeShake, showCircle, circleTex } from "./magic/magicfx.js"; import { leave } from "./magic/trails.js"; import * as fields from "./magic/fields.js"; import { substance } from "./magic/substance.js"; import * as sky from "./world/sky.js"; import { up as towns } from "./world/towns.js"; import { placeById } from "./world/geo.js"; import { height } from "./world/terrain.js"; import { clamp, lerp, smooth } from "./util.js";
 
 const P = placeById, FIRE = substance({ f: 1 }), SUN = substance({ l: 1.1, f: 0.8 }), DARK = substance({ d: 1 }), EARTH = substance({ e: 1 }), WATER = substance({ w: 1 }), CALM = matchMedia("(prefers-reduced-motion: reduce)");
@@ -45,7 +45,7 @@ const CAST = {
     ...many(6, "blade", (i) => { const it = I.make(["greatsword", "sword"][i % 2], 4, 4, { el: SIX[i], gem: SIXCOL[i] }), l = I.lookOf(it); return pinned(weaponMesh(it.k, l.t, l), 1.75); }), ...many(rich() ? 7 : 4, "husk", (i) => hollow(i, i % 3 === 1)), ...many(rich() ? 26 : 12, "rat", () => flockFig("ratling", 0.62)), dragon: () => makeBeast("dragon", { scale: 2.9 }),
     orsolay: () => held(man({ sex: 1, hair: 4, hairCol: 5, skin: 2, build: 0.75, tall: 1.03 }, { style: "leather", a: 0x5a4438, b: 0xa84a2c, t: 1 }, { hands: { style: "leather", a: 0x3a2c24, b: 0x5a4438 } }), "R", "hammer", 1, { a: 0x8a8d96, b: 0x5a4a3a, g: 0x6a4a30, gem: 0xff9a4a }), anvil: () => prop(anvil),
     keeper: () => man({ sex: 0, hair: 1, hairCol: 4, tall: 0.94, build: -0.2 }, { style: "robe", a: 0x6a5a4a, b: 0xc8b088, t: 0 }), cat: () => makeBeast("cat", {}) }),
-  wick: () => ({ man: () => man(HUSK, COAT), husk: () => hollow(2), ...many(rich() ? 8 : 5, "hollow", (i) => hollow(i + 3, i === 2 || i === 6)), ...many(rich() ? 30 : 14, "rat", () => flockFig("ratling", 0.6)), bell: () => prop(bell), ...many(rich() ? 4 : 2, "folk", (i) => man({ sex: i % 2, hair: [3, 0, 2, 5][i], hairCol: i, tall: [0.99, 1.03, 0.7, 1][i], skin: i }, { style: "cloth", a: [0x8a4a5a, 0x4a6a8a, 0xc8a24a, 0x6a7a4a][i], b: 0xe8dcc0, t: 0 }, null, { plain: !rich() })) })
+  wick: () => ({ man: () => man(HUSK, COAT), husk: () => hollow(2), ...many(rich() ? 8 : 5, "hollow", (i) => hollow(i + 3, i === 2 || i === 6)), ...many(rich() ? 30 : 14, "rat", () => flockFig("ratling", 0.6)), bell: hangingBell, ...many(rich() ? 4 : 2, "folk", (i) => man({ sex: i % 2, hair: [3, 0, 2, 5][i], hairCol: i, tall: [0.99, 1.03, 0.7, 1][i], skin: i }, { style: "cloth", a: [0x8a4a5a, 0x4a6a8a, 0xc8a24a, 0x6a7a4a][i], b: 0xe8dcc0, t: 0 }, null, { plain: !rich() })) })
 };
 function many(n, k, f) { const o = {}; for (let i = 0; i < n; i++) o[k + i] = () => f(i); return o; }
 /* ---------------- what they have about them ---------------- */
@@ -53,19 +53,44 @@ function oven(g) { g.on(L.rubble).box(-0.95, -0.3, -0.9, 0.95, 0.8, 0.9, 0x9a8a7
   g.on(L.planks).box(1.25, 0.62, 0.1, 2.75, 0.7, 0.95, 0xa87f4c); for (const [x, z] of [[1.32, 0.17], [2.68, 0.17], [1.32, 0.88], [2.68, 0.88]]) g.box(x - 0.05, -0.2, z - 0.05, x + 0.05, 0.63, z + 0.05, 0x7a5834); g.on(0); for (let i = 0; i < 7; i++) g.ball(1.45 + (i % 4) * 0.36, 0.79 + (i > 3 ? 0.13 : 0), 0.35 + (i % 2) * 0.28, 0.17, 0.11, 0.12, i % 3 ? 0xc8863e : 0xb06a2c, 9, 0xe8b468); }
 function anvil(g) { const c = 0x4a4c56; g.on(L.bark).cyl(0, -0.2, 0, 0.36, 0.62, 0.32, 0x5a4030, 12); g.on(0).set(0, 0.5).box(-0.2, 0.42, -0.15, 0.2, 0.5, 0.15, c).box(-0.12, 0.5, -0.1, 0.12, 0.66, 0.1, c).box(-0.34, 0.64, -0.13, 0.34, 0.8, 0.13, shade(c, 1.2)).tube([{ p: [0.33, 0.73, 0], r: 0.09, c }, { p: [0.62, 0.77, 0], r: 0.012, c }], 9);
   g.on(L.rubble).box(-2.3, -0.3, -1.5, -0.9, 0.72, -0.4, 0x5a525a, 0.06); g.on(0).set(0.9); for (let i = 0; i < 16; i++) g.ball(-2.15 + (i * 0.618 % 1) * 1.1, 0.74, -1.38 + (i * 0.5698 % 1) * 0.85, 0.1, 0.07, 0.1, i % 3 ? 0xff6a22 : 0xffb040, 6); g.set(0); }
-function bell(g) { const c = 0xb8843a, r = [[0.0, 0.62], [0.16, 0.6], [0.25, 0.5], [0.29, 0.3], [0.35, 0.1], [0.46, -0.06]]; g.on(0).set(0, 1).loft(r.slice().reverse().map(([a, y]) => ({ x: 0, y, z: 0, rx: Math.max(0.01, a), rz: Math.max(0.01, a), c: y < 0.05 ? shade(c, 0.8) : c })), 22); g.loft([{ x: 0, y: -0.06, z: 0, rx: 0.46, rz: 0.46, c: shade(c, 0.5) }, { x: 0, y: 0.3, z: 0, rx: 0.2, rz: 0.2, c: shade(c, 0.25) }], 22, { open: true }); g.ball(0, -0.12, 0, 0.09, 0.1, 0.09, 0x4a4038, 9).cyl(0, -0.05, 0, 0.018, 0.4, 0.018, 0x4a4038, 6); g.set(0).on(L.planks).box(-0.95, 0.66, -0.1, 0.95, 0.86, 0.1, 0x6a4a34); }
+function bell(g) { const c = 0xb8843a, r = [[0.0, 0.62], [0.16, 0.6], [0.25, 0.5], [0.29, 0.3], [0.35, 0.1], [0.46, -0.06]]; g.on(0).set(0, 1).loft(r.slice().reverse().map(([a, y]) => ({ x: 0, y, z: 0, rx: Math.max(0.01, a), rz: Math.max(0.01, a), c: y < 0.05 ? shade(c, 0.8) : c })), 22); g.loft([{ x: 0, y: -0.06, z: 0, rx: 0.46, rz: 0.46, c: shade(c, 0.5) }, { x: 0, y: 0.3, z: 0, rx: 0.2, rz: 0.2, c: shade(c, 0.25) }], 22, { open: true }); }
+function hangingBell() {
+  const beam = prop(g => g.on(L.planks).box(-0.95, 0.66, -0.1, 0.95, 0.86, 0.1, 0x6a4a34));
+  const shell = prop(bell), clapper = prop(g => g.on(0).set(0, 1)
+    .ball(0, -0.55, 0, 0.09, 0.1, 0.09, 0x4a4038, 9)
+    .cyl(0, -0.5, 0, 0.018, 0.5, 0.018, 0x4a4038, 6));
+  const pivot = new THREE.Group();
+  beam.root.add(pivot); pivot.position.y = 0.76;
+  pivot.add(shell.root); shell.root.position.y = -0.76;
+  shell.root.add(clapper.root); clapper.root.position.y = 0.43;
+  return { root: beam.root, pivot, clapper: clapper.root,
+    dispose() { clapper.dispose(); shell.dispose(); beam.dispose(); } };
+}
 
 /* ---------------------------------------------------------------
    Moving them
    --------------------------------------------------------------- */
-const ST = {}, clean = { speed: 0, fwd: 1, ground: true, vy: 0, act: null, pose: null, hold: null, dead: null, fly: false, glide: false, graze: false, alert: false, lookY: 0, lookX: 0, sit: false, crouch: false, wary: 0, charge: 0, stagger: 0, happy: false, talk: false, wind: 0.6, tired: 0, down: null };
+const ST = {}, clean = { arm: null, speed: 0, side: 0, chain: false, fwd: 1, ground: true, vy: 0, act: null, pose: null, hold: null, dead: null, fly: false, glide: false, graze: false, alert: false, lookY: 0, lookX: 0, sit: false, crouch: false, wary: 0, charge: 0, stagger: 0, happy: false, talk: false, wind: 0.6, tired: 0, down: null };
 /** Somebody, somewhere, facing some way, doing something. y: null for the ground there. */
 function put(id, x, y, z, face, dt, o) {
-  const f = A.cast[id]; if (!f) return null; const r = f.root; r.visible = true; r.position.set(x, y == null ? height(x, z) : y, z); r.rotation.order = "YXZ"; r.rotation.y = face; if (!f.bones) return f; Object.assign(ST, clean); ST.wind = S.weather.gust; ST.hold = f.has || null; if (o) Object.assign(ST, o);
-  if (f.strip) { const c = ST.speed > 0.5 ? "run" : "idle"; f.clip = c; f.u += dt * (c === "run" ? 0.5 + ST.speed * 0.16 : 0.45); f.once = false; f.soft = 0.3; return f; }
+  const f = A.cast[id]; if (!f) return null; const r = f.root, dx = x - r.position.x, dz = z - r.position.z;
+  r.visible = true; r.position.set(x, y == null ? height(x, z) : y, z); r.rotation.order = "YXZ"; r.rotation.y = face; if (!f.bones) return f; Object.assign(ST, clean); ST.wind = S.weather.gust; ST.hold = f.has || null; if (o) Object.assign(ST, o);
+  // Choreography can accelerate, turn or pause independently of the
+  // camera. Follow its actual ground track, excluding rehearsals at t=0.
+  if (!quiet && ST.speed && ST.ground && dt > 0) {
+    const d = Math.hypot(dx, dz);
+    if (d < dt * Math.max(16, ST.speed * 2)) {
+      ST.speed = d / dt;
+      if (d > 0.0001) {
+        ST.fwd = -(dx * Math.sin(face) + dz * Math.cos(face)) / d;
+        ST.side = (dx * Math.cos(face) - dz * Math.sin(face)) / d;
+      }
+    }
+  }
+  if (f.strip) { const c = ST.speed > 0.5 ? "run" : "idle"; f.clip = c; f.u += dt * (c === "run" ? flockRate(f, ST.speed) : 0.45); f.once = false; f.soft = 0.3; return f; }
   if (f.beast || f.sculpt) poseBeast(f, ST, dt); else pose(f, ST, dt); return f;
 }
-const act = (k, t, from, secs) => (t < from || t > from + secs ? null : (HOW.k = k, HOW.t = (t - from) / secs, HOW)), HOW = { k: "", t: 0 };
+const act = (k, t, from, secs) => (t < from || t > from + secs ? null : (HOW.k = k, HOW.time = secs, HOW.t = (t - from) / secs, HOW)), HOW = { k: "", t: 0 };
 const spark = (x, y, z, vx, vy, vz, life, s0, s1, g, l, a, b, al, solid) => { if (!quiet) mote(x, y, z, vx, vy, vz, life, s0, s1, g, l, a, b, al, solid); }, flame = (x, y, z, vx, vy, vz, life, k) => { spark(x, y, z, vx, vy, vz, life, k, k * 0.45, -1.6, 6, 0xffa030, 0xe82404, 0.95, true); if (R() < 0.12) spark(x, y + k, z, vx * 0.4, 1.8, vz * 0.4, 1.8, k * 0.7, k * 3, 0, 3, 0x3a3436, 0x5a5456, 0.3, true); }, chance = (k, dt) => !quiet && R() < k * dt * (0.35 + Q.motes);
 const BLUE = 0xaee4ff, DEEP = 0x5a9cf0; /** The hum, coming up out of something. */ const hum = (x, y, z, r, up) => { const a = R() * 6.283, d = Math.sqrt(R()) * r; spark(x + Math.cos(a) * d, y, z + Math.sin(a) * d, (R() - 0.5) * 0.2, up * (0.6 + R() * 0.8), (R() - 0.5) * 0.2, 1.6 + R() * 1.4, 0.07, 0.015, 0, 0, BLUE, DEEP, 0.95); };
 const V = new THREE.Vector3(), spot = (id, bone, v) => { const f = A.cast[id]; f.root.updateMatrixWorld(true); return v.setFromMatrixPosition(f.bones[B[bone]].matrixWorld); };
@@ -103,7 +128,7 @@ function film() {
   shot("lake", 3.7, 6.12, { see: ["girl", 0.75], near: 1, line: "It is in the rivers.",
     lens(u) { const e = out(u); look(xg - 1.35 + e * 0.35, 1.32 - e * 0.28, zg - 2.7 + e * 0.35, xg + 0.62, 0.52, zg + 0.25, lerp(47, 39, e)); },
     act(t, dt) {
-      put("girl", xg - 0.3, null, zg, facing(0, 0, 1, 0.1), dt, { pose: "kneel", lookX: -0.15, wind: 0.3 }); const x = xg + 0.62, z = zg + 0.1; if (chance(34, dt)) hum(x, 0.08, z, 0.75, 0.55); lamp(x + 0.3, 0.5, z, WATER, 1.3, dt);
+      put("girl", xg - 0.3, null, zg, facing(0, 0, 1, 0.1), dt, { pose: "kneel", lookX: -0.42 + 0.22 * smooth(2.1, 3.3, t), lookY: 0.12 * Math.sin(t * 2.2), wind: 0.3 }); const x = xg + 0.62, z = zg + 0.1; if (chance(34, dt)) hum(x, 0.08, z, 0.75, 0.55); lamp(x + 0.3, 0.5, z, WATER, 1.3, dt);
     }, beats: [0.35, 1.25, 2.15].map((s, i) => [s, () => { leave(xg + 0.62, 0.07, zg + 0.1, Object.assign({ r0: 0.12, r1: 2.6, life: 1.9, kind: 6, a: 0xd8f6ff, b: DEEP }, LIE)); leave(xg + 0.62, 0.07, zg + 0.1, Object.assign({ r0: 0.1, r1: 1.3, life: 0.9, kind: 2, a: BLUE, b: DEEP }, LIE)); emit("note", 69 + i * 5, xg, 1, zg, { v: 0.9, d: 3 }); }]) });
 
   // ---------------- Corrin, and a baker who has some
@@ -111,7 +136,7 @@ function film() {
   shot("bread", 4.4, 7.7, { sky: "clear", see: ["baker", 1.35], near: 1, line: "It is in the <b>bread</b>.",
     lens(u) { const e = io(u); look(bx + lerp(4.7, 3.9, e), by + lerp(1.75, 1.5, e), bz + lerp(-0.9, -0.5, e), bx + 0.75, by + 1.12, bz + 1.5, lerp(44, 36, e)); },
     act(t, dt) {
-      put("oven", bx, by, bz, 0.35, dt); const a = act("cast", t, 0.35, 1.5); put("baker", bx + 1.05, by, bz + 2.05, facing(bx + 1.05, bz + 2.05, bx + 0.32, bz + 0.6), dt, { act: a, pose: a ? null : t > 1.8 ? "warmHands" : null, lookX: -0.1, happy: t > 2 });
+      put("oven", bx, by, bz, 0.35, dt); const a = act("cast", t, 0.95 - LAND * 1.5, 1.5); put("baker", bx + 1.05, by, bz + 2.05, facing(bx + 1.05, bz + 2.05, bx + 0.32, bz + 0.6), dt, { act: a, pose: a ? null : t > 1.8 ? "warmHands" : null, lookX: -0.32 + 0.28 * smooth(1.4, 2.3, t), lookY: 0.24 * smooth(2.3, 3.8, t), happy: t > 2 });
       const k = smooth(0.95, 1.4, t), x = bx + 0.3, z = bz + 0.85; if (k > 0) { lamp(x + 0.25, by + 1.1, z + 0.5, FIRE, 3.2 * k, dt); if (chance(70 * k, dt)) flame(x + (R() - 0.5) * 0.4, by + 0.9, z + (R() - 0.5) * 0.12, 0.05, 0.3 + R() * 0.3, 0.2, 0.45, 0.2); if (chance(9 * k, dt)) spark(bx + 1.4 + R() * 1.1, by + 0.95, bz + 0.1, 0, 0.35, 0, 1.6, 0.16, 0.5, 0, 3, 0xffffff, 0xf0e4d0, 0.2, true); if (chance(16 * k, dt)) hum(bx + 1.9, by + 0.85, bz + 0.1, 0.6, 0.4); }
       put("mother", bx - 4.2, by, bz - 3.4, facing(0, 0, 1, 0.25), dt, { pose: "carry" });
     }, beats: [[0.95, () => { puff(FIRE, bx + 0.45, by + 1.05, bz + 1.1, 0.25, 1.6, 26, 0.6); emit("note", 62, bx, by, bz, { v: 1, d: 3 }); }]] });
@@ -119,7 +144,7 @@ function film() {
   shot("bread", 5.5, 8.5, { see: ["child", 0.8], near: 1, line: "It is in you. We call it <b>mana</b>, and it is the reason anything bothers to happen.",
     lens(u, t) { const e = io(clamp((u - 0.48) / 0.52, 0, 1)), x = cx(t); look(lerp(x + 2.6, -774, e), by + lerp(0.85, 7.5, e), cz + lerp(4.1, 11.5, e), lerp(x + 0.35, -777.5, e), by + lerp(0.95, 2.2, e), lerp(cz, 1191, e), lerp(50, 56, e)); },
     act(t, dt) {
-      const x = cx(t); put("child", x, by, cz, facing(0, 0, 1, 0), dt, { speed: 4.3, happy: true }); put("dog", x - 1.5, by, cz + 0.55 + Math.sin(t * 3) * 0.15, facing(0, 0, 1, Math.cos(t * 3) * 0.12), dt, { speed: 4.3, alert: true }); put("mother", -786, by, cz - 3.0, facing(-786, cz - 3, x, cz), dt, { pose: "wave", happy: true }); put("baker", bx + 1.05, by, bz + 2.05, facing(0, 0, 0.6, 1), dt, { pose: "fistsHips" }); put("oven", bx, by, bz, 0.35, dt);
+      const x = cx(t); put("child", x, by, cz, facing(0, 0, 1, 0), dt, { speed: 4.3, happy: true, lookY: 0.65 * smooth(1, 1.75, t) * (1 - smooth(2.1, 2.9, t)) }); put("dog", x - 1.5, by, cz + 0.55 + Math.sin(t * 3) * 0.15, facing(0, 0, 1, Math.cos(t * 3) * 0.12), dt, { speed: 4.3, alert: true }); put("mother", -786, by, cz - 3.0, facing(-786, cz - 3, x, cz), dt, { pose: "wave", happy: true }); put("baker", bx + 1.05, by, bz + 2.05, facing(0, 0, 0.6, 1), dt, { pose: "fistsHips" }); put("oven", bx, by, bz, 0.35, dt);
       if (A.by.child) caster("child"); if (chance(18, dt)) spark(x - 0.2, by + 0.7 + R() * 0.6, cz, -0.6, 0.3, (R() - 0.5) * 0.6, 1.1, 0.08, 0.01, 0, 0, 0xfff2c0, 0xffc45a, 0.95);
     }, beats: [[0, () => page("child", "lantern", cx(0) + 3, by + 1, cz, { part: 0.12 })]] });
 
@@ -127,7 +152,7 @@ function film() {
   const mx = 530.5, mz = -3264.5, my = height(mx, mz), vx = 449, vz = -3346, od = Math.hypot(vx - mx, vz - mz), ux = (vx - mx) / od, uz = (vz - mz) / od;
   shot("vantry", 5.2, 8.7, { sky: "clear", see: ["mage", 1.3], near: 1, line: "Give it a shape and it will do as you ask. Ask it to be <b>fire</b>.",
     lens(u) { const e = io(u), b = lerp(3.0, 4.6, e), s = lerp(1.35, 2.3, e); look(mx - ux * b - uz * s, my + lerp(1.15, 1.75, e), mz - uz * b + ux * s, mx + ux * 9 + uz * 0.4, my + lerp(2.6, 4.6, e), mz + uz * 9 - ux * 0.4, lerp(44, 60, e)); },
-    act(t, dt) { const c = t < 2.75; put("mage", mx, null, mz, facing(0, 0, ux, uz), dt, { act: c ? { k: "over", t: Math.min(0.27, t * 0.2) } : act("over", t, 2.75 - 0.33, 1.2), wind: 0.9 + 1.4 * smooth(1.6, 2.7, t) * (1 - smooth(3.4, 5, t)) }); if (c && chance(46, dt)) { const a = R() * 6.283, d = 1.6 + R() * 1.6; spark(mx + ux * 1.2 - uz * Math.cos(a) * d, my + 1.8 + Math.sin(a) * d, mz + uz * 1.2 + ux * Math.cos(a) * d, uz * Math.cos(a) * d * 1.4, -Math.sin(a) * d * 1.4, -ux * Math.cos(a) * d * 1.4, 0.7, 0.06, 0.02, 0, 0, 0xffe2a0, 0xff8a2e, 0.9); } if (t > 0.5 && t < 3) lamp(mx + ux * 1.5, my + 1.9, mz + uz * 1.5, FIRE, 2.4, dt); },
+    act(t, dt) { const release = 2.75 - (LAND - 0.27) * 1.2, c = t < release; put("mage", mx, null, mz, facing(0, 0, ux, uz), dt, { act: c ? { k: "over", t: 0.27 * smooth(0, 1.6, t), time: 1.6 } : act("over", t, 2.75 - LAND * 1.2, 1.2), wind: 0.9 + 1.4 * smooth(1.6, 2.7, t) * (1 - smooth(3.4, 5, t)) }); if (c && chance(46, dt)) { const a = R() * 6.283, d = 1.6 + R() * 1.6; spark(mx + ux * 1.2 - uz * Math.cos(a) * d, my + 1.8 + Math.sin(a) * d, mz + uz * 1.2 + ux * Math.cos(a) * d, uz * Math.cos(a) * d * 1.4, -Math.sin(a) * d * 1.4, -ux * Math.cos(a) * d * 1.4, 0.7, 0.06, 0.02, 0, 0, 0xffe2a0, 0xff8a2e, 0.9); } if (t > 0.5 && t < 3) lamp(mx + ux * 1.5, my + 1.9, mz + uz * 1.5, FIRE, 2.4, dt); },
     beats: [[0.35, () => ring(PRIMER.firedragon.page, 0xffa040, mx + ux * 1.9, my + 2.0, mz + uz * 1.9, [-ux, 0, -uz], 1.55, 2.9, 57)], [1.3, () => { ring(EDGES.sword && write("", { r: 0.86, sig: "f", signs: [["serpent", 180, 1.6]] }), 0xffc45a, mx + ux * 2.6, my + 2.1, mz + uz * 2.6, [-ux, 0, -uz], 2.5, 2, 64); }], [2.75, () => { page("mage", "firedragon", vx, my + 16, vz); puff(FIRE, mx + ux * 2, my + 2, mz + uz * 2, 0.8, 8, 60, 2); boom(0.5); }]] });
   shot("vantry", 5.2, 9, { see: ["gull0", 0], line: "Ask it to be weather. Ask it to <b>hold up a city</b>.",
     lens(u) { const e = io(u); look(499 + e * 4, lerp(23, 34, e), -3301 + e * 3, 423, lerp(64, 70, e), -3377, lerp(48, 56, e)); },
@@ -140,26 +165,29 @@ function film() {
   shot("scar", 6.3, 16.2, { sky: "cloudy", see: ["bearer2", 1.2], line: "Then the sky came open.",
     lens(u, t) { const e = io(u), d = smooth(1.6, 3.2, t) * (1 - smooth(4.2, 5.6, t)); look(sx + lerp(0.9, -0.3, e), FL + lerp(1.5, 0.85, e), fz + lerp(5.6, 4.4, e), sx - 0.3, FL + 1.75 + d * 2.5, fz - 8, lerp(44, 54, smooth(1.6, 3.4, t))); },
     act(t, dt) {
-      const go = Math.max(0, t - 4.7), run = go * go * 1.6 + go * 1.2; for (let i = 0; i < 6; i++) { const x = sx - 5.6 + i * 1.95 + (i > 2 ? 0.7 : 0), z = fz + (i % 2) * 0.8 - Math.abs(i - 2.5) * 0.3; put("bearer" + i, x, null, z - run * (0.85 + (i * 0.37 % 1) * 0.3), facing(0, 0, (i - 2.5) * 0.05, -1), dt, { wary: 1, speed: go ? Math.min(7, 1.2 + go * 5) : 0, crouch: t > 2.7 && t < 4.4 && i % 2 === 0, lookX: 0.55 * smooth(1.4, 2.2, t) * (1 - smooth(3.6, 4.4, t)), wind: 2, act: go > 0 ? { k: "over", t: 0.25 } : null }); }
+      const go = Math.max(0, t - 4.7), run = go * go * 1.6 + go * 1.2; for (let i = 0; i < 6; i++) { const x = sx - 5.6 + i * 1.95 + (i > 2 ? 0.7 : 0), z = fz + (i % 2) * 0.8 - Math.abs(i - 2.5) * 0.3; put("bearer" + i, x, null, z - run * (0.85 + (i * 0.37 % 1) * 0.3), facing(0, 0, (i - 2.5) * 0.05, -1), dt, { wary: 1, speed: go ? Math.min(7, 1.2 + go * 5) : 0, crouch: t > 2.7 && t < 4.4 && i % 2 === 0, lookX: 0.55 * smooth(1.4, 2.2, t) * (1 - smooth(3.6, 4.4, t)), wind: 2, act: go > 0 ? act("over", go, 0.06 * Math.abs(i - 2.5), 1.14) : null }); }
       for (let i = 0; A.cast["husk" + i]; i++) { const x = sx - 9 + (i * 0.618 % 1) * 18, z = fz - 15 - (i % 3) * 3.5 + t * 1.3; put("husk" + i, x, null, z, facing(0, 0, 0, 1), dt, { speed: 1.4, wary: 0.5 }); } for (let i = 0; A.cast["rat" + i]; i++) { const x = sx + ((i * 0.7549 % 1) - 0.5) * 30, z = fz - 27 - (i * 0.5698 % 1) * 16 + t * 3; put("rat" + i, x, null, z, facing(0, 0, 0, 1), dt, { speed: 5 }); }
       const q = clamp((t - 0.7) / 3.9, 0, 1), dz = lerp(-120, 30, q), dy = 7.5 + 27 * (1 - q) ** 1.4 + 10 * smooth(0.82, 1, q); if (q < 1) put("dragon", sx + 13 * (1 - q) - 1.5, FL + dy, fz + dz, facing(0, 0, -0.08, 1), dt, { speed: 26, fly: true, ground: false, vy: -10 * (1 - q), act: t > 2.0 ? { k: "breath", t: clamp((t - 1.8) / 2.2, 0, 0.95) } : null }); else A.cast.dragon.root.visible = false;
       const fire = fz - 26 + (t - 2.3) * 11; if (!quiet && t > 2.3 && t < 4.1) for (let i = 0; i < 4; i++) { const k = R(), hx_ = sx - 1 + 7 * (1 - q); if (chance(110, dt)) flame(lerp(hx_, sx - 1, k) + (R() - 0.5) * 2, FL + lerp(dy + 1, 0.4, k), lerp(fz + dz + 8, fire, k), (R() - 0.5) * 2, -3, 6, 0.55, 0.9 + R() * 0.8); } // out of the mouth, and down
       if (!quiet && t > 2.6) { const zf = fz - 13; if (t < 5.9) for (let i = 0; i < 6; i++) if (chance(44, dt)) flame(sx + (R() - 0.5) * 17, FL + 0.2, zf - R() * 9, 0, 1.4 + R() * 1.8, 0, 0.8, 0.8 + R() * 0.7); lamp(sx + Math.sin(t * 9) * 3, FL + 1.4, zf, FIRE, 26, dt); } // and where it came down it burns, between them and what is coming
     }, beats: [[0.2, () => thunder(sx - 40, fz - 70, 0.9)], [1.1, () => { thunder(sx + 22, fz - 60, 1); boom(0.5); }], [1.7, () => emit("howl", { x: sx, y: 20, z: fz, foe: "dragon", K: {}, fig: A.cast.dragon })], [2.9, () => { boom(1.0); emit("thud", sx, FL, fz - 13, 1); for (let i = -2; i < 3; i++) puff(FIRE, sx + i * 3, FL + 0.8, fz - 14, 1.4, 6, 20, 3); }], [4.0, () => thunder(sx - 18, fz - 60, 0.8)], [4.7, () => { for (let i = 0; i < 6; i += 2) emit("swing", "over", A.cast["bearer" + i]); }], [5.6, () => thunder(sx + 34, fz - 80, 0.7)]] });
   const ox = sx - 1.5, oz = sz + 2;
-  const blow = (t) => (t + 0.25) % 0.92; // one every so often, and it is the same one
+  const FORGE = 0.92, blow = (t) => ((t + 0.25) % FORGE) / FORGE; // one every so often, and it is the same one
   shot("scar", 4.5, 18.9, { see: ["orsolay", 1.35], near: 1, line: "And a smith called Orsolay made <b>six swords</b>,",
     lens(u) { const e = io(u); look(ox + lerp(2.3, 1.3, e), sy + lerp(1.5, 1.72, e), oz + lerp(2.7, 2.2, e), ox - 0.1, sy + lerp(1.12, 1.25, e), oz - 0.6, lerp(46, 38, e)); },
     act(t, dt) {
-      put("anvil", ox, sy, oz, 0.2, dt); put("orsolay", ox - 0.15, sy, oz - 0.92, facing(0, 0, 0.12, 1), dt, { act: { k: "over", t: clamp(blow(t) / 0.92, 0, 0.99) }, hold: "hammer", lookX: -0.2 }); const b = A.cast.blade0; b.root.visible = true; b.root.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.25); b.root.position.set(ox - 1.15, sy + 0.86, oz + 0.12);
+      put("anvil", ox, sy, oz, 0.2, dt); const smith = put("orsolay", ox - 0.04, sy, oz - 1.22, facing(0, 0, 0.12, 1), dt, { act: { k: "over", t: blow(t), time: FORGE }, arm: "smith", chain: true, hold: "hammer", lookX: -0.22 - 0.22 * Math.sin(Math.PI * blow(t)) });
+      smith.hold.R.scale.setScalar(0.54); const b = A.cast.blade0; b.root.visible = true; b.root.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.25); b.root.position.set(ox - 1.15, sy + 0.86, oz + 0.12);
       for (let i = 1; i < 6; i++) blade(i, ox - 3.1 + i * 0.95, sy - 0.3, oz - 2.9 - (i % 2) * 0.3, 0.06 * (i - 3), 0); lamp(ox - 0.6, sy + 1.35, oz + 0.35, FIRE, 3.6, dt); if (chance(26, dt)) spark(ox - 1.7 + R(), sy + 0.85, oz - 1, 0, 0.8 + R(), 0, 1.3, 0.028, 0.008, -0.4, 0, 0xffd080, 0xff6a1e, 0.9);
-      const q = blow(t); if (!quiet && q > 0.45 && !A.hit) { A.hit = 1; emit("thunk", ox, sy + 0.9, oz, "metal"); emit("note", 50 + (A.nth = (A.nth || 0) + 1) * 2, ox, sy + 1, oz, { v: 1, d: 2 }); boom(0.12); flash(ox, sy + 1.2, oz + 0.3, SUN, 1.1); for (let i = 0; i < 34 * (0.35 + Q.motes); i++) { const a = R() * 6.283, v = 1.5 + R() * 3.5; spark(ox + (R() - 0.5) * 0.3, sy + 0.92, oz + 0.1, Math.cos(a) * v, 1 + R() * 3.2, Math.sin(a) * v, 0.5 + R() * 0.4, 0.026, 0.006, 7, 0, 0xfff0b0, 0xff8a2e, 1); } } else if (q < 0.3) A.hit = 0;
+      const q = blow(t); if (!quiet && q >= LAND && !A.hit) { A.hit = 1; emit("thunk", ox, sy + 0.9, oz, "metal"); emit("note", 50 + (A.nth = (A.nth || 0) + 1) * 2, ox, sy + 1, oz, { v: 1, d: 2 }); boom(0.12); flash(ox, sy + 1.2, oz + 0.3, SUN, 1.1); for (let i = 0; i < 34 * (0.35 + Q.motes); i++) { const a = R() * 6.283, v = 1.5 + R() * 3.5; spark(ox + (R() - 0.5) * 0.3, sy + 0.92, oz + 0.1, Math.cos(a) * v, 1 + R() * 3.2, Math.sin(a) * v, 0.5 + R() * 0.4, 0.026, 0.006, 7, 0, 0xfff0b0, 0xff8a2e, 1); } } else if (q < LAND) A.hit = 0;
     } });
   const RAD = 4.3, bear = (i) => { const a = i / 6 * 6.283 + 0.52; return [Math.cos(a), Math.sin(a)]; }, DOWN = 2.35;
   shot("scar", 6.0, 18.5, { sky: "storm", see: ["blade4", 0], line: "and they drove them into the ground, to hold it <b>shut</b>.",
     lens(u, t) { const e = smooth(0, DOWN, t), k = io(clamp((t - DOWN - 0.1) / 3.7, 0, 1)), a = 2.24 - e * 0.18 - k * 0.8, r = lerp(lerp(9.6, 7.6, e), 10.8, k); look(sx + Math.cos(a) * r, sy + lerp(lerp(0.9, 1.35, e), 6.6, k), sz + Math.sin(a) * r, sx, sy + lerp(2.0, 1.2, k), sz, lerp(lerp(46, 42, e), 54, k)); },
     act(t, dt) {
-      const lift = smooth(0.2, 1.5, t), fall = clamp((t - DOWN + 0.14) / 0.14, 0, 1); for (let i = 0; i < 6; i++) { const [c, s] = bear(i), x = sx + c * (RAD + 0.75), z = sz + s * (RAD + 0.75), a = t < DOWN - 0.14 ? { k: "plunge", t: 0.27 * lift } : { k: "plunge", t: Math.min(0.62, 0.27 + (t - DOWN + 0.14) * 1.35) }, after = t > DOWN + 1.2; put("bearer" + i, x, sy, z, facing(c, s, 0, 0), dt, { act: after ? null : a, pose: after ? "kneel" : null, wind: 2.4, hold: null }); if (A.cast["bearer" + i].hold.R) A.cast["bearer" + i].hold.R.visible = false; blade(i, sx + c * RAD, sy + lerp(lerp(0.15, 1.15, lift), -0.62, fall * fall), sz + s * RAD, 0, -Math.atan2(s, c), smooth(DOWN - 0.6, DOWN, t)); }
+      const fall = clamp((t - DOWN + 0.14) / 0.14, 0, 1); for (let i = 0; i < 6; i++) { const [c, s] = bear(i), x = sx + c * (RAD + 0.75), z = sz + s * (RAD + 0.75), raise = smooth(0.2 + i * 0.055, 1.5 + i * 0.055, t),
+        a = { k: "plunge", t: 0.27 * raise + (LAND - 0.27) * fall + 0.24 * smooth(DOWN, DOWN + 0.29, t), time: 0.86 },
+        after = t > DOWN + 0.85 + i * 0.065; put("bearer" + i, x, sy, z, facing(c, s, 0, 0), dt, { act: after ? null : a, pose: after ? "kneel" : null, wind: 2.4, hold: null }); if (A.cast["bearer" + i].hold.R) A.cast["bearer" + i].hold.R.visible = false; blade(i, sx + c * RAD, sy + lerp(lerp(0.15, 1.15, raise), -0.62, fall * fall), sz + s * RAD, 0, -Math.atan2(s, c), smooth(DOWN - 0.6, DOWN, t)); }
       if (!CALM.matches && !quiet) slow(t > DOWN - 0.5 && t < DOWN + 0.35 ? 0.42 : 1); if (t < DOWN) { lamp(sx, sy + 0.5, sz, SUN, 3 + 6 * smooth(0.6, DOWN, t), dt); for (let i = 0; i < 6; i++) if (chance(14, dt)) { const [c, s] = bear(i); spark(sx + c * (RAD + (R() - 0.5) * 2), sy + 0.1, sz + s * (RAD + (R() - 0.5) * 2), 0, 1.5 + R() * 2, 0, 1.2, 0.06, 0.01, 0, 0, 0xffffff, SIXCOL[i], 0.95); } } if (t > DOWN) { for (let i = 0; i < 6; i++) if (chance(22, dt)) { const [c, s] = bear(i), y = R() * 5; spark(sx + c * RAD, sy + y, sz + s * RAD, 0, 9 + R() * 9, 0, 1.1, 0.16, 0.03, 0, 0, 0xffffff, SIXCOL[i], 0.95); } lamp(sx, sy + 0.6, sz, SUN, 10 - 3 * smooth(DOWN + 0.5, 5, t), dt); }
     }, beats: [[0.5, () => { thunder(sx - 36, sz - 50, 0.8); emit("note", 45, sx, sy, sz, { v: 1.5, d: 4 }); }], [1.4, () => thunder(sx + 44, sz - 34, 0.7)], [DOWN, () => {
       for (let i = 0; i < 6; i++) { const [c, s] = bear(i), x = sx + c * RAD, z = sz + s * RAD; bolt(sx + c * 1.5, sy + 80, sz + s * 1.5, x, sy + 0.5, z, SIXCOL[i]); leave(x, sy + 0.12, z, Object.assign({ r0: 0.4, r1: 3.6, life: 1.1, kind: 2, a: 0xffffff, b: SIXCOL[i] }, LIE)); puff(EARTH, x, sy + 0.2, z, 0.5, 4, 12, 1); emit("note", [45, 52, 57, 61, 64, 69][i], x, sy, z, { v: 0.8, d: 5 }); }
@@ -188,13 +216,17 @@ function film() {
   shot("wick", 5.0, 21.9, { sky: "clear", see: ["folk0", 1], line: "Last night it came to <b>Wick</b>. Nineteen houses,",
     lens(u) { const e = io(u); look(wx + lerp(7.5, 5.8, e), W0(wx, wz) + lerp(3.4, 2.2, e), wz + lerp(11.5, 9.5, e), wx - 5.5, W0(wx, wz) + lerp(3.1, 3.4, e), wz - 20, lerp(50, 44, e)); },
     act(t, dt) {
-      for (let i = 0; A.cast["folk" + i]; i++) { const d = t * 2.9 + i * 0.7, x = wx + [1.6, 3.4, -4.4, 6][i] - d * [0.34, 0.42, 0.22, 0.5][i], z = wz + 0.5 + [0, 1.2, -1.5, -3][i] - d; put("folk" + i, x, null, z, facing(0, 0, -0.35, -1), dt, { speed: 3.6, lookY: Math.sin(t * 2 + i) * 0.7 }); }
+      for (let i = 0; A.cast["folk" + i]; i++) { const d = t * 2.9 + i * 0.7, x = wx + [1.6, 3.4, -4.4, 6][i] - d * [0.34, 0.42, 0.22, 0.5][i], z = wz + 0.5 + [0, 1.2, -1.5, -3][i] - d; put("folk" + i, x, null, z, facing(0, 0, -[0.34, 0.42, 0.22, 0.5][i], -1), dt, { speed: 3, wary: 0.65, lookY: (i % 2 ? -1 : 1) * 1.1 * smooth(0.45, 1, t - i * 0.47) * (1 - smooth(1.16, 1.8, t - i * 0.47)) }); }
       for (let i = 0; A.cast["hollow" + i]; i++) { const x = wx + [4.6, 2.4, 6.8, 0.2, 5.4, 3.2, 8.4, -1.4][i] - t * 0.35, z = wz + [5.6, 7.0, 4.4, 5.2, 9.8, 10.6, 6.6, 8.6][i] - t * 1.5; put("hollow" + i, x, null, z, facing(0, 0, -0.25, -1), dt, { speed: 1.6, wary: 0.4 }); }
       for (let i = 0; A.cast["rat" + i]; i++) { const x = wx + 9 - (i * 0.7549 % 1) * 17 - t * 0.8, z = wz + 13 + (i * 0.5698 % 1) * 10 - t * 6; put("rat" + i, x, null, z, facing(0, 0, -0.15, -1), dt, { speed: 6.4 }); } if (!quiet) dusk(clamp((t - 0.6) / 3.6, 0, 1)); if (!A.fires) A.fires = [[-11, -19], [9, -21]]; if (!quiet) for (const [a, b] of A.fires) if (chance(80, dt)) flame(wx + a + (R() - 0.5) * 2.4, W0(wx + a, wz + b) + 0.3, wz + b + (R() - 0.5) * 1.6, 0.2, 1.2 + R() * 1.6, 0, 0.9, 0.7 + R() * 0.5); lamp(wx - 11, W0(wx, wz) + 1.6, wz - 17, FIRE, 14, dt);
     } });
   const lx = wx - 1, lz = wz - 27, ly = W0(lx, lz) + 9;
   shot("wick", 3.4, 22.1, { sky: "clear", see: ["bell", 0.3], near: 1, line: "one <b>bell</b>.",
-    lens(u) { look(lx + 1.55, ly - 1.0 + u * 0.12, lz + 2.1 - u * 0.25, lx, ly + 0.28, lz, lerp(42, 36, u)); }, act(t, dt) { const s = Math.sin(t * 3.4 + 0.6) * 0.62 * smooth(-0.4, 0.6, t); const f = put("bell", lx, ly, lz, 0.5, dt); f.root.rotation.z = s; if (!quiet) dusk(1); }, beats: [[0.35, ding], [1.27, ding], [2.2, ding]] });
+    lens(u) { look(lx + 1.55, ly - 1.0 + u * 0.12, lz + 2.1 - u * 0.25, lx, ly + 0.28, lz, lerp(42, 36, u)); }, act(t, dt) { const s = Math.cos((t - 0.35) * Math.PI / 0.925) * 0.62 * smooth(-0.48, 0.35, t) * (1 - 0.46 * smooth(2.2, 3.4, t)); const f = put("bell", lx, ly, lz, 0.5, dt);
+      // The clapper trails the shell to the rim, then rebounds after each ring.
+      f.pivot.rotation.z = s;
+      f.clapper.rotation.z = -s * 0.94 + 0.075 * Math.sin((t - 0.35) * Math.PI / 0.925);
+      if (!quiet) dusk(1); }, beats: [[0.35, ding], [1.27, ding], [2.2, ding]] });
   const px = wx + 3, pz = wz + 10; LIES[0] = px; LIES[1] = pz;
   shot("wick", 6.8, 22.6, { see: ["you", 0.2], near: 1, line: "And <b>you</b>.",
     lens(u, t) { const e = out(clamp(t / 6, 0, 1)), a = 0.9 - e * 1.1, r = lerp(5.2, 1.25, e), g = W0(px, pz); look(LIES[0] + Math.cos(a) * r, g + lerp(9.5, 1.65, e), LIES[1] + Math.sin(a) * r, LIES[0], g + 0.2, LIES[1], lerp(52, 42, e)); },
