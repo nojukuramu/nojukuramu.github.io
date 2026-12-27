@@ -93,7 +93,7 @@ function pitch(F, K, m) {
   // and slope it off, there and back
   for (let i = 0; i < h.length; i++) if (h[i] > LOW) h[i] -= sink; const a = CELL * SLOPE, d = a * Math.SQRT2, from = (i, u, v, x, y, c) => { const X = u + x, Y = v + y; if (X >= 0 && X < nu && Y >= 0 && Y < nv) { const q = h[Y * nu + X] - c; if (q > h[i]) h[i] = q; } };
   for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) { const i = v * nu + u; from(i, u, v, -1, 0, a); from(i, u, v, 0, -1, a); from(i, u, v, -1, -1, d); from(i, u, v, 1, -1, d); } for (let v = nv - 1; v >= 0; v--) for (let u = nu - 1; u >= 0; u--) { const i = v * nu + u; from(i, u, v, 1, 0, a); from(i, u, v, 0, 1, a); from(i, u, v, 1, 1, d); from(i, u, v, -1, 1, d); }
-  if (bone === 2) { const r = K.net.rest, j = (C >> 1) * 3, y1 = r[j + 1] + F.inv[2].elements[13], z1 = r[j + 2] + F.inv[2].elements[14]; for (let v = 0; v < nv; v++) { const top = z1 + (y1 - (v0 + v * CELL)) * 1.1; for (let u = 0; u < nu; u++) h[v * nu + u] = top < z1 - 0.01 ? LOW : Math.min(h[v * nu + u], top); } } // it is sewn at the shoulders, and can only be lifted so soon below them: a hilt comes out through the slit there
+  if (bone === 2) { const r = K.net.rest, j = (C >> 1) * 3, y1 = r[j + 1] + F.inv[2].elements[13], z1 = r[j + 2] + F.inv[2].elements[14]; for (let v = 0; v < nv; v++) { const top = z1 + (y1 - (v0 + v * CELL)) * 1.25; for (let u = 0; u < nu; u++) h[v * nu + u] = top < z1 - 0.01 ? LOW : Math.min(h[v * nu + u], top); } } // it is sewn at the shoulders, and can only be lifted so soon below them: a hilt comes out through the slit there
   return { bone, side, u0, v0, nu, nv, h, home: m.matrix.clone().invert() };
 }
 
@@ -108,7 +108,7 @@ function near(F, K, dt, open) {
     const T = CH[b < 3 ? b : b > 10 ? 0 : 2].elements, E = CH[b].elements; BX[count] = T[8] * E[0] + T[9] * E[1] + T[10] * E[2]; BZ[count] = T[8] * E[8] + T[9] * E[9] + T[10] * E[10]; { const l = Math.hypot(BX[count], BZ[count]), f = Math.min(1 / (l || 1), 3); BX[count] *= f; BZ[count] *= f; } IN[count].copy(o).invert(); WHO[count++] = s;
   }
   limbs = count;
-  for (const side in K.over) { const o = K.over[side], m = F.hold[side], hung = m && m.visible && m.userData.hung || null; if (o.of !== hung) { o.of = hung; o.e = K.fresh ? 1 : 0; o.t = hung ? pitch(F, K, m) : null; } if (!o.t) continue; o.e = Math.min(1, o.e + dt / 0.3); m.updateMatrix(); /* it swings a little */ OUT[count].multiplyMatrices(mR, CH[o.t.bone]).multiply(m.matrix).multiply(o.t.home); IN[count].copy(OUT[count]).invert(); EASE[count] = (1 - o.e * o.e * (3 - 2 * o.e)) * 0.3 + (o.t.side ? open * 0.6 : 0); WHO[count++] = o.t; }
+  for (const side in K.over) { const o = K.over[side], m = F.hold[side], hung = m && m.visible && m.userData.hung || null; if (o.of !== hung) { o.of = hung; o.e = K.fresh ? 1 : 0; o.t = hung ? pitch(F, K, m) : null; } if (!o.t) continue; o.e = Math.min(1, o.e + dt / 0.2); m.updateMatrix(); /* it swings a little */ OUT[count].multiplyMatrices(mR, CH[o.t.bone]).multiply(m.matrix).multiply(o.t.home); IN[count].copy(OUT[count]).invert(); EASE[count] = (1 - o.e * o.e * (3 - 2 * o.e)) * 0.3 + (o.t.side ? open * 0.6 : 0); WHO[count++] = o.t; }
   K.fresh = false;
 }
 /* Asked not only of the points but between them, or a scabbard would go through where the net is open: [how many, which]. */
@@ -127,7 +127,7 @@ function keep(K, P, O, floor, asks) {
       } else {
         const v = (ly - s.v0) / CELL; if (v < 0 || v >= s.nv - 1) continue; const lx = I[0] * x + I[4] * y + I[8] * z + I[12], lz = I[2] * x + I[6] * y + I[10] * z + I[14], u = ((s.side ? lz : lx) - s.u0) / CELL; if (u < 0 || u >= s.nu - 1) continue; const p = u | 0, q = v | 0, f = u - p, g = v - q, o = q * s.nu + p, h = s.h, up = (h[o] * (1 - f) + h[o + 1] * f) * (1 - g) + (h[o + s.nu] * (1 - f) + h[o + s.nu + 1] * f) * g + THICK - EASE[i] - (s.side ? s.side * lx : lz); if (up <= 0 || up > 0.6) continue; if (s.side) dx = up * s.side; else dz = up;
       }
-      const E = OUT[i].elements, l = Math.hypot(dx, dz), most = i < limbs && s.b > 2 ? 0.022 : 0.09, m = l > most ? most / l : 1; /* so far at a time and no further: an arm swept back under the edge of it lifts it over, in a few frames and not in one */ dx *= m; dz *= m; x += E[0] * dx + E[8] * dz; y += E[1] * dx + E[9] * dz; z += E[2] * dx + E[10] * dz;
+      const E = OUT[i].elements, l = Math.hypot(dx, dz), most = i < limbs && s.b > 2 ? 0.022 : 0.05, m = l > most ? most / l : 1; /* so far at a time and no further: an arm swept back under the edge of it lifts it over, in a few frames and not in one */ dx *= m; dz *= m; x += E[0] * dx + E[8] * dz; y += E[1] * dx + E[9] * dz; z += E[2] * dx + E[10] * dz;
     }
     // and never through between the legs: it stays behind the middle of you, unless it has gone right round the side
     { const lx = H[0] * x + H[4] * y + H[8] * z + H[12], ly = H[1] * x + H[5] * y + H[9] * z + H[13], lz = H[2] * x + H[6] * y + H[10] * z + H[14]; if (lz < 0.03 && lz > -0.4 && ly < 0 && ly > -0.95 && Math.abs(lx) < 0.26) { const f = (0.03 - lz) * 0.6; x += HO[8] * f; y += HO[9] * f; z += HO[10] * f; } }
