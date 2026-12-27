@@ -1,6 +1,7 @@
 /* wheel.js — the wheel of scripts, while a hand's trigger is held: whose it is, where it is being pushed, and what letting go does.
  *
- * A tap says what is chosen. Held a moment, or pulled away with a thumb, the trigger opens the wheel instead, and where it is let go is the new choice; let go in the middle and nothing changes. The
+ * Hold, pull, let go: the one it is let go on is said there and then. Held a moment, or pulled away with a thumb, the trigger opens the wheel; let go in the middle and nothing is said. It used to only choose, and wanted a second
+ * press to cast, which is two things to do in the middle of a fight. The one said last stays lit, and a tap says that again. The
  * world goes on, and so do your feet. A mouse pushes it and does not turn you meanwhile; a thumb pulls from where it came down; a pad has its right stick. hud.js draws it. */
 import { S, emit } from "./state.js"; import { wedge, loadOf, loaded, atOf } from "./focus.js"; import * as H from "./hero.js"; import { codeName } from "./controls.js"; import { save } from "./save.js";
 
@@ -20,6 +21,6 @@ export function push(x, y, to) {
 }
 export function cancel() { if (!wheel.hand) return; const was = wheel.open; wheel.hand = wheel.item = null; wheel.open = false; if (was) emit("wheel", false); }
 /** Let go. */
-export function release() { const { hand, open, item, i, list } = wheel; if (!hand) return; cancel(); if (hand === "gear") { if (i >= 0) H.castGear(list[i].n); return; } if (H.inHandOf(hand) !== item) return; if (!open) H.useHand(hand); else if (i >= 0 && i !== atOf(item)) H.choose(item, i); }
+export function release() { const { hand, open, item, i, list } = wheel; if (!hand) return; cancel(); if (hand === "gear") { if (i >= 0) H.castGear(list[i].n); return; } if (H.inHandOf(hand) !== item) return; if (!open) H.useHand(hand); else if (i >= 0) { if (i !== atOf(item)) H.choose(item, i); H.useHand(hand); } }
 /** Each tick: down says whether that trigger is still held. */
 export function tick(down) { if (!wheel.hand) return; if (!S.me || S.me.dead || wheel.hand !== "gear" && H.inHandOf(wheel.hand) !== wheel.item) return cancel(); if (!down) return release(); if (!wheel.open && S.time - since > HOLD) show(); }

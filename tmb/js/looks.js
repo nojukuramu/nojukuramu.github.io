@@ -80,10 +80,11 @@ const bell = (x, s) => Math.exp(-(x * x) / (s * s)), ramp = (a, b, v) => { v = M
  */
 export function trunkOf(f, grown, woman) {
   f = f || {}; const b = (f.bust || 0) * grown, up = (f.bustUp || 0) * 0.02, gap = 0.052 + (f.bustGap || 0) * 0.009, bl = f.belly || 0, st = (f.seat || 0) * grown, shift = woman && grown > 0.5 && (f.bustUp || f.bustGap) ? 1 : 0; if (!b && !bl && !st && !shift) return null;
-  const h = b > 0 ? b * 0.044 : b * (woman ? 0.024 : 0.007), hb = bl > 0 ? bl * 0.036 : bl * 0.014, hs = st > 0 ? st * 0.03 : st * 0.016; return (x, y, z, out) => {
-    const a = Math.abs(x), s = x < 0 ? -1 : 1, front = ramp(0.0, -0.06, z), rear = ramp(0.0, 0.05, z), at = (g, c) => { const dy = y - c; const u = (a - g) / 0.072, v = dy / (dy > 0 ? 0.086 : 0.06), q = Math.max(0, 1 - u * u - v * v); return q * Math.sqrt(q) * front; }; /* round, and not a peak */
-    let w = h * at(gap, 1.262 + up); if (shift) w += 0.012 * (at(gap, 1.262 + up) - at(0.052, 1.262)); let X = x + s * w * 0.28, Z = z - w; // out, and a little to the side
-    Z -= hb * bell(x, 0.085) * bell(y - 1.085, 0.062) * front; X += s * hb * 0.35 * bell(y - 1.085, 0.06) * ramp(0.03, 0.09, a); Z += hs * bell(a - 0.052, 0.05) * bell(y - 0.925, 0.055) * rear; out[0] = X; out[1] = y - (b > 0 ? w * 0.12 : 0); out[2] = Z; return out;
+  const drop = Math.max(0, b), c0 = 1.258 - drop * 0.014, long = 0.1 + drop * 0.035, under = 0.062 + drop * 0.01, wide = 0.074 + drop * 0.006; const h = b > 0 ? b * 0.036 : b * (woman ? 0.024 : 0.007), hb = bl > 0 ? bl * 0.036 : bl * 0.014, hs = st > 0 ? st * 0.03 : st * 0.016; return (x, y, z, out) => {
+    const a = Math.abs(x), s = x < 0 ? -1 : 1, front = ramp(0.0, -0.06, z), rear = ramp(0.0, 0.05, z), at = (g, c) => { const dy = y - c, u = (a - g) / wide, U = Math.max(0, 1 - u * u); if (dy > 0) { const v = Math.max(0, 1 - dy / long); return U * v * v * (3 - 2 * v) * front; } const v = dy / under; return U * Math.pow(Math.max(0, 1 - v * v), 0.7) * front; };
+    /* A drop, hung from the collarbone: a long easy slope above, the weight of it low, and round underneath to where it meets the ribs. It was the same bump up and down, which stood out like a shelf. The larger, the lower it hangs and the longer the slope */
+    let w = h * at(gap, c0 + up); if (shift) w += 0.012 * (at(gap, c0 + up) - at(0.052, c0)); let X = x + s * w * 0.28, Z = z - w; // out, and a little to the side
+    Z -= hb * bell(x, 0.085) * bell(y - 1.085, 0.062) * front; X += s * hb * 0.35 * bell(y - 1.085, 0.06) * ramp(0.03, 0.09, a); Z += hs * bell(a - 0.052, 0.05) * bell(y - 0.925, 0.055) * rear; out[0] = X; out[1] = y - (b > 0 ? w * 0.38 : 0); out[2] = Z; return out;
   };
 }
 /** The same for the sculpt's own points, which stand a little taller and a hair further back than ours: body is one of people.json's. */

@@ -401,7 +401,9 @@ const near = (p, b) => {
 
 /* A drawn thing in flight lies flat, with the top of the page going first, and touches by its own outline: a ring of steel can go round somebody. */
 function flat(p, b, F, r, h) {
-  const l = Math.hypot(p.vx, p.vz), fx = l > 0.5 ? p.vx / l : p.dx, fz = l > 0.5 ? p.vz / l : p.dz, L = Math.hypot(p.x - p.px, p.y - p.py, p.z - p.pz), n = Math.min(8, 1 + Math.ceil(L / (p.r * 0.6 + 0.2)));
+  /* straight down it is seen end on, and there is no way it is going to lay the drawing out by: every distance came to nothing, and it touched everybody there was at its own height, across the whole country */
+  if (Math.hypot(p.vx, p.vz) <= 0.5 && Math.hypot(p.dx, p.dz) < 0.2) return Math.hypot(b.x - p.x, b.z - p.z) < p.r * 0.5 + r && Math.min(p.y, p.py) - p.r < b.y + h && Math.max(p.y, p.py) + p.r > b.y;
+  const l = Math.hypot(p.vx, p.vz), H = Math.hypot(p.dx, p.dz) || 1, fx = l > 0.5 ? p.vx / l : p.dx / H, fz = l > 0.5 ? p.vz / l : p.dz / H, L = Math.hypot(p.x - p.px, p.y - p.py, p.z - p.pz), n = Math.min(8, 1 + Math.ceil(L / (p.r * 0.6 + 0.2)));
   for (let i = 0; i < n; i++) { const t = n > 1 ? i / (n - 1) : 1, x = b.x - p.px - (p.x - p.px) * t, z = b.z - p.pz - (p.z - p.pz) * t, y = p.py + (p.y - p.py) * t; if (Math.abs(clamp(y, b.y, b.y + h) - y) < Math.max(0.25, p.r * 0.5) && touches(F.R, (-x * fz + z * fx) / p.r, -(x * fx + z * fz) / p.r, r / p.r)) return true; } return false;
 }
 /* What a cloud leaves in the ground under it; under a drawn one, only where it was drawn. */

@@ -22,6 +22,8 @@ The last three rows are advice and opinion, and not measurement. The first is th
 
 The very first thing after getting up is not a lesson. It is somebody who has already had all of them. She drops off a roof, slides, strings blows together with fire in the steel, puts up a stone arch, hangs from the underside of it, freezes the tall one from there and arrives, kicks off the leg of it, and lets the fire out over the last three; and then she walks up to you, and is polite, and goes. It is near the beginning because it is what the rest is *for*: each thing taught afterwards is a thing you have seen used. It is after the first steps and not before them, so that you are somebody by then, standing somewhere. It is filmed: the view leaves your shoulder as she drops, has a place for each thing she does, and comes back to your shoulder slowly while she walks up to you, so that the first thing you see out of your own eyes again is her.
 
+It seems to be over, and then it is not. A bell goes, and forty ratlings come off the roofs and down both roads; and for those she writes a page on the sky. It is four rings, touching: a wind, swords out of the air when that ends, one great one a breath after, and what is left of it. It is a real page and could be drawn in the book. It is there because the first half shows what a *body* can be taught, and the thing this game has that others have not is the sentence. It can be left at any moment (*Seen enough*), it slows time only for whoever is alone, and nobody can be hurt while they are made to stand still.
+
 She was not invented for it. She is First Edge of the Whetted School, can be met there, remembers you if you go, and does nothing here that is not said of her or of her school elsewhere. She is lent nothing and lends nothing: that is Pip's business, near the end.
 
 ## The rules
@@ -40,7 +42,7 @@ She was not invented for it. She is First Edge of the Whetted School, can be met
 
 | | Where | Teaches | Given for it |
 |---|---|---|---|
-| Waking | Wick | looking, walking; then a quarter of a minute of [Dame Ilse Harrow](js/show.js) doing nearly everything there is | |
+| Waking | Wick | looking, walking; then a little over half a minute of [Dame Ilse Harrow](js/show.js) doing nearly everything there is, and then one thing hardly anybody can | |
 | First words | Wick | a circle on the air, ghosted a mark at a time; the same one prepared on a page | a fireball, and whichever weapon you choose |
 | Borrowed pages | the low field, Aldermill | fire kept inside, water, light; and the wheel of a wand | a wand with Kindled Arms, Quench and Mending in it |
 | Steel | the low field | running, sliding, dashing; a string of blows, a dodge, a parry, a spell on the blade | Ring of Fire, Lantern |

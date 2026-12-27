@@ -94,7 +94,10 @@ export function dyed(o, dyes, eye) {
   m.onBeforeCompile = (sh, r) => {
     was(sh, r); sh.uniforms.uDye = dyes; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float dye; varying float vDye;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvDye = dye;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uDye[12]; varying float vDye;").replace("#include <map_fragment>", `#include <map_fragment>
-      { int di = int(vDye + 0.5); float k = 0.0; if (di == 9 || di == 10) { vec3 q = diffuseColor.rgb; float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b)); k = smoothstep(0.07, 0.16, (hi - lo) / (hi + 1e-4)); } diffuseColor.rgb *= mix(uDye[di], vec3(1.0), k); }`);
+      { int di = int(vDye + 0.5); float k = 0.0;
+        /* What lies on the skull under the locks was painted at half their light, and lashes nearly black: a parting in fair hair showed a grey patch, and no lash was ever the colour it was given. Both are brought up to the light of the locks, most of the drawing in them kept. */
+        if (di == 2 && vMapUv.x > 0.5 && vMapUv.x < 0.625 && vMapUv.y > 0.75 && vMapUv.y < 0.875) diffuseColor.rgb = mix(vec3(0.62), diffuseColor.rgb * 2.2, 0.35); else if (di == 4) diffuseColor.rgb = min(diffuseColor.rgb * 3.6 + 0.16, vec3(1.0));
+        if (di == 9 || di == 10) { vec3 q = diffuseColor.rgb; float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b)); k = smoothstep(0.07, 0.16, (hi - lo) / (hi + 1e-4)); } diffuseColor.rgb *= mix(uDye[di], vec3(1.0), k); }`);
     if (eye) { Object.assign(sh.uniforms, eye); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + EYE_PARS).replace("#include <map_fragment>", `#include <map_fragment>\n${EYE}`).replace("#include <alphatest_fragment>", ""); }
   };
   m.customProgramCacheKey = () => key() + "_dye" + (eye ? "_eye" : ""); return m;
