@@ -38,6 +38,7 @@ A two-legged walker asks `react.poise()` before it places its feet, and is told 
     st.grip = { kind: "ride", n, side, floor }            // along a wall: slid along, one sole and one palm, at any pace
     st.grip = { kind: "kick", n }  { kind: "rope", x, y, z }
 
+- **Up a wall** it is a run stood on end: a hand and the boot across from it work together, then a moment when nothing holds, then the other two. `CLIMB` and the phase in `climb` are the whole of the rhythm; try a change with `--shots`, from the side as well as from behind.
 - **A limb** is loose, reaching, holding or sliding (`S.limbs[i].m`, 0 to 3; `c` is where, in the world). What holds does not move. What can no longer hold says so by sliding for a picture, and lets go.
 - **Where to** is found with a ray for when the limb will get there, not for now; if there is nothing there, near there (`find`).
 - **The bend** (`bend`) puts the pads of the fingers, the toe of a boot or the ball of a foot on the point exactly, elbow and knee folding only as they fold, turned about to stay inside what `anatomy.js` allows.
