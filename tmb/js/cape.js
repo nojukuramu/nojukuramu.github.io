@@ -58,15 +58,15 @@ function gauge(F) {
   const bin = (s, x, y, z) => { const d = Math.sqrt(x * x + z * z), o = Math.round((y - s.lo) / s.dy) * NA + Math.round(round(x, z)) % NA; if (d > s.r[o]) s.r[o] = d; if (d > s.far) s.far = d; };
   for (let pass = 0; pass < 2; pass++) {
     for (const m of F.parts) {
-      if (m.userData.ink || !m.isSkinnedMesh) continue; const g = m.geometry, sk = m.skeleton, A = g.attributes, P = A.position.array, I = A.skinIndex.array, W = A.skinWeight, w = W.array, one = W.normalized ? 1 / (w instanceof Uint8Array ? 255 : 65535) : 1, least = 0.34 / one, ix = g.index.array, n = g.userData.full || ix.length; let end = A.position.count; if (F.cape && sk === F.cape.sk) { let q = 0; while (q < end && I[q * 4] < FIRST) q++; end = q; } // the cloak is the last thing the tailor makes, and does not lie on itself
-      for (let i = 0; i < end; i++) for (let k = i * 4; k < i * 4 + 4; k++) { const s = w[k] >= least && I[k] < HAIR && S[I[k]]; if (!s) continue; const e = sk.boneInverses[s.b].elements, x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; if (!pass) { if (Y < s.lo) s.lo = Y; if (Y > s.hi) s.hi = Y; } else bin(s, e[0] * x + e[4] * y + e[8] * z + e[12], Y, e[2] * x + e[6] * y + e[10] * z + e[14]); }
+      if (m.userData.ink || !m.isSkinnedMesh) continue; const g = m.geometry, sk = m.skeleton, A = g.attributes, P = A.position.array, I = A.skinIndex.array, W = A.skinWeight, w = W.array, one = W.normalized ? 1 / (w instanceof Uint8Array ? 255 : 65535) : 1, least = 0.34 / one, ix = g.index.array, n = g.userData.full || ix.length, own = sk === F.skeleton || F.cape && sk === F.cape.sk, /* fingers have bones of their own, and are part of the hand they are on */ to = sk.bones.map((o, i) => (i < HAIR ? S[i] : !own && i >= FIRST && o.parent ? S[F.bones.indexOf(o.parent)] : null)), into = sk.bones.map((o, i) => { if (own || i < FIRST) return sk.boneInverses[i].elements; o.updateMatrix(); return o.matrix.clone().multiply(sk.boneInverses[i]).elements; }); let end = A.position.count; if (F.cape && sk === F.cape.sk) { let q = 0; while (q < end && I[q * 4] < FIRST) q++; end = q; } // the cloak is the last thing the tailor makes, and does not lie on itself
+      for (let i = 0; i < end; i++) for (let k = i * 4; k < i * 4 + 4; k++) { const s = w[k] >= least && to[I[k]]; if (!s) continue; const e = into[I[k]], x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; if (!pass) { if (Y < s.lo) s.lo = Y; if (Y > s.hi) s.hi = Y; } else bin(s, e[0] * x + e[4] * y + e[8] * z + e[12], Y, e[2] * x + e[6] * y + e[10] * z + e[14]); }
       if (pass) for (let t = 0; t < n; t += 3) {
         const a = ix[t], b = ix[t + 1], c = ix[t + 2]; if (a >= end || b >= end || c >= end) continue; const l2 = Math.max((P[a * 3] - P[b * 3]) ** 2 + (P[a * 3 + 1] - P[b * 3 + 1]) ** 2 + (P[a * 3 + 2] - P[b * 3 + 2]) ** 2, (P[b * 3] - P[c * 3]) ** 2 + (P[b * 3 + 1] - P[c * 3 + 1]) ** 2 + (P[b * 3 + 2] - P[c * 3 + 2]) ** 2, (P[a * 3] - P[c * 3]) ** 2 + (P[a * 3 + 1] - P[c * 3 + 1]) ** 2 + (P[a * 3 + 2] - P[c * 3 + 2]) ** 2); if (l2 < 0.0036) continue;
-        const h = Math.min(8, Math.ceil(Math.sqrt(l2) / 0.035)); J[0] = a; J[1] = b; J[2] = c; for (let k = a * 4; k < a * 4 + 4; k++) { const s = w[k] >= least && I[k] < HAIR && S[I[k]]; if (!s) continue; const e = sk.boneInverses[s.b].elements; for (let i = 0; i < 3; i++) { const o = J[i] * 3, x = P[o], y = P[o + 1], z = P[o + 2]; for (let r = 0; r < 3; r++) p[i * 3 + r] = e[r] * x + e[4 + r] * y + e[8 + r] * z + e[12 + r]; }
+        const h = Math.min(8, Math.ceil(Math.sqrt(l2) / 0.035)); J[0] = a; J[1] = b; J[2] = c; for (let k = a * 4; k < a * 4 + 4; k++) { const s = w[k] >= least && to[I[k]]; if (!s) continue; const e = into[I[k]]; for (let i = 0; i < 3; i++) { const o = J[i] * 3, x = P[o], y = P[o + 1], z = P[o + 2]; for (let r = 0; r < 3; r++) p[i * 3 + r] = e[r] * x + e[4 + r] * y + e[8 + r] * z + e[12 + r]; }
           for (let i = 0; i <= h; i++) for (let j = 0; j <= h - i; j++) { const u = i / h, v = j / h, q = 1 - u - v, y = p[1] * u + p[4] * v + p[7] * q; if (y >= s.lo && y <= s.hi) bin(s, p[0] * u + p[3] * v + p[6] * q, y, p[2] * u + p[5] * v + p[8] * q); } }
       }
     }
-    if (!pass) for (const s of S) if (s) { if (s.hi < s.lo) S[s.b] = null; else s.dy = Math.max(1e-3, (s.hi - s.lo) / NY); }
+    if (!pass) for (const s of S) if (s) { if (s.hi < s.lo) S[s.b] = null; else /* `to` still holds it, and nothing is ever put in it */ s.dy = Math.max(1e-3, (s.hi - s.lo) / NY); }
   }
   for (const s of S) {
     if (!s) continue; const r = s.r;
@@ -114,7 +114,7 @@ function near(F, K, dt, open) {
 /* Asked not only of the points but between them, or a scabbard would go through where the net is open: [how many, which]. */
 const ASK = []; for (let r = 1; r < R; r++) for (let c = 0; c < C; c++) { const i = r * C + c; ASK.push([i]); } for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const i = r * C + c; if (r && c < C - 1) ASK.push([i, i + 1]); if (r < R - 1) ASK.push([i, i + C]); if (r < R - 1 && c < C - 1) ASK.push([i, i + 1, i + C, i + C + 1]); }
 /* How far off it lies: the folds between the points hang inside of them. By the shoulders it is close, to go in under the collar. */
-const OFF = ASK.map((A) => (A[0] < C ? 0 : A[0] < C * 2 ? 0.004 : 0.026));
+const OFF = ASK.map((A) => (A[0] < C ? 0 : A.length === 1 && A[0] < C * 2 ? 0.006 : 0.026));
 function keep(K, P, O, floor, asks) {
   const vx = K.v.x, vy = K.v.y, vz = K.v.z, H = HIP.elements, HO = HIPO.elements;
   for (let a = 0; a < asks; a++) {
