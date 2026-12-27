@@ -53,7 +53,7 @@ export const STYLES = {
   },
   /* all of the weight in the head: hauled up over the shoulder, let fall through, and it drags you round after it */
   axe: {
-    carry: [{ armR: [0.35, 0, 0.4], foreR: [1.55], handR: [-0.35, -0.2], armL: [0.35, 0, -0.3], foreL: [1.2], spine: [-0.08], chest: [-0.05, -0.22, 0], head: [0.08, 0.2] }, { armR: [0.2, 0, 0.45], foreR: [1.95], handR: [0.15] }], stance: { L: [0.2, 0.16], R: [-0.2, 0.17], low: 0.1, turn: -0.3, pace: 1.6 },
+    carry: [{ armR: [0.35, 0, 0.4], foreR: [1.55], handR: [-0.35, -0.2], armL: [0.35, 0, -0.3], foreL: [1.2], spine: [-0.08], chest: [-0.05, -0.22, 0], head: [0.08, 0.2] }, { armR: [-0.1, 0, 0.6], foreR: [2.2], handR: [0.7, -0.25, -0.6] } /* over the shoulder, clear of the ear */], stance: { L: [0.2, 0.16], R: [-0.2, 0.17], low: 0.1, turn: -0.3, pace: 1.6 },
     slashR: vary(body({ turn: [-64, 20, 62], bend: [20, -22, -36], side: [-8, 6, 10], off: "fling" }, { R: cut(56, 152, 88, { k: 0.7, drag: 1, r: [0.82, 0.96, 0.8], pitch: 10 }), both: [0.1, 0.16, 0.16] }), body({ turn: [-82, 18, 76], bend: [2, -16, -18], hips: 0.34, off: "fling", feet: "broadR" }, { R: cut(12, 150, 124, { k: 0.66, drag: 1, r: [0.95, 0.98, 0.82] }), both: [0.1, 0.16, 0.16] })),
     slashL: body({ turn: [64, -12, -66], bend: [-16, -8, 8], hips: 0.3, off: "open", feet: "broadL" }, { R: cut(196, 136, 126, { k: 0.68, drag: 1, r: [0.78, 0.96, 0.92], off: [-0.14, -0.12, 0] }), both: [0.12, 0.16, 0.12] }),
     over: vary(body({ turn: [-10, 4, 6], bend: [28, -30, -50], off: "fling" }, { R: cut(90, 168, 62, { k: 0.74, drag: 1, r: [0.86, 0.97, 0.94], off: [-0.3, 0.02, 0], pitch: 16 }), both: [0.1, 0.16, 0.16], low: 0.05 }), body({ turn: [-40, 8, 28], bend: [30, -34, -54], side: [-10, 0, 8], off: "fling", feet: "broadR" }, { R: cut(74, 176, 70, { k: 0.74, drag: 1, r: [0.86, 0.97, 0.94], off: [-0.3, 0.02, 0], pitch: 18 }), both: [0.1, 0.16, 0.16], low: 0.09 })),
@@ -89,7 +89,7 @@ export const STYLES = {
   },
   /* slow up, gone, and then the ground stops it: it comes back off that a hand's breadth and is a dead weight again */
   hammer: {
-    carry: [{ armR: [0.25, 0, 0.3], foreR: [0.65], handR: [-1.35, 0.3], spine: [-0.14], chest: [-0.1, -0.35, 0], head: [0.2, 0.3] }, { armR: [0.45, 0, 0.35], foreR: [2.05], handR: [0.1], chest: [0, -0.1, 0] }], stance: { L: [0.22, 0.2], R: [-0.24, 0.2], low: 0.12, turn: -0.35, pace: 1.1 },
+    carry: [{ armR: [0.5, 0, -0.3], foreR: [0.6], handR: [-1.35, 0.1], spine: [-0.14], chest: [-0.1, -0.35, 0], head: [0.2, 0.3] }, { armR: [-0.1, 0, 0.6], foreR: [2.2], handR: [0.7, -0.25, -0.6], chest: [0, -0.1, 0] }], stance: { L: [0.22, 0.2], R: [-0.24, 0.2], low: 0.12, turn: -0.35, pace: 1.1 },
     slashR: body({ turn: [-98, 16, 88], bend: [-8, -18, 4], side: [-6, 4, -4], hips: 0.38, feet: "broadR" }, { R: cut(-16, 160, 126, { k: 0.56, drag: 1, r: [0.9, 0.96, 0.86], off: [-0.4, -0.2, -0.05] }), low: 0.04 }),
     slashL: vary(body({ turn: [88, -14, -88], bend: [10, -18, -24], hips: 0.34, feet: "broadL" }, { R: cut(148, 156, 122, { k: 0.58, drag: 1, r: [0.76, 0.94, 0.9], off: [-0.24, -0.18, -0.05] }), low: 0.04 }), body({ turn: [84, -10, -84], bend: [-10, -14, 2], hips: 0.34, feet: "broadL" }, { R: cut(192, 150, 124, { k: 0.58, drag: 1, r: [0.76, 0.94, 0.9], off: [-0.24, -0.18, -0.05] }), low: 0.04 })),
     over: vary(body({ turn: [-10, 2, 4], bend: [40, -42, -50], hips: 0.2, feet: "broadR" }, { R: cut(90, 192, 30, { stop: 16, k: 0.62, drag: 1, r: [0.84, 0.96, 0.95], off: [-0.4, 0.02, -0.04], pitch: 34 }), low: 0.12 }), body({ turn: [-52, 6, 20], bend: [38, -44, -54], side: [-10, 2, 6], hips: 0.28, feet: "broadR" }, { R: cut(76, 200, 32, { stop: 16, k: 0.62, drag: 1, r: [0.86, 0.96, 0.95], off: [-0.4, 0.02, -0.04], pitch: 36 }), low: 0.15 })),
@@ -109,7 +109,7 @@ export const STYLES = {
   },
   /* both hands far apart, and it is always coming round again */
   glaive: {
-    carry: [{ armR: [0.35, 0, 0.4], foreR: [1.05], handR: [-1.0, 0.4], spine: [-0.04], chest: [0, -0.5, 0], head: [0.03, 0.5] }, { armR: [-0.1, 0, 0.45], foreR: [1.3], handR: [-0.8], chest: [0, -0.4, 0], head: [0, 0.35] }], stance: { L: [0.26, 0.12], R: [-0.24, 0.14], low: 0.07, turn: -0.5, pace: 2 },
+    carry: [{ armR: [0.17, 0, -0.2], foreR: [1.05], handR: [-1.0, 0.4], spine: [-0.04], chest: [0, -0.5, 0], head: [0.03, 0.5] }, { armR: [-0.17, 0, 0.33], foreR: [1.44], handR: [-0.8, 0.06], chest: [0, -0.4, 0], head: [0, 0.35] }], stance: { L: [0.26, 0.12], R: [-0.24, 0.14], low: 0.07, turn: -0.5, pace: 2 },
     slashR: vary(body({ turn: [-84, 10, 80], bend: [6, -12, -12], side: [-6, 3, 8], hips: 0.32, feet: "broadR" }, { R: cut(28, 156, 140, { k: 0.48, r: [0.78, 0.86, 0.76], off: [-0.3, -0.24, 0] }), both: [-0.3, -0.34, -0.3] }), body({ turn: [-80, 14, 84], bend: [-14, -8, 10], side: [6, 0, -6], hips: 0.32, feet: "broadR" }, { R: cut(-30, 150, 144, { k: 0.5, r: [0.78, 0.86, 0.8], off: [-0.3, -0.24, 0] }), both: [-0.3, -0.34, -0.3] })),
     slashL: body({ turn: [80, -10, -82], bend: [-12, -8, 6], hips: 0.32, feet: "broadL" }, { R: cut(200, 146, 142, { k: 0.48, r: [0.66, 0.82, 0.82], off: [-0.16, -0.26, 0] }), both: [-0.3, -0.34, -0.3] }),
     spin: vary(body({ turn: [-62, 12, 56], bend: [0, -10, -12], hips: 0, feet: "wide" }, { R: cut(8, 118, 104, { k: 0.48, r: [0.86, 0.9, 0.8], off: [-0.26, -0.3, 0] }), both: [-0.28, -0.3, -0.28] }), body({ turn: [-60, 8, 50], bend: [16, -20, -30], hips: 0, feet: "wide" }, { R: cut(52, 150, 88, { k: 0.52, r: [0.84, 0.9, 0.8], off: [-0.28, -0.16, 0] }), both: [-0.28, -0.32, -0.28] })),
@@ -134,7 +134,7 @@ export const STYLES = {
   },
   /* carried upright, as in a procession, until it is not */
   sceptre: {
-    carry: [{ armR: [0.55, 0, 0.12], foreR: [1.55], handR: [-0.55], armL: [0.05, 0, -0.3], foreL: [1.3], chest: [0.03, -0.1, 0], head: [0, 0.1] }, { armR: [0.4, 0, 0.3], foreR: [1.5], handR: [-0.5] }], stance: { L: [0.1, 0.08], R: [-0.1, 0.09], low: 0.02, turn: -0.12, pace: 1.1 },
+    carry: [{ armR: [0.55, 0, 0.12], foreR: [1.55], handR: [-0.55], armL: [0.05, 0, -0.3], foreL: [1.3], chest: [0.03, -0.1, 0], head: [0, 0.1] }, { armR: [-0.1, 0, 0.6], foreR: [2.2], handR: [0.7, -0.25, -0.6] }], stance: { L: [0.1, 0.08], R: [-0.1, 0.09], low: 0.02, turn: -0.12, pace: 1.1 },
     slashR: body({ turn: [-58, 16, 52], bend: [12, -14, -20], off: "fling" }, { R: cut(46, 138, 84, { k: 0.68, drag: 1 }) }),
     slashL: body({ turn: [54, -10, -52], bend: [0, -8, -4], off: "open", feet: "left" }, { R: cut(176, 124, 100, { drag: 1, r: [0.7, 0.94, 0.88], off: [-0.12, -0.12, 0] }) }),
     thrust: body({ turn: [-56, 26, 18], bend: [2, -12, -8], off: "open", feet: "lunge" }, { R: POINT({ way: [TIP(-0.1, 0.5), TIP(0, 0.06), TIP(0, 0.2)] }) }),

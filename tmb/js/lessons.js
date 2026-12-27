@@ -8,7 +8,7 @@
  * hands; whoever is stuck is told more, and after that may be let past.
  *
  * Two of them are had at Wick (home), by everybody, and teach one thing: a circle drawn on the air goes off, and the same circle can be got ready beforehand. The rest are had in the low field at
- * Aldermill (course.js, YARD) as a favour, "What Wick Remembers" (quests.js), a chapter to a step, and each pays with what it was taught with. Any can be had again (Paused, Pip's lessons).
+ * Aldermill (course.js, YARD) as a favour, "What Wick Remembers" (quests.js), a chapter to a step, and each pays with what it was taught with, but for the tether and the cloak, which are only ever lent. Any can be had again (Paused, Pip's lessons).
  *
  * Half of what is shown is far beyond somebody who has just got up, and that is the point. Pip lends it (lend, giveBack): steel, script, cloak and tether, and as much mana as they want, out of what
  * went into the ground at Wick. It is said to be a loan before it is given, it goes back when the chapter ends, and LENT remembers what you have held and says, as you grow, how to come by one
@@ -181,7 +181,7 @@ const wanted = () => { const c = H.hero && H.hero.tasks.remember && current("rem
 /** Asked for in the field: nobody is taught what they did not say yes to. */
 function begin(c) { emit("choice", { who: "Pip", steady: true, text: c.offer.replace(/\*/g, ""), opts: [["Show me.", () => { if (!again(c.id)) emit("say", S.net.role === "solo" ? "Not just now." : "When you are by yourself."); }], ["Not yet.", () => {}]] }); }
 /** Enough of that. */
-export function leaveOff() { if (!T.only) return sendOff(true); shut(); home(); }
+export function leaveOff() { if (!T.only) return sendOff(); shut(); home(); }
 /* The ones that are worth having twice are had against the clock: seconds, to beat. Beaten the first time, there is a little coin in it; and your own best is kept. Not if Pip did any of it. */
 export const PAR = { feet: 100, flight: 95, trial: 210 }, bestOf = (id) => { const b = H.hero && H.hero.flags["best_" + id]; return PAR[id] ? `. ${b ? "Your best " + mins(b) + ", to" : "To"} beat: ${mins(PAR[id])}` : ""; };
 const mins = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
@@ -194,7 +194,7 @@ function open(i) { T.ch = CHAPTERS[i]; T.clock = 0; T.helped = false; T.step = -
 function shut() { noFoes(); show.clear(); giveBack(); M.point(null); M.hoops(false); M.lower(); T.ch = null; T.step = -1; T.mark = null; S.airGuide = S.lessonPage = null; if (H.me) { H.me.hook = 0; } }
 function follow() { const c = T.ch, n = CHAPTERS[CHAPTERS.indexOf(c) + 1]; shut(); if (T.only) return home(c.id); if (n && n.home) open(index(n.id)); else sendOff(); }
 /** Done at Wick, and to be asked what you want in your hand. It is a flag and not a question, so that a game shut in the middle of being asked asks again. */
-function sendOff(skipped) { finish(skipped); H.hero.flags.choose = 1; H.keep(); }
+function sendOff() { finish(); H.hero.flags.choose = 1; H.keep(); }
 function choose() { rack("One more thing. The smithy's open, and there's nobody to mind. You can't go down the road with *that*. Take whichever you like the look of. You can always carry another.".replace(/\*/g, ""), 0, 1, (k, i) => { const h = H.hero, old = H.all().find((q) => q.k === "sword" && !q.t && !q.r), at = h.hot.indexOf(old); if (I.BOTH.has(k)) { const p = h.eq.second; if (p && p.k === "script") { if (loadOf(i).length) { loadOf(i)[0] = p; delete h.eq.second; } else { i.page = pageOf(p); setTimeout(() => say(`That one wants both hands, so I've put your fire on the *flat* of it. ${K("m1")} says it. You can have more done, at an inscriber's: boots, cloak, anything you've got on.`, 12), 4200); } } } if (at >= 0) h.hot[at] = i; else { h.bag = h.bag.filter((q) => q !== old); H.give(i, true); } delete h.flags.choose; H.refresh(true); emit("gear"); emit("selected"); emit("got", i); H.keep(); }); }
 function next() {
   const c = T.ch; T.step++; T.t = T.told = T.falls = 0; T.did = fresh(); T.mark = null; T.after = T.down = T.gone = 0; const s = c.steps[T.step]; S.airGuide = s && s.air || null; S.lessonPage = s && s.page || null; if (!s) { H.hero.flags["ch_" + c.id] = 1; if (!T.only) H.giveXp(8 * c.steps.length); return follow(); }
@@ -206,9 +206,8 @@ const FAR = { ledge: [0, 3.4, -11], far: [-2, 3.4, -27], landing: [0, -5.2, -73]
 /** Put back to where this part begins, with nothing lost by it. */
 function back(first) { const s = T.ch && T.ch.steps[T.step]; if (!s || !s.from) return; const [x, y, z, yaw] = FROM[s.from], q = M.world(x, y + 0.05, z); T.did.moves = {}; T.did.said = 0; if (!first) { T.falls++; emit("blink"); } H.moveTo(q[0], q[2], yaw, q[1]); S.view.pitch = -0.12; if (s.from === "wings") M.hoops(true); if (!first && T.falls === 1 && S.time - wrongAt > 1) say("Got you. Again."); if (!first && T.falls === 3 && s.help) say(s.help[s.help.length - 1][1]); }
 /** Done at Wick: a fireball to hand, something to draw the next on, and the road. All the rest is to be had for a favour, for coin, or off somebody. */
-export function finish(skipped) {
+export function finish() {
   const h = H.hero; if (T.ch) shut(); T.ch = null; T.only = null; S.noWild = false; emit("lesson", ""); readied(); H.give(I.canvasOf(0, 3)); h.flags.taught = 1; delete h.flags.ch; if (S.clock < 6 || S.clock > 20) S.clock = 6.4; setMain(1); h.stones.wick = 1;
-  if (!h.eq.cloak) H.give(I.make("cloak", 0, 0)); if (!skipped) say("Oh, and take a cloak off the line. They won't be wanting it.");
 }
 on("found", (p) => { if (p.id === "aldermill") setTimeout(() => { if (H.hero && H.hero.flags.taught && !H.hero.tasks.remember && !lesson()) say("Can you feel that? It's come down the road with us. There's an *inscriber* here, among the ink pots, who can feel it too. Go and ask."); }, 9000); });
 /** Past the step under way, for whoever has had enough of it. */

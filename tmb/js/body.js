@@ -28,6 +28,8 @@ export function girth(t, y, a, out) { const n = t.r.length; let v = Math.max(0, 
 
 /* ---------------- parts ---------------- */
 const view = (e, lo) => { const b = D.b, v = e.v; return { v: lo ? e.n1 : v, p: new Int16Array(b, e.p, v * 3), n: new Int8Array(b, e.n, v * 4), t: new Uint16Array(b, e.t, v * 2), j: new Uint8Array(b, e.j, v * 4), w: new Uint8Array(b, e.w, v * 4), d: new Uint8Array(b, e.d, v * 2), i: lo ? new Uint16Array(b, e.l1, e.i1) : new Uint16Array(b, e.l0, e.i0), tg: e.tg && e.tg.map((o) => new Int16Array(b, o, v * 3)), skin: e.skin }; };
+/* The sculptor let only the long tails hang from a bone of their own, and everybody else's hair was a helmet. The ends of the rest are given to the same two (hair.js): [where it begins to be loose, where it is as loose as it gets, and how loose that is]. */
+const LOOSE = { hairTousled: [0.13, -0.03, 0.6], hairSpiky: [0.11, -0.03, 0.42], hairShort: [0.12, -0.03, 0.5], hairBob: [0.1, -0.08, 0.7], hairLong: [0.1, -0.12, 0.92], hairSideTail: [0.1, -0.12, 0.92], hairTwinTails: [0.13, -0.05, 0.9] };
 /** Several parts as plain arrays. list: [name, { dye, keep(x, y, z), bend(p), tint(x, y, z), tag }]; hair and caps are kept about the head's own joint. */
 function gather(list, body, lo) {
   const B = D.j.bodies[body], SC = D.j.scale / 32767, vs = list.map(([n, o]) => ({ o: o || {}, n, q: view(D.j.parts[n], lo) })), V = vs.reduce((s, e) => s + e.q.v, 0), R = { p: new Float32Array(V * 3), n: new Float32Array(V * 3), t: new Float32Array(V * 2), j: new Uint8Array(V * 4), w: new Float32Array(V * 4), dye: new Float32Array(V), aux: new Float32Array(V * 3), i: [], tg: null, skin: 0 }; let b = 0;
@@ -37,6 +39,8 @@ function gather(list, body, lo) {
     if (o.bend) bendAll(R.p, R.n, b, b + q.v, hd ? (p) => { for (let c = 0; c < 3; c++) p[c] -= O[c]; o.bend(p); for (let c = 0; c < 3; c++) p[c] += O[c]; } : o.bend); // what has been done to this one body (looks.js)
     /* a skirt is carried by the thigh nearest it. The sculptor gave it mostly to the hips, and at a run your knee came out through the front of it */
     if (/^(frock|dress)/.test(n)) { const y0 = B.J[0][1] + 0.02; for (let k = 0; k < q.v; k++) { const K = b + k, y = R.p[K * 3 + 1]; if (y >= y0) continue; const leg = 0.88 * Math.min(1, (y0 - y) / 0.2), r = Math.max(0, Math.min(1, 0.5 + R.p[K * 3] / 0.12)); R.j.set([0, 11, 14, 0], K * 4); R.w.set([1 - leg, leg * (1 - r), leg * r, 0], K * 4); } }
+    if (LOOSE[n]) { const [y0, y1, most] = LOOSE[n]; for (let k = 0; k < q.v; k++) { // how much of a lock is the wind's: none at the crown, the most at its ends, and little of what lies on the face
+      const K = (b + k) * 4, y = q.p[k * 3 + 1] * SC, z = q.p[k * 3 + 2] * SC; let on = 0, tip = 0; for (let c = 0; c < 4; c++) { if (R.j[K + c] === 20) on += R.w[K + c]; else if (R.j[K + c] === 21) tip += R.w[K + c]; } const had = on + tip, u = Math.max(0, Math.min(1, (y0 - y) / (y0 - y1))), f = Math.max(0, Math.min(1, (z + 0.1) / 0.12)), s = Math.max(had, u * u * (3 - 2 * u) * most * (0.25 + 0.75 * f)); if (s < 0.01) continue; const r = had ? tip / had : 0; R.j.set([4, 20, 21, 0], K); R.w.set([1 - s, s * (1 - r), s * r, 0], K); } }
     for (let k = 0; k < q.i.length; k += 3) { const x = q.i[k], y = q.i[k + 1], z = q.i[k + 2]; if (o.keep) { let X = 0, Y = 0, Z = 0; for (const e of [x, y, z]) { X += q.p[e * 3]; Y += q.p[e * 3 + 1]; Z += q.p[e * 3 + 2]; } const s = SC / 3; if (!o.keep(X * s, Y * s, Z * s)) continue; } R.i.push(b + x, b + y, b + z); }
     if (q.tg) { R.tg = q.tg.map((g2) => { const a = new Float32Array(V * 3); for (let k = 0; k < q.v * 3; k++) a[b * 3 + k] = g2[k] / 32767 * 0.1; return a; }); R.skin = q.skin; } b += q.v;
   }
@@ -69,7 +73,7 @@ export const fingers = (bones, at) => EXTRA.map((h, i) => { const b = new THREE.
 /* On the sheet: the two spots of light that lie before the irises. */
 const GLINT = [1550 / 2048, 1682 / 2048, 1770 / 2048, 1772 / 2048];
 /** Close a hand on something, or let it hang. side -1 left, 1 right; k 0..1. */
-export function close(F, side, k) { const o = side < 0 ? 0 : 3, f = F.fingers; if (!f) return; f[o].rotation.z = -side * 1.15 * k; f[o + 1].rotation.z = -side * 1.35 * k; f[o + 2].rotation.set(0.25 * k, side * 0.5 * k, -side * 0.55 * k); }
+export function close(F, side, k) { const o = side < 0 ? 0 : 3, f = F.fingers; if (!f) return; f[o].rotation.z = -side * 1.15 * k; f[o + 1].rotation.z = -side * 1.35 * k; f[o + 2].rotation.set(-0.8 * k, side * 0.05 * k, side * 0.2 * k); /* the thumb goes down over the fingers: it used to stick out of every fist there was */ }
 
 /* ---------------- a body for a crowd ---------------- */
 const DOT = [1984 / 2048, 1728 / 2048];

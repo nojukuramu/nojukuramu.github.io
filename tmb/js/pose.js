@@ -19,7 +19,7 @@
  * Positive x swings a hanging limb forward and leans a spine back. Right arm out is +z, left arm out is -z. What a hand
  * holds points forward from it, so the sum of the x's down an arm is how far the point is raised. */
 import * as THREE from "three";
-import { B } from "./people.js"; import { flow } from "./cape.js"; import * as manner from "./manner.js"; import { mannerOf, HAND as REACH } from "./manner.js";
+import { B } from "./people.js"; import { flow } from "./cape.js"; import { going, swing as hairSwing } from "./hair.js"; import * as manner from "./manner.js"; import { mannerOf, HAND as REACH } from "./manner.js";
 import { load as loadMoves, clip, sample } from "./moves.js"; import { Settle } from "./inertia.js"; import * as flesh from "./flesh.js"; import * as guard from "./guard.js"; import { string as stringOf, isShot } from "./archery.js"; import { clamp, damp, lerp, smooth, TAU } from "./util.js"; import { FEET } from "./combos.js"; import { STYLES, SPECIAL } from "./styles.js";
 
 const N = 22, T = new Float64Array(N * 3), HP = [0, 0, 0], FT = { L: [0, 0, 0, 0], R: [0, 0, 0, 0] };       // foot: ahead, out, up, toe
@@ -122,8 +122,8 @@ function handle(Z, W, u, yaw, o) {
    --------------------------------------------------------------- */
 const CARRY = {
   sword: [{ armR: [0.5, 0, 0.34], foreR: [1.0], handR: [-0.95, -0.42], armL: [-0.1, 0, -0.42], foreL: [1.15], spine: [-0.06], chest: [-0.03, 0.1, 0], head: [0.06, -0.1] }, { armR: [-0.95, 0, 0.36], foreR: [0.45], handR: [-2.0] } /* low and behind, clear of the legs */],
-  greatsword: [{ armR: [0.55, 0, -0.2], foreR: [0.95], handR: [-0.7, 0.32], spine: [-0.07], chest: [-0.03, -0.22, 0], head: [0.07, 0.1] }, { armR: [0.35, 0, 0.35], foreR: [1.95], handR: [-0.1], chest: [0, -0.1, 0] }],
-  spear: [{ armR: [-0.1, 0, 0.3], foreR: [1.3], handR: [-0.95, 0.55], spine: [-0.06], chest: [-0.03, -0.3, 0], head: [0.06, 0.25] }, { armR: [-0.1, 0, 0.35], foreR: [1.2], handR: [-1.0], chest: [0, -0.3, 0], head: [0, 0.25] }],
+  greatsword: [{ armR: [0.55, 0, -0.2], foreR: [0.95], handR: [-0.7, 0.32], spine: [-0.07], chest: [-0.03, -0.22, 0], head: [0.07, 0.1] }, { armR: [-0.1, 0, 0.6], foreR: [2.2], handR: [0.7, -0.25, -0.6], chest: [0, -0.1, 0] }],
+  /* both hands on it, which is a matter of how near the right one is to you */ spear: [{ armR: [-0.22, 0, 0.3], foreR: [1.52], handR: [-0.96, 0.55], spine: [-0.06], chest: [-0.03, -0.3, 0], head: [0.06, 0.25] }, { armR: [-0.1, 0, 0.3], foreR: [1.36], handR: [-1.0, 0.3], chest: [0, -0.3, 0], head: [0, 0.25] }],
   daggers: [{ armR: [0.35, 0, 0.45], foreR: [1.45], handR: [-1.35], armL: [0.6, 0, -0.35], foreL: [1.35], handL: [-1.4], chest: [-0.08, -0.25, 0], head: [0.05, 0.2] }, { armR: [-0.1, 0, 0.3], foreR: [1.35], handR: [-1.45], armL: [-0.1, 0, -0.3], foreL: [1.35], handL: [-1.45] }],
   staff: [{ armR: [0.45, 0, 0.3], foreR: [0.85], handR: [0.15] }, { armR: [0.3, 0, 0.4], foreR: [1.1], handR: [-0.6] }],
   bow: [{ armL: [0.25, 0, -0.25], foreL: [0.6], chest: [0, 0.1, 0] }, { armL: [-0.2, 0, -0.45], foreL: [0.7] }]
@@ -175,12 +175,14 @@ function leg(th, sh, ft, F, side) {
   T[th * 3] = x; T[th * 3 + 1] = turn; T[th * 3 + 2] = z; T[sh * 3] = -Math.max(0.02, k); T[sh * 3 + 1] = T[sh * 3 + 2] = 0; T[ft * 3] = clamp(-(a - k) + F[3], -1.1, 0.9); T[ft * 3 + 1] = (side < 0 ? FT.tl : FT.tr) || 0; T[ft * 3 + 2] = -out * 0.7;
 }
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion(), M1x = new THREE.Matrix4(), vT = V(), vS = V(), vD = V(), vE = V(), vP = V(), vU = V(), vL = V(), q5 = Qn(), q6 = Qn(), qi = Qn(), r6 = V(), r7 = V();
-/** Bring the left hand to a point on what the right hand holds. */
+/** The left hand round what the right hand holds, `along` it from there. If an arm will not go so far, it takes hold nearer: a hand in the air beside a spear is not holding it. The wrist is turned
+ *  so that the haft lies across the palm with the thumb towards the head of it, and then the arm is put where that wrist has to be. */
 function secondHand(F, along, w) {
-  const b = F.bones; M1x.identity(); for (const i of [8, 9, 10]) { b[i].updateMatrix(); M1x.multiply(b[i].matrix); } vT.set(0, -0.07, along).applyMatrix4(M1x); vS.copy(b[5].position); vD.subVectors(vT, vS); const a = b[6].position.length(), c = b[7].position.length() + 0.05, d = clamp(vD.length(), 0.1, a + c - 0.01); vD.normalize();
-  const x = (a * a + d * d - c * c) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x)); vP.set(-0.6, -1, 0.25); vP.addScaledVector(vD, -vP.dot(vD)).normalize(); vE.copy(vS).addScaledVector(vD, x).addScaledVector(vP, h); vU.subVectors(vE, vS).normalize(); vL.copy(vS).addScaledVector(vD, d).sub(vE).normalize();
-  q5.setFromUnitVectors(r6.copy(b[6].position).normalize(), vU); qi.copy(q5).invert(); q6.setFromUnitVectors(r7.copy(b[7].position).normalize(), vL.applyQuaternion(qi)); b[5].quaternion.slerp(q5, w); b[6].quaternion.slerp(q6, w);
+  const b = F.bones; M1x.identity(); for (const i of [8, 9, 10]) { b[i].updateMatrix(); M1x.multiply(b[i].matrix); } const e = M1x.elements; vP.set(0, -0.07, 0).applyMatrix4(M1x); vU.set(e[8], e[9], e[10]).normalize(); vS.copy(b[5].position);
+  { const R = b[6].position.length() + b[7].position.length() - 0.01, m = vD.subVectors(vS, vP).dot(vU), out = Math.sqrt(Math.max(0, vD.lengthSq() - m * m)), q = out < R ? Math.sqrt(R * R - out * out) : 0, s = Math.sign(along) || 1; along = clamp(along, m - q, m + q); if (along * s < 0.115) along = 0.115 * s; }
+  hP.copy(vP).addScaledVector(vU, along); hU.copy(vU).negate(); arm(b, 5, hP, SECOND, w, 0.06); qW.copy(b[5].quaternion).multiply(b[6].quaternion); vL.set(0, 0, -1).applyQuaternion(qW); const k = smooth(-0.55, 0.25, vL.dot(hU)); hQ.setFromUnitVectors(vL, hU).multiply(qW); if (k < 1) hQ.slerp(qW, 1 - k); /* where the haft goes by the other way round, as it does in the middle of a blow, a wrist does not follow it: it snapped over, and everything waited for it */ arm(b, 5, hP.sub(vL.set(0, -0.07, 0).applyQuaternion(hQ)), SECOND, w, 0); qW.copy(b[5].quaternion).multiply(b[6].quaternion); roll(b, 6, qX.copy(qW).invert().multiply(hQ), w);
 }
+const SECOND = [-0.6, -1, 0.25], hP = V(), hU = V(), hQ = Qn();
 
 /** Bring a hand to where manner.js wants it: by some bone (let out to fit whoever it is), or by the ground between the feet. */
 const RB = [], hM = new THREE.Matrix4(), hI = new THREE.Matrix4();
@@ -354,7 +356,7 @@ function tame(Z, st, F, dt) { const sp = st.speed || 0; if (!F || F === FEET.dri
  *        step { u 0..1, x, z } the short dash, and which way it goes from where you face; dodge 0..1 turning out of the way; roll 0..1 out of a landing; parry 0..1 and turned 1 falling to 0: a blade put in the way, and what that felt like;
  *        skid 1 falling to 0, braced and stopping; near 0..1 the ground is about to be there; over { k, t 0..1, at } a small thing done meanwhile: "drink" | "throw" | "take" | "draw" | "stow", at "hip" or "back",
  *        and, for whoever is worth it: gl, gr (how much higher the ground is under each foot than under the middle), tilt (its slope ahead),
- *        loose (in the air and not by choice), cold, wary, tired, limp, wonder, shade (0..1 each), sigh (1 falling to 0), fidget { k, t } (a clip and how far through) }
+ *        gale ([x, z], the wind a train makes for whoever is outside on it), loose (in the air and not by choice), cold, wary, tired, limp, wonder, shade (0..1 each), sigh (1 falling to 0), fidget { k, t } (a clip and how far through) }
  * F.footfall is set to -1 or 1 on the frame a foot comes down; whoever kicks up dust clears it. F.hitA is where the last blow came from.
  */
 export function pose(F, st, dt) {
@@ -469,7 +471,7 @@ export function pose(F, st, dt) {
     (Z.was_ || (Z.was_ = new Float64Array(N * 3))).set(T); const yaw = ROUND[K_] ? through(ROUND[K_], u) * RAD : 0; add(B.hips, 0, yaw, 0); handle(Z, W, u, yaw, O); RATE = dt * 15 / secs; HOLD.R.floor = HOLD.L.floor = st.ground !== false && !FT.fk;
     if (K_ === "sweep" && ground) HP[1] -= 0.3 * smooth(0, 0.25, u) * (1 - smooth(0.7, 1, u)); if (K_ === "plunge") { if (!st.ground) mixTo({ legL: [0.95, 0, -0.15], shinL: [-1.5], legR: [0.35, 0, 0.15], shinR: [-1.65], footL: [-0.4], footR: [-0.4] }, smooth(0, 0.28, u)); else HP[1] -= 0.26 * smooth(0.4, 0.47, u) * (1 - smooth(0.7, 1, u)); }
     Z.both = W.both && !(F.hold && F.hold.L) ? through([[0, W.both[0]], [0.26, W.both[0]], [0.42, W.both[1]], [0.64, W.both[2]], [1, W.both[2]]], u) : null; two = Z.both != null ? O.g * O.out : TWO[st.hold] != null && K_ !== "cast" && !W.one ? 1 : 0; if (TWO[st.hold] != null && Z.both != null) two = 1;
-    if (Z.settle) { const q = 1.3 * clamp(0.45 / secs, 1, 2); for (let i = 5; i < 11; i++) Z.settle.far[i] = i < 8 && !W.L ? 0.75 : q; } // what is quick because it is meant to be is not a jump
+    if (Z.settle) { const q = 1.3 * clamp(0.45 / secs, 1, 2); for (let i = 5; i < 11; i++) Z.settle.far[i] = i > 7 || W.L ? q : Z.two > 0.3 && !fresh && u > 0.2 ? 1.1 : 0.75; /* and the left goes as quick as what it has hold of */ } // what is quick because it is meant to be is not a jump
     k = Math.max(16, (u < 0.24 ? 12 : u < 0.6 ? 34 : 14) / secs); /* by the blow's own length: in seconds, a quick one had landed before the back had heard of it */ kl = ground ? Math.max(st.act.m > 0.2 ? 55 : 24, k * 0.7) : kl;
   } else if (!C && !st.hold) two = 0;
   if (man) manner.lend(man, st, { t, run, walk, fk: FT.fk });
@@ -510,7 +512,7 @@ export function pose(F, st, dt) {
   /* along on your backside: the body lies to the slope, and both heels are on it, whatever the slope and whoever's legs they are */
   { Z.rise = damp(Z.rise || 0, st.slide ? clamp(st.rise || 0, -0.6, 0.6) : 0, 12, dt); Z.seat = damp(Z.seat || 0, st.slide ? 1 : 0, 18, dt); if (Z.seat > 0.02 && FT.fk && st.slide) { q5.setFromEuler(eu.set(Math.atan(Z.rise), 0, 0)); F.bones[0].quaternion.premultiply(q5); seat(F, B.legR, B.shinR, B.footR, 0.085, Z.rise, Z.seat); seat(F, B.legL, B.shinL, B.footL, 0.13, Z.rise, Z.seat); } }
   reachFor(F); wield(F, 8, WIELD.R); wield(F, 5, WIELD.L); if (st.act) { guide(F, 8, HOLD.R); guide(F, 5, HOLD.L); } archer(F);
-  { const rest = TWO[st.hold], to = Z.both != null ? Z.both : rest == null ? Z.along : st.act ? Math.max(rest, -0.14) : rest; Z.two = damp(Z.two, two, st.act ? Math.max(14, 6 / (Z.secs || 0.45)) : 14, dt); if (Z.two > 0.02 && to != null) { Z.along = Z.along == null || Z.two < 0.05 ? to : damp(Z.along, to, st.act ? Math.max(24, 16 / (Z.secs || 0.45)) : 16, dt); secondHand(F, Z.along, Z.two); } }
+  { const rest = TWO[st.hold], to = Z.both != null ? Z.both : rest == null ? Z.along : st.act ? Math.max(rest, -0.14) : rest; Z.two = damp(Z.two, two, st.act ? Math.max(14, 6 / (Z.secs || 0.45)) : 14, dt); if (Z.two > 0.02 && to != null) { Z.along = Z.along == null || Z.two < 0.05 ? to : damp(Z.along, to, st.act ? Math.max(24, 16 / (Z.secs || 0.45)) : 16, dt); secondHand(F, Z.along, Z.two); } const c = Z.two > 0.45 && !F.hold.L; if (F.clasp && c !== !!Z.clasped) F.clasp("L", Z.clasped = c); }
   { const p = F.bones[0].position, S = Z.settle || (Z.settle = new Settle(17, { far: 0.75, each: { 0: 3, 8: 1.3, 9: 1.3, 10: 1.3 } })), h = Z.hq || (Z.hq = { x: p.x, y: p.y, z: p.z, ox: 0, oy: 0, oz: 0 }); if (dt > 0.25 || !S.live) h.ox = h.oy = h.oz = 0; else if (cut) { h.ox = h.x - p.x; h.oy = h.y - p.y; h.oz = h.z - p.z; } const secs = st.act ? clamp((Z.secs || 0.45) * 0.3, 0.075, 0.15) : st.dash || st.step || st.dodge != null || st.stagger > 0.6 ? 0.13 : other ? (P && manner.LAST[st.pose] || Z.idled ? 0.5 : Z.leapt && !st.step ? 0.34 : 0.24) : Math.max(0.13, WANT.quick * 1.6), q = Math.exp(-dt * 6 / secs); S.run(F.bones, dt, cut, secs); if (other && !st.step) Z.leapt = 0; Z.idled = !!P && !!manner.LAST[st.pose]; h.ox *= q; h.oy *= q; h.oz *= q; h.x = p.x += h.ox; h.y = p.y += h.oy; h.z = p.z += h.oz; }
   /* The hand is put on the string itself, over whatever is left of the last movement, and may go only so far from where it was last drawn: on the string exactly once it has got there, and never there at a jump. (Going part of the way instead does not do: with the arm nearly opposite, part of the way is one way round in this frame and the other in the next.) */
   if (F.hold.L && F.hold.L.userData.string) { const b = F.bones, on = BOW.w > 0.01 && BOW.pull > 0.08, X = Z.str || (Z.str = { q: [b[8].quaternion.clone(), b[9].quaternion.clone(), b[10].quaternion.clone()], late: false }); if (on) toString_(F, BOW.w); let late = false; for (let i = 0; i < 3; i++) { const q = b[8 + i].quaternion; if ((on || X.late) && X.q[i].angleTo(q) > 42 * dt) { q6.copy(q); q.copy(X.q[i]).rotateTowards(q6, 42 * dt); late = true; } X.q[i].copy(q); if (on || X.late) { q.toArray(Z.settle.out, 32 + i * 4); Z.settle.rate.fill(0, 24 + i * 3, 27 + i * 3); } /* and Settle is told where that arm really is, or whatever cuts in next would begin from where it was not */ } X.late = late; } else Z.str = null;
@@ -525,8 +527,8 @@ export function pose(F, st, dt) {
   const push = clamp(sp * 0.1 + Z.acc * 0.012 + (st.ground ? 0 : -(st.vy || 0) * 0.09) + (st.glide ? 0.55 : 0), -0.1, st.glide ? 1.5 : 1.25) + 0.05 + (st.wind || 0) * 0.07 * (1 + Math.sin(t * 2.1)); for (let i = 0; i < 3; i++) { const want = push * [0.85, 0.35, 0.22][i] + Math.sin(t * (4 + sp * 0.8) - i * 1.1) * (0.02 + sp * 0.006); Z.capeV[i] += ((want - Z.cape[i]) * 70 - Z.capeV[i] * 9) * Math.min(dt, 0.033); Z.cape[i] += Z.capeV[i] * Math.min(dt, 0.033); F.bones[17 + i].rotation.set(-Math.max(-0.05, Z.cape[i]) - (i === 0 ? lay * 0.85 : 0), 0, (i === 0 ? -roll * 0.8 : 0) + Z.sway * [0.5, 0.45, 0.35][i]); }
   // the cloak opened: stiff, wide, swept back, beating a little at the tips
   { const w = Z.wing = damp(Z.wing || 0, st.wings != null ? 1 : st.glide ? 0.55 : 0, 9, dt); for (let i = 0; i < 3; i++) { const b = F.bones[17 + i], q = i === 0 ? 1 + w * 2.1 : 1 + w * 0.22; b.scale.set(q, 1, 1); if (w > 0.02 && st.wings != null) b.rotation.x += ((i ? 0.06 : -0.12) + Math.sin(t * 9 - i) * 0.03 - b.rotation.x) * w; } }
-  if (F.cape) flow(F, st, dt, Z.wing);
-  F.bones[20].rotation.set(-Z.cape[0] * 0.55 - nod * 0.75, 0, -s1 * 0.07 * walk + Z.lean + Z.sway * 0.6); F.bones[21].rotation.set(-Z.cape[1] * 0.8, 0, -s1 * 0.12 * walk + Z.sway * 0.8);
+  const G_ = going(F, st, dt); if (F.cape) flow(F, st, dt, Z.wing, G_);
+  if (F.root.visible && !F.coarse && F.hairy) hairSwing(F, st, dt, G_); else { if (F.hair) F.hair.live = false; F.bones[20].rotation.set(-Z.cape[0] * 0.55 - nod * 0.75, 0, -s1 * 0.07 * walk + Z.lean + Z.sway * 0.6); F.bones[21].rotation.set(-Z.cape[1] * 0.8, 0, -s1 * 0.12 * walk + Z.sway * 0.8); }
   /* the face lives */
   F.blink -= dt; if (F.blink < 0) F.blink = 2 + Math.random() * 4; const mood = st.dead != null ? 1 : st.stagger > 0.3 || st.limp > 0.75 && Math.sin(t * 0.8) > 0.4 ? 4 : F.blink < 0.11 ? 1 : st.talk && Math.sin(t * 11) > 0 || man && man.gape ? 5 : st.act || st.charge > 0 || st.dash ? 3 : st.happy || st.wonder > 0.35 || P && manner.GLAD[st.pose] ? 2 : 0; if (st.feel && F.feel) F.feel(st.feel, dt, st.dead == null && F.blink < 0.11, man && man.gape ? 0.75 : st.talk ? 0.25 + 0.5 * Math.max(0, Math.sin(t * 11)) * (0.6 + 0.4 * Math.sin(t * 3.7)) : 0); else F.setMood(mood);
 }

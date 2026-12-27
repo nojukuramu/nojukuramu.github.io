@@ -12,8 +12,11 @@
  * go, all the way round and all the way down (gauge). A put-away weapon is measured from the side the cloth lies on, as a
  * landscape (pitch), with its sides sloped off, so that cloth over it is a tent and has no cliff to jitter on.
  *
- * It runs in the world and not in the body, which is all it takes for a turn to wrap it round you and a stop to throw it
- * forward. Somebody far off, or not on screen, wears the pendulums. */
+ * What is slung on the back (a bow, a staff, a great blade, a shield) is worn over the cloak, as anybody would who has to get at it, and the cloth is held down under it and
+ * comes out free on either side. It used to go under, and a cloak over a bow is a tent with a bow in it. What hangs at the hip is still inside of it.
+ *
+ * It runs in a room that goes where you go but does not turn with you (hair.js, going), so that a change of pace throws it and a train does not; and a turn takes half of it along, so
+ * that it wraps round you and does not wring. Somebody far off, or not on screen, wears the pendulums. */
 import * as THREE from "three"; import { clamp } from "./util.js";
 
 const C = 7, R = 7, N = C * R, ROW = [0, 0.13, 0.28, 0.45, 0.63, 0.81, 1], COL = [-1, -2 / 3, -1 / 3, 0, 1 / 3, 2 / 3, 1], FIRST = 22, OLD = [2, 17, 18, 19], STEP = 1 / 60;
@@ -30,12 +33,12 @@ export function sew(g, from, to, sheet, let_, uv) {
   const drop = new Float32Array(N); for (let i = C; i < N; i++) drop[i] = Math.hypot(rest[i * 3] - rest[(i - C) * 3], rest[i * 3 + 1] - rest[(i - C) * 3 + 1], rest[i * 3 + 2] - rest[(i - C) * 3 + 2]); return { rest, hang, drop };
 }
 /* The net's threads: [a, b, how stiff]. Along, down, across the corners, and over one, which is what keeps a fold round. */
-const THREADS = []; { const add = (r, c, r2, c2, k) => { if (r2 < R && c2 >= 0 && c2 < C) THREADS.push([r * C + c, r2 * C + c2, k]); }; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { add(r, c, r + 1, c, 1); add(r, c, r, c + 1, 0.9); add(r, c, r + 1, c + 1, 0.35); add(r, c, r + 1, c - 1, 0.35); add(r, c, r + 2, c, 0.16); add(r, c, r, c + 2, 0.29); } }
+const THREADS = []; { const add = (r, c, r2, c2, k) => { if (r2 < R && c2 >= 0 && c2 < C) THREADS.push([r * C + c, r2 * C + c2, k]); }; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { add(r, c, r + 1, c, 1); add(r, c, r, c + 1, 0.9); add(r, c, r + 1, c + 1, 0.35); add(r, c, r + 1, c - 1, 0.35); add(r, c, r + 2, c, 0.27); add(r, c, r, c + 2, 0.29); /* these two only push: under 0.3 a thread never pulls */ } }
 
 const TA = Uint8Array.from(THREADS, (t) => t[0]), TB = Uint8Array.from(THREADS, (t) => t[1]), TS = Float64Array.from(THREADS, (t) => t[2]), WANT = new Float64Array(THREADS.length);
 /** Give a figure the bones its cloak hangs on, or take them back. Gives the skeleton to draw the cloth with. */
 export function wear(F, net) {
-  shed(F); const K = { net, bones: [], p: new Float32Array(N * 3), q: new Float32Array(N * 3), goal: new Float32Array(N * 3), len: THREADS.map(([a, b]) => { const o = net.rest; return Math.hypot(o[a * 3] - o[b * 3], o[a * 3 + 1] - o[b * 3 + 1], o[a * 3 + 2] - o[b * 3 + 2]); }), live: false, left: 0, at: V(), t: Math.random() * 9, flat: [], inv: [], shape: null, over: { R: { of: null, e: 0 }, L: { of: null, e: 0 } }, v: V() };
+  shed(F); const K = { net, bones: [], /* the net, from your feet and square to the world */ p: new Float32Array(N * 3), q: new Float32Array(N * 3), goal: new Float32Array(N * 3), len: THREADS.map(([a, b]) => { const o = net.rest; return Math.hypot(o[a * 3] - o[b * 3], o[a * 3 + 1] - o[b * 3 + 1], o[a * 3 + 2] - o[b * 3 + 2]); }), held: new Float32Array(N) /* how fast each point is held under what is slung over it */, live: false, left: 0, yaw: 0, t: Math.random() * 9, flat: [], inv: [], shape: null, over: { R: { of: null, e: 0 }, L: { of: null, e: 0 } } };
   for (let i = 0; i < N; i++) { const b = new THREE.Bone(); b.matrixAutoUpdate = false; F.root.add(b); K.bones.push(b); v1.fromArray(net.rest, i * 3); K.inv.push(M().makeTranslation(-v1.x, -v1.y, -v1.z)); b.matrix.makeTranslation(v1.x, v1.y, v1.z); }
   for (let i = 0; i < N; i++) K.flat.push(frame(net.rest, i, new THREE.Quaternion()).invert()); K.sk = new THREE.Skeleton([...F.bones, ...K.bones], [...F.inv, ...K.inv]); F.cape = K; return K.sk;
 }
@@ -81,90 +84,113 @@ function gauge(F) {
 function reach(s, x, y, z) { let v = (y - s.lo) / s.dy, u = round(x, z); v = v < 0 ? 0 : v > NY - 1e-3 ? NY - 1e-3 : v; if (u >= NA) u -= NA; const i = v | 0, f = v - i, a = u | 0, b = a + 1 === NA ? 0 : a + 1, g = u - a, r = s.r, o = i * NA; return (r[o + a] * (1 - g) + r[o + b] * g) * (1 - f) + (r[o + NA + a] * (1 - g) + r[o + NA + b] * g) * f; }
 
 const CELL = 0.04, SLOPE = 1.25, LOW = -9;
-/** A thing hung on somebody, as a landscape: how far it stands out, over a grid. On the back the cloth goes over it. A blade that stands out behind from the hip would hold a
-    cloak up like a tail; there it is looked at from the middle, and the cloth hangs inside of it. Gives { bone, side, u0, v0, nu, nv, h, home (where it hung, undone) }. */
-function pitch(F, K, m) {
-  const bone = F.bones.indexOf(m.parent); m.updateMatrix(); const T = [], at = M(); m.traverse((o) => { if (!o.isMesh) return; const g = o.geometry, P = g.attributes.position, ix = g.index && g.index.array, n = ix ? g.userData.full || ix.length : P.count; at.copy(m.matrix); if (o !== m) { o.updateMatrix(); at.multiply(o.matrix); } for (let i = 0; i < n; i++) { v1.fromBufferAttribute(P, ix ? ix[i] : i).applyMatrix4(at); T.push(v1.x, v1.y, v1.z); } });
+/** Its near side and its far side, looked at from behind (or from the middle), a square at a time. */
+function raster(m, bone) {
+  m.updateMatrix(); const T = [], at = M(); m.traverse((o) => { if (!o.isMesh) return; const g = o.geometry, P = g.attributes.position, ix = g.index && g.index.array, n = ix ? g.userData.full || ix.length : P.count; at.copy(m.matrix); if (o !== m) { o.updateMatrix(); at.multiply(o.matrix); } for (let i = 0; i < n; i++) { v1.fromBufferAttribute(P, ix ? ix[i] : i).applyMatrix4(at); T.push(v1.x, v1.y, v1.z); } });
   const lo = [9, 9, 9], hi = [-9, -9, -9]; for (let i = 0; i < T.length; i++) { const c = i % 3; if (T[i] < lo[c]) lo[c] = T[i]; if (T[i] > hi[c]) hi[c] = T[i]; }
-  const side = bone === 0 && hi[2] - lo[2] > 0.4 && hi[2] > 0.25 ? (lo[0] + hi[0] < 0 ? 1 : -1) : 0, U = side ? 2 : 0, pad = 0.2, u0 = lo[U] - pad, v0 = lo[1] - pad, nu = Math.ceil((hi[U] + pad - u0) / CELL) + 1, nv = Math.ceil((hi[1] + pad - v0) / CELL) + 1, h = new Float32Array(nu * nv).fill(LOW), under = side ? null : new Float32Array(nu * nv).fill(9);
+  const side = bone === 0 && hi[2] - lo[2] > 0.4 && hi[2] > 0.25 ? (lo[0] + hi[0] < 0 ? 1 : -1) : 0, U = side ? 2 : 0, pad = bone === 2 ? 0.3 : 0.2, u0 = lo[U] - pad, v0 = lo[1] - pad, nu = Math.ceil((hi[U] + pad - u0) / CELL) + 1, nv = Math.ceil((hi[1] + pad - v0) / CELL) + 1, h = new Float32Array(nu * nv).fill(LOW), under = side ? null : new Float32Array(nu * nv).fill(9);
   for (let t = 0; t < T.length; t += 9) { const l = Math.max(Math.hypot(T[t] - T[t + 3], T[t + 1] - T[t + 4], T[t + 2] - T[t + 5]), Math.hypot(T[t + 3] - T[t + 6], T[t + 4] - T[t + 7], T[t + 5] - T[t + 8]), Math.hypot(T[t] - T[t + 6], T[t + 1] - T[t + 7], T[t + 2] - T[t + 8])), n = Math.min(40, Math.ceil(l / (CELL * 0.8))) || 1; for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { const a = i / n, b = j / n, c = 1 - a - b, q = (o) => T[t + o] * a + T[t + 3 + o] * b + T[t + 6 + o] * c, z = side ? side * q(0) : q(2), o = Math.round((q(1) - v0) / CELL) * nu + Math.round((q(U) - u0) / CELL); if (z > h[o]) h[o] = z; if (under && z < under[o]) under[o] = z; } }
-  // what hangs on the back lies on the back, whatever the back has on: hung for the leanest, it stood off some and went into others
-  let sink = 0; if (bone === 2 && K.shape) { let gap = 9; const O = F.inv[2].elements; for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) { if (under[v * nu + u] > 8) continue; const x = u0 + u * CELL, y = v0 + v * CELL; for (const b of [0, 1, 2]) { const s = K.shape[b]; if (!s) continue; const I = F.inv[b].elements, X = x - O[12] + I[12], Y = y - O[13] + I[13], dz = I[14] - O[14]; if (Y < s.lo || Y > s.hi) continue; for (let z = 0.34; z > 0.04; z -= 0.01) { const Z = z + dz, r = reach(s, X, Y, Z); if (X * X + Z * Z < r * r) { gap = Math.min(gap, under[v * nu + u] - z); break; } } } } if (gap < 8) sink = clamp(gap - 0.012, -0.08, 0.14); m.position.z -= sink; m.updateMatrix(); }
+  return { side, u0, v0, nu, nv, h, under };
+}
+/** A thing hung on somebody, as a landscape: how far it stands out, over a grid. What is on the back lies over the cloth (strap), and the landscape is its underside, rising away on
+    every side of it. A small thing at the hip the cloth goes over. A blade that stands out behind from the hip would hold a cloak up like a tail; there it is looked at from the middle, and the cloth
+    hangs inside of it. Gives { bone, strap, side, u0, v0, nu, nv, h, home (where it hung, undone) }. */
+const ROOM = 0.064; /* between the back and what is slung on it, for a cloak and its folds */
+function pitch(F, K, m) {
+  const bone = F.bones.indexOf(m.parent), strap = bone === 2; let R_ = raster(m, bone);
+  // what hangs on the back lies along the back, whatever the back has on: its foot goes out over a skirt, and it is as near as a cloak lets it be
+  if (strap && K.shape) {
+    const { u0, v0, nu, nv, under } = R_, O = F.inv[2].elements, at = []; for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) { if (under[v * nu + u] > 8) continue; const x = u0 + u * CELL, y = v0 + v * CELL; let far = -9; for (const b of [0, 1, 2, 4, 11, 14]) { const s = K.shape[b]; if (!s) continue; const I = F.inv[b].elements, X = x - O[12] + I[12], Y = y - O[13] + I[13], dz = I[14] - O[14]; if (Y < s.lo || Y > s.hi) continue; for (let z = 0.5; z > 0.04 && z > far; z -= 0.01) { const Z = z + dz, r = reach(s, X, Y, Z); if (X * X + Z * Z < r * r) { far = z; break; } } } if (far > 0) at.push([y, under[v * nu + u] - far]); }
+    let best = null; if (at.length) for (let t = -0.12; t <= 0.36; t += 0.04) { let gap = 9, sum = 0; for (const [y, z] of at) { const g = z + (m.position.y - y) * Math.tan(t); if (g < gap) gap = g; sum += g; } sum = sum / at.length - gap + Math.abs(t) * 0.12; if (!best || sum < best.sum - 1e-4) best = { t, gap, sum }; }
+    if (best) { m.quaternion.premultiply(Q1.setFromAxisAngle(ex.set(1, 0, 0), -best.t)); if (m.userData.hung) m.userData.hung = m.quaternion.clone(); m.position.z -= clamp(best.gap - ROOM, -0.2, 0.25); m.updateMatrix(); R_ = raster(m, bone); }
+  }
+  const { side, u0, v0, nu, nv, h, under } = R_; if (strap) for (let i = 0; i < h.length; i++) h[i] = under[i] > 8 ? LOW : -under[i];
   // and slope it off, there and back
-  for (let i = 0; i < h.length; i++) if (h[i] > LOW) h[i] -= sink; const a = CELL * SLOPE, d = a * Math.SQRT2, from = (i, u, v, x, y, c) => { const X = u + x, Y = v + y; if (X >= 0 && X < nu && Y >= 0 && Y < nv) { const q = h[Y * nu + X] - c; if (q > h[i]) h[i] = q; } };
+  const a = CELL * SLOPE, d = a * Math.SQRT2, from = (i, u, v, x, y, c) => { const X = u + x, Y = v + y; if (X >= 0 && X < nu && Y >= 0 && Y < nv) { const q = h[Y * nu + X] - c; if (q > h[i]) h[i] = q; } };
   for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) { const i = v * nu + u; from(i, u, v, -1, 0, a); from(i, u, v, 0, -1, a); from(i, u, v, -1, -1, d); from(i, u, v, 1, -1, d); } for (let v = nv - 1; v >= 0; v--) for (let u = nu - 1; u >= 0; u--) { const i = v * nu + u; from(i, u, v, 1, 0, a); from(i, u, v, 0, 1, a); from(i, u, v, 1, 1, d); from(i, u, v, -1, 1, d); }
-  if (bone === 2) { const r = K.net.rest, j = (C >> 1) * 3, y1 = r[j + 1] + F.inv[2].elements[13], z1 = r[j + 2] + F.inv[2].elements[14]; for (let v = 0; v < nv; v++) { const top = z1 + (y1 - (v0 + v * CELL)) * 1.25; for (let u = 0; u < nu; u++) h[v * nu + u] = top < z1 - 0.01 ? LOW : Math.min(h[v * nu + u], top); } } // it is sewn at the shoulders, and can only be lifted so soon below them: a hilt comes out through the slit there
-  return { bone, side, u0, v0, nu, nv, h, home: m.matrix.clone().invert() };
+  return { bone, strap, need: 0, side, u0, v0, nu, nv, h, home: m.matrix.clone().invert() };
 }
 
 /* Those near enough to matter this frame, and each one's own room: IN[i] into it, OUT[i] back. */
-const IN = Array.from({ length: LIMBS.length + 2 }, M), OUT = IN.map(M), WHO = IN.map(() => null), BX = new Float64Array(IN.length), BZ = new Float64Array(IN.length), EASE = new Float64Array(IN.length); let count = 0, limbs = 0; const HIP = M(), HIPO = M();
-function near(F, K, dt, open) {
+const IN = Array.from({ length: LIMBS.length + 2 }, M), OUT = IN.map(M), WHO = IN.map(() => null), BX = new Float64Array(IN.length), BZ = new Float64Array(IN.length), EASE = new Float64Array(IN.length); let count = 0, straps = 0, limbs = 0; const HIP = M(), HIPO = M();
+function near(F, K, dt, open, slack) {
   if (!K.shape) K.shape = gauge(F); count = 0; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; const P = K.p, k = F.scale || 1; for (let i = 0; i < N * 3; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
   HIPO.multiplyMatrices(mR, CH[0]); HIP.copy(HIPO).invert();
+  slung(F, K, dt, slack, true); straps = count;
   for (const b of LIMBS) {
     const s = K.shape[b]; if (!s) continue; if (b === 4) { const a = CH[4].elements, c = CH[2].elements; if (a[4] * c[4] + a[5] * c[5] + a[6] * c[6] < 0.8) continue; } /* thrown back, a head (and its plume) lies on the collar and not under it */ const o = OUT[count].multiplyMatrices(mR, CH[b]); v1.set(0, s.mid, 0).applyMatrix4(o); const r = (s.big + 0.15) * k; if (v1.x + r < x0 || v1.x - r > x1 || v1.y + r < y0 || v1.y - r > y1 || v1.z + r < z0 || v1.z - r > z1) continue;
     // which way is out by the back, from in here; none at all, for a limb that itself lies that way
     const T = CH[b < 3 ? b : b > 10 ? 0 : 2].elements, E = CH[b].elements; BX[count] = T[8] * E[0] + T[9] * E[1] + T[10] * E[2]; BZ[count] = T[8] * E[8] + T[9] * E[9] + T[10] * E[10]; { const l = Math.hypot(BX[count], BZ[count]), f = Math.min(1 / (l || 1), 3); BX[count] *= f; BZ[count] *= f; } IN[count].copy(o).invert(); WHO[count++] = s;
   }
-  limbs = count;
-  for (const side in K.over) { const o = K.over[side], m = F.hold[side], hung = m && m.visible && m.userData.hung || null; if (o.of !== hung) { o.of = hung; o.e = K.fresh ? 1 : 0; o.t = hung ? pitch(F, K, m) : null; } if (!o.t) continue; o.e = Math.min(1, o.e + dt / 0.2); m.updateMatrix(); /* it swings a little */ OUT[count].multiplyMatrices(mR, CH[o.t.bone]).multiply(m.matrix).multiply(o.t.home); IN[count].copy(OUT[count]).invert(); EASE[count] = (1 - o.e * o.e * (3 - 2 * o.e)) * 0.3 + (o.t.side ? open * 0.6 : 0); WHO[count++] = o.t; }
-  K.fresh = false;
+  limbs = count; slung(F, K, dt, open, false); K.fresh = false;
+}
+/** What is put away, and where. The straps are asked before the limbs, so that between a back and a bow it is the back that has the last word. */
+function slung(F, K, dt, open, strap) {
+  for (const side in K.over) { const o = K.over[side], m = F.hold[side], hung = m && m.visible && m.userData.hung || null; if (o.of !== hung) { o.of = hung; o.e = K.fresh ? 1 : 0; o.t = hung ? pitch(F, K, m) : null; if (hung) o.of = m.userData.hung; o.z = m.position.z; o.out = 0; } if (!o.t || o.t.strap !== strap) continue; o.e = Math.min(1, o.e + dt / 0.2); if (strap) { /* it lies on the cloth, and the cloth on you: it is lifted as far as they need, and settles again */ o.out = clamp(o.out + (o.t.need > 0.004 ? (o.t.need - 0.004) * 9 : -0.06) * dt, 0, 0.16); o.t.need = 0; m.position.z = o.z + o.out; } m.updateMatrix(); /* it swings a little */ OUT[count].multiplyMatrices(mR, CH[o.t.bone]).multiply(m.matrix).multiply(o.t.home); IN[count].copy(OUT[count]).invert(); EASE[count] = (1 - o.e * o.e * (3 - 2 * o.e)) * 0.3 + (o.t.side ? open * 0.6 : strap ? open : 0); WHO[count++] = o.t; }
 }
 /* Asked not only of the points but between them, or a scabbard would go through where the net is open: [how many, which]. */
 const ASK = []; for (let r = 1; r < R; r++) for (let c = 0; c < C; c++) { const i = r * C + c; ASK.push([i]); } for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const i = r * C + c; if (r && c < C - 1) ASK.push([i, i + 1]); if (r < R - 1) ASK.push([i, i + C]); if (r < R - 1 && c < C - 1) ASK.push([i, i + 1, i + C, i + C + 1]); }
 /* How far off it lies: the folds between the points hang inside of them. By the shoulders it is close, to go in under the collar. */
 const OFF = ASK.map((A) => (A[0] < C ? 0 : A.length === 1 && A[0] < C * 2 ? 0.006 : 0.026));
 function keep(K, P, O, floor, asks) {
-  const vx = K.v.x, vy = K.v.y, vz = K.v.z, H = HIP.elements, HO = HIPO.elements;
+  const H = HIP.elements, HO = HIPO.elements;
   for (let a = 0; a < asks; a++) {
     const A = ASK[a], n = A.length, THICK = OFF[a]; let x = 0, y = 0, z = 0; for (let j = 0; j < n; j++) { const o = A[j] * 3; x += P[o]; y += P[o + 1]; z += P[o + 2]; } x /= n; y /= n; z /= n; const sx = x, sy = y, sz = z;
-    for (let i = A[0] < C ? limbs : 0; i < count; i++) {
-      const s = WHO[i], I = IN[i].elements, ly = I[1] * x + I[5] * y + I[9] * z + I[13]; let dx = 0, dy = 0, dz = 0;
-      if (i < limbs) {
+    for (let i = 0; i < count; i++) {
+      const land = i < straps || i >= limbs; if (!land && A[0] < C) continue; const s = WHO[i], I = IN[i].elements, ly = I[1] * x + I[5] * y + I[9] * z + I[13]; let dx = 0, dy = 0, dz = 0;
+      if (!land) {
         if (ly < s.lo || ly > s.hi) continue; let lx = I[0] * x + I[4] * y + I[8] * z + I[12], lz = I[2] * x + I[6] * y + I[10] * z + I[14]; const x0 = lx, z0 = lz, far = s.far + THICK; let d = lx * lx + lz * lz; if (d >= far * far) continue; const back = lx * BX[i] + lz * BZ[i]; if (d >= (reach(s, lx, ly, lz) + THICK) ** 2) continue;
         if (back < 0) { lx -= BX[i] * back * 1.7; lz -= BZ[i] * back * 1.7; } /* out by the back, whichever way it came in: a cloak that pops out at the front stays there */ d = Math.sqrt(lx * lx + lz * lz) || 1e-6; /* mostly straight back: a pauldron that sent it out sideways made it a bat's wing */ let ux = BX[i] * 0.85 + lx / d * 0.2, uz = BZ[i] * 0.85 + lz / d * 0.2; const u = Math.hypot(ux, uz) || 1; ux /= u; uz /= u; const w = lx * ux + lz * uz, r = reach(s, lx, ly, lz) + THICK, t = Math.max(0, Math.sqrt(Math.max(0, w * w + r * r - d * d)) - w); dx = lx + ux * t - x0; dz = lz + uz * t - z0;
       } else {
-        const v = (ly - s.v0) / CELL; if (v < 0 || v >= s.nv - 1) continue; const lx = I[0] * x + I[4] * y + I[8] * z + I[12], lz = I[2] * x + I[6] * y + I[10] * z + I[14], u = ((s.side ? lz : lx) - s.u0) / CELL; if (u < 0 || u >= s.nu - 1) continue; const p = u | 0, q = v | 0, f = u - p, g = v - q, o = q * s.nu + p, h = s.h, up = (h[o] * (1 - f) + h[o + 1] * f) * (1 - g) + (h[o + s.nu] * (1 - f) + h[o + s.nu + 1] * f) * g + THICK - EASE[i] - (s.side ? s.side * lx : lz); if (up <= 0 || up > 0.6) continue; if (s.side) dx = up * s.side; else dz = up;
+        const v = (ly - s.v0) / CELL; if (v < 0 || v >= s.nv - 1) continue; const lx = I[0] * x + I[4] * y + I[8] * z + I[12], lz = I[2] * x + I[6] * y + I[10] * z + I[14], u = ((s.side ? lz : lx) - s.u0) / CELL; if (u < 0 || u >= s.nu - 1) continue; const p = u | 0, q = v | 0, f = u - p, g = v - q, o = q * s.nu + p, h = s.h, up = (h[o] * (1 - f) + h[o + 1] * f) * (1 - g) + (h[o + s.nu] * (1 - f) + h[o + s.nu + 1] * f) * g + (s.strap ? 0.016 + Math.max(0, -ly) * 0.046 /* the folds are deeper the further down */ : THICK) - EASE[i] - (s.side ? s.side * lx : s.strap ? -lz : lz); if (up <= 0 || up > 0.6) continue; if (s.strap) { if (a > N && up > s.need) s.need = up; for (let j = 0; j < n; j++) K.held[A[j]] = 1; } if (s.side) dx = up * s.side; else dz = s.strap ? -up : up;
       }
-      const E = OUT[i].elements, l = Math.hypot(dx, dz), most = i < limbs && s.b > 2 ? 0.022 : 0.09, m = l > most ? most / l : 1; /* so far at a time and no further: an arm swept back under the edge of it lifts it over, in a few frames and not in one */ dx *= m; dz *= m; x += E[0] * dx + E[8] * dz; y += E[1] * dx + E[9] * dz; z += E[2] * dx + E[10] * dz;
+      const E = OUT[i].elements, l = Math.hypot(dx, dz), most = !land && s.b > 2 ? 0.022 : 0.09, m = l > most ? most / l : 1; /* so far at a time and no further: an arm swept back under the edge of it lifts it over, in a few frames and not in one */ dx *= m; dz *= m; x += E[0] * dx + E[8] * dz; y += E[1] * dx + E[9] * dz; z += E[2] * dx + E[10] * dz;
     }
     // and never through between the legs: it stays behind the middle of you, unless it has gone right round the side
     { const lx = H[0] * x + H[4] * y + H[8] * z + H[12], ly = H[1] * x + H[5] * y + H[9] * z + H[13], lz = H[2] * x + H[6] * y + H[10] * z + H[14]; if (lz < 0.03 && lz > -0.4 && ly < 0 && ly > -0.95 && Math.abs(lx) < 0.26) { const f = (0.03 - lz) * 0.6; x += HO[8] * f; y += HO[9] * f; z += HO[10] * f; } }
     if (y < floor) y = floor; x -= sx; y -= sy; z -= sz; const l = Math.sqrt(x * x + y * y + z * z); if (l < 1e-7) continue; const nx = x / l, ny = y / l, nz = z / l;
-    // put out, it does not come away as if it had been thrown; and it drags on what it lies on. Both are as seen by whoever is wearing it
-    for (let j = 0; j < n; j++) { if (A[j] < C) continue; const o = A[j] * 3; P[o] += x; P[o + 1] += y; P[o + 2] += z; const ux = P[o] - O[o] - vx, uy = P[o + 1] - O[o + 1] - vy, uz = P[o + 2] - O[o + 2] - vz, out = Math.max(0, ux * nx + uy * ny + uz * nz) * 0.9; O[o] += nx * out + ux * 0.08; O[o + 1] += ny * out + uy * 0.08; O[o + 2] += nz * out + uz * 0.08; }
+    // put out, it does not come away as if it had been thrown; and it drags on what it lies on
+    for (let j = 0; j < n; j++) { if (A[j] < C) continue; const o = A[j] * 3; P[o] += x; P[o + 1] += y; P[o + 2] += z; const ux = P[o] - O[o], uy = P[o + 1] - O[o + 1], uz = P[o + 2] - O[o + 2], out = Math.max(0, ux * nx + uy * ny + uz * nz) * 0.9; O[o] += nx * out + ux * 0.08; O[o + 1] += ny * out + uy * 0.08; O[o + 2] += nz * out + uz * 0.08; }
   }
 }
 const UP = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15, 2, 17, 18];
 
-/** Once a frame, after the body is posed. st is pose()'s: speed, ground, swim, wind. open 0..1: how far it has been told to be wings. */
-export function flow(F, st, dt, open) {
-  const K = F.cape, P = K.p, G = K.goal, root = F.root, b = F.bones; for (let i = 0; i < 20; i++) { b[i].updateMatrix(); if (i) CH[i].multiplyMatrices(CH[UP[i]], b[i].matrix); else CH[0].copy(b[0].matrix); }
+/** Once a frame, after the body is posed. st is pose()'s: speed, ground, swim, wind. open 0..1: how far it has been told to be wings. G: what the body is doing (hair.js, going). */
+export function flow(F, st, dt, open, G_) {
+  const K = F.cape, P = K.p, O = K.q, G = K.goal, root = F.root, b = F.bones; for (let i = 0; i < 20; i++) { b[i].updateMatrix(); if (i) CH[i].multiplyMatrices(CH[UP[i]], b[i].matrix); else CH[0].copy(b[0].matrix); }
   // where the old way would have it, in the body's room
   const rest = K.net.rest; for (let i = 0; i < 4; i++) { const o = OLD[i]; K.m = K.m || [M(), M(), M(), M()]; K.m[i].multiplyMatrices(CH[o], F.inv[o]); }
   for (let i = 0; i < N; i++) { const [a, c, w] = K.net.hang[i]; v1.fromArray(rest, i * 3); v2.copy(v1).applyMatrix4(K.m[a]); if (w) v2.lerp(v1.applyMatrix4(K.m[c]), w); v2.toArray(G, i * 3); }
-  root.updateMatrix(); mR.copy(root.matrix); const calm = !root.visible || F.coarse || dt <= 0;
+  root.updateMatrix(); mR.copy(root.matrix).setPosition(0, 0, 0); const calm = !root.visible || F.coarse || dt <= 0;
   if (calm) { if (dt > 0) { K.live = false; place(K, G); } return; }
-  const k = F.scale || 1, jump = K.live && K.at.distanceTo(root.position) > Math.max(1.6, (st.speed || 0) * dt * 3 + 1.2); if (!K.live || jump) { for (let i = 0; i < N; i++) v1.fromArray(G, i * 3).applyMatrix4(mR).toArray(P, i * 3); K.q.set(P); K.live = K.fresh = true; K.left = STEP; K.at.copy(root.position); } K.v.copy(root.position).sub(K.at).multiplyScalar(STEP / dt); K.at.copy(root.position);
-  near(F, K, dt, open);
-  const H = K.world || (K.world = new Float32Array(N * 3)); for (let i = 0; i < N; i++) v1.fromArray(G, i * 3).applyMatrix4(mR).toArray(H, i * 3);
-  const wind = (st.wind || 0) * 2.6 + 0.35, floor = st.ground === false ? -1e9 : root.position.y + 0.025 * k; K.left = Math.min(K.left + dt, 0.08); let n = 0;
-  while (K.left >= STEP && n++ < 5) { K.left -= STEP; K.t += STEP; tick(K, H, k, wind, st, floor, open); }
+  const k = F.scale || 1, H = K.world || (K.world = new Float32Array(N * 3)), was = K.was || (K.was = new Float32Array(N * 3)), yaw = root.rotation.y; was.set(H); for (let i = 0; i < N; i++) v1.fromArray(G, i * 3).applyMatrix4(mR).toArray(H, i * 3);
+  if (!K.live) { was.set(H); P.set(H); O.set(H); K.live = K.fresh = true; K.left = STEP; K.yaw = yaw; }
+  // a turn has half of it at once, and all but a little of a quick one; the rest is what wraps it round you
+  { let a = yaw - K.yaw; a -= Math.PI * 2 * Math.round(a / (Math.PI * 2)); K.yaw = yaw; a -= clamp(a * 0.5, -0.05, 0.05); if (Math.abs(a) > 1e-5) { const c = Math.cos(a), s = Math.sin(a); for (const A of [P, O]) for (let i = C * 3; i < N * 3; i += 3) { const x = A[i], z = A[i + 2]; A[i] = x * c + z * s; A[i + 2] = z * c - x * s; } } }
+  for (let i = C * 3; i < N * 3; i += 3) { O[i] += G_.dx * STEP * THROWN; O[i + 1] += G_.dy * STEP * THROWN; O[i + 2] += G_.dz * STEP * THROWN; }
+  near(F, K, dt, open, st.swim ? 0.13 : st.glide && st.wings == null ? 0.16 : 0); // afloat it floats, and under a glide it fills
+  // where it lies if it goes nowhere the back does not: what a strap holds it to
+  K.back = K.back || new Float32Array(N * 3); if (straps) { mB.multiplyMatrices(mR, K.m[0]); for (let i = 0; i < N; i++) v1.fromArray(rest, i * 3).applyMatrix4(mB).toArray(K.back, i * 3); }
+  const wind = (st.wind || 0) * 2.6 + 0.35, floor = st.ground === false ? -1e9 : 0.025 * k; K.left = Math.min(K.left + dt, 0.08); const n = Math.min(5, Math.floor(K.left / STEP + 1e-6));
+  for (let i = 1; i <= n; i++) { K.left -= STEP; K.t += STEP; tick(K, i === n ? H : between(K, was, H, i / n), k, wind, st, floor, open, G_); }
   mI.copy(mR).invert(); const L = K.local || (K.local = new Float32Array(N * 3)); for (let i = 0; i < N; i++) v1.fromArray(P, i * 3).applyMatrix4(mI).toArray(L, i * 3);
   for (let c = 0; c < C; c++) for (let j = 0; j < 3; j++) L[c * 3 + j] = G[c * 3 + j]; place(K, L);
 }
-function tick(K, H, k, wind, st, floor, open) {
-  const P = K.p, O = K.q, h2 = STEP * STEP, t = K.t, wx = Math.sin(t * 0.13) * wind, wz = Math.cos(t * 0.17 + 1) * wind, wet = st.swim ? 0.86 : 0.985, fall = st.swim ? -1.2 : -9.8 * 1.15;
+/* A slow screen asks for several steps at once: the shoulders are taken there by as many, and not in the first. */
+const between = (K, a, b, t) => { const o = K.mid || (K.mid = new Float32Array(N * 3)); for (let i = 0; i < o.length; i++) o[i] = a[i] + (b[i] - a[i]) * t; return o; };
+/* How sturdy it is. Heavy cloth: it is thrown by most of what you do, it soon gives up what it was given, it ripples and does not flap, and it has some memory of how it was cut. */
+const THROWN = 0.75, LOSES = 0.968, RIPPLE = 0.1, SHAPE = 0.022;
+function tick(K, H, k, wind, st, floor, open, G) {
+  const P = K.p, O = K.q, h2 = STEP * STEP, t = K.t, wx = Math.sin(t * 0.13) * wind, wz = Math.cos(t * 0.17 + 1) * wind, wet = st.swim ? 0.86 : LOSES, fall = st.swim ? -1.2 : -9.8 * 1.25, lift = straps ? 0.5 : 0.8;
   for (let r = 1; r < R; r++) for (let c = 0; c < C; c++) {
     const i = r * C + c, o = i * 3, vx = (P[o] - O[o]) / STEP, vy = (P[o + 1] - O[o + 1]) / STEP, vz = (P[o + 2] - O[o + 2]) / STEP;
     // the air it feels is the wind less its own going, and only what strikes it square on counts for much
     const l = (c ? i - 1 : i) * 3, m = (c < C - 1 ? i + 1 : i) * 3, u = (i - C) * 3, d = (r < R - 1 ? i + C : i) * 3; ex.set(P[m] - P[l], P[m + 1] - P[l + 1], P[m + 2] - P[l + 2]); ey.set(P[u] - P[d], P[u + 1] - P[d + 1], P[u + 2] - P[d + 2]); ez.crossVectors(ex, ey).normalize();
-    const gust = 1 + 0.55 * Math.sin(t * 3.1 + c * 0.8 - r * 0.7), ax = wx * gust - vx, ay = wind * 0.12 * Math.sin(t * 2.3 + c) - vy, az = wz * gust - vz, hit = clamp(ax * ez.x + ay * ez.y + az * ez.z, -14, 14), sp = Math.min(16, Math.hypot(ax, ay, az)), rip = Math.sin(t * (6 + sp * 1.1) - r * 1.25 + c * 0.9) * sp * 0.16 * (r / R);
+    const gust = 1 + 0.45 * Math.sin(t * 2.6 + c * 0.8 - r * 0.7), ax = G.ax + wx * gust - vx, ay = G.ay * lift + wind * 0.12 * Math.sin(t * 2.3 + c) - vy, az = G.az + wz * gust - vz, hit = clamp(ax * ez.x + ay * ez.y + az * ez.z, -11, 11), sp = Math.min(11, Math.hypot(ax, ay, az)), rip = Math.sin(t * (5 + sp * 0.7) - r * 1.25 + c * 0.9) * sp * RIPPLE * (r / R);
     const push = hit * 2.1 + rip, gx = ez.x * push + ax * 0.32, gy = ez.y * push + ay * 0.32 + fall, gz = ez.z * push + az * 0.32, nx = P[o] + (P[o] - O[o]) * wet + gx * h2, ny = P[o + 1] + (P[o + 1] - O[o + 1]) * wet + gy * h2, nz = P[o + 2] + (P[o + 2] - O[o + 2]) * wet + gz * h2; O[o] = P[o]; O[o + 1] = P[o + 1]; O[o + 2] = P[o + 2]; P[o] = nx; P[o + 1] = ny; P[o + 2] = nz;
   }
   // told to be wings, or lying on the water, it goes where it is told; the yoke is always sewn, and the next row very nearly
-  const told = Math.max(open * open, st.swim ? 0.1 : 0, st.dead != null ? 0.06 : 0); for (let i = 0; i < N; i++) { const r = (i / C) | 0, w = r === 0 ? 1 : Math.max(told, r === 1 ? 0.3 : r === 2 ? 0.02 : 0); if (w) for (let j = 0; j < 3; j++) { const q = (H[i * 3 + j] - P[i * 3 + j]) * w; P[i * 3 + j] += q; O[i * 3 + j] += q * 0.7; /* led there and not thrown: against a hip or a scabbard it shook */ } }
+  const told = Math.max(open * open, st.swim ? 0.16 : st.slide ? 0.16 : 0, st.dead != null ? 0.06 : SHAPE); for (let i = 0; i < N; i++) { const r = (i / C) | 0, w = r === 0 ? 1 : Math.max(told, r === 1 ? 0.3 : r === 2 ? 0.05 : 0, K.held[i] * 0.16); const to = straps && r > 1 && open < 0.05 ? K.back : H; K.held[i] *= 0.9; /* pressed on and pushed off with nothing to stay by, it was squeezed out sideways like soap */ if (w) for (let j = 0; j < 3; j++) { const q = (to[i * 3 + j] - P[i * 3 + j]) * w; P[i * 3 + j] += q; O[i * 3 + j] += q * 0.7; /* led there and not thrown: against a hip or a scabbard it shook */ } }
   for (let e = 0; e < TA.length; e++) WANT[e] = K.len[e] * k * (1 + open * (TA[e] % C === TB[e] % C ? 0.2 : 1.6));
   for (let n = 0; n < 6; n++) {
     for (let e = 0; e < TA.length; e++) { const A = TA[e] * 3, B = TB[e] * 3, s = TS[e], want = WANT[e], x = P[B] - P[A], y = P[B + 1] - P[A + 1], z = P[B + 2] - P[A + 2], d = Math.sqrt(x * x + y * y + z * z) || 1e-6; if (s < 0.3 && d > want) continue; const f = (d - want) / d * s, fa = A < C * 3 ? 0 : B < C * 3 ? f : f / 2, fb = B < C * 3 ? 0 : A < C * 3 ? f : f / 2; P[A] += x * fa; P[A + 1] += y * fa; P[A + 2] += z * fa; P[B] -= x * fb; P[B + 1] -= y * fb; P[B + 2] -= z * fb; }
