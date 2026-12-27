@@ -12,6 +12,8 @@
  * you and all of them until it is tapped again (`duel`). Everything that shakes, rolls or widens goes through Camera motion in Settings. */
 import { S, on, emit } from "./state.js"; import { save, saveSettings } from "./save.js"; import * as gfx from "./gfx.js"; import { newTrace } from "./world/brush.js"; import { height } from "./world/terrain.js"; import { takeShake } from "./magic/magicfx.js"; import { clamp, damp, lerp, smooth, wrapA } from "./util.js";
 
+/* What shook this lens last, for one that has been taken somewhere else (show.js): there is only so much shaking, and it is taken here. */
+let shook = 0; export const felt = () => shook;
 const TR = newTrace(), piv = { x: 0, y: 0, z: 0, k: 0 }, ahead = { x: 0, z: 0 }, kick = { p: 0, y: 0, vp: 0, vy: 0, f: 0 };
 let W = null, lockT = null, dist = 4, roll = 0, side = 0.34, still = 0, lastYaw = 0, lastPitch = 0, talk = 0, talkYaw = 0, talkUp = 0, eye = 1.5, coarse = false, calmer = null;
 /* The small layer's own memory. vista, intro: seconds left of a framing nobody asked for, which any look of yours ends. */
@@ -133,7 +135,7 @@ export function update(dt) {
   rig.zoom = Math.max(0, rig.zoom - dt); dist = Math.min(hard, damp(dist, soft, soft < dist || rig.zoom > 0 ? 13 : 3.2 + 9 * open, dt)); let px = hx - gx * dist, py = h0 - gy * dist + 0.12, pz = hz - gz * dist; const g = height(px, pz); py = Math.max(py, g + 0.28); if (py < 0.18 && py > -0.6 && g < 0) py = me.y < -1.8 ? -0.6 : 0.18;
 
   /* what is felt. In talk the lens alone tips down, which lifts both faces clear of the page of words below them. */
-  for (const [p, q] of [["p", "vp"], ["y", "vy"]]) { const s = Math.min(dt, 0.03); kick[q] += (-kick[p] * 210 - kick[q] * 21) * s; kick[p] += kick[q] * s; } kick.f = damp(kick.f, 0, 5, dt); const q = Math.min(0.5, takeShake(dt) * K); let sx = 0, sz = 0; if (q > 0.004) { const t = performance.now() * 0.001; sx = (Math.sin(t * 53) + Math.sin(t * 87 + 1)) * q * 0.09; sz = (Math.sin(t * 61 + 2) + Math.sin(t * 79)) * q * 0.08; }
+  for (const [p, q] of [["p", "vp"], ["y", "vy"]]) { const s = Math.min(dt, 0.03); kick[q] += (-kick[p] * 210 - kick[q] * 21) * s; kick[p] += kick[q] * s; } kick.f = damp(kick.f, 0, 5, dt); const q = shook = Math.min(0.5, takeShake(dt) * K); let sx = 0, sz = 0; if (q > 0.004) { const t = performance.now() * 0.001; sx = (Math.sin(t * 53) + Math.sin(t * 87 + 1)) * q * 0.09; sz = (Math.sin(t * 61 + 2) + Math.sin(t * 79)) * q * 0.08; }
   // swung over a hill, it looks down enough to keep you in the picture, and the aim goes with it
   const tip = pitch - climb * 0.86 * smooth(0.4, -0.1, pitch), tc = Math.cos(tip);
   /* the small layer */

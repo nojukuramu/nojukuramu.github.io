@@ -96,7 +96,11 @@ export const PM = {
   climbArm: 0.55,         // a jump press makes a climb possible for this long: no press, no climb
   mantle: 4.8,
   ledgeReach: 2.45,       // how far above your feet a ledge can be caught and climbed over
-  wallSlideMin: 7.2,      // a slide at least this fast beside a wall rides it
+  wallSlideMin: 4.6,      // a slide at least this fast beside a wall rides it. It was 7.2, which a slide is under half a second after it starts, so most of them went along the wall and never took it
+  wallSlideEnd: 3.4,      // and it is ridden down to here
+  wallJoin: 0.4,          // a slide that comes at a wall is turned along it, unless it comes straighter in than this (the share of it that is along the wall; about 66°)
+  wallJoinKeep: 0.8,      // and keeps this much of what running into it would have cost
+  slideCarry: 1,          // for this long after a slide leaves the ground, or a wall, it is still a slide to the next wall
   wallSlideFriction: 0.07,
   wallSlideDrag: 0.3,
   wallSlideStick: 3,      // m/s² into the wall, so a ride along a slightly curving run keeps its contact
@@ -133,7 +137,10 @@ export const PM = {
   stepSpeed: 17,          // a dash: short, level, the way your keys point, and over before you have thought about it
   stepTime: 0.19,
   stepCooldown: 0.4,
-  stepLeave: 8.2,         // and what is left of it afterwards is a run, so it is never a way to travel
+  stepLeave: 13,          // what you come out of it with. It used to be cut to a run at once, like hitting a wall nobody could see
+  stepShed: 2.6,          // and that is shed a share at a time, per second, down to the pace you are asking for: carried, and not stopped
+  stepStop: 5.5,          // the same with nothing asked for: feet dug in, and still a skid of a metre and more
+  stepCoast: 1.2,         // the longest it can take
   glideFall: 2.3, glideRun: 11, glideTurn: 7
 };
 
@@ -152,12 +159,12 @@ export function newBody(x, y, z, yaw) {
     sliding: false, slideCd: 0, slideNudgeCd: 0,
     climbing: false, climbBudget: PM.climbTime, climbArm: 0,
     mantle: null,           // climbing over a ledge: { t, dur, x0, y0, z0, x1, y1, z1, fx, fz }
-    wallSlide: false, wsnx: 0, wsnz: 0,
+    wallSlide: false, wsnx: 0, wsnz: 0, slidT: 0,
     wallCd: 0, lastWall: null,
     jumpHeld: false, jumpBuf: 0, crouchHeld: false,
     lunge: L_IDLE, lungeT: 0, lungeCharge: 0, lungeStuck: false, lnx: 0, lny: 0, lnz: 0, lungeHeld: false, lungeCd: 0, lungePower: 0,
     lungeDir: [0, 0, 0], stuckOn: null, climbOn: null,   // the brush a lunge has hold of, and the one being climbed: giants.js moves you with it
-    stepT: 0, stepX: 0, stepZ: 0, stepCd: 0, airStep: true,      // a dash under way, and whether there is one left before you touch something again
+    coastT: 0, stepT: 0, stepX: 0, stepZ: 0, stepCd: 0, airStep: true,      // a dash under way, and whether there is one left before you touch something again
     brace: 1, push: 0, pushX: 0, pushZ: 0,   // feet set under a blow: how much harder the ground stops you, and a step (m/s, and which way) taken on it. Set afresh each tick by whoever moves the body
     // the grapple: where its hook is, which way it flies, how long the rope is, and whom it holds (-1: the world)
     hook: H_IDLE, hx: 0, hy: 0, hz: 0, hdx: 0, hdy: 0, hdz: 0, hLen: 0, hStart: 0, hFrom: 0, hTarget: -1, hookT: 0, hookCd: 0, hookHeld: false,
@@ -295,6 +302,11 @@ function stayOnGround(W, p) {
 function friction(p, dt) {
   const speed = Math.hypot(p.vx, p.vy, p.vz);
   if (speed < 0.01) return;
+  // out of a dash: only what is over your own pace is shed, and slowly. Feet set for a blow (brace) stop you as they always do
+  if (p.coastT > 0 && !(p.brace > 1)) {
+    const top = p.asks || 0; if (speed > Math.max(top, 2)) { const ns = (top + (speed - top) * Math.exp(-(top > 1 ? PM.stepShed : PM.stepStop) * (p.brace || 1) * dt)) / speed; p.vx *= ns; p.vz *= ns; if (speed * ns - top > 0.25) return; }
+    p.coastT = 0; return;
+  }
   const control = speed < PM.stopspeed ? PM.stopspeed : speed;
   const drop = control * PM.friction * (p.brace || 1) * (p.slick ? 0.09 : 1) * dt; // p.slick: whoever moves this body says it stands on ice
   const ns = Math.max(0, speed - drop) / speed;
@@ -318,6 +330,11 @@ function airAccelerate(p, wx, wz, wishspeed, accel, dt) {
   p.vx += a * wx; p.vz += a * wz;
 }
 
+/* What is left of a dash goes where you point it, a little at a time and at no gain. Asked for less than sideways, it is braking, and shedding does that. */
+function steer(p, w, dt) {
+  const s = Math.hypot(p.vx, p.vz); if (!(w[2] > 0) || s < 1) return; const x = p.vx / s, z = p.vz / s; if (x * w[0] + z * w[1] < 0.1) { p.asks = 0; return; }
+  const k = 1 - Math.exp(-5 * dt), nx = x + (w[0] - x) * k, nz = z + (w[1] - z) * k, l = Math.hypot(nx, nz) || 1; p.vx = nx / l * s; p.vz = nz / l * s;
+}
 /** The direction and speed a command asks for, flat on the ground. */
 function wish(p, cmd, maxspeed) {
   const f = forward(p.yaw), r = right(p.yaw);
@@ -517,12 +534,31 @@ function mantleTick(W, p, dt) {
 /* ---------------------------------------------------------------
    The wall ride: a fast slide along a wall
    --------------------------------------------------------------- */
+/* A slide and the ride after it are one movement. Coming at a wall aslant, a slide used to be clipped against it like a run: at 45° three tenths of the speed was gone, and
+   what was left was too slow to ride. So the wall is seen coming, and the slide is turned along it, for a fifth of that price. Not a kerb (it is tried again from
+   a step up), not straight in (that is only a wall), and never faster than it came. */
+function wallMet(W, p, dt, far) {
+  const s = hspeed(p); if (s < PM.wallSlideMin) return null;
+  const r = ((far || 0.12) + s * dt) / s, dx = p.vx * r, dz = p.vz * r;
+  sweep(W, p, p.x, p.y, p.z, p.x + dx, p.y, p.z + dz);
+  if (TR.fraction === 1 || TR.startsolid || Math.abs(TR.ny) >= sheer(TR)) return null;
+  const l = Math.hypot(TR.nx, TR.nz) || 1, nx = TR.nx / l, nz = TR.nz / l, vn = p.vx * nx + p.vz * nz;
+  if (vn >= 0 || Math.sqrt(Math.max(0, s * s - vn * vn)) < s * PM.wallJoin) return null;
+  if (p.onGround) { sweep(W, p, p.x, p.y + PM.stepsize, p.z, p.x + dx, p.y + PM.stepsize, p.z + dz); if (TR.fraction === 1) return null; }
+  return [nx, nz, vn, s];
+}
+function joinWall(W, p, dt) {
+  const m = wallMet(W, p, dt); if (!m) return;
+  const [nx, nz, vn, s] = m, tx = p.vx - vn * nx, tz = p.vz - vn * nz, along = Math.hypot(tx, tz), k = (along + (s - along) * PM.wallJoinKeep) / along;
+  p.vx = tx * k - nx * 0.5; p.vz = tz * k - nz * 0.5;   // and a little into it, so that contact is made
+}
 /* Riding: sliding on the ground, fast, with a wall at your side and your speed along it rather
    than into it or away from it. A ridden wall takes almost nothing off the slide (the wall
    carries you, not the floor), and jump kicks you off it, keeping the speed along it. */
-function wallRide(W, p) {
+function wallRide(W, p, dt) {
+  joinWall(W, p, dt);
   const s = hspeed(p);
-  if (!p.sliding || !p.onGround || s < (p.wallSlide ? PM.wallSlideMin - 1.5 : PM.wallSlideMin)) return endRide(p);
+  if (!p.sliding || !p.onGround || s < (p.wallSlide ? PM.wallSlideEnd : PM.wallSlideMin)) return endRide(p);
   const n = wallBeside(W, p);
   if (!n) return endRide(p);
   const hl = Math.hypot(n[0], n[2]) || 1, nx = n[0] / hl, nz = n[2] / hl;
@@ -538,6 +574,8 @@ function wallRide(W, p) {
    do. Only the fall is held up; a ride going up still slows as any jump does, so it is never a
    way to climb. Kept to a crouch so a wall jump, a climb or a swing past a wall is not caught. */
 function airRide(W, p, crouch, dt) {
+  // out of a slide, or off another wall, it is met as a slide meets it; any other crouch in the air still has to come along the wall by itself
+  if (crouch && p.slidT > 0 && !p.wallSlide && !p.climbing && p.lunge === L_IDLE && p.hook !== H_ON) joinWall(W, p, dt);
   const s = hspeed(p);
   if (!crouch || p.climbing || p.lunge !== L_IDLE || p.hook === H_ON || s < (p.wallSlide ? PM.wallAirMin - 1.5 : PM.wallAirMin)) return endRide(p);
   const n = wallBeside(W, p);
@@ -672,13 +710,13 @@ function lungeInput(W, p, held, dt, m) {
 /** May it dash now? Once in the air; the ground, a wall, a climb or a rope gives it back. */
 export const canStep = (p) => p.stepT <= 0 && p.stepCd <= 0 && p.lunge === L_IDLE && !p.mantle && !p.climbing && !p.swim && !p.wings && (p.onGround || p.airStep);
 export function step(p, dx, dz) {
-  const l = Math.hypot(dx, dz) || 1; p.stepT = PM.stepTime; p.stepX = dx / l; p.stepZ = dz / l; p.stepCd = PM.stepTime + PM.stepCooldown; if (!p.onGround) p.airStep = false; p.sliding = p.gliding = false; endRide(p); p.ev.push("step");
+  const l = Math.hypot(dx, dz) || 1; p.stepT = PM.stepTime; p.stepX = dx / l; p.stepZ = dz / l; p.stepCd = PM.stepTime + PM.stepCooldown; p.stepV = Math.max(0, p.vx * p.stepX + p.vz * p.stepZ); /* somebody already going faster than a dash is not slowed by one */ if (!p.onGround) p.airStep = false; p.sliding = p.gliding = false; endRide(p); p.ev.push("step");
 }
 /* True while it has hold of you. Anything that takes a body somewhere of its own ends it. */
 function stepTick(p, dt) {
   p.stepCd = Math.max(0, p.stepCd - dt); if (p.stepT <= 0) { if (p.onGround || p.wallSlide || p.climbing || p.mantle || p.hook === H_ON) p.airStep = true; return false; }
   if (p.lunge !== L_IDLE || p.climbing || p.mantle || p.swim || p.hook === H_ON || p.yank) { p.stepT = 0; return false; }
-  p.stepT -= dt; const u = 1 - Math.max(0, p.stepT) / PM.stepTime, s = p.stepT > 0 ? PM.stepSpeed * (1 - 0.35 * u * u) : PM.stepLeave; p.vx = p.stepX * s; p.vz = p.stepZ * s; p.vy = p.stepT > 0 ? 0 : Math.min(p.vy, 0); return p.stepT > 0;
+  p.stepT -= dt; const u = 1 - Math.max(0, p.stepT) / PM.stepTime, s = Math.max(PM.stepSpeed + (PM.stepLeave - PM.stepSpeed) * u * u, p.stepV || 0); p.coastT = PM.stepCoast; p.vx = p.stepX * s; p.vz = p.stepZ * s; p.vy = p.stepT > 0 ? 0 : Math.min(p.vy, 0); return p.stepT > 0;
 }
 
 /* ---------------------------------------------------------------
@@ -846,6 +884,8 @@ export function pmove(W, p, cmd, dt, o) {
   p.slideCd = Math.max(0, p.slideCd - dt);
   p.slideNudgeCd = Math.max(0, (p.slideNudgeCd || 0) - dt);
   p.wallCd = Math.max(0, p.wallCd - dt);
+  p.coastT = Math.max(0, (p.coastT || 0) - (p.onGround && !p.sliding ? dt : 0));   // in the air there is nothing to shed it on
+  p.slidT = p.sliding || p.wallSlide ? PM.slideCarry : Math.max(0, (p.slidT || 0) - dt);
   p.lungeCd = Math.max(0, p.lungeCd - dt);
   const g = PM.gravity * p.gravityScale;
 
@@ -889,7 +929,7 @@ export function pmove(W, p, cmd, dt, o) {
   if (p.jumpBuf > 0 && p.lunge !== L_CHARGE) {
     if (p.wallSlide && (p.onGround || p.jumpBuf === PM.jumpBuffer)) { rideKick(p); p.jumpBuf = 0; }
     else if (p.onGround) {
-      if (p.stepT > 0) { p.stepT = 0; p.vx = p.stepX * PM.stepLeave; p.vz = p.stepZ * PM.stepLeave; }   // jumped out of: the height is the jump's, the pace a run's
+      if (p.stepT > 0) p.stepT = 0;   // jumped out of: the height is the jump's, and the pace is what the dash had got to
       p.vy = PM.jump * p.jumpScale;
       p.onGround = false; p.groundTicks = -1;
       p.sliding = false;
@@ -904,7 +944,7 @@ export function pmove(W, p, cmd, dt, o) {
   // Wall climb: only after a jump press, in the air, into a wall, pushing forward. Forward keeps it
   // going (jump need not be held); letting go of forward lets go of the wall. A ledge in reach is
   // climbed over instead.
-  if (!p.onGround && !p.climbing && p.climbArm > 0 && cmd.fwd > 0.5 && p.climbBudget > 0.05 && p.vy > -8 && p.lunge === L_IDLE && p.hook !== H_ON && (wallAhead(W, p) || wallAhead(W, p, 0.55))) {
+  if (!p.onGround && !p.climbing && p.climbArm > 0 && cmd.fwd > 0.5 && p.climbBudget > 0.05 && p.vy > -8 && p.lunge === L_IDLE && p.hook !== H_ON && !(crouch && (p.wallSlide || p.slidT > 0 && wallMet(W, p, dt, 0.7))) /* a slide jumped at a wall rides it */ && (wallAhead(W, p) || wallAhead(W, p, 0.55))) {
     p.climbArm = 0;
     if (!startMantle(W, p)) { p.climbing = true; p.ev.push("climb"); }
     else return;
@@ -936,8 +976,8 @@ export function pmove(W, p, cmd, dt, o) {
 
   if (p.onGround) {
     p.vy = 0;
-    if (p.sliding) { wallRide(W, p); slideTick(p, cmd, dt); }
-    else { endRide(p); if (!dash && !stepping && p.groundTicks > 0) friction(p, dt); }
+    if (p.sliding) { wallRide(W, p, dt); slideTick(p, cmd, dt); }
+    else { endRide(p); if (!dash && !stepping && p.groundTicks > 0) { if (p.coastT > 0) { const w = wish(p, cmd, maxSpeed(p, o)); p.asks = w[2]; steer(p, w, dt); } friction(p, dt); } }
     walkMove(W, p, cmd, dt, o);
   } else {
     airRide(W, p, crouch, dt);
