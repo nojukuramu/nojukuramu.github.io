@@ -197,6 +197,7 @@ node tools/lessons.mjs            # can Pip's lessons be done? each gap with wha
 node tools/holds.mjs              # hands and feet on walls, edges and ceilings: do they hold, and hold still? --only still, --film file.mp4
 node tools/hands.mjs              # two hands, wands and staffs, the wheel, equipment cast, pairs, and every weapon's special
 node tools/holster.mjs            # hands put away and taken out: script, steel, shield, bow and tether, in a fight and after one
+node tools/cloak.mjs              # does a cloak go through whoever wears it, what they have on, or what hangs on them? --all for every garment and weapon, --only "sprint|lean"
 node tools/giants.mjs             # is a giant somewhere you can go, and does what carries you (a titan, a train) carry you smoothly? --part train,shape,ride
 node tools/arenas.mjs             # every kind of standing stone, climbed, kicked and ridden; and all sixty-seven places that have them. --sums, --places 0/2
 node tools/looks.mjs              # every dial at both ends: skin the right way out, eyes that shut, the page that sets them; --shots <folder> for a sheet of faces, --sums without a browser
