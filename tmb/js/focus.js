@@ -1,7 +1,7 @@
 /* focus.js — a wand and a staff: things that hold scripts, so that one hand can say more than one of them. Pure.
  *
  * There used to be a belt of six, and the six were everything: a sword, a tether, four pages. Now there are two hands and no belt. What a hand can say is what is in it, and a wand has
- * room for three and a staff for six. Each has one that is chosen; the hand's trigger says that one. Held down, the trigger opens a wheel of the rest, and where it is let go is what is chosen
+ * room for three and a staff for six. Each has one that is chosen; the hand's trigger, tapped, says that one. Held down, the trigger opens a wheel of the rest, and the one it is let go on is said at once, and is the chosen one from then on
  * (wheel.js). Nothing waits while it is open.
  *
  * What is in them is kept on the thing itself, `load`, with `at` for which: so a wand put in the bag is still loaded, and handed to a friend's eyes it is only colours (`lit`). */
