@@ -66,6 +66,14 @@ const D = {
   /** Both feet up, and it goes underneath. */
   hop(u, w, x) { const s = Math.min(1, wave(u) * 1.2) * w; T_.mixTo({ hips: [-0.12, 0, -0.08 * x], spine: [-0.22], chest: [-0.12], head: [0.25], legL: [1.65, 0, -0.16], shinL: [-1.9], legR: [1.4, 0, 0.16], shinR: [-1.95], footL: [-0.4], footR: [-0.4], armL: [0.5, 0, -1.25], foreL: [0.6], armR: [0.5, 0, 1.25], foreR: [0.6] }, s); T_.HP[1] += 0.2 * s; }
 };
+/** A dash with nothing to dodge: thrown the way it goes. x: +1 right, z: +1 ahead. One leg drives off and is left behind, the other is drawn up, the arms trail; then it opens out into the run it has become. */
+export function dash(u, w, x, z) {
+  const s = smooth(0, 0.16, u) * (1 - smooth(0.6, 1, u)) * w, go = smooth(0.1, 0.7, u), ahead = Math.max(0, z), back = Math.max(0, -z), side = Math.abs(x), a = x < 0 ? -1 : 1, lead = side > 0.5 ? a > 0 : true, L = lead ? "R" : "L", T = lead ? "L" : "R", o = lead ? 1 : -1;
+  T_.mixTo({ hips: [-0.62 * ahead + 0.3 * back - 0.16 * side, -0.16 * o * ahead - 0.3 * x, -0.4 * x], spine: [-0.2 * ahead + 0.12 * back - 0.14 * side, 0, -0.2 * x], chest: [-0.16 * ahead - 0.12 * back - 0.1 * side, 0.26 * o * ahead - 0.25 * x, -0.1 * x], head: [0.72 * ahead - 0.18 * back + 0.25 * side, 0.4 * x, 0.42 * x],
+    ["leg" + L]: [lerp(1.5, 1.05, go) * (ahead + side * 0.55) + 0.75 * back, 0, 0.5 * x], ["shin" + L]: [lerp(-1.9, -1.1, go) * (ahead + side * 0.6) - 0.5 * back], ["foot" + L]: [-0.15], ["leg" + T]: [lerp(-0.55, -0.85, go) * ahead + 0.35 * back - 0.1 * side, 0, 0.75 * x], ["shin" + T]: [lerp(-0.2, -0.75, go) * ahead - 1.1 * back - 0.25 * side], ["foot" + T]: [-0.75 * ahead - 0.35 * side],
+    armL: [-0.8 * ahead + 0.7 * back + 0.25 * side, 0, -0.32 - 0.75 * Math.max(0, -x) - 0.35 * side], foreL: [0.35 + 0.5 * side + 0.5 * back], armR: [-0.95 * ahead + 0.7 * back + 0.25 * side, 0, 0.32 + 0.75 * Math.max(0, x) + 0.35 * side], foreR: [0.35 + 0.5 * side + 0.5 * back] }, s);
+  T_.HP[1] -= (0.16 - 0.06 * back) * s; return s;
+}
 export const DODGES = Object.keys(D), spins = (k) => k === "spin" || k === "whirl";
 /** Which way out of it: by how high it comes, and which way they are going already. real: something was there. */
 export function evade(t, step, last, real) {

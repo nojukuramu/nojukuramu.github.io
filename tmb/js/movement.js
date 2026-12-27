@@ -137,7 +137,10 @@ export const PM = {
   stepSpeed: 17,          // a dash: short, level, the way your keys point, and over before you have thought about it
   stepTime: 0.19,
   stepCooldown: 0.4,
-  stepLeave: 8.2,         // and what is left of it afterwards is a run, so it is never a way to travel
+  stepLeave: 13,          // what you come out of it with. It used to be cut to a run at once, like hitting a wall nobody could see
+  stepShed: 2.6,          // and that is shed a share at a time, per second, down to the pace you are asking for: carried, and not stopped
+  stepStop: 5.5,          // the same with nothing asked for: feet dug in, and still a skid of a metre and more
+  stepCoast: 1.2,         // the longest it can take
   glideFall: 2.3, glideRun: 11, glideTurn: 7
 };
 
@@ -161,7 +164,7 @@ export function newBody(x, y, z, yaw) {
     jumpHeld: false, jumpBuf: 0, crouchHeld: false,
     lunge: L_IDLE, lungeT: 0, lungeCharge: 0, lungeStuck: false, lnx: 0, lny: 0, lnz: 0, lungeHeld: false, lungeCd: 0, lungePower: 0,
     lungeDir: [0, 0, 0], stuckOn: null, climbOn: null,   // the brush a lunge has hold of, and the one being climbed: giants.js moves you with it
-    stepT: 0, stepX: 0, stepZ: 0, stepCd: 0, airStep: true,      // a dash under way, and whether there is one left before you touch something again
+    coastT: 0, stepT: 0, stepX: 0, stepZ: 0, stepCd: 0, airStep: true,      // a dash under way, and whether there is one left before you touch something again
     brace: 1, push: 0, pushX: 0, pushZ: 0,   // feet set under a blow: how much harder the ground stops you, and a step (m/s, and which way) taken on it. Set afresh each tick by whoever moves the body
     // the grapple: where its hook is, which way it flies, how long the rope is, and whom it holds (-1: the world)
     hook: H_IDLE, hx: 0, hy: 0, hz: 0, hdx: 0, hdy: 0, hdz: 0, hLen: 0, hStart: 0, hFrom: 0, hTarget: -1, hookT: 0, hookCd: 0, hookHeld: false,
@@ -299,6 +302,11 @@ function stayOnGround(W, p) {
 function friction(p, dt) {
   const speed = Math.hypot(p.vx, p.vy, p.vz);
   if (speed < 0.01) return;
+  // out of a dash: only what is over your own pace is shed, and slowly. Feet set for a blow (brace) stop you as they always do
+  if (p.coastT > 0 && !(p.brace > 1)) {
+    const top = p.asks || 0; if (speed > Math.max(top, 2)) { const ns = (top + (speed - top) * Math.exp(-(top > 1 ? PM.stepShed : PM.stepStop) * (p.brace || 1) * dt)) / speed; p.vx *= ns; p.vz *= ns; if (speed * ns - top > 0.25) return; }
+    p.coastT = 0; return;
+  }
   const control = speed < PM.stopspeed ? PM.stopspeed : speed;
   const drop = control * PM.friction * (p.brace || 1) * (p.slick ? 0.09 : 1) * dt; // p.slick: whoever moves this body says it stands on ice
   const ns = Math.max(0, speed - drop) / speed;
@@ -322,6 +330,11 @@ function airAccelerate(p, wx, wz, wishspeed, accel, dt) {
   p.vx += a * wx; p.vz += a * wz;
 }
 
+/* What is left of a dash goes where you point it, a little at a time and at no gain. Asked for less than sideways, it is braking, and shedding does that. */
+function steer(p, w, dt) {
+  const s = Math.hypot(p.vx, p.vz); if (!(w[2] > 0) || s < 1) return; const x = p.vx / s, z = p.vz / s; if (x * w[0] + z * w[1] < 0.1) { p.asks = 0; return; }
+  const k = 1 - Math.exp(-5 * dt), nx = x + (w[0] - x) * k, nz = z + (w[1] - z) * k, l = Math.hypot(nx, nz) || 1; p.vx = nx / l * s; p.vz = nz / l * s;
+}
 /** The direction and speed a command asks for, flat on the ground. */
 function wish(p, cmd, maxspeed) {
   const f = forward(p.yaw), r = right(p.yaw);
@@ -697,13 +710,13 @@ function lungeInput(W, p, held, dt, m) {
 /** May it dash now? Once in the air; the ground, a wall, a climb or a rope gives it back. */
 export const canStep = (p) => p.stepT <= 0 && p.stepCd <= 0 && p.lunge === L_IDLE && !p.mantle && !p.climbing && !p.swim && !p.wings && (p.onGround || p.airStep);
 export function step(p, dx, dz) {
-  const l = Math.hypot(dx, dz) || 1; p.stepT = PM.stepTime; p.stepX = dx / l; p.stepZ = dz / l; p.stepCd = PM.stepTime + PM.stepCooldown; if (!p.onGround) p.airStep = false; p.sliding = p.gliding = false; endRide(p); p.ev.push("step");
+  const l = Math.hypot(dx, dz) || 1; p.stepT = PM.stepTime; p.stepX = dx / l; p.stepZ = dz / l; p.stepCd = PM.stepTime + PM.stepCooldown; p.stepV = Math.max(0, p.vx * p.stepX + p.vz * p.stepZ); /* somebody already going faster than a dash is not slowed by one */ if (!p.onGround) p.airStep = false; p.sliding = p.gliding = false; endRide(p); p.ev.push("step");
 }
 /* True while it has hold of you. Anything that takes a body somewhere of its own ends it. */
 function stepTick(p, dt) {
   p.stepCd = Math.max(0, p.stepCd - dt); if (p.stepT <= 0) { if (p.onGround || p.wallSlide || p.climbing || p.mantle || p.hook === H_ON) p.airStep = true; return false; }
   if (p.lunge !== L_IDLE || p.climbing || p.mantle || p.swim || p.hook === H_ON || p.yank) { p.stepT = 0; return false; }
-  p.stepT -= dt; const u = 1 - Math.max(0, p.stepT) / PM.stepTime, s = p.stepT > 0 ? PM.stepSpeed * (1 - 0.35 * u * u) : PM.stepLeave; p.vx = p.stepX * s; p.vz = p.stepZ * s; p.vy = p.stepT > 0 ? 0 : Math.min(p.vy, 0); return p.stepT > 0;
+  p.stepT -= dt; const u = 1 - Math.max(0, p.stepT) / PM.stepTime, s = Math.max(PM.stepSpeed + (PM.stepLeave - PM.stepSpeed) * u * u, p.stepV || 0); p.coastT = PM.stepCoast; p.vx = p.stepX * s; p.vz = p.stepZ * s; p.vy = p.stepT > 0 ? 0 : Math.min(p.vy, 0); return p.stepT > 0;
 }
 
 /* ---------------------------------------------------------------
@@ -871,6 +884,7 @@ export function pmove(W, p, cmd, dt, o) {
   p.slideCd = Math.max(0, p.slideCd - dt);
   p.slideNudgeCd = Math.max(0, (p.slideNudgeCd || 0) - dt);
   p.wallCd = Math.max(0, p.wallCd - dt);
+  p.coastT = Math.max(0, (p.coastT || 0) - (p.onGround && !p.sliding ? dt : 0));   // in the air there is nothing to shed it on
   p.slidT = p.sliding || p.wallSlide ? PM.slideCarry : Math.max(0, (p.slidT || 0) - dt);
   p.lungeCd = Math.max(0, p.lungeCd - dt);
   const g = PM.gravity * p.gravityScale;
@@ -915,7 +929,7 @@ export function pmove(W, p, cmd, dt, o) {
   if (p.jumpBuf > 0 && p.lunge !== L_CHARGE) {
     if (p.wallSlide && (p.onGround || p.jumpBuf === PM.jumpBuffer)) { rideKick(p); p.jumpBuf = 0; }
     else if (p.onGround) {
-      if (p.stepT > 0) { p.stepT = 0; p.vx = p.stepX * PM.stepLeave; p.vz = p.stepZ * PM.stepLeave; }   // jumped out of: the height is the jump's, the pace a run's
+      if (p.stepT > 0) p.stepT = 0;   // jumped out of: the height is the jump's, and the pace is what the dash had got to
       p.vy = PM.jump * p.jumpScale;
       p.onGround = false; p.groundTicks = -1;
       p.sliding = false;
@@ -963,7 +977,7 @@ export function pmove(W, p, cmd, dt, o) {
   if (p.onGround) {
     p.vy = 0;
     if (p.sliding) { wallRide(W, p, dt); slideTick(p, cmd, dt); }
-    else { endRide(p); if (!dash && !stepping && p.groundTicks > 0) friction(p, dt); }
+    else { endRide(p); if (!dash && !stepping && p.groundTicks > 0) { if (p.coastT > 0) { const w = wish(p, cmd, maxSpeed(p, o)); p.asks = w[2]; steer(p, w, dt); } friction(p, dt); } }
     walkMove(W, p, cmd, dt, o);
   } else {
     airRide(W, p, crouch, dt);
