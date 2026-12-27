@@ -502,7 +502,7 @@ export function pose(F, st, dt) {
       const over = Math.sin(Math.PI * m);
       add(B.spine, -0.32 * over); add(B.head, 0.24 * over);
     }
-    set(B.armR, 2.3 - m * 1.2 + a * 0.5, 0, 0.3); set(B.armL, 2.3 - m * 1.2 - a * 0.5, 0, -0.3); set(B.foreR, 1.1 - a * 0.7); set(B.foreL, 1.1 + a * 0.7); set(B.legL, 0.75 + m * 0.45 + a * 0.5, 0, -0.25); set(B.legR, 0.75 + m * 0.2 - a * 0.5, 0, 0.25); set(B.shinL, -1.1 - m * 0.5 - a * 0.5); set(B.shinR, -1.1 - m * 0.3 + a * 0.5); set(B.footL, 0.3); set(B.footR, 0.3); k = 20; }
+    set(B.armR, 2.3 - m * 1.2 + a * 0.5, 0, 0.3); set(B.armL, 2.3 - m * 1.2 - a * 0.5, 0, -0.3); set(B.foreR, 1.1 - a * 0.7); set(B.foreL, 1.1 + a * 0.7); set(B.legL, 0.75 + m * 0.45 + a * 0.5, 0, st.climb ? -0.06 : -0.25); set(B.legR, 0.75 + m * 0.2 - a * 0.5, 0, st.climb ? 0.06 : 0.25); set(B.shinL, -1.1 - m * 0.5 - a * 0.5); set(B.shinR, -1.1 - m * 0.3 + a * 0.5); set(B.footL, 0.3); set(B.footR, 0.3); k = 20; }
   else if (st.wings != null) { FT.fk = true; const b = clamp(Z.turn, -1.4, 1.4), fl = Math.sin(t * 6) * 0.03; set(B.hips, -1.5 + st.wings * 0.9, 0, b * 0.6); set(B.head, 0.95 - st.wings * 0.3, -b * 0.4); set(B.chest, 0.14 + fl); set(B.armR, -0.35 + fl, 0, 0.42 + Math.max(0, b) * 0.5); set(B.armL, -0.35 + fl, 0, -0.42 + Math.min(0, b) * 0.5); set(B.foreR, 0.12); set(B.foreL, 0.12); set(B.legL, -0.12 + fl * 2, 0, -0.03); set(B.legR, -0.12 - fl * 2, 0, 0.03); set(B.shinL, -0.1); set(B.shinR, -0.16); set(B.footL, -0.8); set(B.footR, -0.8); k = 9; }
   else if (st.glide) { FT.fk = true; const s = Math.sin(t * 1.3), b = clamp(Z.turn, -1, 1); set(B.hips, -0.45 - run * 0.2, 0, b * 0.35 + s * 0.04); set(B.chest, 0, b * 0.12, -b * 0.08);
     set(B.head, 0.4 + run * 0.1, b * 0.24, -b * 0.2);

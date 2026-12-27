@@ -125,19 +125,20 @@ function travel(S, q, dt) { q.u = min(1, q.u + dt / q.T); const k = q.u * q.u * 
  * leg across from it work together: the hand takes hold high up and is pulled down past the chest while the boot under the other hip pushes till that knee is straight; then for a moment nothing holds, and it is
  * thrown up to where the next hand is going. Before, all four hung on as long as they could and left together: both arms out straight, both knees out to the sides, which is what a spider does, and no climber.
  * u of a limb: 0 as it takes hold. The right hand's is ph, the left boot's a little after it, and the other two half a turn on. */
-const CLIMB = { hand: 0.5, foot: 0.42, off: 0.46, late: 0.05 };   // of its turn, how long a hand and a boot may hold at most; how far off the wall its hips are, of a leg; how long after its hand a boot comes
+const CLIMB = { hand: 0.5, foot: 0.39, off: 0.61, late: 0.05 };   // of its turn, how long a hand and a boot may hold at most; how far off the wall its hips are, of a leg; how long after its hand a boot comes
 // Both the distant pose and the close hand solver use this rhythm.
 // At a stop a climber can hang, with no more hand changes until moving.
 export function climbRate(v, size) {
-  const period = mix(0.62, 0.42, ease(1.2, 4.6, v / sqrt(size))) * pow(size, 0.4);
-  return ease(0, 1.5, v) / period;
+  // A pull on each side advances about 74 cm at normal height.
+  // Shorter climbers take shorter steps. Cap the rate on fast launches.
+  return min(2.5, max(0, v) / (1.48 * size));
 }
 function climb(F, A, S, H, L, dt) {
   if (!S.got || S.n_++ % 2 === 0) { if (S.got) wall(S, -S.n[0], -S.n[2], 1.3); else { rot(M.q, 0, 0, -1, a3); wall(S, a3[0], a3[2], 1.3); } } square(S);
   const s = M.s, v = max(0, H.vy != null ? H.vy : S.v[1]), left = H.left != null ? H.left : 1, tired = 1 - ease(0, 0.32, left), rate = climbRate(v, s), d = gap(S), near = CLIMB.off * L.leg, kk = 1 - exp(-dt * 26);
   if (S.first) S.ph = 1 - 0.13 * rate; /* it jumped at it: one hand and one knee are up already, and the others come after */ S.ph = (S.ph + dt * rate) % 1; const roll = cos((S.ph - 0.45) * TAU) /* 1: the left hand is at its highest, -1: the right */, over = cos((S.ph - 0.16) * TAU) /* 1: it stands on the left boot */, heave = cos((S.ph - 0.44) * 2 * TAU) /* 1: thrown up, just after either push */, w = 1 - 0.35 * tired;
   // the body: hips near the wall and over the boot that stands, chest nearer; the shoulder of the hand that goes up goes up with it, and the hip of the knee that does
-  { inv(M.q, S.n[0], 0, S.n[2], a2); S.yaw = atan2(a2[0], a2[2]); } inv(M.q, S.x[0], S.x[1], S.x[2], a3); const off = near - d; put(S.P, a2[0] * off - a3[0] * 0.05 * over, 0.04 * heave * w - 0.05 * tired, a2[2] * off - a3[2] * 0.05 * over); put(S.T, -0.27 - 0.04 * heave, S.yaw - 0.1 * roll * w, 0.13 * roll * w); S.B.fill(0);
+  { inv(M.q, S.n[0], 0, S.n[2], a2); S.yaw = atan2(a2[0], a2[2]); } inv(M.q, S.x[0], S.x[1], S.x[2], a3); const off = near - d; put(S.P, a2[0] * off - a3[0] * 0.032 * over, 0.04 * heave * w - 0.05 * tired, a2[2] * off - a3[2] * 0.032 * over); put(S.T, -0.39 - 0.035 * heave, S.yaw - 0.075 * roll * w, 0.085 * roll * w); S.B.fill(0);
   S.B[0] = -0.06 - 0.05 * heave; S.B[1] = -0.04 * roll; S.B[2] = -0.16 * roll * w; S.B[3] = 0.1 + 0.07 * heave; S.B[4] = -0.2 * roll; S.B[5] = -0.2 * roll * w; S.B[6] = 0.34; S.B[8] = 0.08 * roll; S.B[9] = 0.6 - 0.35 * tired; S.B[10] = 0.24 * roll; S.B[11] = 0.1 * roll;
   // Load the supporting boot before the pull. The eyes search one
   // hold ahead, then settle on the purchase as the elbow flexes.
@@ -149,19 +150,24 @@ function climb(F, A, S, H, L, dt) {
   for (let i = 0; i < 4; i++) {
     const l = L[i], q = S.limbs[i], u = (S.ph + (l.arm === l.side < 0 ? 0.5 : 0) + (l.arm ? 0 : 1 - CLIMB.late)) % 1, to = (1 - u) / max(0.1, rate), stands = rate < 0.1 || u < (l.arm ? CLIMB.hand : CLIMB.foot) + 0.12 * tired; if (q.m === 3) q.m = 2;
     // whose turn is over lets go: a hand that has come down to the ribs, a leg that is straight
-    if (q.m === 2 && (!stands || q.far > (l.arm && q.up > 0 ? 0.06 : 0) || l.arm && q.up < -0.35) || q.m === 0) { const T = clamp(stands && S.n_ > 2 && u < (l.arm ? 0.24 : 0.12) ? 0.1 : to, 0.1, 0.4); /* a grab that missed is tried again at once */ /* one that is late for its turn as it gets there waits for the next: that leg trails, and that arm */ if (landing(S, L, l, q, T, tired)) reach(q, T, l.arm ? 0.14 * L.arm / 0.55 : 0.2 * L.leg / 0.835, l.arm ? PALM : TOE); else if (q.m === 2) loose(q); if (q.m === 1 && l.arm && S.n_ < 3 && T > 0.2) { q.lift = -0.2 * L.arm / 0.55; q.hop = 0.7; q.round = -l.side; } /* from behind it, where a running arm is, and past its own ribs: not over the back of its head */ }
+    if (q.m === 2 && (!stands || q.far > (l.arm && q.up > 0 ? 0.06 : 0) || l.arm && q.up < -0.35) || q.m === 0) { const T = clamp(stands && S.n_ > 2 && u < (l.arm ? 0.24 : 0.12) ? 0.1 : to, 0.1, 0.82); /* a grab that missed is tried again at once */ /* one that is late for its turn as it gets there waits for the next: that leg trails, and that arm */ if (landing(S, L, l, q, T, tired)) reach(q, T, l.arm ? 0.14 * L.arm / 0.55 : 0.105 * L.leg / 0.835, l.arm ? PALM : TOE); else if (q.m === 2) loose(q); if (q.m === 1 && l.arm && S.n_ < 3 && T > 0.2) { q.lift = -0.2 * L.arm / 0.55; q.hop = 0.7; q.round = -l.side; } /* from behind it, where a running arm is, and past its own ribs: not over the back of its head */ }
     else if (q.m === 1 && q.u < 0.62 && landing(S, L, l, q, (1 - q.u) * q.T, tired)) put(q.g, G[0], G[1], G[2]);
     if (q.m === 2 && !l.arm && tired > 0.35 && !S.flat) { q.c[1] -= (tired - 0.35) * 1.7 * dt; q.m = 3; }                          // the boots begin to go
     // Open the elbow or knee on the way up to clear the wall, then
     // tuck it back under the new hold without moving the contact itself.
     const clear = q.m === 1 ? sin(PI * q.u) ** 2 : 0;
     if (l.arm) { facing(l, q, S.n, S.u[0] - S.x[0] * 0.18 * l.side, S.u[1], S.u[2] - S.x[2] * 0.18 * l.side, kk); pole(S, q, (0.4 + 0.15 * clear) * l.side, -0.95, 0.4, kk); }
-    else { boot(S, l, q, 0.75 - 0.3 * clear, kk); pole(S, q, (0.42 + 0.12 * clear) * l.side, 0.7, -0.25, kk); }
+    else {
+      // Keep the toes under the hip sockets. With the pelvis farther back,
+      // the knee can fold toward the wall without swinging around the hip.
+      boot(S, l, q, 0.62 - 0.19 * clear, kk, true);
+      pole(S, q, (0.1 + 0.035 * clear) * l.side, 0.76, -0.58, kk);
+    }
   }
 }
 const pow = Math.pow, loose = (q) => { q.m = 0; };
 /* Where a limb will be wanted in t seconds, on the wall. A little to one side or the other each time: nobody's hands go up a ladder where there is none. */
-function landing(S, L, l, q, t, tired) { const s = M.s, w = sin(q.n * 2.4 + l.i * 1.7), y = l.arm ? l.j[1] + sqrt(max(0.01, pow((L.arm + 0.075) * (0.9 - 0.04 * ease(0.95, 0.65, s)), 2) - pow(0.38 * L.leg, 2))) * (1 - 0.06 * abs(w)) - 0.08 * tired : l.j[1] - L.leg * (0.42 + 0.14 * tired + 0.03 * w), a = l.side * (abs(l.j[0]) + (l.arm ? 0.045 : 0.085)) + 0.025 * w; const x = M.x + S.v[0] * t + S.x[0] * a * s - S.n[0] * gap(S) * s, z = M.z + S.v[2] * t + S.x[2] * a * s - S.n[2] * gap(S) * s; return find(S, x, M.y + S.v[1] * t + y * s, z, 0.4); }
+function landing(S, L, l, q, t, tired) { const s = M.s, w = sin(q.n * 2.4 + l.i * 1.7), y = l.arm ? l.j[1] + sqrt(max(0.01, pow((L.arm + 0.075) * (0.84 - 0.04 * ease(0.95, 0.65, s)), 2) - pow(0.38 * L.leg, 2))) * (1 - 0.06 * abs(w)) - 0.08 * tired : l.j[1] - L.leg * (0.49 + 0.09 * tired + 0.02 * w), a = l.arm ? l.side * (abs(l.j[0]) + 0.045) + 0.025 * w : l.side * 0.095 + 0.012 * w; const x = M.x + S.v[0] * t + S.x[0] * a * s - S.n[0] * gap(S) * s, z = M.z + S.v[2] * t + S.x[2] * a * s - S.n[2] * gap(S) * s; return find(S, x, M.y + S.v[1] * t + y * s, z, 0.4); }
 
 /* Where a limb hangs from, in the room: where it did in the last picture, or near enough. Into G. */
 function root_(A, S, l, q) { if (q.sure) return put(G, q.s[0], q.s[1], q.s[2]); const j = A.J[0], p = l.j; rot(spun(S.t[0], S.t[1], S.t[2], q1), p[0] - j[0], p[1] - j[1], p[2] - j[2], G); G[0] += j[0] + S.p[0]; G[1] += j[1] + S.p[1]; G[2] += j[2] + S.p[2]; return G; }
@@ -212,7 +218,7 @@ function ledge(S, H, L) {
   E.ok = true; E.top = top; E.high = (top - M.y) / s > L.sh * 0.86; E.go = max(0.1, (1.1 - ((x - S.o[0]) * S.n[0] + (z - S.o[2]) * S.n[2])) / s); const odd = abs(Math.floor(top * 7 + x * 3)) % 2; E.lead = odd ? 3 : 2; E.hand = odd ? 0 : 1; return E;
 }
 /* A boot against a wall: the toe on it, and the heel out by so much. */
-function boot(S, l, q, t, k) { const cs = cos(t), sn = sin(t); put(a2, S.u[0] * cs + S.n[0] * sn, S.u[1] * cs + S.n[1] * sn, S.u[2] * cs + S.n[2] * sn); facing(l, q, a2, -S.n[0] * cs + S.u[0] * sn + S.x[0] * 0.4 * l.side, S.u[1] * sn - S.n[1] * cs, -S.n[2] * cs + S.u[2] * sn + S.x[2] * 0.4 * l.side, k); pole(S, q, 0.55 * l.side, 0.5, -0.3, k); }
+function boot(S, l, q, t, k, climbing = false) { const toe = climbing ? 0.1 : 0.4, cs = cos(t), sn = sin(t); put(a2, S.u[0] * cs + S.n[0] * sn, S.u[1] * cs + S.n[1] * sn, S.u[2] * cs + S.n[2] * sn); facing(l, q, a2, -S.n[0] * cs + S.u[0] * sn + S.x[0] * toe * l.side, S.u[1] * sn - S.n[1] * cs, -S.n[2] * cs + S.u[2] * sn + S.x[2] * toe * l.side, k); if (!climbing) pole(S, q, 0.55 * l.side, 0.5, -0.3, k); }
 
 /* ---- stuck to it, and winding up ---- both feet flat on it and folded under, a hand on it to steady that, and the rest of the body turned to where it means to go. */
 function cling(F, A, S, H, L, dt) {

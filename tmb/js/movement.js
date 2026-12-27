@@ -91,8 +91,8 @@ export const PM = {
   slideFriction: 0.35,    // proportional, per second: on the flat a boosted slide lasts about two seconds
   slideDrag: 1.0,         // m/s² on top, so a slide on the flat ends; on a slope of ~13° it holds ~9 m/s
   slideEnd: 3.2,
-  climbSpeed: 5.0,
-  climbTime: 0.9,
+  climbSpeed: 2.35,
+  climbTime: 2.4,
   climbArm: 0.55,         // a jump press makes a climb possible for this long: no press, no climb
   mantle: 4.8,
   ledgeReach: 2.45,       // how far above your feet a ledge can be caught and climbed over
@@ -789,7 +789,7 @@ function yankPull(p, dt) {
 function categorize(W, p) {
   const was = p.onGround;
   const h = halfH(p);
-  if (p.vy > 3.5) p.onGround = false;               // Source: moving up faster than 140 u/s
+  if (p.vy > 3.5 || p.climbing && p.vy > 0) p.onGround = false;               // A slow first pull must clear the floor before ground snapping resumes.
   else {
     sweep(W, p, p.x, p.y, p.z, p.x, p.y - 0.06, p.z);
     if (TR.fraction < 1 && TR.ny >= even(TR) && !TR.allsolid) {
