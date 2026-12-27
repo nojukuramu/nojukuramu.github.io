@@ -57,6 +57,7 @@ the same questions. The questions that keep coming back are the language.
 | **Coat that answers** | fire, then *what is left of it* | the coat, then all round | *in the vessel*, then orb | | long | when I am struck | bursts |
 | **One fire, three times** | fire, then what is left, then what is left of that | arms, boots, steel | *in the vessel* | | a while each | as each runs out | |
 | **Barrel best left alone** | fire | a barrel | *in the vessel* | | long | when somebody is near | bursts |
+| **Every edge at once** | air; *then* fire + earth, and fire + earth; *then* what is left | where I aim; far above it | noose, blades, one blade like a house, mist | draws shut; fall in turn; falls | a moment; till they land; long | one after another | the last one bursts |
 | **Sword of stored fire** | whatever is in the sword | the sword | blade | thrown | | now | the enchantment leaves as a phenomenon |
 
 Seven questions, then: **what, how much, where, what form, how it moves, how long, when** — and an
@@ -154,11 +155,11 @@ A circle is a function. It is read **from the centre outwards**, like everything
 
 | Question | Signs |
 |---|---|
-| How much | **Draw** (denser: more mana in the same form), **Many** (split into several), **Take** (use what is lying near) |
+| How much | **Draw** (denser: more mana in the same form), **Vast** (larger: the same mana in more room), **Many** (split into several), **Take** (use what is lying near) |
 | Where | *(hand)*, **Afar** (where you aim), **Above** (raised; bigger is higher), **Around** (all round you), **Vessel** (inside: whatever the circle is drawn on) |
 | Form | *(orb)*, **Lance**, **Edge**, **Wall**, **Dome**, **Mist**, **Pillar**, **Serpent**, **Wheel** (rolls, and likes a hill), **Fangs** (a row out of the ground), **Breath** (from the hand, where you turn), **Noose** (draws shut), or a figure |
 | Motion | **Throw**, **Hold** (hangs where it is), **Seek**, **Orbit**, **Tie** (a strand to the last thing you tied), or a path |
-| Time | **Bind** (lasts), **Wait** (delay before it goes on), **Gather** (slow to wake, cheaper and stronger) |
+| Time | **Bind** (lasts), **Wait** (delay before it goes on), **Each** (what there are several of goes one after another), **Gather** (slow to wake, cheaper and stronger) |
 | Nature | **Invert**, **Mercy** (spares friends and you), **Burst** (all of it at once when it ends), **Shatter** (breaks into pieces that fly on), **Turn** (the nearest sigil comes in late) |
 | Door | **Release** (inside to outside), **Absorb** (outside to inside) |
 | When | *(when you cast it)*, **Strike** (when the weapon hits), **Swing**, **Hurt** (when you are hit), **Touch** (when something comes near), **Brink** (when nearly dead), **Pulse** (again and again) |
@@ -174,6 +175,15 @@ A circle is a function. It is read **from the centre outwards**, like everything
 
 Holding is measured in **strain**: every mark costs some, a joined circle costs more, and your Arcana
 lifts the limit.
+
+### Room, and turns
+
+- **Vast is room and not stuff.** What flies grows by the whole of the sign, up to four times its size; what stands, spreads or shuts, which was large already, by the root of it. The mass is what it
+  was, and so is the push. A thing spread thinner gives **less to each** it touches, by the root of how much larger it is, and for the same reason has more left for the next: a row of men is cut worse, and any one of them less badly. Its burst is wider
+  by the same root, and thinner by it.
+- **Each is a queue and not a crowd.** With *Many* or *Around* the copies leave in turn, up to six tenths of a second apart. What goes from your hand goes from where your hand is *by then* to where you are looking *by then*, and goes down one line and not
+  a fan. What opens over there stays over there. By itself, with only one thing to send, it says nothing.
+- **What is told to burst keeps half of itself back for it.** What is pointed goes on through whoever it meets, but no further than that: at half it has arrived. (It used to spend itself on the way, and burst with nothing.)
 
 ## 6. The bill
 
@@ -191,6 +201,8 @@ lifts the limit.
 | turning, a strand | a seventh more each |
 | breaking | a quarter more |
 | gathering | *back*: an eighth off for each second waited, down to a half |
+| a larger form | a fifth more for each time its own size |
+| going one after another | nothing: it is the same stuff, later |
 | an untidy ring, signs badly made, a lopsided page | up to half as much again |
 | crowded lines | in each ring, past 30 mana, `x²/(x+30)` more, where `x` is what is over |
 | a joined ring that runs again and again | each time |
@@ -358,6 +370,11 @@ A blow is a mass with a speed, and there may be something shut in it. When two m
 A circle is a shape, and a shape has to be in something. Everybody is born with one sheet, which is the air in front of them, and it
 does not keep. To say a thing twice you must write it down, and what you write it on matters.
 
+**What is written on can be helped to bear it**, whatever it is. A better **ink** passes more with less heat: glow ink carries 1 of strain more, night-blooming 2.2, heart 3.6 and golden 5.5, in a
+sword or in a page of your own. A sealed script has the groove, and has no use for it. And a **Binder's Ring** holds the back of whatever you cast from, the air and your skin and the cloth and the steel alike, by a point or
+so when it is plain and three and a half at its finest, for as long as it is on. So the best cloth there is will carry 26 by itself, 31½ in gold, and 35 with a hand behind it. It is a wall that is thickened and
+not a law that is bent: the bill is the same.
+
 **Canvas is a wall** (law 4), a very thin one, with the sentence on the outside and nothing yet on the inside. What it can carry is
 strain, like anything else: rag 7, linen 10, vellum 14, moonsilk 19, dawnweave 26. A page that asks more than its cloth can bear will
 not wake. Better cloth also spills less and wakes sooner. No canvas, no page: there is only the slate, where anything can be tried and
@@ -391,6 +408,10 @@ redrawn for as long as you like.
 - One that was made to lie on steel goes into the steel, if there is any in the other hand.
 - What is sent along a path has left your hand as surely as if it were thrown. It does not touch you, and its head strikes with its whole
   momentum before the rest of it goes by.
+
+**Every Edge at Once** is Dame Ilse Harrow's, and is here because people do not believe it is a page. A noose of wind, to bring them in. Six swords, in turn. A seventh, vast, that bursts. What is left. It asks 31 of strain and sixty-odd
+of mana, so it wants dawnweave with golden ink in it, and nothing else that a beginner has not got. What comes down over Wick (`js/show.js`) is that page and no more than that page, and the checks throw it at forty rats with nobody
+helping.
 
 **The six pages.** Orsolay drew before she forged. The door had to be held by something that would never sleep, and she drew six dragons,
 one for each thing the world is made of, on six sheets of dawnweave. Each did something, and none of it was guarding a door. So she

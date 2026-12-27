@@ -10,7 +10,7 @@ let W = null; export const setWorld = (w) => { W = w; }; const TR = newTrace();
 
 /* Whoever this may touch: not whoever sent it, and not their friends unless it is good for them. */
 function* others(p) { for (const b of S.bodies) if (!b.dead && !b.ghost && b !== p.by && (b.team !== p.team || b.kind === "thing" || p.s.mend > 0.05)) yield b; }
-function hit(p, b, q, d, push, ke) { const l = Math.hypot(d[0], d[1], d[2]) || 1, u = d.map((v) => v / l); touch(b, p.s, q, { from: p.by, mult: p.out, ke, sharp: p.N.sharp, mercy: p.N.mercy, dir: u, p: u.map((v) => v * push), magic: true }); emit("struck", p, b, 0.5); }
+function hit(p, b, q, d, push, ke) { { const thin = 1 / Math.sqrt(p.N.vast || 1); q *= thin; ke *= thin; } const l = Math.hypot(d[0], d[1], d[2]) || 1, u = d.map((v) => v / l); touch(b, p.s, q, { from: p.by, mult: p.out, ke, sharp: p.N.sharp, mercy: p.N.mercy, dir: u, p: u.map((v) => v * push), magic: true }); emit("struck", p, b, 0.5); }
 const ground = (p, x, z) => { const w = W.water ? W.water(x, z) : 0, g = W.height(x, z); return p.s.dens < 1.1 && w != null ? Math.max(g, w) : g; }; // what is lighter than water rolls over it
 
 export const reachOf = (N) => ({ breath: 3.5 + N.size * 3 + N.speed * 0.05, fangs: 5 + N.size * 6 + N.speed * 0.15, noose: 2.6 + N.size * 2.4 }[N.form] || 0);

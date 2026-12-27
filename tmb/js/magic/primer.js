@@ -14,6 +14,19 @@ const wavy = []; for (let i = 0; i <= 18; i++) wavy.push([Math.sin(i / 18 * Math
 const prowl = wavy.map(([x, y]) => [x * 0.22, y]);
 const dagger = [[0, -1], [0.22, 0.2], [0.55, 0.3], [0.18, 0.42], [0.14, 1], [-0.14, 1], [-0.18, 0.42], [-0.55, 0.3], [-0.22, 0.2]];
 
+/* A plain sword, point first. */
+export const BLADE = [[0, -1], [0.05, -0.85], [0.07, 0.46], [0.2, 0.46], [0.31, 0.36], [0.33, 0.44], [0.2, 0.54], [0.012, 0.56], [0.012, 0.86], [0.05, 0.91], [0.03, 1], [-0.03, 1], [-0.05, 0.91], [-0.012, 0.86], [-0.012, 0.56], [-0.2, 0.54], [-0.33, 0.44], [-0.31, 0.36], [-0.2, 0.46], [-0.07, 0.46], [-0.05, -0.85]];
+/* Every Edge at Once, ring by ring, as Dame Ilse draws it on the sky over Wick (show.js). Read from the middle: a noose of wind where I aim, which draws shut and brings everybody with it (a pull is not enough: whoever is running walks out of it); when that ends, six swords out of the forge, one after another;
+ * a breath after them a seventh, as large as a house, that bursts; and where that lands, what is left of it lies there and glows. It is a page like any other. She runs this one, and so may you. */
+const HOT = [["f", 1.3], ["e", 0.6]];
+export const EDGES = {
+  wind: { r: 0.46, sig: "a", signs: [["afar", 0, 1], ["noose", 180, 2.2], ["bind", 90, 0.7]] },
+  swords: { r: 0.34, sig: HOT, signs: [["afar", 0, 1], ["above", 180, 1.2], ["many", 90, 2.6], ["each", 270, 1.2], ["vast", 135, 2.2], ["throw", 0, 1, 0.5]], fig: BLADE },
+  sword: { r: 0.36, sig: HOT, signs: [["afar", 0, 1], ["above", 180, 1.5], ["wait", 45, 0.5], ["burst", 135, 1.6], ["vast", 90, 2.4], ["draw", 270, 2], ["throw", 0, 1, 0.5]], fig: BLADE },
+  rest: { r: 0.2, sig: [], signs: [["mist", 180, 1.6], ["bind", 0, 1]] }
+};
+const everyEdge = (E) => Object.assign({ x: 0, y: 0.3 }, E.wind, { kids: [[0, Object.assign({ at: [-0.44, -0.3] }, E.swords)], [0, Object.assign({ at: [0.4, -0.28] }, E.sword, { kids: [[0, Object.assign({ at: [0.36, -0.82] }, E.rest)]] })]] });
+
 /* What a pen can go round: a wall with an arch in it, and a pen for sheep, left open towards whoever drew it. */
 const archway = [[-1, 1], [-1, -0.9], [-0.7, -1], [0.7, -1], [1, -0.9], [1, 1], [0.36, 1], [0.36, -0.1], [0.2, -0.4], [0, -0.5], [-0.2, -0.4], [-0.36, -0.1], [-0.36, 1], [-1, 1]];
 const pen = []; for (let i = 0; i <= 20; i++) { const a = (200 + i * 16) * Math.PI / 180; pen.push([Math.sin(a), -Math.cos(a)]); }
@@ -112,6 +125,10 @@ export const PRIMER = {
   keepoff:   { tier: 2, page: write("Kindly Leave the Barrel", { y: -0.14, r: 0.52, sig: "f", signs: [["vessel", 0, 1], ["afar", 90, 1], ["bind", 270, 1]], kids: [[180, { at: [0, 0.58], r: 0.27, sig: [], signs: [["touch", 90, 1], ["burst", 270, 1]] }]] }), lore: "It looks just like the other barrels. That is the whole of the art." },
   parting:   { tier: 4, onto: "weapon", page: write("A Parting Gift", { y: -0.14, r: 0.52, sig: "f", signs: [["strike", 270, 1], ["vessel", 0, 1], ["afar", 90, 1]], kids: [[180, { at: [0, 0.58], r: 0.27, sig: [], signs: [["brink", 90, 1], ["burst", 270, 1.2]] }]] }), lore: "They will feel stronger at first. Let them enjoy it." },
   secondwind:{ tier: 2, page: within(write("Second Wind", { r: 0.6, sig: "e", signs: [["vessel", 0, 1], ["bind", 180, 1]] }), 0.31, 0.06, 0.2, "l", [["vessel", 180, 1]]), lore: "Put your heart where you will not find it until you need it." },
+  // one after another, and larger than they ought to be: the two halves of the one after them
+  volley:    { tier: 1, page: write("And Another", { r: 0.5, sig: [["w", 1.2], ["f", 0.75]], signs: [["throw", 0, 1.4], ["lance", 180, 1], ["invert", 285, 0.8, 0.5], ["many", 90, 1.6], ["each", 235, 1]] }), lore: "He thought that was all of them. So did the next one." },
+  housesword:{ tier: 2, page: write("A Sword the Size of a House", { r: 0.55, sig: HOT, signs: [["throw", 0, 2.2], ["vast", 90, 1.6], ["vast", 270, 1.6]], fig: BLADE }), lore: "There is no more of it than there was. There is only more room in it." },
+  everyedge: { tier: 4, page: write("Every Edge at Once", everyEdge(EDGES)), lore: "Six, and then one. It is not a gift. It is a page." },
   // drawn badly, and kept anyway. `bad`: nobody ought to be surprised
   nearly:    { tier: 1, bad: 1, page: write("Fireball, Nearly", { r: 0.62, q: 0.16, sig: [["f", 1.3]], signs: [["throw", 0, 1.2], ["burst", 180, 1.4]] }), lore: "He got it right eleven times out of twenty, and is remembered for the others." },
   homework:  { tier: 1, bad: 1, page: badly(write("Homework", { r: 0.6, q: 0.32, sig: "fa", signs: [["afar", 0, 1], ["above", 180, 1.3], ["lance", 90, 1.3], ["draw", 70, 1.1]] }), [["hold", -0.95, -0.9], ["pulse", 0.9, 0.95]]), lore: "Marked, in red: see me. Under it, in another hand: he can't." },

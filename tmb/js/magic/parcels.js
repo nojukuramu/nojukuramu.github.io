@@ -52,29 +52,40 @@ export function run(N, c) {
   if (N.take) { if (N.depth && !canTake(N, c)) q *= 0.4; else takeFrom(s, c); }
   if (N.vessel) { keepFor(shut(N, mix, q, s, c, fresh), N, c); for (const k of N.kids) if (atOnce(k)) run(k, c); return; }
 
-  const flat = Math.hypot(c.dx, c.dz) || 1e-6, fx = c.dx / flat, fz = c.dz / flat, rx = -fz, rz = fx;
   const n = N.n, copies = N.around && n < 6 && N.form !== "dome" && N.form !== "mist" ? Math.max(6, n) : n, share = q * n / copies;
-  for (let i = 0; i < copies; i++) {
-    let ox = c.x, oy = c.y, oz = c.z, dx, dy, dz;
-    if (N.around) { const a = i / copies * Math.PI * 2; dx = fx * Math.cos(a) + rx * Math.sin(a); dz = fz * Math.cos(a) + rz * Math.sin(a); dy = 0.06; }
-    else {
-      const [side, ahead] = N.aim;
-      dx = c.dx * ahead + rx * side; dy = c.dy * Math.abs(ahead); dz = c.dz * ahead + rz * side;
-      if (ahead < 0) { dx = fx * ahead + rx * side; dz = fz * ahead + rz * side; dy = 0; }
-      if (copies > 1) { const a = (i - (copies - 1) / 2) * 0.15, cs = Math.cos(a), sn = Math.sin(a), x = dx; dx = x * cs - dz * sn; dz = x * sn + dz * cs; }
-    }
-    if (i === 0 && N.speed && N.where === "hand" && !N.around && !c.fixed && c.by.shove && !c.cosmetic) recoil(c.by, N, s, dx, dy, dz);
-    if (left && !N.speed && !N.hold && left.v) { dx = left.v[0]; dy = left.v[1]; dz = left.v[2]; } // nobody threw it again: it goes on as it was going
-    if (c.lean) { const a = c.lean * 0.45 * (0.6 + 0.8 * Math.random()), cs = Math.cos(a), sn = Math.sin(a), x = dx; dx = x * cs - dz * sn; dz = x * sn + dz * cs; }
-    if (N.where === "aim") {
-      ox = c.tx; oy = c.ty; oz = c.tz;
-      if (copies > 1) { const a = i * 2.4, r = i ? 1.2 + N.size * 3 * Math.sqrt(i / copies) : 0; ox += Math.cos(a) * r; oz += Math.sin(a) * r; }
-      if (N.height && N.speed) { dx = c.tx - ox; dy = -1; dz = c.tz - oz; }
-    } else if (N.around) { ox += dx * 0.9; oz += dz * 0.9; }
-    else if (copies > 1 && !N.speed) { ox += rx * (i - (copies - 1) / 2) * N.size * 2.4; oz += rz * (i - (copies - 1) / 2) * N.size * 2.4; }
-    const p = spawn(N, s, mix, share, ox, oy + N.height, oz, dx, dy, dz, c, i / copies); if (!p) continue; p.part = (c.part || 1) * n / copies; // six made for the price of one carry a sixth each of what comes after
-    if (left) { p.warm = left.warm; if (!N.speed && !N.hold && left.v) { p.vx = left.v[0]; p.vy = left.v[1]; p.vz = left.v[2]; } }
+  /* One after another (Each): what there is was settled above, and only the going waits. The first goes now. */
+  if (N.each && copies > 1) { for (let i = 1; i < copies; i++) parcels.push({ id: nextId++, state: "wait", t: i * N.each, N, c, by: c.by, go: () => { if (c.by && c.by.dead && !c.fixed) return; loose(N, s, mix, left, share, copies, i, turned(c)); } }); loose(N, s, mix, left, share, copies, 0, c); return; }
+  for (let i = 0; i < copies; i++) loose(N, s, mix, left, share, copies, i, c);
+}
+/* Where whoever is still sending is looking by now, and where their hand is. Your own aim is known; a friend's is only which way they face, as it is for a breath (shapes.js). What opened over there is where it is. */
+function turned(c) {
+  const b = c.by; if (c.fixed || !b) return c; const o = Object.assign({}, c), a = b === S.me ? S.aim : null; o.x = b.x; o.y = b.y + (b.h || 1.8) * 0.72; o.z = b.z;
+  if (a && Number.isFinite(a.x)) { const x = a.x - o.x, y = a.y - o.y, z = a.z - o.z, l = Math.hypot(x, y, z) || 1; Object.assign(o, { dx: x / l, dy: y / l, dz: z / l, tx: a.x, ty: a.y, tz: a.z, target: a.body }); }
+  else if (b.face != null) { const h = Math.hypot(c.dx, c.dz), f = b.face, l = Math.hypot(c.tx - c.x, c.tz - c.z); o.dx = -Math.sin(f) * h; o.dz = -Math.cos(f) * h; o.tx = o.x - Math.sin(f) * l; o.tz = o.z - Math.cos(f) * l; }
+  return o;
+}
+/* One of them, the i-th of so many. */
+function loose(N, s, mix, left, share, copies, i, c) {
+  const flat = Math.hypot(c.dx, c.dz) || 1e-6, fx = c.dx / flat, fz = c.dz / flat, rx = -fz, rz = fx, n = N.n;
+  let ox = c.x, oy = c.y, oz = c.z, dx, dy, dz;
+  if (N.around) { const a = i / copies * Math.PI * 2; dx = fx * Math.cos(a) + rx * Math.sin(a); dz = fz * Math.cos(a) + rz * Math.sin(a); dy = 0.06; }
+  else {
+    const [side, ahead] = N.aim;
+    dx = c.dx * ahead + rx * side; dy = c.dy * Math.abs(ahead); dz = c.dz * ahead + rz * side;
+    if (ahead < 0) { dx = fx * ahead + rx * side; dz = fz * ahead + rz * side; dy = 0; }
+    if (copies > 1 && !N.each /* one behind another goes down one line */) { const a = (i - (copies - 1) / 2) * 0.15, cs = Math.cos(a), sn = Math.sin(a), x = dx; dx = x * cs - dz * sn; dz = x * sn + dz * cs; }
   }
+  if (i === 0 && N.speed && N.where === "hand" && !N.around && !c.fixed && c.by.shove && !c.cosmetic) recoil(c.by, N, s, dx, dy, dz);
+  if (left && !N.speed && !N.hold && left.v) { dx = left.v[0]; dy = left.v[1]; dz = left.v[2]; } // nobody threw it again: it goes on as it was going
+  if (c.lean) { const a = c.lean * 0.45 * (0.6 + 0.8 * Math.random()), cs = Math.cos(a), sn = Math.sin(a), x = dx; dx = x * cs - dz * sn; dz = x * sn + dz * cs; }
+  if (N.where === "aim") {
+    ox = c.tx; oy = c.ty; oz = c.tz;
+    if (copies > 1) { const a = i * 2.4, r = i ? 1.2 + N.size * 3 * Math.sqrt(i / copies) : 0; ox += Math.cos(a) * r; oz += Math.sin(a) * r; }
+    if (N.height && N.speed) { dx = (c.tx - ox) * 0.5; dy = -N.height; dz = (c.tz - oz) * 0.5; } // down, and leaning in by half: one metre down for each across sent whatever was not in the middle over the roofs
+  } else if (N.around) { ox += dx * 0.9; oz += dz * 0.9; }
+  else if (copies > 1 && !N.speed) { ox += rx * (i - (copies - 1) / 2) * N.size * 2.4; oz += rz * (i - (copies - 1) / 2) * N.size * 2.4; }
+  const p = spawn(N, s, mix, share, ox, oy + N.height, oz, dx, dy, dz, c, i / copies); if (!p) return; p.part = (c.part || 1) * n / copies; // six made for the price of one carry a sixth each of what comes after
+  if (left) { p.warm = left.warm; if (!N.speed && !N.hold && left.v) { p.vx = left.v[0]; p.vy = left.v[1]; p.vz = left.v[2]; } }
 }
 /* A ring drawn without knowing how much there would be of it: the same push, on whatever that weighs, in whatever room it needs. */
 function fitted(N, mix, q, s) { const k = clamp(Math.cbrt(q / Math.max(0.3, N.Q)), 0.4, 2.6), m = Math.max(0.05, q * s.dens); return Object.assign({}, N, { Q: q, power: 1, size: N.size * k, speed: N.speed ? clamp(N.speed * Math.sqrt(N.mass / m), 4, MAX_SPEED) : 0, mass: m, bare: false, mix, sub: null }); }
@@ -242,7 +253,7 @@ export function update(dt) {
   fields.update(dt); aloft.update(dt); watchRooms(dt);
   for (let i = 0; i < parcels.length; i++) {
     const p = parcels[i];
-    if (p.state === "wait") { p.t -= dt; if (p.t <= 0) { p.state = "gone"; follow(p.c); run(p.N, p.c); } continue; }
+    if (p.state === "wait") { p.t -= dt; if (p.t <= 0) { p.state = "gone"; if (p.go) p.go(); else { follow(p.c); run(p.N, p.c); } } continue; }
     if (p.state === "trap") { trap(p, dt); continue; }
     if (p.state !== "live") continue;
     step(p, dt); if (p.state === "live") { nature.weather(p, dt); aloft.breathe(p, dt); } if (p.state === "live" && p.N.kids.length) watch(p, dt);
@@ -422,14 +433,14 @@ function contact(p, b, share) {
   return contact2(p, b, share, s, ke, dx, dy, dz);
 }
 function contact2(p, b, share, s, ke, dx, dy, dz) {
-  const one = share === 1, q = p.q * share * (p.N.burst && one ? 0.5 : 1), l = Math.hypot(dx, dy, dz) || 1;
-  touch(b, s, q, { from: p.by, mult: p.out, ke, sharp: p.N.sharp, mercy: p.N.mercy, dir: [dx / l, dy / l, dz / l], p: p.hold && !p.N.path ? null : [p.m * dx * (one ? 1 : share), p.m * dy * (one ? 1 : share), p.m * dz * (one ? 1 : share)], magic: true });
+  const one = share === 1, thin = 1 / Math.sqrt(p.N.vast || 1), q = p.q * share * (p.N.burst && one ? 0.5 : 1) * thin, l = Math.hypot(dx, dy, dz) || 1;
+  touch(b, s, q, { from: p.by, mult: p.out, ke: ke * thin, sharp: p.N.sharp, mercy: p.N.mercy, dir: [dx / l, dy / l, dz / l], p: p.hold && !p.N.path ? null : [p.m * dx * (one ? 1 : share), p.m * dy * (one ? 1 : share), p.m * dz * (one ? 1 : share)], magic: true });
   emit("struck", p, b, share); if (b.team !== p.team) { ask(p, "strike"); if (p.state !== "live") return false; }
   if (s.charge > 0.3) { chain(p, b, q); if (one) nature.conduct(p, b.x, b.z, b); }
   if (!one) return true;
   if (p.form === "mist") return true;
   // what is pointed goes on through, spending as it goes; what is not has arrived
-  if (p.form === "lance" || p.form === "edge" || p.form === "figure" && p.N.sharp > 0.6) { p.q *= 0.65; p.m *= 0.65; p.vx *= 0.9; p.vz *= 0.9; if (p.q > 1.5) return true; }
+  if (p.form === "lance" || p.form === "edge" || p.form === "figure" && p.N.sharp > 0.6) { /* what gives less to each has more left for the next */ const k = Math.pow(0.65, thin); p.q *= k; p.m *= k; p.vx *= 0.9; p.vz *= 0.9; if (p.q > (p.N.burst ? Math.max(1.5, p.q0 * 0.5) : 1.5)) return true; } // told to burst, it keeps half of itself back for that
   p.x = b.x * 0.4 + p.x * 0.6; p.z = b.z * 0.4 + p.z * 0.6;
   end(p, true); return false;
 }
@@ -552,7 +563,7 @@ export function end(p, landed) {
   p.state = "gone"; drop(p);
   const N = p.N;
   if (landed && N.shatter) splinters(p);
-  if (N.burst || (landed && p.s.molten) || (landed && p.m > 60)) blast(p.x, p.y, p.z, burstRadius(p), p.s, p.q * (N.burst ? 0.75 : 0.45), { by: p.by, out: p.out, mercy: N.mercy, skip: N.burst ? null : p.hits, m: p.m });
+  if (N.burst || (landed && p.s.molten) || (landed && p.m > 60)) blast(p.x, p.y, p.z, burstRadius(p), p.s, p.q * (N.burst ? 0.75 : 0.45) / Math.sqrt(N.vast || 1), { by: p.by, out: p.out, mercy: N.mercy, skip: N.burst ? null : p.hits, m: p.m });
   emit("ended", p, landed);
   // then what: the next ring opens where this one stopped, going the way it went; and one with no sigil begins with what is left (law 8)
   const after = N.kids.filter((k) => !k.when), rest = after.some((k) => k.carry) ? p.q * leftOf(N, landed) * TOLL : 0;
@@ -592,7 +603,7 @@ function answer(p, k, share) {
   if (!k.carry) return open(p, k, null); const q = p.q * (share || 1), left = { mix: p.s.mix, q: q * TOLL, warm: p.warm, v: p.hold ? null : going(p) };
   if (share) p.q -= q; else { lost(p); emit("ended", p, false); } open(p, k, left);
 }
-export const burstRadius = (p) => (1.3 + 1.05 * Math.cbrt(p.q / 5)) * (0.8 + 0.35 * Math.max(0.4, p.N.burst || 0)) * (1 + p.s.push * 0.6);
+export const burstRadius = (p) => (1.3 + 1.05 * Math.cbrt(p.q / 5)) * (0.8 + 0.35 * Math.max(0.4, p.N.burst || 0)) * (1 + p.s.push * 0.6) * Math.sqrt(p.N.vast || 1);
 
 /** All of it at once. */
 export function blast(x, y, z, R, s, q, o) {
