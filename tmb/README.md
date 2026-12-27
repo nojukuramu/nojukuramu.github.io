@@ -194,6 +194,7 @@ node tools/parade.mjs            # everybody drawn together against everybody dr
 node tools/hidden.mjs            # does leaving things out leave anything out? the same picture with it and without, laid over one another
 node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
 node tools/lessons.mjs            # can Pip's lessons be done? each gap with what it teaches and without; then every chapter played. --sums for the first half, --part steel,feet
+node tools/opening.mjs            # is the opening a film? who each shot is of is in it, the lens in the open, and nothing left behind however it is stopped. --shots folder, --size 844x390, --preset 0, --only wick
 node tools/holds.mjs              # hands and feet on walls, edges and ceilings: do they hold, and hold still? --only still, --film file.mp4
 node tools/hands.mjs              # two hands, wands and staffs, the wheel, equipment cast, pairs, and every weapon's special
 node tools/holster.mjs            # hands put away and taken out: script, steel, shield, bow and tether, in a fight and after one

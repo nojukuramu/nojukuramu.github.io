@@ -340,6 +340,7 @@ var SHELL = [
   "./js/music.js",
   "./js/nests.js",
   "./js/net.js",
+  "./js/opening.js",
   "./js/orient.js",
   "./js/paint.js",
   "./js/paper.js",

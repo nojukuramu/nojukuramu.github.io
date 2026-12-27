@@ -35,6 +35,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; text-align: ce
 @keyframes comeUp { from { opacity: 0; } }
 #caption { position: absolute; z-index: 22; left: 0; right: 0; bottom: 0; padding: 60px max(24px, var(--sl)) calc(34px + var(--sb)); text-align: center; background: linear-gradient(transparent, #0b0908cc 60%); }
 #caption p { max-width: 38em; margin: auto; font: 500 clamp(18px, 2.7vw, 28px)/1.4 var(--lore); text-shadow: 0 1px 6px #000; animation: rise 0.9s both; } #caption b { color: var(--goldlit); font-weight: 500; }
+/* while it is filmed (opening.js) the words are on the bar under the picture, as far as they will go, and not over it */ body.scene.filming #caption { background: none; padding-top: 0; padding-bottom: calc(max(var(--sb), 6px) + 1.2vh); } body.scene.filming #caption p { font-size: clamp(16px, 4.6vh, 27px); line-height: 1.3; text-shadow: 0 0 4px #000, 0 1px 10px #000; } body.scene.filming .rail-bars::before { height: 8vh; } body.scene.filming .rail-bars::after { height: calc(12vh + var(--sb)); }
 #caption button { position: absolute; right: calc(18px + var(--sr)); bottom: calc(12px + var(--sb)); padding: 8px 12px; color: #d8c8a4; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 #update-bar { position: absolute; z-index: 95; top: calc(8px + var(--st)); left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; padding: 8px 14px; background: var(--leaf); color: var(--ink); border-bottom: 2px solid var(--gold); }

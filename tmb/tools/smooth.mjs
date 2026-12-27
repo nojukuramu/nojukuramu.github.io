@@ -24,12 +24,12 @@ async function one(what) {
     await p.evaluate(() => { TMB.newGame(2, "T", { body: 0.7, skin: 1, hair: 4, hairCol: 3, eye: 4, tall: 1 }); }); await p.waitForFunction("TMB.S.mode === 'scene' && !TMB.S.busy", null, { timeout: 60000 }); if (what === "title") await run("the telling", 40, true, 150);
     if (what === "tale") {
       const r = await p.evaluate(async () => {
-        const { S, story, gfx } = TMB, out = []; S.byHand = false; let clock = -1, cur = null, t0 = performance.now(); S.slow = 2.5;
+        const { S, story, gfx } = TMB, out = []; S.byHand = false; let at = null, cur = null, t0 = performance.now(); S.slow = 2.5;
         const there = () => gfx.scene.children.filter((o) => o.userData.group && o.userData.group.shown && o.visible);
-        while (out.length < 4 && performance.now() - t0 < 60000) { await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(); if (S.clock !== clock) { clock = S.clock; out.push(cur = { at: now, dark: 0, late: 0, had: null }); }
+        while (out.length < 4 && performance.now() - t0 < 60000) { await new Promise((r) => requestAnimationFrame(r)); const now = performance.now(); if (story.showing() !== at) { at = story.showing(); out.push(cur = { at: now, dark: 0, late: 0, had: null }); }
           if (S.busy || story.fadeOf() > 0.98) continue; if (!cur.had) { cur.dark = Math.round(now - cur.at); cur.up = now; cur.had = new Set(there()); cur.n = cur.had.size; } else if (now - cur.up < 800) for (const o of there()) if (!cur.had.has(o)) { cur.had.add(o); cur.late++; } }
         S.slow = 1; S.byHand = true; return out.slice(0, 3).map((c) => [c.n, c.late, c.dark]); });
-      r.forEach(([n, late, dark], i) => { const ok = n > 40 && !late; if (!ok) bad++; say.push(`  ${ok ? "ok  " : "FAIL"} shot ${i + 1}: ${n} pieces of the place there as the dark lifts, ${late} late, ${dark} ms of dark`); }); if (r.length < 3) { bad++; say.push("  FAIL the telling got no further than shot " + r.length); }
+      r.forEach(([n, late, dark], i) => { const ok = n > 40 && !late; if (!ok) bad++; say.push(`  ${ok ? "ok  " : "FAIL"} place ${i + 1}: ${n} pieces of the place there as the dark lifts, ${late} late, ${dark} ms of dark`); }); if (r.length < 3) { bad++; say.push("  FAIL the telling got no further than place " + r.length); }
     }
     await p.evaluate(() => TMB.story.skip()); for (let i = 0; i < 200 && await p.evaluate(() => TMB.S.mode !== "play" || TMB.S.busy); i++) { await p.evaluate(() => { TMB.S.blind = true; TMB.step(0.033); }); await p.waitForTimeout(20); } await p.evaluate(() => TMB.story.finish(true));
     if (what === "title") await run("the first village, drawn", 40, true, 150);

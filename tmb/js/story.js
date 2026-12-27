@@ -1,26 +1,18 @@
 /* story.js — the parts somebody tells you: the opening, the Wardens, the end, and small talk. What Pip teaches is lessons.js's.
  *
- * The opening is flown through the real continent, not a film of it: a list of camera moves with a line under each, and
- * it can be skipped.
+ * The opening is shot in the real continent, not a film of it. What is in it is opening.js's; putting any such list of shots
+ * on the screen is done here, the end's too, and either can be skipped.
  *
  * Between two shots the picture is black, and stays black until the next place is all there: "nextShot" is said and main.js answers with go(). It is seldom
  * long, because "ahead" was said a shot earlier and the place has been made ready behind the one on the screen. */
-import { S, emit, on } from "./state.js"; import * as pip from "./pip.js"; import { hero, me, giveScript, award, equip, all, placeOf, move, moveTo, giveXp, give, giveCoin, cast, plan, stats, keep, answerLimit } from "./hero.js"; import { DRAGON_OF } from "./scripts.js"; import { substance } from "./magic/substance.js"; import * as fields from "./magic/fields.js"; import { height } from "./world/terrain.js"; import { placeById, realmAt, places } from "./world/geo.js"; import * as sky from "./world/sky.js"; import { spawn, clearAll, WARDENS, wake } from "./foes.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { scene } from "./gfx.js"; import { puff, mote } from "./magic/magicfx.js"; import { setMain } from "./quests.js"; import * as I from "./items.js"; import { REALMS } from "./world/places.js"; import { clamp, lerp, smooth, damp, pick, wrapA } from "./util.js"; import { prop } from "./folk.js"; import { up } from "./world/towns.js"; import { newTrace } from "./world/brush.js";
+import { S, emit, on } from "./state.js"; import * as pip from "./pip.js"; import { hero, me, giveScript, award, equip, all, placeOf, move, moveTo, giveXp, give, giveCoin, cast, plan, stats, keep, answerLimit } from "./hero.js"; import { DRAGON_OF } from "./scripts.js"; import { substance } from "./magic/substance.js"; import { height } from "./world/terrain.js"; import { placeById, realmAt, places } from "./world/geo.js"; import * as sky from "./world/sky.js"; import { spawn, clearAll, WARDENS, wake } from "./foes.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { scene } from "./gfx.js"; import { puff } from "./magic/magicfx.js"; import { setMain } from "./quests.js"; import * as I from "./items.js"; import { REALMS } from "./world/places.js"; import { clamp, lerp, smooth, damp, pick, wrapA } from "./util.js"; import { prop } from "./folk.js"; import { up } from "./world/towns.js"; import { newTrace } from "./world/brush.js"; import { OPENING } from "./opening.js";
 
 /* ---------------------------------------------------------------
    Scenes
    --------------------------------------------------------------- */
 const P = (id) => placeById[id];
-/* a shot: secs, from [x, y above ground (or absolute with abs), z], to, look at from/to, line, hour */
-export const OPENING = () => { const w = P("wick"), v = P("vantry"), k = P("b_f"), s = P("scar"), c = P("corrin"), u = P("undertor"); void u; return [
-  { t: 8, h: 5.9, a: [-900, 210, 5200], b: [-700, 150, 3900], la: [-780, 60, 1100], lb: [-780, 60, 1100], abs: 1, line: "Before there was a king to count it, or a road to cross it, there was <b>the hum</b>." },
-  { t: 8, h: 6.6, a: [-1420, 46, 320], b: [-820, 34, 900], la: [-900, 10, 860], lb: [-300, 6, 1180], abs: 1, line: "It is in the rivers. It is in the bread. It is in you. We call it <b>mana</b>, and it is the reason anything bothers to happen.", motes: 1 },
-  { t: 7, h: 8, a: [v.x + 210, 150, v.z + 260], b: [v.x + 60, 128, v.z + 215], la: [v.x, 88, v.z], lb: [v.x, 92, v.z], abs: 1, line: "Give it a shape and it will do as you ask. Ask it to be fire. Ask it to be weather. Ask it to <b>hold up a city</b>." },
-  { t: 7, h: 11, a: [c.x + 60, 52, c.z + 190], b: [c.x - 40, 44, c.z + 150], la: [c.x, 30, c.z], lb: [c.x, 34, c.z], abs: 1, line: "Everybody has some. The baker has some. It is not a gift. It is more like an <b>appetite</b>." },
-  { t: 7, h: 18.3, a: [k.x + 24, k.y + 5, k.z + 26], b: [k.x + 8, k.y + 4, k.z + 17], la: [k.x, k.y + 5, k.z], lb: [k.x, k.y + 6, k.z], abs: 1, line: "Then the sky came open. And a smith called Orsolay made <b>six swords</b>, and they drove them into the ground, to hold it shut." },
-  { t: 7, h: 19.6, a: [s.x + 380, 130, s.z + 420], b: [s.x + 190, 86, s.z + 250], la: [s.x, 12, s.z], lb: [s.x, 14, s.z], abs: 1, line: "That is how it is told. Six swords, one <b>Scar</b>, three hundred years of quiet." },
-  { t: 7, h: 21.8, a: [w.x + 46, w.y + 15, w.z + 60], b: [w.x + 14, w.y + 5, w.z + 26], la: [w.x, w.y + 3, w.z], lb: [w.x, w.y + 2, w.z], abs: 1, fire: 1, line: "But when mana runs out of a thing, the thing does not die. It goes <b>hollow</b>. And it goes looking." },
-  { t: 6, h: 22.6, a: [w.x + 9, w.y + 2.4, w.z + 17], b: [w.x + 5, w.y + 1.4, w.z + 13], la: [w.x + 3, w.y + 0.5, w.z + 9.5], lb: [w.x + 3, w.y + 0.5, w.z + 9.5], abs: 1, line: "Last night it came to <b>Wick</b>. Nineteen houses, one bell. And you.", fire: 1 } ]; };
+/* A shot is either of two things. secs, from [x, y, z], to, look at from/to, line, hour: a line flown over the country (close(), below); or one of the opening's, which has people in it, and a lens of its own (opening.js). */
+export { OPENING };
 let play = null;
 /* A shot is written down as two points and a line between, and towns are built (and rebuilt) without asking it: so before one is shown its line is flown in the dark. Wherever a wall, a roof or a tree is in
  * the way, or so near that it fills the glass, the line goes over it, and begins to rise well before and comes down well after, so that nobody sees it dodge. The same is asked of what stands between it
@@ -28,29 +20,38 @@ let play = null;
 const N = 48, TR = newTrace(); let W = null; export const setWorld = (w) => { W = w; pip.init(w); };
 const mix3 = (a, b, e) => [0, 1, 2].map((i) => lerp(a[i], b[i], e));
 /** Is there room for a lens here, and does it see? */
-export function open(p, l) {
-  if (p[1] < Math.max(height(p[0], p[2]), 0) + 1.2) return false; if (!W) return true; const R = 0.9; W.trace(p[0], p[1], p[2], p[0], p[1] + 0.01, p[2], R, R, R, TR); if (TR.startsolid || TR.fraction < 1) return false;
-  const dx = l[0] - p[0], dy = l[1] - p[1], dz = l[2] - p[2], d = Math.hypot(dx, dy, dz) || 1, k = Math.min(1, Math.min(9, d * 0.45) / d); W.trace(p[0], p[1], p[2], p[0] + dx * k, p[1] + dy * k, p[2] + dz * k, 0.35, 0.35, 0.35, TR); return !TR.startsolid && TR.fraction >= 1;
+export function open(p, l, near) {
+  if (p[1] < Math.max(height(p[0], p[2]), 0) + (near ? 0.35 : 1.2)) return false; if (!W) return true; const R = near ? 0.3 : 0.9; W.trace(p[0], p[1], p[2], p[0], p[1] + 0.01, p[2], R, R, R, TR); if (TR.startsolid || TR.fraction < 1) return false;
+  const dx = l[0] - p[0], dy = l[1] - p[1], dz = l[2] - p[2], d = Math.hypot(dx, dy, dz) || 1, k = Math.min(1, Math.min(9, d * 0.45) / d), r = near ? 0.15 : 0.35; W.trace(p[0], p[1], p[2], p[0] + dx * k, p[1] + dy * k, p[2] + dz * k, r, r, r, TR); return !TR.startsolid && TR.fraction >= 1;
 }
+/* Where a shot has the lens at u of its way, and what at: into QP and QL, which are written over and never made. */
+const QP = [0, 0, 0], QL = [0, 0, 0]; let QF = 48;
+function aim(q, u, t) { if (q.lens) { const o = play.film.lens(q, t); for (let i = 0; i < 3; i++) { QP[i] = o.p[i]; QL[i] = o.l[i]; } QF = o.fov; } else for (let i = 0; i < 3; i++) { QP[i] = lerp(q.a[i], q.b[i], u); QL[i] = lerp(q.la[i], q.lb[i], u); } }
 /** How much higher than it was written, at each of N + 1 places along it. */
 export function flight(q) {
-  const up = []; for (let i = 0; i <= N; i++) { const p = mix3(q.a, q.b, i / N), l = mix3(q.la, q.lb, i / N); let r = Math.max(0, Math.max(height(p[0], p[2]), 0) + 1.2 - p[1]); while (r < 60 && !open([p[0], p[1] + r, p[2]], l)) r += 0.5; up.push(r < 60 ? r : 0); }
+  const up = [], low = q.near ? 0.35 : 1.2; for (let i = 0; i <= N; i++) { aim(q, i / N, i / N * q.t); const p = QP.slice(), l = QL.slice(); let r = Math.max(0, Math.max(height(p[0], p[2]), 0) + low - p[1]); while (r < 60 && !open([p[0], p[1] + r, p[2]], l, q.near)) r += q.near ? 0.1 : 0.5; up.push(r < 60 ? r : 0); }
   const far = up.map((_, i) => { let m = 0; for (let j = 0; j <= N; j++) m = Math.max(m, up[j] * smooth(16, 3, Math.abs(i - j))); return m; }); return far.map((v, i) => Math.max(v, (far[Math.max(0, i - 1)] + v * 2 + far[Math.min(N, i + 1)]) / 4));
 }
 export const scening = () => !!play;
+/** Which place is on the screen: its name if it has one, or which of the shots. Null when nothing is being told. */
+export const showing = () => (play ? play.shots[play.i].at || play.i : null);
+/** Two shots in the same place are a cut, and nothing is waited for. Anything else has a black between. */
+const joined = (a, b) => !!(a && b && a.at && a.at === b.at), there = (q) => { const n = q.a; S.cam.x = n[0]; S.cam.y = n[1]; S.cam.z = n[2]; };
 /** Fly a list of shots. Resolves when it ends or is skipped. */
-export function roll(shots, done) { play = { shots, i: 0, t: 0, done, fade: 1, hold: false, wish: false }; const a = shots[0].a; S.cam.x = a[0]; S.cam.y = a[1]; S.cam.z = a[2]; S.mode = "scene"; S.clock = shots[0].h || S.clock; emit("scene", true); emit("caption", shots[0].line); }
+export function roll(shots, done) { play = { shots, film: shots.film || null, i: 0, t: 0, done, fade: 1, hold: false, wish: false }; there(shots[0]); S.mode = "scene"; if (play.film) { play.film.begin(shots); play.hold = true; } S.clock = shots[0].h || S.clock; emit("scene", true); emit("caption", shots[0].line); }
 /** Behind the curtain it is remembered, and done as the curtain goes up. */
-export function skip() { if (!play) return; if (S.busy) { play.wish = true; return; } const d = play.done; play = null; emit("caption", ""); emit("scene", false); if (d) d(); }
-/** The next place is ready: on with it. */
-export function go() { if (!play) return; play.hold = false; play.up = null; if (play.wish) return skip(); const q = play.shots[play.i + 1]; if (q) emit("ahead", q.a[0], q.a[2]); }
+export function skip() { if (!play) return; if (S.busy) { play.wish = true; return; } const d = play.done, f = play.film; play = null; if (f) f.end(); emit("caption", ""); emit("scene", false); if (d) d(); }
+/** The next place is ready: on with it. And whatever place comes after this one is begun on, behind it. */
+export function go() { if (!play) return; play.hold = false; play.up = null; if (play.wish) return skip(); let j = play.i + 1; while (joined(play.shots[j], play.shots[play.i])) j++; const q = play.shots[j]; if (q) { emit("ahead", q.a[0], q.a[2]); if (play.film) play.film.ahead(q); } }
 export function sceneTick(dt, cam) {
-  if (!play) return false; const q = play.shots[play.i]; if (!play.hold) play.t += dt; const u = clamp(play.t / q.t, 0, 1), e = u * u * (3 - 2 * u), L = (a, b) => [0, 1, 2].map((i) => lerp(a[i], b[i], e)), p = L(q.a, q.b), l = L(q.la, q.lb), g = Math.max(height(p[0], p[2]), 0) + 1.2; if (!play.up && !S.hurry) play.up = flight(q); if (play.up) { const w = e * N, i = Math.min(N - 1, Math.floor(w)); p[1] += lerp(play.up[i], play.up[i + 1], w - i); } if (p[1] < g) p[1] = g; cam.position.set(...p); cam.up.set(0, 1, 0); cam.lookAt(...l); cam.fov = damp(cam.fov, 48, 2, dt); cam.updateProjectionMatrix(); S.cam.x = p[0]; S.cam.y = p[1]; S.cam.z = p[2]; play.fade = Math.max(1 - smooth(0, 0.9, play.t), smooth(q.t - 0.7, q.t, play.t)); if (q.h != null) S.clock = q.h;
-  if (q.motes) for (let i = 0; i < 4; i++) mote(p[0] + (Math.random() - 0.5) * 60 + (l[0] - p[0]) * 0.2, Math.max(1, p[1] - Math.random() * 30), p[2] + (Math.random() - 0.5) * 60 + (l[2] - p[2]) * 0.2, 0, 1.5, 0, 3, 0.25, 0.05, 0, 0, 0xaee4ff, 0x5a9cf0, 0.9); if (q.fire) burnWick(dt);
-  if (play.t >= q.t) { play.i++; play.t = 0; play.up = null; if (play.i >= play.shots.length) skip(); else { emit("caption", play.shots[play.i].line); play.hold = true; const n = play.shots[play.i].a; S.cam.x = n[0]; S.cam.y = n[1]; S.cam.z = n[2]; emit("nextShot"); } } return true;
+  if (!play) return false; const q = play.shots[play.i], F = play.film; if (!play.hold) play.t += dt; const u = clamp(play.t / q.t, 0, 1), e = u * u * (3 - 2 * u); if (F) F.frame(q, play.t, dt, play.hold); aim(q, e, play.t); const low = q.near ? 0.35 : 1.2;
+  if (!play.up && !S.hurry) { play.up = flight(q); aim(q, e, play.t); } if (play.up) { const w = (q.lens ? u : e) * N, i = Math.min(N - 1, Math.floor(w)); QP[1] += lerp(play.up[i], play.up[i + 1], w - i); } const g = Math.max(height(QP[0], QP[2]), 0) + low; if (QP[1] < g) QP[1] = g;
+  if (F) { const k = F.shake(dt), n = S.time; if (k > 0.004) { QP[0] += (Math.sin(n * 53) + Math.sin(n * 87 + 1)) * k * 0.05; QP[1] += (Math.sin(n * 61 + 2) + Math.sin(n * 79)) * k * 0.05; QL[0] += Math.sin(n * 47) * k * 0.08; } }
+  cam.position.set(QP[0], QP[1], QP[2]); cam.up.set(0, 1, 0); cam.lookAt(QL[0], QL[1], QL[2]); cam.fov = q.lens ? QF : damp(cam.fov, 48, 2, dt); cam.updateProjectionMatrix(); S.cam.x = QP[0]; S.cam.y = QP[1]; S.cam.z = QP[2]; if (!F && q.h != null) S.clock = q.h;
+  const was = joined(play.shots[play.i - 1], q), will = joined(play.shots[play.i + 1], q); play.fade = play.hold ? 1 : Math.max(was ? 0 : 1 - smooth(0, 0.9, play.t), will ? 0 : smooth(q.t - 0.7, q.t, play.t));
+  if (play.t >= q.t) { play.i++; play.t = 0; play.up = null; if (play.i >= play.shots.length) skip(); else { const n = play.shots[play.i]; if (n.line) emit("caption", n.line); if (!joined(q, n)) { play.hold = true; play.fade = 1; there(n); if (F) F.set(n); emit("nextShot"); } } } return true;
 }
 export const fadeOf = () => (play ? play.fade : 0);
-let burnT = 0; function burnWick(dt) { burnT -= dt; if (burnT > 0) return; burnT = 1.2; const w = P("wick"); for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = 12 + Math.random() * 22; fields.soak(w.x + Math.cos(a) * r, w.z + Math.sin(a) * r, 1.4, substance({ f: 1 }), 5, null); } }
 
 /* ---------------------------------------------------------------
    Pip
