@@ -81,14 +81,51 @@ const bell = (x, s) => Math.exp(-(x * x) / (s * s)), ramp = (a, b, v) => { v = M
 export function trunkOf(f, grown, woman) {
   f = f || {}; const b = (f.bust || 0) * grown, up = (f.bustUp || 0) * 0.02, gap = 0.052 + (f.bustGap || 0) * 0.009, bl = f.belly || 0, st = (f.seat || 0) * grown, shift = woman && grown > 0.5 && (f.bustUp || f.bustGap) ? 1 : 0; if (!b && !bl && !st && !shift) return null;
   const drop = Math.max(0, b), c0 = 1.258 - drop * 0.014, long = 0.1 + drop * 0.035, under = 0.062 + drop * 0.01, wide = 0.074 + drop * 0.006; const h = b > 0 ? b * 0.036 : b * (woman ? 0.024 : 0.007), hb = bl > 0 ? bl * 0.036 : bl * 0.014, hs = st > 0 ? st * 0.03 : st * 0.016; return (x, y, z, out) => {
-    const a = Math.abs(x), s = x < 0 ? -1 : 1, front = ramp(0.0, -0.06, z), rear = ramp(0.0, 0.05, z), at = (g, c) => { const dy = y - c, u = (a - g) / wide, U = Math.max(0, 1 - u * u); if (dy > 0) { const v = Math.max(0, 1 - dy / long); return U * v * v * (3 - 2 * v) * front; } const v = dy / under; return U * Math.pow(Math.max(0, 1 - v * v), 0.7) * front; };
+    const a = Math.abs(x), s = x < 0 ? -1 : 1, front = ramp(0.0, -0.06, z), rear = ramp(0.0, 0.05, z), at = (g, c) => { const dy = y - c, u = (a - g) / wide, U = Math.max(0, 1 - u * u) ** 2; if (dy > 0) { const v = Math.max(0, 1 - dy / long); return U * v * v * (3 - 2 * v) * front; } const v = dy / under; return U * Math.max(0, 1 - v * v) ** 2 * front; };
     /* A drop, hung from the collarbone: a long easy slope above, the weight of it low, and round underneath to where it meets the ribs. It was the same bump up and down, which stood out like a shelf. The larger, the lower it hangs and the longer the slope */
-    let w = h * at(gap, c0 + up); if (shift) w += 0.012 * (at(gap, c0 + up) - at(0.052, c0)); let X = x + s * w * 0.28, Z = z - w; // out, and a little to the side
-    Z -= hb * bell(x, 0.085) * bell(y - 1.085, 0.062) * front; X += s * hb * 0.35 * bell(y - 1.085, 0.06) * ramp(0.03, 0.09, a); Z += hs * bell(a - 0.052, 0.05) * bell(y - 0.925, 0.055) * rear; out[0] = X; out[1] = y - (b > 0 ? w * 0.38 : 0); out[2] = Z; return out;
+    let w = h * at(gap, c0 + up); if (shift) w += 0.012 * (at(gap, c0 + up) - at(0.052, c0)); let X = x + s * ramp(0, 0.045, a) * w * 0.28, Z = z - w; // out, and a little to the side
+    Z -= hb * bell(x, 0.099) * bell(y - 1.055, 0.085) * front; X += s * hb * 0.35 * bell(y - 1.055, 0.085) * ramp(0.03, 0.09, a) * ramp(0.20, 0.14, a); Z += hs * bell(a - 0.052, 0.066) * bell(y - 0.925, 0.073) * rear; out[0] = X; out[1] = y - (b > 0 ? w * 0.38 : 0); out[2] = Z; return out;
   };
 }
 /** The same for the sculpt's own points, which stand a little taller and a hair further back than ours: body is one of people.json's. */
 export function bodyBend(go, body) { if (!go) return null; const y0 = body.J[0][1], k = body.S[1][1], dz = body.J[0][2], o = [0, 0, 0]; return (p) => { const y = 0.95 + (p[1] - y0) * k; if (y < 0.78 || y > 1.42 || Math.abs(p[0]) > 0.2) return p; go(p[0], y, p[2] - dz, o); p[0] = o[0]; p[1] += (o[1] - y) / k; p[2] = o[2] + dz; return p; }; }
+// Shape the muscle belly about the actual rest-bone axis. As in
+// hacks/js/rig.js, measure each segment from its two joints. Here the
+// skin weights also let seams, sleeves and trouser legs follow the taper.
+export const LIMB_DIALS = ["upArm", "foreArm", "thigh", "calf"];
+const peaks = [0.49, 0.31, 0.38, 0.34];
+export function limbProfile(index, u, strength) {
+  const peak = peaks[index];
+  return 0.115 * strength * ramp(0, peak, u) * ramp(1, peak, u);
+}
+export function limbBend(body, values) {
+  const segments = [];
+  for (const [index, i] of [5, 6, 11, 12].entries()) {
+    const strength = values[index];
+    if (!strength) continue;
+    for (const bone of [i, i + 3]) {
+      const a = body.J[bone], d = body.J[bone + 1].map((x, c) => x - a[c]);
+      segments[bone] = { a, d, inv: 1 / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2), index, strength };
+    }
+  }
+  if (!segments.length) return null;
+  return (p, vertex, joints, weights) => {
+    const x = p[0], y = p[1], z = p[2];
+    for (let j = vertex * 4; j < vertex * 4 + 4; j++) {
+      const seg = segments[joints[j]];
+      if (!seg || !weights[j]) continue;
+      const { a, d, inv, index, strength } = seg;
+      const u = ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) * inv;
+      if (u <= 0 || u >= 1) continue;
+      const w = limbProfile(index, u, strength) * weights[j];
+      p[0] += (x - a[0] - u * d[0]) * w;
+      p[1] += (y - a[1] - u * d[1]) * w;
+      p[2] += (z - a[2] - u * d[2]) * w;
+    }
+    return p;
+  };
+}
+
 /** And for the table of how far out the trunk is all the way round, which is what clothes are cut to. */
 export function girthOf(go, t) { if (!go) return t; const o = [0, 0, 0]; return { y0: t.y0, dy: t.dy, z: t.z, r: t.r.map((row, i) => { const y = t.y0 + t.dy * i, z = t.z[i] / 2000; return row.map((r, j) => { const a = (j + 0.5) / 32 * Math.PI * 2, d = r / 2000; go(Math.cos(a) * d, y, z + Math.sin(a) * d, o); return Math.hypot(o[0], o[2] - z) * 2000; }); }) }; }
 

@@ -18,6 +18,19 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), si =
     const gl = (i) => d[i * 2] === 0 && t[i * 2 + 1] / 65535 > 0.8213 && t[i * 2 + 1] / 65535 < 0.8652 && t[i * 2] / 65535 < 0.8642; for (const k of K.FACE_KEYS) for (const v of [K.DIAL[k].lo, K.DIAL[k].hi]) { if (!v) continue; const f = { [k]: v }, bend = K.faceBend(f, w), Q = new Float64Array(rest.length), p = [0, 0, 0]; let n = 0; for (let i = 0; i < e.v; i++) { for (let c = 0; c < 3; c++) p[c] = rest[i * 3 + c]; bend(p, d[i * 2], gl(i)); for (let c = 0; c < 3; c++) { Q[i * 3 + c] = p[c]; if (!Number.isFinite(p[c])) nan++; } far = Math.max(far, Math.hypot(...[0, 1, 2].map((c) => Q[i * 3 + c] - rest[i * 3 + c]))); } for (let q = 0; q < e.skin; q += 3) { const A = area(rest, q), B = area(Q, q), dot = A[0] * B[0] + A[1] * B[1] + A[2] * B[2]; if (dot < 0 && Math.hypot(...A) > 2e-6) n++; } if (n > 3) fold.push(k + " " + v + ": " + n); }
     ok(!nan && far < 0.05, `${w}: no face goes further than ${(far * 100).toFixed(1)} cm`); ok(!fold.length, `${w}: and no skin is turned inside out ${fold}`);
     { const f = { eye: 1, eyeH: 1, eyeTilt: 0.7, eyeGap: 1 }, bend = K.faceBend(f, w); let gap = 0, was = 0; const col = (shut, B) => { const l = { u: 9, d: -9 }; for (let i = 0; i < e.v; i++) if (d[i * 2] === 4) { const p = [0, 1, 2].map((c) => rest[i * 3 + c] + (shut ? bl[i * 3 + c] / 32767 * 0.1 : 0)); if (B) bend(p, 4, false); l.u = Math.min(l.u, p[1]); l.d = Math.max(l.d, p[1]); } return l.d - l.u; }; was = col(true, false) / col(false, false); gap = col(true, true) / col(false, true); ok(Math.abs(gap - was) < 0.12, `${w}: a larger eye shuts as far as it did: ${was.toFixed(2)} and ${gap.toFixed(2)}`); }
+    const body = j.bodies[w], bendLimb = K.limbBend(body, [1, 1, 1, 1]);
+    for (const bone of [5, 6, 8, 9, 11, 12, 14, 15]) {
+      const a = body.J[bone], b = body.J[bone + 1];
+      const delta = (t, weight) => {
+        const p = a.map((x, c) => x + (b[c] - x) * t);
+        p[2] += 0.04;
+        const start = p.slice();
+        bendLimb(p, 0, [bone, 0, 0, 0], [weight, 0, 0, 0]);
+        return Math.hypot(...p.map((x, c) => x - start[c]));
+      };
+      ok(delta(0.4, 1) > 0.003 && delta(0.4, 0) === 0 && delta(0.01, 1) < 0.0001 && delta(0.99, 1) < 0.0001,
+        ". " + w + " muscle tapers toward both joints on bone " + bone);
+    }
     const T = j.bodies[w].trunk; for (const f of [{ bust: 1 }, { bust: -1 }, { belly: 1 }, { belly: -1 }, { seat: 1 }, { bust: 1, belly: 1, seat: 1, bustUp: 1, bustGap: 1 }]) { const g = K.girthOf(K.trunkOf(f, 1, w === "F"), T); let lo = 9, hi = 0; g.r.forEach((r, i) => r.forEach((v, q) => { const k = v / T.r[i][q]; lo = Math.min(lo, k); hi = Math.max(hi, k); })); ok(lo > 0.65 && hi < 1.75, `. ${w} ${JSON.stringify(f)}: ${lo.toFixed(2)} to ${hi.toFixed(2)} of what it was`); } }
 }
 if (sums) { console.log(`${good} good, ${bad} bad`); process.exit(bad ? 1 : 0); }

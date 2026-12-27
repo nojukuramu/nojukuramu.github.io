@@ -36,7 +36,10 @@ function gather(list, body, lo) {
   for (const { o, n, q } of vs) {
     const hd = /^(hair|cap)/.test(n), g = hd ? B.g : 1, O = hd ? B.J[4] : [0, 0, 0]; for (let k = 0; k < q.v; k++) { const K = b + k; for (let c = 0; c < 3; c++) { R.p[K * 3 + c] = q.p[k * 3 + c] * SC * g + O[c]; R.n[K * 3 + c] = q.n[k * 4 + c] / 127; } R.t[K * 2] = q.t[k * 2] / 65535; R.t[K * 2 + 1] = q.t[k * 2 + 1] / 65535; for (let c = 0; c < 4; c++) { R.j[K * 4 + c] = q.j[k * 4 + c]; R.w[K * 4 + c] = q.w[k * 4 + c] / 255; } R.dye[K] = o.dye == null ? q.d[k * 2] : o.dye; R.aux[K * 3 + 1] = q.d[k * 2 + 1] / 200; }
     if (o.tint) { R.c = R.c || new Float32Array(V * 3).fill(1); for (let k = b; k < b + q.v; k++) { const c = o.tint(R.p[k * 3] - O[0], R.p[k * 3 + 1] - O[1], R.p[k * 3 + 2] - O[2]); R.c[k * 3] = c[0]; R.c[k * 3 + 1] = c[1]; R.c[k * 3 + 2] = c[2]; } }
-    if (o.bend) bendAll(R.p, R.n, b, b + q.v, hd ? (p) => { for (let c = 0; c < 3; c++) p[c] -= O[c]; o.bend(p); for (let c = 0; c < 3; c++) p[c] += O[c]; } : o.bend); // what has been done to this one body (looks.js)
+    if (o.bend || o.limb) bendAll(R.p, R.n, b, b + q.v, hd ? (p) => { for (let c = 0; c < 3; c++) p[c] -= O[c]; o.bend(p); for (let c = 0; c < 3; c++) p[c] += O[c]; } : (p, i) => {
+      if (o.bend) o.bend(p, i);
+      if (o.limb) o.limb(p, i, R.j, R.w);
+    }); // what has been done to this one body (looks.js)
     /* a skirt is carried by the thigh nearest it. The sculptor gave it mostly to the hips, and at a run your knee came out through the front of it */
     if (/^(frock|dress)/.test(n)) { const y0 = B.J[0][1] + 0.02; for (let k = 0; k < q.v; k++) { const K = b + k, y = R.p[K * 3 + 1]; if (y >= y0) continue; const leg = 0.88 * Math.min(1, (y0 - y) / 0.2), r = Math.max(0, Math.min(1, 0.5 + R.p[K * 3] / 0.12)); R.j.set([0, 11, 14, 0], K * 4); R.w.set([1 - leg, leg * (1 - r), leg * r, 0], K * 4); } }
     if (LOOSE[n]) { const [y0, y1, most] = LOOSE[n]; for (let k = 0; k < q.v; k++) { // how much of a lock is the wind's: none at the crown, the most at its ends, and little of what lies on the face
