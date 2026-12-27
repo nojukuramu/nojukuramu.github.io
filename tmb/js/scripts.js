@@ -109,6 +109,9 @@ const T = {
   homework: [1, "A second-year at the Unbroken Ring", "Professor Crake kept it in a lead box, to show to first-years. The box is still there. There is a hole in it, and in the desk, and in the floor of the room below."],
   leaning: [3, "Unsigned, but we all know", "It was drawn on the deck of a ferry in a swell, on a bet. The bet was won. There are two islands now where the chart has one."],
   halfdragon: [4, "Orsolay's, and thrown away", "This is a page she crumpled. Somebody flattened it out. Everything that is wrong with it she put right in the next one, and you can see her noticing: there is a word in the margin that the guild prints as a row of dots."],
+  volley: [1, "Bertle Sloe, Lantern Guard, second watch", "Four of them were coming up the stair, and it is a narrow stair. He sent four icicles down it one behind another, and turned his wrist a little for each. He was asked to teach it, and said that you just keep pointing."],
+  housesword: [2, "Tamsin Spale, a smith's girl of Hob's Anvil", "She had iron for a table knife and wanted a sword. She drew the knife larger, and did not add any iron. It goes through a row of men like a draught, and none of them is as badly cut as he might have been."],
+  everyedge: [4, "Dame Ilse Harrow", "She has never sold it, and she has never said it was secret. Six for the ones that Orsolay made, and one for the one that was broken. She says the hard part was finding cloth that would put up with it, and that in the end it was the ink."],
   quietword: [3, "Light and Dark, by agreement", "Two rival houses of Mirehold each drew half, neither trusting the other with the whole. It unmakes magic and touches nothing else. When it was finished they found they had nothing left to fight with, and went to supper."]
 };
 /** What is known of a script, by its name in the primer. */
@@ -119,7 +122,7 @@ export const rankOf = (k) => taleOf(k).rank;
    (finds.js). The dragon in the last lesson is not here: she comes with a Blade and no other way. */
 export const TAUGHT = ["fireball", "vigour", "quench", "mending", "gust", "lantern", "ringfire", "tailwind", "cough", "wall", "icelance", "spark", "thunder", "meteor"];
 export const DRAGON_OF = { f: "firedragon", w: "dragon", a: "galedragon", e: "earthdragon", l: "dawndragon", d: "nightdragon" };
-const GIVEN = new Set(Object.values(DRAGON_OF));
+const GIVEN = new Set([...Object.values(DRAGON_OF), "everyedge"]); // the last is Dame Ilse's to give (scholars.js)
 
 /* ---------------- one of them, as a thing ---------------- */
 const RARE = [0, 1, 2, 3, 4, 4], ON = [0, 1, 2, 3, 4, 4]; // how fine a thing it is, and what it was copied on

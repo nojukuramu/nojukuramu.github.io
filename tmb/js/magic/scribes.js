@@ -24,6 +24,8 @@ export const HAND = {
   acre: 0.86, longway: 0.97, washday: 0.81, gatecomes: 0.84, stonefruit: 0.83, archway: 0.96, sheepfold: 0.85,
   // a tailor, a steeplejack, a stoker, a lamplighter; a cooper's widow; somebody who did not sign; a nurse
   coatback: 0.9, secondstep: 0.8, onefire: 0.86, cellar: 0.84, keepoff: 0.79, parting: 0.93, secondwind: 0.87,
+  // a recruit with cold hands; a smith's girl, who measured the house; and somebody who has done it every week for thirty years
+  volley: 0.78, housesword: 0.9, everyedge: 0.98,
   // Orsolay, in the order she drew them
   firedragon: 0.97, dragon: 0.99, galedragon: 0.98, earthdragon: 0.99, dawndragon: 1, nightdragon: 1,
   // and these

@@ -27,6 +27,7 @@ export const SIGNS = {
   // how much
   draw:    { q: "much", name: "Draw", strokes: [[[-0.9, -0.9], [0, 0], [0.9, -0.9]], [[-0.9, 0], [0, 0.9], [0.9, 0]]], help: "Pours more mana into the same form: denser, heavier, hotter." },
   many:    { q: "much", name: "Many", strokes: [[[-0.8, -0.9], [-0.8, 0.9]], [[0, -0.9], [0, 0.9]], [[0.8, -0.9], [0.8, 0.9]]], help: "Splits it into several, fanned out." },
+  vast:    { q: "much", name: "Vast", strokes: [[[-0.9, 0.05], [-0.9, -0.9], [0.05, -0.9]], [[0.9, -0.05], [0.9, 0.9], [-0.05, 0.9]]], help: "The same mana in a larger form: it reaches more, and gives less to each. The bigger the sign, the larger." },
   take:    { q: "much", name: "Take", strokes: [[[-0.8, -0.95], [-0.8, 0.2], ...arc(0, 0.15, 0.8, Math.PI, 0, 10), [0.8, 0.2], [0.8, -0.95]]], help: "Uses what is lying near: a boulder, a lake, a fire. Costs less than half." },
   // where
   afar:    { q: "where", name: "Afar", strokes: [[[-0.85, -0.85], [0.85, 0.85]], [[0.85, -0.85], [-0.85, 0.85]]], help: "Begins where you aim instead of in your hand." },
@@ -54,6 +55,7 @@ export const SIGNS = {
   // time
   bind:    { q: "time", name: "Bind", strokes: [(() => { const o = []; for (let i = 0; i <= 28; i++) { const t = i / 28 * TAU; o.push([Math.sin(t), Math.sin(t * 2) * 0.48]); } return o; })()], help: "Holds the form longer. You pay by the second." },
   wait:    { q: "time", name: "Wait", strokes: [[[-0.8, -0.95], [0.8, -0.95], [-0.8, 0.95], [0.8, 0.95], [-0.8, -0.95]]], help: "Pauses before it goes on." },
+  each:    { q: "time", name: "Each", strokes: [[[-0.95, 0.9], [-0.95, 0.3], [-0.32, 0.3], [-0.32, -0.3], [0.32, -0.3], [0.32, -0.9], [0.95, -0.9]]], help: "What there are several of goes one after another, each to where you are aiming by then. The bigger the sign, the slower." },
   gather:  { q: "time", name: "Gather", strokes: [[[-0.95, -0.8], [-0.5, 0.8], [0, -0.35], [0.5, 0.8], [0.95, -0.8]]], help: "Slow to wake. Cheaper and stronger for the waiting." },
   // nature
   invert:  { q: "nature", name: "Invert", strokes: [[[-0.8, -0.85], [0.8, -0.85], [-0.8, 0.85], [0.8, 0.85]]], help: "Turns the nearest sigil into its opposite: fire to cold, earth to weightlessness." },

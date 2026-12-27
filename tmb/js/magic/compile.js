@@ -22,6 +22,7 @@ export const GRAVITY = 19;               // movement.js's, so a thrown stone and
 export const MAX_SPEED = 95;
 const THROW_J = 1500, THROW_MANA = 4;
 export const CROWD = 30;                 // the mana a ring can pass without its lines minding
+export const VAST = 4;                   // how many times its own size a form can be held at
 export const BODIES = 24;                // the things one page can keep hold of at once
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -127,7 +128,7 @@ function node(j, depth, warn, bill, up) {
   const R = j.ring, has = {}, at = {};
   for (const s of j.signs) { const p = signPower(s, R); has[s.id] = (has[s.id] || 0) + p; (at[s.id] = at[s.id] || []).push([s, p]); }
   // what is shut inside has no shape and goes nowhere: these are ink there, and are not charged for
-  const idle = has.vessel ? ["shatter", "seek", "orbit", "tie", "turn", "above", "mercy", "around", "burst", ...FORMS].filter((k) => has[k]).map((k) => { delete has[k]; delete at[k]; return SIGNS[k].name; }) : [];
+  const idle = has.vessel ? ["shatter", "seek", "orbit", "tie", "turn", "above", "mercy", "around", "burst", "vast", "each", ...FORMS].filter((k) => has[k]).map((k) => { delete has[k]; delete at[k]; return SIGNS[k].name; }) : [];
 
   // what
   const mix = Object.assign({}, NOTHING), inv = (at.invert || []).slice();
@@ -162,7 +163,9 @@ function node(j, depth, warn, bill, up) {
   const cargo = inner.reduce((a, [, k]) => a + (k.vessel ? 0 : k.mass * k.n), 0);
   const dense = sub.dens * (1 + 0.35 * draw), mass = Math.max(0.2, each * dense), c = Math.cbrt(each / 10);
   const swell = 1.35 - 0.4 * Math.min(1, dense / 2.5), fs = form === "orb" ? 1 : Math.max(0.6, has[form] || 1);
-  const size = form === "mist" ? 2.3 * c * fs : form === "dome" ? 2.0 * c * fs : form === "wall" ? 2.3 * c * fs : form === "pillar" ? 1.0 * c * fs : form === "wheel" ? 0.55 * c * fs : form === "fangs" ? 0.3 * c * fs : form === "breath" ? 0.7 * c * fs : form === "noose" ? 0.9 * c * fs : (form === "figure" ? 0.55 : 0.27) * c * swell;
+  /* Vast: no more stuff, only further apart. What flies is as large as the sign says; what stands or spreads was large already, and grows by the root of it. */
+  const vast = has.vast ? form === "orb" || form === "lance" || form === "edge" || form === "figure" ? 1 + has.vast : Math.sqrt(1 + has.vast) : 1;
+  const size = Math.min(VAST, vast) * (form === "mist" ? 2.3 * c * fs : form === "dome" ? 2.0 * c * fs : form === "wall" ? 2.3 * c * fs : form === "pillar" ? 1.0 * c * fs : form === "wheel" ? 0.55 * c * fs : form === "fangs" ? 0.3 * c * fs : form === "breath" ? 0.7 * c * fs : form === "noose" ? 0.9 * c * fs : (form === "figure" ? 0.55 : 0.27) * c * swell);
   const sharp = form === "lance" ? 1 : form === "edge" ? 0.8 : form === "figure" ? fig.sharp : form === "serpent" ? 0.45 : form === "fangs" ? 0.95 : form === "wheel" ? 0.5 : 0.1;
 
   // where
@@ -187,9 +190,10 @@ function node(j, depth, warn, bill, up) {
   const N = {
     depth, mix: M, bare, sub: null, name: sub.name, key: sub.key, Q: each, total: n > 1 ? Q * 1.15 : Q, n, mass, size, form, sharp,
     fig: fig ? fig.pts : null, open: !!fig && fig.open && form !== "figure", carry, indoor: !!up && up.vessel, share: carry ? R.r * R.r / up.bare : 0, within: !!j.within, to: carry && has.vessel && up.vessel ? placeOn(up.ring, R) : "", times: 1, where, height, around, aim, speed, hold, seek: has.seek || 0, orbit: has.orbit || 0,
-    path: j.path && !vessel ? pathOf(j.path.pts, R) : null, life, wait, gather, power: 1 + gather * 0.1, burst: has.burst || 0, from: late.size ? normal(FM) : null, late: late.size ? clamp(lateBy, 0.4, 2.5) : 0, shatter: has.shatter ? clamp(Math.round(2 + has.shatter * 2.4), 3, 8) : 0, tie: has.tie || 0, mercy: !!has.mercy,
+    path: j.path && !vessel ? pathOf(j.path.pts, R) : null, life, wait, gather, power: 1 + gather * 0.1, burst: has.burst || 0, from: late.size ? normal(FM) : null, late: late.size ? clamp(lateBy, 0.4, 2.5) : 0, shatter: has.shatter ? clamp(Math.round(2 + has.shatter * 2.4), 3, 8) : 0, tie: has.tie || 0, mercy: !!has.mercy, vast: Math.min(VAST, vast), each: 0,
     vessel, release: has.release || 0, absorb: has.absorb || 0, take: take > 0, when: null, every: 0, kids: []
   };
+  const several = n > 1 || around && form !== "dome" && form !== "mist"; if (has.each) { if (several) N.each = clamp(0.16 * has.each, 0.06, 0.6); else warn.push("Each wants more than one to send. Put Many or Around beside it."); }
   const when = WHENS.filter((w) => has[w]).sort((a, b) => has[b] - has[a])[0];
   if (when) { N.when = when; if (when === "pulse") N.every = clamp(2.2 / has.pulse, 0.6, 5); }
   if (when && up) {
@@ -208,6 +212,7 @@ function node(j, depth, warn, bill, up) {
   if (N.orbit) cost += line("circling", N.total * 0.1);
   if (N.path) cost += line("the path", N.total * 0.1);
   if (N.late) cost += line("turning", N.total * 0.15);
+  if (has.vast) cost += line("the size of it", N.total * 0.2 * Math.min(3, has.vast));
   if (N.shatter) cost += line("breaking", N.total * 0.25);
   if (N.tie) cost += line("the strand", N.total * 0.15);
   if (N.mercy) cost += line("mercy", N.total * 0.1);
@@ -346,6 +351,7 @@ export function describe(N) {
     else if (N.orbit) t += ", circling";
     else if (N.hold) t += ", held";
     else if (N.height) t += ", falling";
+    if (N.each) t += `, one every ${N.each < 0.1 ? "twentieth of a second" : r1(N.each) + " seconds"}`;
     if (N.seek) t += ", seeking";
     if (N.hold && N.form !== "fangs" || N.life > 5) t += `, for ${r1(N.life)} seconds`;
     if (N.burst) t += ", bursting at the end";
