@@ -61,10 +61,26 @@ function fitting(look, J) {
   q(0, w(0.13, 0.12), tor, w(0.2, 0.13)); q(1, w(0.17, 0.15), tor, w(0.24, 0.14)); q(2, w(0.23, 0.13), tor, w(0.25, 0.13)); q(3, w(0.38, 0.13), 0.8 - kid * 0.2 - u * 0.08, w(0.38, 0.13)); q(4, hd, hd); const lim = 1 + kid * 0.1;
   for (const o of [0, 3]) { q(5 + o, w(0.42, 0.2) * lim, arm); q(6 + o, w(0.36, 0.16) * lim, arm); q(7 + o, w(0.2, 0.1), w(0.2, 0.1)); q(11 + o, w(0.27, 0.17) * lim, leg); q(12 + o, w(0.25, 0.15) * lim, leg); const f = w(0.12, 0.07) * (1 - kid * 0.06); q(13 + o, f, f); }
   const v = dialOf(look), by = (i, x, y, z) => { S[i][0] *= x; S[i][1] *= y; S[i][2] *= z ?? x; }, wst = v("waist"), tl = 1 + v("trunk") * 0.09, al = 1 + v("armL") * 0.11, ll = 1 + v("legL") * 0.17; // each dial by itself (looks.js), on top of the build
-  by(0, 1 + v("hip") * 0.21 + wst * 0.03, tl, 1 + v("hip") * 0.06 + wst * 0.03); by(1, 1 + wst * 0.21, tl, 1 + wst * 0.15); by(2, 1 + v("chestW") * 0.1 + wst * 0.02, tl, 1 + v("chestD") * 0.15 + wst * 0.02); by(3, 1 + v("neckW") * 0.24, 1 + v("neckL") * 0.4); { const h = 1 + v("head") * 0.2; by(4, h * (1 + v("headW") * 0.08), h, h); }
-  for (const o of [0, 3]) { const a = 1 + v("upArm") * 0.27, b2 = 1 + v("foreArm") * 0.25, h = 1 + v("hand") * 0.2, t2 = 1 + v("thigh") * 0.26, c = 1 + v("calf") * 0.22, g = 1 + v("foot") * 0.17; by(5 + o, a, al); by(6 + o, b2, al); by(7 + o, h, h); by(11 + o, t2, ll); by(12 + o, c, ll); by(13 + o, g, g); }
+  by(0, 1 + v("hip") * 0.21 + wst * 0.03, tl, 1 + v("hip") * 0.06 + wst * 0.03); by(1, 1 + wst * 0.21, tl, 1 + wst * 0.15); by(2, 1 + v("chestW") * 0.1 + wst * 0.02, tl, 1 + v("chestD") * 0.15 + wst * 0.02); by(3, 1 + v("neckW") * 0.24, 1 + v("neckL") * 0.28); { const h = 1 + v("head") * 0.15; by(4, h * (1 + v("headW") * 0.08), h, h); }
+  // Keep some of each change in the frame, with a smooth transition
+  // across elbows and knees. The sculpt supplies the remaining volume.
+  const upper = v("upArm"), lower = v("foreArm"), thigh = v("thigh"), calf = v("calf");
+  for (const o of [0, 3]) {
+    const hand = 1 + v("hand") * 0.16 + lower * 0.03;
+    const foot = 1 + v("foot") * 0.14 + calf * 0.025;
+    by(5 + o, 1 + upper * 0.15 + lower * 0.035, al);
+    by(6 + o, 1 + lower * 0.13 + upper * 0.035, al);
+    by(7 + o, hand, hand);
+    by(11 + o, 1 + thigh * 0.14 + calf * 0.03, ll);
+    by(12 + o, 1 + calf * 0.115 + thigh * 0.03, ll);
+    by(13 + o, foot, 1 + (foot - 1) * 0.55, foot);
+  }
   const drop = (tor * tl * 0.45 + leg * ll * 0.95) / 1.4; for (const i of [17, 18, 19]) q(i, S[2][0], drop, S[2][2]); for (const i of [20, 21]) q(i, hd, hd * (1 - kid * 0.35));
-  const N = [[0, 0, 0]]; for (let i = 1; i < J.length; i++) { const p = PARENT[i]; N[i] = J[i].map((v, c) => N[p][c] + (v - J[p][c]) * S[p][c]); if (i === 5 || i === 8) N[i][0] += Math.sign(J[i][0]) * (u * 0.012 + v("shoulder") * 0.034 + v("upArm") * 0.004); if (i === 6 || i === 9) N[i][0] += Math.sign(J[i][0]) * u * 0.028; if (i === 11 || i === 14) N[i][0] += Math.sign(J[i][0]) * (u * 0.012 + v("thigh") * 0.007); }
+  const N = [[0, 0, 0]]; for (let i = 1; i < J.length; i++) { const p = PARENT[i]; N[i] = J[i].map((v, c) => N[p][c] + (v - J[p][c]) * S[p][c]); if (i === 5 || i === 8) N[i][0] += Math.sign(J[i][0]) * (u * 0.012 + v("shoulder") * 0.024 + upper * 0.007); if (i === 6 || i === 9) {
+      // Let the elbows clear the waist even with narrow shoulders.
+      const room = Math.max(0, 0.018 * wst - 0.019 * v("shoulder") + 0.012 * upper);
+      N[i][0] += Math.sign(J[i][0]) * (u * 0.028 + room);
+    } if (i === 11 || i === 14) N[i][0] += Math.sign(J[i][0]) * (u * 0.012 + thigh * 0.009 + Math.max(0, thigh - v("hip")) * 0.006); }
   // stand it on the ground, then bring the crown back to where a crown is
   const up = J[13][1] * S[13][1] - N[13][1], k = (HC[1] + HY) / (N[4][1] + up + (HC[1] + HY - J[4][1]) * S[4][1]); for (const n of N) { n[1] += up; for (let c = 0; c < 3; c++) n[c] *= k; } for (const s of S) for (let c = 0; c < 3; c++) s[c] *= k; return { S, J: N };
 }
@@ -107,7 +123,12 @@ export function buildBody(look, gear, kind, plain, SC) {
   const o2 = [0, 0], rad = (y, a) => sculpt.girth(SC.trunk, y, a, o2), tight = metal || !!(H && st !== "robe"), mleg = st === "plate" || F.style === "plate" || F.style === "mail";
   if (SC) for (const r of PR) { const y = r[0]; r[1] = (rad(y, 0)[0] + rad(y, Math.PI)[0]) / 2; r[2] = (rad(y, -Math.PI / 2)[0] + rad(y, Math.PI / 2)[0]) / 2; r[3] = o2[1]; }
   const NOM = { leg: [[0.085, 0.029], [0.3, 0.045], [0.5, 0.0425], [0.56, 0.046], [0.68, 0.06], [0.82, 0.07]], arm: [[0.87, 0.0215], [0.99, 0.031], [1.05, 0.037], [1.115, 0.034], [1.21, 0.039], [1.28, 0.044], [1.34, 0.05]] }, line = (T, y) => { let i = 0; while (i < T.length - 2 && T[i + 1][0] < y) i++; const a = T[i], b = T[i + 1], u = Math.max(0, Math.min(1, (y - a[0]) / (b[0] - a[0]))); return a[1] + (b[1] - a[1]) * u; };
-  const limb = (which, s, r) => { if (!SC) return r; const leg = which === "leg", T = leg ? (mleg ? SC.leg : SC.trouser) : SC.arm, i = leg ? 14 : 8, A = J[i], B1 = J[i + 1], C1 = J[i + 2], y = r.y, u = y > B1[1] ? (y - B1[1]) / (A[1] - B1[1]) : (y - C1[1]) / (B1[1] - C1[1]), cx = y > B1[1] ? B1[0] + (A[0] - B1[0]) * u : C1[0] + (B1[0] - C1[0]) * u, pad = Math.max(0.0045, (r.rx + r.rz) / 2 - line(NOM[which], y)); r.rf = (cs, sn, a) => { const q = sculpt.girth(T, y, s > 0 ? a : Math.PI - a, o2), e = q[0] + pad; return [s * cx + cs * e, q[1] + sn * e]; }; return r; };
+  const sizes = SC && K_.LIMB_DIALS.map(dialOf(look));
+  const limb = (which, s, r) => { if (!SC) return r; const leg = which === "leg", T = leg ? (mleg ? SC.leg : SC.trouser) : SC.arm, i = leg ? 14 : 8, A = J[i], B1 = J[i + 1], C1 = J[i + 2], y = r.y, u = y > B1[1] ? (y - B1[1]) / (A[1] - B1[1]) : (y - C1[1]) / (B1[1] - C1[1]), cx = y > B1[1] ? B1[0] + (A[0] - B1[0]) * u : C1[0] + (B1[0] - C1[0]) * u, pad = Math.max(0.0045, (r.rx + r.rz) / 2 - line(NOM[which], y));
+    // Let armour follow the same taper while keeping its padding constant.
+    const index = (leg ? 2 : 0) + (y > B1[1] ? 0 : 1);
+    const width = 1 + K_.limbProfile(index, 1 - u, sizes[index]);
+    r.rf = (cs, sn, a) => { const q = sculpt.girth(T, y, s > 0 ? a : Math.PI - a, o2), e = q[0] * width + pad; return [s * cx + cs * e, q[1] + sn * e]; }; return r; };
   const W = (y) => (y < 0.94 ? two(0, 0, 0) : y < 1.07 ? two(0, 1, (y - 0.94) / 0.13) : y < 1.21 ? two(1, 2, (y - 1.07) / 0.14) : y < 1.38 ? two(2, 2, 0) : two(2, 3, Math.min(0.9, (y - 1.38) / 0.09)));
   const ring = (y, gr, c, q) => { const p = at(y); return { x: 0, y, z: p[3], rx: p[1] + gr, rz: p[2] + gr * 0.9, rf: SC ? (cs, sn, a) => { const e = rad(y, a), r = e[0] + gr + (near ? 0 : 0.008); return [cs * r, e[1] + sn * r]; } : null, c: typeof c === "function" ? 0 : c, cf: typeof c === "function" ? c : null, b: W(y), q }; };
   /** A layer round the trunk: heights, how far out, colour. */
@@ -141,6 +162,15 @@ export function buildBody(look, gear, kind, plain, SC) {
     if (frock) l.push([(cut < 2 ? "dress" : "frock") + K], ["trousers" + K, tuck]); else { const top = st === "cloth" && !t ? "shirt" : tight ? "suit" : "blouse"; const h0 = SC.J[0][1], hk = 1 / SC.S[0][1], rim = { tag: "rim", keep: (x, y) => y > h0 + 0.375 * hk || y < h0 + 0.12 * hk }; l.push(top === "shirt" ? [top + K] : ["suit" + K, rim], [(tight ? "suitArm" : top === "shirt" ? "shirtArm" : "blouseArm") + K], [(mleg ? "suitLeg" : "trousers") + K, mleg ? null : tuck]); }
     if (person && look.hair !== 7) { l.push(["cap" + FM]); const h = "hair" + ["Tousled", "Spiky", "Bob", "Long", "SideTail", "Short", "TwinTails"][look.hair % 7]; if (!covered && !(hood && plain)) l.push([h, hood ? { tag: "hood" + hd.style, keep: (x, y, z) => z < -0.03 && Math.abs(x) < 0.1 && y < (hd.style === "leather" ? 0.13 : 0.17) } : null]); } else if (person) l.push(["cap" + FM]);
     /* what has been done to this one body goes on every part of it that is flesh or lies on flesh, and on the hair */
+    const limb = K_.limbBend(SC, sizes);
+    if (limb) {
+      const tag = "limb" + JSON.stringify(sizes);
+      for (const part of l) {
+        if (/^(hair|cap|neck)/.test(part[0])) continue;
+        const opts = part[1] || {};
+        part[1] = { ...opts, limb, tag: (opts.tag || "") + tag };
+      }
+    }
     const bend = K_.bodyBend(SC.go, SC), f_ = look.f || {}, hb = K_.hairBend(f_), tk = f_.tipK || 0; if (bend || hb || tk) { const T = tk ? [rgb(hairOf(look)), rgb(tintOf(look, "tip"))] : null, ratio = T && T[0].map((c, i) => Math.min(9, T[1][i] / Math.max(c, 0.02))), lo = { Long: -0.33, SideTail: -0.33, TwinTails: -0.3, Bob: -0.07 }[(l.find((q) => /^hair/.test(q[0])) || [""])[0].slice(4)] || -0.03, tint = T && ((x, y, z) => { const k = Math.max(0, Math.min(1, (lo + (0.2 - lo) * tk * 1.1 - y) / ((0.2 - lo) * 0.45))) * (z < -0.05 && y > 0.06 ? 0.6 : 1); return ratio.map((r) => 1 + (r - 1) * k * k * (3 - 2 * k)); });
       for (const q of l) { const o = Object.assign({}, q[1]), hair = /^hair/.test(q[0]); if (hair && (hb || tk)) { if (hb) o.bend = hb; if (tk) o.tint = tint; o.tag = (o.tag || "") + JSON.stringify([f_.hairL, f_.hairV, tk, tk && hairOf(look), tk && tintOf(look, "tip")]); q[1] = o; } else if (bend && !hair && !/^(cap|hands|boots)/.test(q[0])) { o.bend = bend; o.tag = (o.tag || "") + SC.goKey; q[1] = o; } } }
     return l;
