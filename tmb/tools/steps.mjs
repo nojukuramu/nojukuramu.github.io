@@ -33,6 +33,40 @@ for (const [c, m] of await p.evaluate(() => { const o = []; for (const land of [
 /* Somebody short goes as fast as anybody, in the same number of steps, and hops what is over. */
 for (const [c, m] of await p.evaluate(async () => { const S = TMB.S, P = await import("./js/pose.js"), PE = await import("./js/people.js"), RE = await import("./js/anim/react.js"), o = []; RE.setWorld({ height: () => 0, ray(x0, y0, z0, x1, y1, z1, t) { t.startsolid = y0 < 0; t.fraction = 1; if (y0 >= 0 && y1 < 0) { t.fraction = y0 / (y0 - y1); t.x = x0; t.z = z0; t.y = 0; t.nx = t.nz = 0; t.ny = 1; } } }); const go = (tall, sp) => { const f = PE.makeFigure(Object.assign(PE.lookFor(11), { tall }), {}, {}); let n = 0, hi = -9, lo = 9; for (let i = 0; i < 720; i++) { S.time += 1 / 60; f.root.position.z = -i * sp / 60; S.cam.x = 0; S.cam.y = 1; S.cam.z = f.root.position.z + 3; f.footfall = 0; P.pose(f, { speed: sp, fwd: 1, ground: true, vy: 0, wind: 0 }, 1 / 60); if (i < 120) continue; if (f.footfall) n++; const y = f.bones[0].position.y * f.scale; hi = Math.max(hi, y); lo = Math.min(lo, y); } f.dispose(); return [n / 10, hi - lo]; };
   for (const sp of [1.5, 3.2, 5.4, 8.5]) { const a = go(1, sp), b = go(0.66, sp); o.push([Math.abs(a[0] - b[0]) < 0.3 && b[1] > 0.012 && b[1] < 0.2, `a child at ${sp} m/s takes ${b[0].toFixed(1)} steps a second, and a grown man ${a[0].toFixed(1)}; and goes up and down ${(b[1] * 100).toFixed(1)} cm`]); } return o; })) ok(c, m);
+/* At a constant speed the distance between steps must be independent of
+   the display refresh rate. A sidestep shouldn't also walk forward. */
+for (const [c, m] of await p.evaluate(async () => {
+  const { S } = TMB, { pose } = await import("./js/pose.js"), PE = await import("./js/people.js");
+  const out = [], counts = [];
+  for (const [fwd, side, speed] of [[1, 0, 1.5], [1, 0, 3.2], [1, 0, 5.4], [1, 0, 8.5], [-1, 0, 1.5], [0, 1, 1.5], [0, -1, 1.5]]) {
+    const steps = [];
+    for (const fps of [30, 60, 120]) {
+      const f = PE.makeFigure(PE.defaultLook(), {}), dt = 1 / fps, v = f.root.position.clone();
+      pose(f, { speed: 0, ground: true }, dt); f.anim.ph = 0.1;
+      let count = 0, last = 0, low = Infinity, high = -Infinity, alternate = true;
+      for (let i = 0; i < fps * 5; i++) {
+        S.time += dt;
+        f.root.position.set(side * i * speed * dt, 0, -fwd * i * speed * dt);
+        Object.assign(S.cam, { x: f.root.position.x, y: 1, z: f.root.position.z + 3 });
+        f.footfall = 0;
+        pose(f, { speed, fwd, side, ground: true }, dt);
+        if (i < fps) continue;
+        if (f.footfall) { if (f.footfall === last) alternate = false; last = f.footfall; count++; }
+        if (side) {
+          f.bones[PE.B.footL].getWorldPosition(v);
+          low = Math.min(low, v.z); high = Math.max(high, v.z);
+        }
+      }
+      if (side) out.push([high - low < 0.11, "side " + side + " at " + fps + " fps, fore-aft travel " + (high - low).toFixed(3) + " m"]);
+      steps.push(alternate ? count : -1);
+      f.dispose();
+    }
+    counts.push(steps[1]);
+    out.push([Math.min(...steps) > 0 && Math.max(...steps) - Math.min(...steps) <= 1, "steps over four seconds at " + speed + " m/s, 30/60/120 fps: " + steps.join("/")]);
+  }
+  out.push([counts.slice(1, 4).every((n, i) => n > counts[i]), "cadence increases from a walk through a jog to a sprint"]);
+  return out;
+})) ok(c, m);
 /* The short dash, each way, out of standing and out of a run and on into a run: not through the ground, never the same pose for long, no limb jumps on the way in or out, and the run after it begins on the foot that was coming down. */
 for (const [c, m] of await p.evaluate(async () => {
   const S = TMB.S, P = await import("./js/pose.js"), PE = await import("./js/people.js"), RE = await import("./js/anim/react.js"), o = []; RE.setWorld({ height: () => 0, ray(x0, y0, z0, x1, y1, z1, t) { t.startsolid = y0 < 0; t.fraction = 1; if (y0 >= 0 && y1 < 0) { t.fraction = y0 / (y0 - y1); t.x = x0; t.z = z0; t.y = 0; t.nx = t.nz = 0; t.ny = 1; } } });

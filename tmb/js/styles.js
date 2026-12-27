@@ -40,6 +40,8 @@ const POINT = (o) => line(Object.assign({ h: [[0.2, -0.56, 0.3], [-0.24, 0, -0.9
 const KNOCK = (a, b, c, way, edge) => line({ h: [a, b, c], way: [[0, 1, 0], way, [0, 1, 0]], edge: edge || [0, 0, -1] }), CHIN = KNOCK([0.02, -0.02, -0.46], [0.1, -0.02, -0.42], [0.05, -0.04, -0.46], [0, 1, 0]);
 
 export const STYLES = {
+  // A smith stops at bench height and lifts the head clear on the rebound.
+  smith: { over: body({ turn: [-12, 3, 5], bend: [10, -15, -17], hips: 0.18, feet: "broadR" }, { R: cut(90, 98, 10, { stop: 12, k: 0.65, r: [0.72, 0.85, 0.81], off: [-0.22, -0.22, 0], pitch: 11 }) }) },
   /* the edge first, always, and out of the end of one into the beginning of the next */
   sword: {
     slashR: body({ turn: [-62, 16, 58], bend: [5, -10, -14], side: [-4, 3, 6], off: "fling" }, { R: cut(32, 138, 104) }),

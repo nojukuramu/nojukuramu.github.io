@@ -43,10 +43,21 @@ export function roll(shots, done) { play = { shots, film: shots.film || null, i:
 export function skip() { if (!play) return; if (S.busy) { play.wish = true; return; } const d = play.done, f = play.film; play = null; if (f) f.end(); emit("caption", ""); emit("scene", false); if (d) d(); }
 /** The next place is ready: on with it. And whatever place comes after this one is begun on, behind it. */
 export function go() { if (!play) return; play.hold = false; play.up = null; if (play.wish) return skip(); let j = play.i + 1; while (joined(play.shots[j], play.shots[play.i])) j++; const q = play.shots[j]; if (q) { emit("ahead", q.a[0], q.a[2]); if (play.film) play.film.ahead(q); } }
+// Use the same monotone tangents as pose.js's weapon paths. The
+// preflight clearances are evenly spaced, so we can sample directly.
+// Linear segments made a long crane shot change velocity at each ray.
+function clearance(path, at) {
+  const i = Math.min(N - 1, Math.floor(at)), u = at - i, v = 1 - u;
+  const a = path[i], b = path[i + 1], d = b - a;
+  const before = i ? a - path[i - 1] : 0, after = i + 1 < N ? path[i + 2] - b : 0;
+  const enter = before * d > 0 ? 2 * before * d / (before + d) : 0;
+  const leave = after * d > 0 ? 2 * after * d / (after + d) : 0;
+  return a + d * u * u * (3 - 2 * u) + u * v * (v * enter - u * leave);
+}
 export function sceneTick(dt, cam) {
-  if (!play) return false; const q = play.shots[play.i], F = play.film; if (!play.hold) play.t += dt; const u = clamp(play.t / q.t, 0, 1), e = u * u * (3 - 2 * u); if (F) F.frame(q, play.t, dt, play.hold); aim(q, e, play.t); const low = q.near ? 0.35 : 1.2;
-  if (!play.up && !S.hurry) { play.up = flight(q); aim(q, e, play.t); } if (play.up) { const w = (q.lens ? u : e) * N, i = Math.min(N - 1, Math.floor(w)); QP[1] += lerp(play.up[i], play.up[i + 1], w - i); } const g = Math.max(height(QP[0], QP[2]), 0) + low; if (QP[1] < g) QP[1] = g;
-  if (F) { const k = F.shake(dt), n = S.time; if (k > 0.004) { QP[0] += (Math.sin(n * 53) + Math.sin(n * 87 + 1)) * k * 0.05; QP[1] += (Math.sin(n * 61 + 2) + Math.sin(n * 79)) * k * 0.05; QL[0] += Math.sin(n * 47) * k * 0.08; } }
+  if (!play) return false; const q = play.shots[play.i], F = play.film; if (!play.hold) play.t += dt; const u = clamp(play.t / q.t, 0, 1), e = u * u * u * (10 + u * (6 * u - 15)); if (F) F.frame(q, play.t, dt, play.hold); aim(q, e, play.t); const low = q.near ? 0.35 : 1.2;
+  if (!play.up && !S.hurry) { play.up = flight(q); aim(q, e, play.t); } if (play.up) QP[1] += clearance(play.up, (q.lens ? u : e) * N); const g = Math.max(height(QP[0], QP[2]), 0) + low; if (QP[1] < g) QP[1] = g;
+  if (F) { const k = F.shake(dt), n = S.time; if (k > 0.004) { QP[0] += (Math.sin(n * 34) + 0.45 * Math.sin(n * 65 + 1)) * k * 0.05; QP[1] += (Math.sin(n * 41 + 2) + 0.5 * Math.sin(n * 61)) * k * 0.05; QL[0] += Math.sin(n * 34 - 0.4) * k * 0.055; } }
   cam.position.set(QP[0], QP[1], QP[2]); cam.up.set(0, 1, 0); cam.lookAt(QL[0], QL[1], QL[2]); cam.fov = q.lens ? QF : damp(cam.fov, 48, 2, dt); cam.updateProjectionMatrix(); S.cam.x = QP[0]; S.cam.y = QP[1]; S.cam.z = QP[2]; if (!F && q.h != null) S.clock = q.h;
   const was = joined(play.shots[play.i - 1], q), will = joined(play.shots[play.i + 1], q); play.fade = play.hold ? 1 : Math.max(was ? 0 : 1 - smooth(0, 0.9, play.t), will ? 0 : smooth(q.t - 0.7, q.t, play.t));
   if (play.t >= q.t) { play.i++; play.t = 0; play.up = null; if (play.i >= play.shots.length) skip(); else { const n = play.shots[play.i]; if (n.line) emit("caption", n.line); if (!joined(q, n)) { play.hold = true; play.fade = 1; there(n); if (F) F.set(n); emit("nextShot"); } } } return true;
