@@ -9,8 +9,10 @@
  * (arco/js/shell.js: requestFullscreen, lockLandscape), best-effort as it is
  * there: tried on its own first (an installed app may lock without going
  * fullscreen), then after fullscreen, since Chrome honours a lock only in
- * fullscreen. It needs a tap to ask, so it is asked when the setting is
- * turned on and when a match starts.
+ * fullscreen. It needs a tap to ask, so it is asked at the very first one,
+ * wherever that lands (firstTap), and again when a journey starts. The game
+ * once installed says landscape in its manifest and needs no asking.
+ * index.html does the turn below by itself until this file has come.
  *
  * Where it does not — iPhone Safari has neither fullscreen nor a lock, and a
  * phone whose own rotation lock is on never turns at all — the game is
@@ -56,9 +58,9 @@ export function apply() {
   turned = want;
   // the game's own shape, for the stylesheet: turned, a media query would still see the phone standing up
   const { w, h } = appSize(), cl = document.body.classList;
+  cl.toggle("turned", turned); // whatever index.html made of it before there was anybody here to ask
   cl.toggle("short", h <= 560); cl.toggle("tall", h > w && w <= 720); cl.toggle("narrow", w <= 900);
   if (turned === was) return;
-  cl.toggle("turned", turned);
   emit("turned", turned);
 }
 
@@ -93,7 +95,8 @@ export function lock() {
     .then((ok) => { apply(); return ok; });
 }
 export function unlock() {
-  try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) { /* nothing locked */ }
+  const o = screen.orientation; try { if (o && o.unlock) o.unlock(); } catch (e) { /* nothing locked */ }
+  try { if (o && o.lock) o.lock("any").catch(() => {}); } catch (e) { /* let go of is not enough where the manifest says landscape */ }
   apply();
 }
 
@@ -113,7 +116,16 @@ function rolling() {
   addEventListener("touchcancel", drop, { passive: true });
 }
 
+/* The screen really turned, as early as a browser will have it: at the first touch of anything, the loading screen included. Once, or whoever leaves the full screen on purpose is put back in it at every tap; and again after they have been away. */
+function firstTap() {
+  let asked = false; const ask = () => { if (asked || !touchDevice() || !save.settings.forceLandscape) return; asked = true; begin(); };
+  addEventListener("pointerup", ask, true); document.addEventListener("visibilitychange", () => { if (document.hidden) asked = false; });
+}
+
 export function init() {
+  if (window.tmbTurned) removeEventListener("resize", window.tmbTurned);
+  if (save.settings.forceLandscape && touchDevice()) lockLandscape().then(apply, () => {}); else if (touchDevice()) unlock();
+  firstTap();
   rolling();
   addEventListener("resize", apply);
   // some phones report the new size a beat after the turn
