@@ -222,6 +222,7 @@ const wards = new Map();
 /** Cast what `ref` stands for (see plan). left: how much longer this press is remembered, when it is not a fresh one. */
 export function cast(ref, left) {
   if (!me || me.dead || seated()) return; const p = plan(ref), fresh_ = left == null; if (wards.has(ref)) { if (fresh_) { wards.delete(ref); emit("say", p ? p.page.name + " stops." : ""); } return; }
+  /* said with the button already down and not yet gathering: it is meant for the launch, so that begins now, and this goes into it */ if (fresh_ && me.aimNew && me.aimHeld && me.aimT > 0.12 && me.lunge === LUNGE.IDLE && !(me.lungeCd > 0) && me.aimT < GATHER + 0.1) { me.aimT = 9; me.next = { ref, t: REMEMBER }; return; }
   if (held() || !way("cast")) { me.next = { ref, t: fresh_ ? REMEMBER : left }; return; }
   const no = whyNot(p); if (no) { emit("say", no); emit("deny"); return; } if (p.c.when && p.c.when !== "touch" && p.c.when !== "pulse") { emit("say", { strike: "It waits for the weapon to land a hit.", swing: "It waits for you to swing.", hurt: "It waits until something hurts you.", brink: "It waits until you nearly die." }[p.c.when] + (p.it ? " Keep it in a hand." : "")); return; }
   begin(p, "cast");
@@ -522,7 +523,7 @@ function body(cmd, dt) {
   let yaw = S.view.yaw, fwd = cmd.fwd, side = cmd.side; const mag = Math.min(1, Math.hypot(fwd, side)); if (me.hook !== HOOK.ON && mag > 0.05) { yaw = S.view.yaw + Math.atan2(-side, fwd); fwd = mag; side = 0; }
   // whatever has hold of you first, then what you have asked for: every press is noticed here, and used where it can be
   const stuck = held(), sat = seated(), wet = me.swim || me.climbing || me.mantle; if (stuck) stop("held"); if (sat) stop("gone"); if (S.ui || cmd.drop) { stop("menu"); me.buffer = me.leftBuf = me.altBuf = 0; me.next = null; me.aimNew = false; me.bowHeld = false; me.tapQ = 0; } if (wet) stop("body"); if (me.cast && me.act) me.act = null; /* somebody else's idea */
-  { const j = !!(btn & B.JUMP), c = !!(btn & B.CROUCH); if (j && !me.jh) stop("jump"); else if (c && !me.ch) stop("slide"); if (slow && (j && !me.jh || c && !me.ch)) rebound(yaw, mag, (btn & B.SPRINT ? PM.sprint : PM.run) * speedMul); me.jh = j; me.ch = c; }
+  { const j = !!(btn & B.JUMP), c = !!(btn & B.CROUCH); if (j && !me.jh) { stop("jump"); me.aimNew = false; /* nor one not begun */ } else if (c && !me.ch) stop("slide"); if (slow && (j && !me.jh || c && !me.ch)) rebound(yaw, mag, (btn & B.SPRINT ? PM.sprint : PM.run) * speedMul); me.jh = j; me.ch = c; }
   const fire = !!(btn & B.FIRE) && !sat, press = fire && !me.fireHeld, aim = !!(btn & B.LUNGE) && !sat; me.fireHeld = fire; if (press) me.buffer = REMEMBER; else me.buffer -= dt; me.leftBuf = Math.max(0, (me.leftBuf || 0) - dt); me.altBuf = Math.max(0, (me.altBuf || 0) - dt); me.altCd = Math.max(0, (me.altCd || 0) - dt);
   // a launch wants a press of its own, and will wait for the hands as long as that press is held; one let go again at once was only ever a swing
   if (btn & B.PARRY && !me.parryHeld || aim && !me.aimHeld) me.parryBuf = 0.12; me.parryHeld = !!(btn & B.PARRY); parry(dt, stuck, sat); if (S.ui || cmd.drop) me.parryBuf = 0; // the same press that begins to gather is a guard for its first moment
