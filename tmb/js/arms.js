@@ -264,9 +264,13 @@ export function weaponGeo(kind, t, m) {
 }
 /** Whether a part of it (dyes.js partsOf) is anywhere to be seen: a plain sword has no stone, and nobody should pay to have it blue. */
 export function shows(kind, t, m, k) { const q = (v) => weaponGeo(kind, t, Object.assign({}, m, { dye: 1, [k]: v })).attributes.color.array, a = q(0x204060), b = q(0xe0c0a0); if (a.length !== b.length) return true; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 0.05) return true; return false; }
+/* What has no edge to it, or was laid for the hand on the bench. */
+const EVEN = new Set(["bow", "shield", "staff", "wand", "tether"]);
 export function weaponMesh(kind, t, m) {
   const tint = { value: new THREE.Vector4(0, 0, 0, 0) }, o = new THREE.Group(), geo = weaponGeo(kind, t, m); let mat = paint({ local: true, rim: 0.4, tint }), flat = null; if (m.art) { const u = coat.uniforms(); flat = coat.lieFlat(geo, fam(kind) === "shield"); coat.flatSheet(m.art, flat.asp, u); mat = coat.coated(mat, u); }
   const me = new THREE.Mesh(geo, mat); me.castShadow = true; o.add(me); o.userData = { tint, kind: fam(kind), t, bits: flat && [{ g: geo, depth: flat.depth, row: 1 }], asp: flat && flat.asp }; if (SIZE[kind]) o.scale.setScalar(SIZE[kind]);
   if (fam(kind) === "bow") { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0.62, 0.11, 0, 0, 0.11, 0, -0.62, 0.11], 3)); const s = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xe8e2d4 })); o.add(s); o.userData.string = s; }
-  o.position.set(0, -0.07, fam(kind) === "bow" ? -0.02 : 0); return o;
+  /* On the bench an edge is to the side, where a picture of it is broadest. In a fist it is where the knuckles are: down, for an arm put out, and away from you with the point up. A cut (pose.js, guide) has always led with
+     that side, and everybody was cutting with the flat. An axe is taken a hand's breadth up the haft, and not by the very end. */
+  o.position.set(0, -0.07, fam(kind) === "bow" ? -0.02 : kind === "axe" ? 0.09 : 0); o.rotation.z = EVEN.has(fam(kind)) || !(MAKE[kind] || SHAPE[kind]) ? 0 : -Math.PI / 2; o.userData.k = kind; return o;
 }
