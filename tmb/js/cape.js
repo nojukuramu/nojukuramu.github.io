@@ -52,7 +52,7 @@ const LIMBS = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], NY = 9, N
 /** Round something, 0..NA: an angle's cheaper cousin, for asking a thousand times a frame. */
 const round = (x, z) => { const s = Math.abs(x) + Math.abs(z) || 1e-6, t = z / s; return (x >= 0 ? 1 + t : 3 - t) * (NA / 4); };
 /** How far out whatever is worn stands from each bone: rows down the bone, places round it. Read from the shapes that are drawn, so a skirt, a pauldron, a belly and a dial are all in it. Every corner is
-    asked where it is, and the few long triangles (a skirt is cut from them) along their middles too: a millisecond or two, once for each time somebody dresses. */
+    asked where it is, and the few long triangles (a skirt is cut from them) along their middles too: a few milliseconds, once for each time somebody dresses. */
 function gauge(F) {
   const S = F.bones.map(() => null), J = [0, 0, 0], p = [0, 0, 0, 0, 0, 0, 0, 0, 0]; for (const b of LIMBS) S[b] = { b, lo: 1e9, hi: -1e9, far: 0, r: new Float32Array((NY + 1) * NA) };
   const bin = (s, x, y, z) => { const d = Math.sqrt(x * x + z * z), o = Math.round((y - s.lo) / s.dy) * NA + Math.round(round(x, z)) % NA; if (d > s.r[o]) s.r[o] = d; if (d > s.far) s.far = d; };
@@ -127,7 +127,7 @@ function keep(K, P, O, floor, asks) {
       } else {
         const v = (ly - s.v0) / CELL; if (v < 0 || v >= s.nv - 1) continue; const lx = I[0] * x + I[4] * y + I[8] * z + I[12], lz = I[2] * x + I[6] * y + I[10] * z + I[14], u = ((s.side ? lz : lx) - s.u0) / CELL; if (u < 0 || u >= s.nu - 1) continue; const p = u | 0, q = v | 0, f = u - p, g = v - q, o = q * s.nu + p, h = s.h, up = (h[o] * (1 - f) + h[o + 1] * f) * (1 - g) + (h[o + s.nu] * (1 - f) + h[o + s.nu + 1] * f) * g + THICK - EASE[i] - (s.side ? s.side * lx : lz); if (up <= 0 || up > 0.6) continue; if (s.side) dx = up * s.side; else dz = up;
       }
-      const E = OUT[i].elements, l = Math.hypot(dx, dz), most = i < limbs && s.b > 2 ? 0.022 : 0.05, m = l > most ? most / l : 1; /* so far at a time and no further: an arm swept back under the edge of it lifts it over, in a few frames and not in one */ dx *= m; dz *= m; x += E[0] * dx + E[8] * dz; y += E[1] * dx + E[9] * dz; z += E[2] * dx + E[10] * dz;
+      const E = OUT[i].elements, l = Math.hypot(dx, dz), most = i < limbs && s.b > 2 ? 0.022 : 0.09, m = l > most ? most / l : 1; /* so far at a time and no further: an arm swept back under the edge of it lifts it over, in a few frames and not in one */ dx *= m; dz *= m; x += E[0] * dx + E[8] * dz; y += E[1] * dx + E[9] * dz; z += E[2] * dx + E[10] * dz;
     }
     // and never through between the legs: it stays behind the middle of you, unless it has gone right round the side
     { const lx = H[0] * x + H[4] * y + H[8] * z + H[12], ly = H[1] * x + H[5] * y + H[9] * z + H[13], lz = H[2] * x + H[6] * y + H[10] * z + H[14]; if (lz < 0.03 && lz > -0.4 && ly < 0 && ly > -0.95 && Math.abs(lx) < 0.26) { const f = (0.03 - lz) * 0.6; x += HO[8] * f; y += HO[9] * f; z += HO[10] * f; } }
