@@ -2,6 +2,8 @@
 
 <img src="assets/logo.svg" alt="The Magic Blades" width="420">
 
+**[Watch the trailer](trailer/the-magic-blades.mp4)** (two minutes, all of it the game itself).
+
 A third-person fantasy sandbox where magic is something you write. A ring closes the sentence, a sigil says what, the signs
 round it say how; an interpreter reads the drawing and hands plain physics to the world. It has no list of spells, only
 drawings, yours and other people's. There is a continent, twelve kilometres across, and a story lying on every part of it.
