@@ -42,7 +42,7 @@ function count(f, v, leg, was) { const most = max(1, min(3, floor(0.95 * leg / f
 
 /**
  * After step.js, before the joints are held to what they can do.
- *  want: is it on its feet and going somewhere?  B: { vx, vz }, how fast it goes over the ground.  o: { arms: how much of the arms is free (0..1), crouch, body: is this one of pose.js's? }
+ *  want: is it on its feet and going somewhere?  B: { vx, vz }, how fast it goes over the ground.  o: { arms: how much of the arms is free (0..1), crouch, f: how much of it is a woman's (manner.js), body: is this one of pose.js's? }
  *  S is what it remembers, made at the first asking. Gives back S.
  */
 export function climb(F, A, S, want, B, dt, o) {
@@ -56,7 +56,7 @@ export function climb(F, A, S, want, B, dt, o) {
   }
   S.seen = !!S.f; if (!on && S.w < 0.01) { S.w = 0; S.live = false; S.f = null; return S; } S.w += ((on ? 1 : 0) - S.w) * (1 - exp(-dt * (on ? 13 : 11))); if (on && S.w > 0.985) S.w = 1;
   const f = S.f; if (!f) { S.w = 0; return S; } const dir = S.dir, p = along(f, r.position.x, r.position.z) * dir, across = (r.position.z - f.z) * f.dx - (r.position.x - f.x) * f.dz, v = max(0.2, abs(B.vx * f.dx + B.vz * f.dz)), drift = clamp((B.vz * f.dx - B.vx * f.dz) / v, -0.8, 0.8); /* sideways for every metre up */
-  const bf = L[0].f != null ? 0.115 * leg : 0, ankle = max(0.02, L[0].rest[1]) * scale, len = 0.29 * leg, wide = max(abs(L[0].rest[0]), abs(L[1].rest[0])) * scale * 0.86, H0 = F.bones[0], rest = H0.userData && H0.userData.rest || H0.position;
+  const bf = L[0].f != null ? 0.115 * leg : 0, ankle = max(0.02, L[0].rest[1]) * scale, len = 0.29 * leg, wide = max(abs(L[0].rest[0]), abs(L[1].rest[0])) * scale * 0.86 * (1 - 0.28 * (o.f || 0)), H0 = F.bones[0], rest = H0.userData && H0.userData.rest || H0.position;
   /* to the figure's own room and back */
   rot(R, 1, 0, 0, u); const rs = u[0] * f.dx + u[2] * f.dz, ra = u[0] * -f.dz + u[2] * f.dx, right = ra > 0 ? 1 : -1; // which way across the stair its right hand is
   const local = (s, a, y, out) => { const x = f.x + f.dx * s - f.dz * a - r.position.x, z = f.z + f.dz * s + f.dx * a - r.position.z; inv(R, x, y - r.position.y, z, out); out[0] /= scale; out[1] /= scale; out[2] /= scale; return out; };
@@ -89,13 +89,13 @@ export function climb(F, A, S, want, B, dt, o) {
   { const ph = S.phase * 2 % 1; hipY += (n > 1 ? 0.022 * n : 0.01) * leg * sin((ph - 0.22) * 2 * PI) * (o.crouch ? 0.4 : 1); }
   { const to = hipY - line; if (S.fresh) { S.off = H0.position.y * scale + r.position.y - line; S.fresh = false; } /* a weight on two springs, and not a lift: what it is told to do it begins to do, and it leaves off by degrees */ const e = exp(-dt * 25), d = S.off - to, c = ((S.offV || 0) + 25 * d) * dt; S.offV = ((S.offV || 0) - 25 * c) * e; S.off = to + (d + c) * e; }
   const w = S.w, side = clamp((m.load - l.load), -1, 1); S.m += (clamp((m.s - l.s) / max(0.2, 1.15 * D), -1, 1) - S.m) * (1 - exp(-dt * 26)); S.sway = (S.sway || 0) + (side - (S.sway || 0)) * (1 - exp(-dt * 12)); S.long = (S.long || n) + (n - (S.long || n)) * (1 - exp(-dt * 7)); const N = S.long - 1, M = S.m, sway = S.sway;
-  { const y = (line + S.off - r.position.y) / scale, x = rest.x + sway * 0.026 * A.tall, z = rest.z - (dir > 0 ? 0.012 + 0.012 * N : -0.008) * A.tall; H0.position.x += (x - H0.position.x) * w; H0.position.y += (y - H0.position.y) * w; H0.position.z += (z - H0.position.z) * w; }
-  const lean = (dir > 0 ? 0.13 + 0.085 * N : 0.03 - 0.02 * N) + (o.crouch ? 0.3 : 0), turn = 0.075 + 0.045 * N, list = 0.05 + 0.012 * N, b = F.bones;
+  { const y = (line + S.off - r.position.y) / scale, x = rest.x + sway * 0.026 * (1 + 0.45 * (o.f || 0)) * A.tall, z = rest.z - (dir > 0 ? 0.012 + 0.012 * N : -0.008) * A.tall; H0.position.x += (x - H0.position.x) * w; H0.position.y += (y - H0.position.y) * w; H0.position.z += (z - H0.position.z) * w; }
+  const lean = (dir > 0 ? 0.13 + 0.085 * N : 0.03 - 0.02 * N) + (o.crouch ? 0.3 : 0), turn = (0.075 + 0.045 * N) * (1 + 0.35 * (o.f || 0)), list = (0.05 + 0.012 * N) * (1 + 0.9 * (o.f || 0)), b = F.bones;
   turnTo(b[HIPS], -lean * 0.42, M * turn, sway * list, w);
   if (o.body) {
     turnTo(b[SPINE], -lean * 0.4, -M * turn * 0.75, -sway * list * 0.65, w * o.back); turnTo(b[CHEST], -lean * 0.34, -M * turn * 1.15, -sway * list * 0.45, w * o.back);
     S.look += ((dir > 0 ? -0.05 : -0.2) - S.look) * (1 - exp(-dt * 5)); addTo(b[NECK], (lean * 0.42 + S.look * 0.4) * w * o.back, M * turn * 0.35 * w * o.back, 0); addTo(b[HEAD], (lean * 0.5 + S.look * 0.6) * w * o.back, M * turn * 0.4 * w * o.back, sway * list * 0.1 * w * o.back); // the eyes are on the treads that are coming
-    if (o.arms > 0.01) for (let j = 0; j < 2; j++) { const x = (j ? -M : M), g = j ? 1 : -1, swing = dir > 0 ? 0.34 + 0.24 * min(2, N) : 0.24 + 0.15 * min(2, N), bent = dir > 0 ? 0.42 + 0.62 * min(1.6, N) : 0.42 + 0.34 * min(2, N), out = (dir > 0 ? 0.13 : 0.2) + 0.05 * min(2, N) + max(0, (F.look && F.look.build) || 0) * 0.1, back = o.hold ? 0.55 : 1;
+    if (o.arms > 0.01) for (let j = 0; j < 2; j++) { const x = (j ? -M : M), g = j ? 1 : -1, swing = dir > 0 ? 0.34 + 0.24 * min(2, N) : 0.24 + 0.15 * min(2, N), bent = dir > 0 ? 0.42 + 0.62 * min(1.6, N) : 0.42 + 0.34 * min(2, N), out = (dir > 0 ? 0.13 : 0.2) + 0.05 * min(2, N) - 0.05 * (o.f || 0) + max(0, (F.look && F.look.build) || 0) * 0.1, back = o.hold ? 0.55 : 1;
       turnTo(b[ARM[j]], (dir > 0 ? 0.05 + 0.05 * N : 0.02) + x * swing * back, 0, g * out, w * o.arms); turnTo(b[FORE[j]], bent + (x > 0 ? 0.45 : 0.15) * x * back, 0, 0, w * o.arms); }
   }
   /* ---------------- legs: from the hip there is now to the foot there has to be ---------------- */

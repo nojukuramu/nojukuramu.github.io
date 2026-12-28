@@ -440,7 +440,7 @@ export function pose(F, st, dt) {
   const grade = smooth(0.12, 0.95, flesh.grade(F)) * walk;
   const reach = lerp(0.8, 1.02, run) * (1 - 0.18 * backpedal) * (1 - 0.35 * grade);
   const length = (0.63 + 0.43 * pace) * (1 - 0.3 * grade)
-    * (1 - 0.14 * shuffle - (st.crouch ? 0.12 : 0) - 0.08 * backpedal);
+    * (1 - (man ? 0.06 * man.f * (1 - fast) : 0) /* quicker steps, and shorter, until everybody is going as fast as they can */) * (1 - 0.14 * shuffle - (st.crouch ? 0.12 : 0) - 0.08 * backpedal);
   const cadence = Math.min(3, pace / length);
   const stride = v / Math.max(0.55, cadence), duty = short * Math.min(full, reach / Math.max(0.01, stride), 0.49 / Math.max(0.01, stride * lateral));
   const half = stride * duty / (2 * short), hop = (1 - short) * lerp(0.17, 0.22, run) * walk * (st.crouch ? 0.3 : 1);
