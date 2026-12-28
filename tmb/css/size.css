@@ -29,3 +29,33 @@
   #vit, #coach { transform-origin: 0 0; } #pip { transform-origin: 100% 0; bottom: auto; } #coach { bottom: auto; } #mid { bottom: 51%; padding: 0 14px; }
   #task { top: calc(56px + 114px * var(--hs) + var(--st)); } #plate { top: 29%; } #coach { top: calc(364px + var(--st)); } #boss:not([hidden]) { left: auto; right: 12px; transform: none; transform-origin: 100% 0; width: 44vw; top: calc(56px + var(--st)); } #boss b { font-size: 20px; } #boss .bar.gilt { height: 26px; } #hud:has(#boss:not([hidden])) #toasts { top: calc(112px + var(--st)); }
 }
+
+/* Share the upper corner with the touch menus. Keep the map above the action buttons. */
+.touching #app { --map-size: clamp(72px, 24cqmin, 138px); }
+.touching #disc { top: calc(6px + var(--st)); right: calc(8px + var(--sr)); width: var(--map-size); height: var(--map-size); scale: var(--pk, 1); }
+.touching #touch .tTop { right: calc(14px + var(--map-size) + var(--sr)); top: calc(8px + var(--st)); }
+.touching #hud.disc #toasts { right: calc(14px + var(--map-size) + var(--sr)); top: calc(12px + 42px * var(--hb) + var(--st)); }
+@container app (orientation: landscape) and ((max-width: 760px) or ((max-width: 1250px) and (max-aspect-ratio: 17/10))) {
+  .touching #touch .tTop { display: grid; grid-template-columns: repeat(2, 40px); }
+  .touching #hud.disc #toasts { top: calc(12px + 86px * var(--hb) + var(--st)); }
+}
+@container app (orientation: portrait) {
+  .touching #touch .tTop { right: calc(10px + var(--sr)); }
+  .touching #disc { top: calc(14px + 40px * var(--hb) + var(--st)); }
+  .touching #hud:has(#boss:not([hidden])) #disc { top: calc(116px + var(--st)); }
+  .touching #hud.disc #toasts { right: calc(10px + var(--sr)); top: calc(18px + 40px * var(--hb) + var(--map-size) + var(--st)); }
+  .touching #hud.disc:has(#boss:not([hidden])) #toasts { top: calc(120px + var(--map-size) + var(--st)); }
+}
+@container app (orientation: landscape) and (max-height: 350px) and (max-width: 760px) {
+  .touching.lay-roomy #touch .tTop { gap: 2px; grid-template-columns: repeat(2, 36px); }
+  .touching.lay-roomy #touch .tTop .tSmall { width: 36px; height: 36px; }
+}
+/* Leave the top corners open for index fingers. */
+.touching.lay-claw4 #app { --map-size: clamp(64px, min(24cqmin, 12.5cqmax), 138px); }
+@container app (orientation: landscape) {
+  .touching:is(.lay-claw3, .lay-claw4) :is(#vit, #task) { left: calc(var(--trigger-space) + 6px + var(--sl)); }
+  .touching.lay-claw4 #disc { right: calc(var(--trigger-space) + 6px + var(--sr)); }
+  .touching.lay-claw4 #touch .tTop { right: calc(var(--trigger-space) + 12px + var(--map-size) + var(--sr)); display: grid; grid-template-columns: repeat(2, 36px); gap: 3px; }
+  .touching.lay-claw4 #touch .tTop .tSmall { width: 36px; height: 36px; }
+  .touching.lay-claw4 #hud.disc #toasts { top: calc(14px + 75px * var(--hb) + var(--st)); }
+}

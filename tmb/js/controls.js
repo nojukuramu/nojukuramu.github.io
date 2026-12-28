@@ -40,10 +40,23 @@ export const TOUCH = [
 ];
 /* The layout before this one, for tablets and for whoever liked it. */
 const ROOMY = { dash: [0.8, 0.33, 50], fire: [0.885, 0.72, 86], aim: [0.79, 0.86, 62], jump: [0.955, 0.5, 62], crouch: [0.722, 0.915, 50], cast: [0.79, 0.6, 66], sprint: [0.27, 0.88, 48], hook: [0.885, 0.45, 48], potion: [0.71, 0.72, 46], swap: [0.625, 0.65, 42], draw: [0.7, 0.52, 46], lock: [0.955, 0.33, 42], use: [0.562, 0.68, 60] };
-export const PORTRAIT = { dash: [0.74, 0.49], fire: [0.83, 0.74], aim: [0.62, 0.86], jump: [0.9, 0.6], crouch: [0.46, 0.91], cast: [0.62, 0.7], sprint: [0.42, 0.79], hook: [0.72, 0.6], potion: [0.5, 0.68], swap: [0.9, 0.88], draw: [0.55, 0.58], lock: [0.9, 0.5], use: [0.5, 0.8] };
+export const PORTRAIT = { dash: [0.74, 0.49], fire: [0.83, 0.74], aim: [0.655, 0.905], jump: [0.9, 0.6], crouch: [0.46, 0.91], cast: [0.62, 0.7], sprint: [0.42, 0.79], hook: [0.72, 0.6], potion: [0.44, 0.68], swap: [0.9, 0.88], draw: [0.55, 0.58], lock: [0.9, 0.5], use: [0.575, 0.805] };
 /* What can be chosen whole. lefty: the stick on the right and everything else on the left. */
-export const LAYOUTS = [["small", "Small"], ["roomy", "Large"], ["lefty", "Left-handed"]];
+export const LAYOUTS = [
+  ["small", "Finger Thumb", "Move with your left thumb. Aim and attack with your right."],
+  ["claw3", "3 Finger Claw", "Use your left index finger for the main hand. Keep your right thumb free to aim."],
+  ["claw4", "4 Finger Claw", "Use your left index finger for the main hand and your right index finger for the off hand."],
+  ["roomy", "Large"], ["lefty", "Left-handed"]
+];
 /** Where a button starts: { x, y, s }. */
-export function startOf(b, lay, tall) { let p = tall ? [...(PORTRAIT[b.id] || [b.x, b.y]), b.s * 1.04] : lay === "roomy" ? ROOMY[b.id] : [b.x, b.y, b.s]; if (lay === "roomy" && tall) p = [p[0], p[1], ROOMY[b.id][2] * 0.88]; return { x: lay === "lefty" ? 1 - p[0] : p[0], y: p[1], s: p[2] }; }
+export function startOf(b, lay, tall) {
+  if (lay === "claw3" || lay === "claw4") {
+    if (b.id === "fire" || (lay === "claw4" && b.id === "cast")) {
+      const edge = tall ? 0.115 : 0.07;
+      return { x: b.id === "fire" ? edge : 1 - edge, y: tall ? 0.34 : 0.125, s: 60 };
+    }
+    if (b.id === "aim") return { x: tall ? 0.83 : 0.912, y: tall ? 0.74 : 0.8, s: 58 };
+  }
+  let p = tall ? [...(PORTRAIT[b.id] || [b.x, b.y]), b.s * 1.04] : lay === "roomy" ? ROOMY[b.id] : [b.x, b.y, b.s]; if (lay === "roomy" && tall) p = [p[0], p[1], ROOMY[b.id][2] * 0.88]; return { x: lay === "lefty" ? 1 - p[0] : p[0], y: p[1], s: p[2] }; }
 /* The pieces of the hud that can be moved, sized or put away on a phone: [selector, name]; css/size.css says where each grows from. */
-export const PIECES = [["#vit", "Life and mana"], ["#task", "Task"], ["#compassBox", "Compass"], ["#magic", "Hands and equipment"], ["#pip", "Pip"], ["#coach", "What to press"], ["#toasts", "What you picked up"], ["#touch .tTop", "Menus"], ["#touch .tStick", "Stick"]];
+export const PIECES = [["#vit", "Life and mana"], ["#task", "Task"], ["#compassBox", "Compass"], ["#disc", "Minimap"], ["#magic", "Hands and equipment"], ["#pip", "Pip"], ["#coach", "What to press"], ["#toasts", "What you picked up"], ["#touch .tTop", "Menus"], ["#touch .tStick", "Stick"]];

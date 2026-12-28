@@ -6,6 +6,12 @@ drawings, yours and other people's. There is a continent, twelve kilometres acro
 
 Plain JavaScript and three.js: no build step, no accounts, playable offline once installed, on a computer or a phone.
 
+## Touch layouts
+
+Choose **Pause → Layout** or **Settings → Controls**. Finger Thumb keeps both hands under your right thumb.
+3 Finger Claw moves the main hand to your left index finger. 4 Finger Claw also moves the off hand to your
+right index finger. Each preset remembers its own button placements for portrait and landscape.
+
 ## The magic
 
 [`MAGIC.md`](MAGIC.md) is the design, written before the interpreter: common and grand magics taken apart to find the
@@ -180,7 +186,7 @@ What was looked at: MDN's WebGL best practices (compile in parallel, and never a
 ## Checks
 
 ```
-node tools/validate.js           # magic, movement, balance, the continent; --shell rewrites sw.js's file list
+node tools/validate.js           # magic, movement, balance, the continent; --shell syncs the cache version and file list
 node tools/mana.mjs              # what follows what, the drawn shape and the sky (validate.js runs it too); --sky prints how each kind of day answers
 node tools/e2e.js                # the game in Chromium
 node tools/gallery.mjs <folder>   # every model photographed on contact sheets: arms, armour, beasts, fauna, forms, boxes…; --one "wolf,bear" for one from four sides
@@ -230,3 +236,10 @@ The picture can be drawn small and enlarged with FidelityFX Super Resolution 1 o
 `window.TMB_VERSION` in `index.html` and `CACHE` in `sw.js` carry one number; raising both publishes an update. The launcher ([`js/gate.js`](js/gate.js)) looks for one three times before the game starts, and there, where nobody is in the middle of anything, fetches it and starts again by itself; once you are playing it is only offered.
 
 Textures and fonts: [`assets/textures/CREDITS.md`](assets/textures/CREDITS.md). Sounds: [`assets/sounds/CREDITS.md`](assets/sounds/CREDITS.md).
+
+
+## Releasing an update
+
+Increment `TMB_VERSION` in `index.html` once per release merge, starting from the version on main.
+Run `node tools/validate.js --shell` to copy the version into `sw.js` and refresh the offline file list.
+Include both files in the merge. Changes within the same release share that version.

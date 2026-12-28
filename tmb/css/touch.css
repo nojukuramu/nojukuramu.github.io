@@ -27,3 +27,7 @@
 /* The Cast button wears the chosen circle; what a lesson is asking for is lit. */
 #touch .t-cast canvas { position: absolute; inset: 9%; width: 82%; height: 82%; pointer-events: none; } #touch .t-cast.worn svg { display: none; }
 #touch button.hint, #touch .tStick.hint { box-shadow: 0 0 0 3px #ffd97a, 0 0 18px 4px #ffd97ab0; opacity: 1; }
+.tBar { max-width: calc(100cqw - 12px); grid-template-columns: minmax(0, 1fr); }
+.tBar select { flex: 1; min-height: 36px; font: inherit; }
+.tBar .what { min-width: 0; width: 6em; overflow: hidden; text-overflow: ellipsis; }
+.tBar input { min-width: 44px; }

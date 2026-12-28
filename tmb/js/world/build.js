@@ -7,9 +7,9 @@
 
 import { rgb, Geo, shade, mixc, flowing } from "../mesh.js"; import * as W from "../marks.js";
 import { L } from "../surfaces.js";
-import { prism } from "./brush.js";
+import { prism, makeWorld, newTrace, solidAt } from "./brush.js";
 import { REALMS } from "./places.js";
-import { height, roadLines, byRoad } from "./geo.js";
+import { height, roadLines, byRoad, bridgeApron } from "./geo.js";
 import { mulberry, hashStr, TAU, smooth } from "../util.js";
 import { SIGILS } from "../magic/signs.js"; import { FAC, facsOf, strokesOf as penOf } from "../facilities.js";
 import { CITY } from "./cities.js";
@@ -61,6 +61,15 @@ export class Site {
   here(x, z) { if (this.big) { const i = Math.floor(x / SECTOR), j = Math.floor(z / SECTOR), k = i * 8192 + j; let q = this.map.get(k); if (!q) { this.map.set(k, (q = new Quick())); q.sx = i; q.sz = j; } q.on(0).set(0); this.one = q; } return this.one.at(null); }
   /** Everything after this is written about here, turned. */
   go(x, z, a, y) { this.x = x; this.z = z; this.a = a || 0; this.y = y == null ? this.H(x, z) : y; this.here(x, z); this.g.place(x, this.y, z, this.a); return this; }
+  // A bank can dip under a corner or midway along a wall.
+  footing(hw, hd) {
+    let low = 0;
+    for (const side of [-1, 1]) {
+      for (const t of [-1, 0, 1]) low = Math.min(low, this.H(...this.world(side * hw, t * hd)) - this.y);
+      low = Math.min(low, this.H(...this.world(0, side * hd)) - this.y);
+    }
+    return low;
+  }
   world(u, v) { const c = Math.cos(this.a), s = Math.sin(this.a); return [this.x + u * c + v * s, this.z - u * s + v * c]; }
   /** A turned box as a brush. Its planes are known, so they are written down rather than found (brush.js would search for bevels it cannot need). */
   solid(x0, y0, z0, x1, y1, z1, kind) {
@@ -150,8 +159,7 @@ export function door(S, side, u, off, w, h, col) { onWall(S, side, u, 0, off, (g
 /** A house. It stands on a footing of field stone, its upper floor leans out over the street, and its beams show. */
 export function house(S, x, z, a, w, d, floors, rnd, o) {
   o = o || {}; S.go(x, z, a); const g = S.g, R = S.R, wd = R.wood2, wall = shade(R.wall, 0.86 + rnd() * 0.18), roof = mixc(shade(R.roof, 0.8 + rnd() * 0.4), 0x8a7a60, rnd() * 0.22), hw = w / 2, hd = d / 2, fh = 2.75, poor = o.poor, dark = o.dead;
-  // set into the slope: the footing goes down to the lowest corner
-  let low = 0; for (const [u, v] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) { const [p, q] = S.world(u, v); low = Math.min(low, S.H(p, q) - S.y); }
+  const low = S.footing(hw + 0.12, hd + 0.12);
   S.box(-hw - 0.12, low - 0.5, -hd - 0.12, hw + 0.12, 0.62, hd + 0.12, STONE, L.rubble, true);
   let y = 0.62; const jut = floors > 1 && !poor ? 0.34 : 0;
   for (let f = 0; f < floors; f++) {
@@ -332,7 +340,10 @@ function plots(p) {
 const mouths = (S, P, r) => { for (const q of P.W) for (const s of [-1, 1]) { const a = q.a + s * Math.asin((q.w / 2 + 0.55) / r); if (P.free(a, r, 0.4) && P.clear(a, r, 0)) lampPost(S, ...P.at(r, a)); } };
 /** People are scattered before anybody knows what will stand there. Whoever ended up inside something steps out of it. */
 function stepOut(S) {
-  const inside = (x, y, z) => S.solids.some((b) => { if (x < b.min[0] - 0.4 || x > b.max[0] + 0.4 || z < b.min[2] - 0.4 || z > b.max[2] + 0.4 || y + 1.5 < b.min[1] || y + 0.45 > b.max[1]) return false; for (let k = 0, q = b.planes; k < b.np; k++) if (q[k * 4] * x + q[k * 4 + 1] * Math.min(Math.max(y + 0.9, b.min[1]), b.max[1]) + q[k * 4 + 2] * z - q[k * 4 + 3] > 0.35) return false; return true; });
+  // Use the same standing clearance as the layout check, including rotated walls.
+  const W = makeWorld(), tr = newTrace();
+  for (const b of S.solids) W.add(b);
+  const inside = (x, y, z) => solidAt(W, x, y + 1.25, z, 0.35, 0.85, 0.35, tr);
   for (const s of S.spots) { if ((s.role !== "villager" && s.role !== "animal" && s.role !== "foe") || s.sit || !inside(s.x, s.y, s.z)) continue; for (let i = 1; i < 60; i++) { const r = 0.35 + i * 0.09, x = s.x + Math.cos(i * 2.4) * r, z = s.z + Math.sin(i * 2.4) * r, y = S.H(x, z); if (y > 0.5 && !inside(x, y, z)) { s.x = x; s.z = z; s.y = y; break; } } }
 }
 /** A room carried over a lane rests on the houses either side. Where one of them was never built, it gets a pair of posts to stand on. */
@@ -389,10 +400,20 @@ export function buildPlace(p, H) { const it = raising(p, H); let r; do r = it.ne
 
 /** A bridge: a stone back over the water, wide enough for a cart and an argument. */
 export function buildBridge(b, H) {
-  const S = new Site({ realm: "hearth", id: "br" }, H), l = Math.hypot(b.bx - b.ax, b.bz - b.az), a = Math.atan2(-(b.bz - b.az), b.bx - b.ax), ya = Math.max(1.2, H(b.ax, b.az)), yb = Math.max(1.2, H(b.bx, b.bz)), n = Math.max(3, Math.round(l / 7)), at = (t) => ya + (yb - ya) * t + Math.sin(t * Math.PI) * Math.min(4, l * 0.045) + 0.12, c = 0xb0a595;
+  const S = new Site({ realm: "hearth", id: "br" }, H), l = Math.hypot(b.bx - b.ax, b.bz - b.az), a = Math.atan2(-(b.bz - b.az), b.bx - b.ax), dx = Math.cos(a) * bridgeApron, dz = -Math.sin(a) * bridgeApron;
+  const ya = Math.max(1.2, H(b.ax - dx, b.az - dz)), yb = Math.max(1.2, H(b.bx + dx, b.bz + dz)), n = Math.max(3, Math.round(l / 7)), at = (t) => ya + (yb - ya) * t + Math.sin(t * Math.PI) * Math.min(4, l * 0.045) + 0.12, c = 0xb0a595;
   S.go((b.ax + b.bx) / 2, (b.az + b.bz) / 2, a, 0); const cs = Math.cos(a), sn = Math.sin(a), W = (u, y, v) => [S.x + u * cs + v * sn, y, S.z - u * sn + v * cs];
+  // Close the exposed ends of the parapets and the lip above the road.
+  const stone = S.g.on(L.ashlar);
+  for (const side of [-1, 1]) {
+    const u = side * (l / 2 + bridgeApron), y = at(side < 0 ? 0 : 1);
+    const cap = (v, w, bottom, top) => stone.quad([u, bottom, side * w], [u, bottom, side * v], [u, top, side * v], [u, top, side * w], c);
+    cap(-2.9, 2.9, y - 1.1, y);
+    cap(-2.9, -2.5, y, y + 0.85);
+    cap(2.5, 2.9, y, y + 0.85);
+  }
   for (let i = 0; i < n; i++) {
-    const t0 = i / n, t1 = (i + 1) / n, u0 = -l / 2 + l * t0 - (i ? 0 : 2), u1 = -l / 2 + l * t1 + (i < n - 1 ? 0 : 2), y0 = at(t0), y1 = at(t1), g = S.g.on(L.cobble); g.quad([u0, y0, 2.6], [u1, y1, 2.6], [u1, y1, -2.6], [u0, y0, -2.6], c); g.on(L.ashlar); for (const s of [-1, 1]) { const q = (p) => (s > 0 ? g.quad(...p, c) : g.quad(...p.reverse(), c)); q([[u0, y0 - 1.1, 2.9 * s], [u1, y1 - 1.1, 2.9 * s], [u1, y1 + 0.85, 2.9 * s], [u0, y0 + 0.85, 2.9 * s]]); q([[u0, y0 + 0.85, 2.5 * s], [u1, y1 + 0.85, 2.5 * s], [u1, y1 - 0.1, 2.5 * s], [u0, y0 - 0.1, 2.5 * s]]); g.quad(...(s > 0 ? [[u0, y0 + 0.85, 2.9], [u1, y1 + 0.85, 2.9], [u1, y1 + 0.85, 2.5], [u0, y0 + 0.85, 2.5]] : [[u0, y0 + 0.85, -2.5], [u1, y1 + 0.85, -2.5], [u1, y1 + 0.85, -2.9], [u0, y0 + 0.85, -2.9]]), shade(c, 1.1)); S.solids.push(makeBrush([W(u0, y0 - 1.1, 2.5 * s), W(u1, y1 - 1.1, 2.5 * s), W(u1, y1 - 1.1, 2.9 * s), W(u0, y0 - 1.1, 2.9 * s), W(u0, y0 + 0.85, 2.5 * s), W(u1, y1 + 0.85, 2.5 * s), W(u1, y1 + 0.85, 2.9 * s), W(u0, y0 + 0.85, 2.9 * s)], [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]], { kind: "stone" })); } g.quad([u1, y1 - 1.1, 2.9], [u0, y0 - 1.1, 2.9], [u0, y0 - 1.1, -2.9], [u1, y1 - 1.1, -2.9], shade(c, 0.6));
+    const t0 = i / n, t1 = (i + 1) / n, u0 = -l / 2 + l * t0 - (i ? 0 : bridgeApron), u1 = -l / 2 + l * t1 + (i < n - 1 ? 0 : bridgeApron), y0 = at(t0), y1 = at(t1), g = S.g.on(L.cobble); g.quad([u0, y0, 2.6], [u1, y1, 2.6], [u1, y1, -2.6], [u0, y0, -2.6], c); g.on(L.ashlar); for (const s of [-1, 1]) { const q = (p) => (s > 0 ? g.quad(...p, c) : g.quad(...p.reverse(), c)); q([[u0, y0 - 1.1, 2.9 * s], [u1, y1 - 1.1, 2.9 * s], [u1, y1 + 0.85, 2.9 * s], [u0, y0 + 0.85, 2.9 * s]]); q([[u0, y0 + 0.85, 2.5 * s], [u1, y1 + 0.85, 2.5 * s], [u1, y1 - 0.1, 2.5 * s], [u0, y0 - 0.1, 2.5 * s]]); g.quad(...(s > 0 ? [[u0, y0 + 0.85, 2.9], [u1, y1 + 0.85, 2.9], [u1, y1 + 0.85, 2.5], [u0, y0 + 0.85, 2.5]] : [[u0, y0 + 0.85, -2.5], [u1, y1 + 0.85, -2.5], [u1, y1 + 0.85, -2.9], [u0, y0 + 0.85, -2.9]]), shade(c, 1.1)); S.solids.push(makeBrush([W(u0, y0 - 1.1, 2.5 * s), W(u1, y1 - 1.1, 2.5 * s), W(u1, y1 - 1.1, 2.9 * s), W(u0, y0 - 1.1, 2.9 * s), W(u0, y0 + 0.85, 2.5 * s), W(u1, y1 + 0.85, 2.5 * s), W(u1, y1 + 0.85, 2.9 * s), W(u0, y0 + 0.85, 2.9 * s)], [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]], { kind: "stone" })); } g.quad([u1, y1 - 1.1, 2.9], [u0, y0 - 1.1, 2.9], [u0, y0 - 1.1, -2.9], [u1, y1 - 1.1, -2.9], shade(c, 0.6));
     S.solids.push(makeBrush([W(u0, y0 - 1.1, -2.9), W(u1, y1 - 1.1, -2.9), W(u1, y1 - 1.1, 2.9), W(u0, y0 - 1.1, 2.9), W(u0, y0, -2.9), W(u1, y1, -2.9), W(u1, y1, 2.9), W(u0, y0, 2.9)], [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]], { kind: "stone" }));
     const deep = H(...S.world(u0, 0)); if (i && deep < y0 - 2.5 && (y0 - deep < 26 || i % 2 === 0)) S.box(u0 - 1, deep - 3, -2.7, u0 + 1, y0 - 1, 2.7, shade(c, 0.85), L.ashlar, true, 0);
   }
