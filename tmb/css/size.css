@@ -59,3 +59,41 @@
   .touching.lay-claw4 #touch .tTop .tSmall { width: 36px; height: 36px; }
   .touching.lay-claw4 #hud.disc #toasts { top: calc(14px + 75px * var(--hb) + var(--st)); }
 }
+
+/* Settings share the same reading order in one or two columns. */
+.settings .page:has(> section) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 324px), 1fr)); align-content: start; gap: 18px 32px; }
+.settings .fullRow { grid-column: 1 / -1; }
+.settings section { min-width: 0; }
+.settings section h3 { display: flex; align-items: center; gap: 10px; color: #67351f; }
+.settings section h3::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, #a77c4099, transparent); }
+.settings section .set:last-child { border-bottom: 0; }
+.settings .set input[type=range] { width: min(40%, 170px); min-width: 0; }
+.settings .set select { max-width: 55%; }
+.settings .fullRow .seg { flex: 1; }
+.settings .seg button { flex: 1; }
+@container app (max-width: 920px) or (max-height: 480px) {
+  .settings .page:has(> section) { gap: 12px 20px; }
+  .settings .tabs { gap: 3px; }
+  .settings .tabs button { min-width: 0; padding-inline: 7px; }
+  .settings .set { gap: 7px; min-height: 40px; }
+  .settings .seg button { padding-inline: 6px; }
+}
+@container app (max-width: 640px) {
+  .settings > header { column-gap: 8px; }
+  .settings .tabs { font-size: 14px; }
+  .settings .tabs button { padding-inline: 5px; }
+}
+@container app (max-width: 520px) {
+  .settings .tabs { display: grid; grid-template-columns: repeat(3, 1fr); order: 5; flex-basis: 100%; }
+  .settings .tabs button, .settings .tabs button.on { padding-block: 4px 13px; }
+  .settings .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.settings .seg button { text-align: center; }
+@container app (max-width: 1140px) {
+  #app:has(.settings) #fullChip span { display: none; }
+  #app:has(#fullChip:not([hidden])) .settings .page { padding-left: 35px; }
+}
+@container app (min-width: 560px) and (max-width: 760px) {
+  .settings .page.quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings .quick .set input[type=range] { width: 32%; }
+}

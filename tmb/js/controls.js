@@ -17,7 +17,13 @@ export const ACTIONS = [
   { id: "bag", label: "Bag and gear", def: ["KeyI", "Tab"] }, { id: "book", label: "Grimoire", def: ["KeyB", ""] }, { id: "map", label: "Map", def: ["KeyM", ""] }, { id: "journal", label: "Journal", def: ["KeyJ", ""] }
 ];
 /* The binding screen's headings, and what goes under each. */
-export const GROUPS = [["Moving", ["forward", "back", "left", "right", "jump", "crouch", "dash", "sprint", "autorun"]], ["Hands", ["fire", "cast", "swap", "holster", "next", "prev"]], ["Equipment cast", ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "gear"]], ["Fighting", ["parry", "aim", "lock", "potion", "hook", "draw"]], ["The rest", ["use", "bag", "book", "map", "journal"]]];
+export const GROUPS = [
+  ["Movement", ["forward", "back", "left", "right", "jump", "crouch", "dash", "sprint", "autorun"]],
+  ["Fighting", ["fire", "cast", "aim", "parry", "lock", "potion", "hook", "draw"]],
+  ["Interaction and menus", ["use", "bag", "book", "map", "journal"]],
+  ["Weapons and hands", ["swap", "holster", "next", "prev"]],
+  ["Equipment shortcuts", ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "gear"]]
+];
 /* A gamepad's buttons in the standard order, as the pad prints them, and what each does until it is told otherwise. 9 is the menu, always. */
 export const PADNAME = ["A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "L3", "R3", "\u2191", "\u2193", "\u2190", "\u2192"];
 export const defaultPad = () => ({ 0: "jump", 1: "crouch", 2: "use", 3: "cast", 4: "dash", 5: "gear", 6: "aim", 7: "fire", 8: "bag", 10: "sprint", 11: "lock", 12: "potion", 13: "hook", 14: "swap", 15: "draw" });
