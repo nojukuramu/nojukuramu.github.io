@@ -98,6 +98,8 @@ of them parts of longer ones.
 
 **Walls.** Climbing, ledges, sliding along a wall, hanging from one or from a ceiling: hands and feet are put on real holds and stay on them ([`js/anim/hold.js`](js/anim/hold.js)). Winding up a launch on a wall turns the view straight out from it; any look of yours has the last word.
 
+**Stairs.** Every flight in the world is built one way ([`js/world/stairs.js`](js/world/stairs.js)), and is gone up and down tread by tread by whoever it is, a child or a giant ([`js/anim/stairs.js`](js/anim/stairs.js)): every step at a walk, two at a time at a run, three at a sprint, and that is what says how fast. `node tools/stairs.mjs` measures it and films it; `node tools/stair-check.mjs` walks every one there is.
+
 **Fighting something enormous.** Anything about three metres tall is solid to you ([`js/giants.js`](js/giants.js)): climb its leg, stand on its back, hang off its side with a lunge held. After a while it shivers, and then throws you, unless you are holding on. The ground round every Blade, the Scar and every den of rank D or worse is made for it too ([`js/world/arena.js`](js/world/arena.js)): a perch with stairs for whoever casts, a cleft to kick up between, a wall to ride, a needle to climb, a hump to slide off, and low cover. What is up on a perch is out of reach but not out of a rock's way.
 
 ### Out in it

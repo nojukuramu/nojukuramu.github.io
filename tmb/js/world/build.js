@@ -7,7 +7,7 @@
 
 import { rgb, Geo, shade, mixc, flowing } from "../mesh.js"; import * as W from "../marks.js";
 import { L } from "../surfaces.js";
-import { prism, makeWorld, newTrace, solidAt } from "./brush.js";
+import { prism, makeWorld, newTrace, solidAt } from "./brush.js"; import { up as stairUp } from "./stairs.js";
 import { REALMS } from "./places.js";
 import { height, roadLines, byRoad, bridgeApron } from "./geo.js";
 import { mulberry, hashStr, TAU, smooth } from "../util.js";
@@ -290,7 +290,7 @@ export function guild(S, x, z, a) {
   for (const [u, v] of [[3.6, 1.6], [-2.6, 2.4]]) { S.box(u - 1, 0.85, v - 0.5, u + 1, 0.95, v + 0.5, shade(wd, 1.5), L.planks, "wood"); g.box(u - 0.1, 0.2, v - 0.1, u + 0.1, 0.86, v + 0.1, wd); g.box(u - 1, 0.55, v + 0.75, u + 1, 0.64, v + 1.05, shade(wd, 1.3)); } S.spot("idler", 3.6, 2.6, Math.PI).spot("idler", -2.6, 3.4, Math.PI); flag(S, 0, h + 4.6, 0, 2.6, 0xa83c34);
 }
 export function keep(S, x, z, a, kind) {
-  S.go(x, z, a); const c = mixc(S.R.wall, STONE, 0.35), r = S.R.roof, w = 11, d = 8, h = 11; S.box(-w - 1, -3, -d - 1, w + 1, 1.0, d + 1, STONE, L.ashlar, true); for (let i = 0; i < 4; i++) S.box(-3.4, -0.4, d + 1 + i * 0.5, 3.4, 1.0 - i * 0.25, d + 1.5 + i * 0.5, STONE, L.ashlar, true);
+  S.go(x, z, a); const c = mixc(S.R.wall, STONE, 0.35), r = S.R.roof, w = 11, d = 8, h = 11; S.box(-w - 1, -3, -d - 1, w + 1, 1.0, d + 1, STONE, L.ashlar, true); stairUp(S, 0, d + 2.95, 0, d + 1, 1.0, { w: 6.6, c: STONE });
   S.box(-w, 1, -d, w, h, d, c, L.ashlar, true); for (let i = 0; i <= 5; i++) { const u = -w + i * w * 2 / 5; for (const s of [-1, 1]) S.g.on(L.ashlar).box(u - 0.45, 1, s * d - (s < 0 ? 0.6 : 0), u + 0.45, h - 1, s * d + (s > 0 ? 0.6 : 0), shade(c, 0.92), 0); }
   for (let i = 0; i < 5; i++) { if (i !== 2) window_(S, 0, -w + (i + 0.5) * w * 2 / 5, 3.4, d + 0.02, 1.3, 4.6, false); window_(S, 2, -w + (i + 0.5) * w * 2 / 5, 3.4, d + 0.02, 1.3, 4.6, false); } door(S, 0, 0, d + 0.02, 2.6, 4.4, shade(r, 0.7)); S.g.at(S.g.m);
   S.go(x, z, a); gable(S, -w, w, -d, d, h, kind === "church" ? 9 : 5.5, 0.6, r, L.slate, c); banner(S, -3.4, 8.8, d + 0.6, 1.8, 5, r, S.R.el); banner(S, 3.4, 8.8, d + 0.6, 1.8, 5, r, S.R.el);

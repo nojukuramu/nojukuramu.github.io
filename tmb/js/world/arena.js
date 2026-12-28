@@ -1,7 +1,7 @@
 /* arena.js — the ground a great thing is fought on.
  *
  * A Blade used to stand in a flat ring and a den's leader in a yard, and a flat yard has one way to fight in it. So round each there are stones now, and each kind of stone is somebody's:
- *   perch   steps up the back, a floor three and a half metres up and a wall to the waist: for whoever throws things. Nobody need jump to get there
+ *   perch   steps up the back, a floor over three metres up and a wall to the waist: for whoever throws things. Nobody need jump to get there
  *   cleft   two slabs with a gap that legs can cross: kick up between them, stick to either, launch off
  *   run     a long wall, for riding, and for putting between you and a breath
  *   needle  ten metres of stone that goes up in steps too tall to walk, with an arm out of the top: something to climb, to throw a line round, and to come down from
@@ -12,7 +12,7 @@
  * At a Blade they are the ground's own. The swords were driven in, and the ground stood up; it has not sat down since. In a den they were there first, and that is why somebody that size chose it.
  *
  * They keep out of the way: of the middle, of the road in, of anything a place already has. In a den that has no room for one, there is not one. tools/arenas.mjs walks, kicks and climbs every kind, and looks at every place that has them. */
-import { L } from "../surfaces.js"; import { shade } from "../mesh.js"; import { makeBrush } from "./brush.js"; import { TAU } from "../util.js";
+import { L } from "../surfaces.js"; import { shade } from "../mesh.js"; import { makeBrush } from "./brush.js"; import { TAU } from "../util.js"; import { up as stairUp } from "./stairs.js";
 
 /** How far each reaches, as circles in its own metres: [across, towards the middle, radius]. */
 export const REACH = { perch: [[0.6, -0.8, 3.7]], cleft: [[0, 0, 3.7]], run: [[-3.8, 0, 2], [0, 0, 2], [3.8, 0, 2]], needle: [[0.6, 0.2, 3.4]], hump: [[0, -2.6, 3], [0, 2.6, 3]], cover: [[0, 0, 2.6]] };
@@ -24,7 +24,7 @@ function rock(S, o, x0, y1, z0, x1, z1, rnd, y0) { const c = shade(o.col, 0.88 +
 const lit = (S, o, x0, y0, z0, x1, y1, z1) => S.g.on(0).set(0.8).box(x0, y0, z0, x1, y1, z1, o.glow).set(0);
 export const MAKE = {
   perch(S, o, rnd) {
-    const h = 3.6; rock(S, o, -1.9, h, -1.6, 1.9, 1.6, rnd); for (let i = 0; i < 8; i++) rock(S, o, 3.05 - i * 0.55 - 0.55, 0.4 * (i + 1), -3.1, 3.05 - i * 0.55 + (i ? 0.02 : 0), -1.6, rnd, DEEP + 0.01 * i); rock(S, o, -1.9, h, -3.1, 3.05 - 4.4, -1.6, rnd);
+    const h = 3.2; rock(S, o, -1.9, h, -1.6, 1.9, 1.6, rnd); stairUp(S, 3.5, -2.35, -1.35, -2.35, h, { w: 1.26, c: o.col, lay: o.lay, kerb: 0.12, deep: -DEEP, y0: 0 }); rock(S, o, -1.9, h, -3.1, 3.05 - 4.4, -1.6, rnd);
     rock(S, o, -1.9, h + 0.85, 1.3, -0.35, 1.6, rnd, h - 0.2); rock(S, o, 0.35, h + 0.85, 1.3, 1.9, 1.6, rnd, h - 0.2); lit(S, o, -1.9, h - 0.34, 1.6, 1.9, h - 0.28, 1.63);
   },
   cleft(S, o, rnd) {
