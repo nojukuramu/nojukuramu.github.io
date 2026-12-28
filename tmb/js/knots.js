@@ -14,7 +14,7 @@ export function clearOf(x, z, r) { if (geo.roadDist(x, z) < 5 + r || streams.str
 const SOFT = new Set(["flower", "fern", "reed", "pebbles", "fungi", "bone", "tuft"]), LOW = new Set(["stump", "log", "rock", "boulder", "bush"]), grown = new Map();
 function plants(i, j) { const k = i * 4096 + j; let l = grown.get(k); if (!l) { if (grown.size > 160) grown.clear(); grown.set(k, (l = geo.flora(i, j))); } return l; }
 /** Everything with a trunk or a face to it within r: [kind, x, z, size]. */
-export function standing(x, z, r) { const C = geo.CHUNK, o = []; for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const f of plants(i, j)) if (!SOFT.has(f[0]) && Math.hypot(f[1] - x, f[2] - z) < r + (LOW.has(f[0]) ? 0.4 : 0.6 + f[3] * 0.4)) o.push(f); return o; }
+export function standing(x, z, r) { const C = geo.CHUNK, o = []; for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const f of plants(i, j)) if (!SOFT.has(f[0]) && Math.hypot(f[1] - x, f[2] - z) < r + (geo.girth(f) || (LOW.has(f[0]) ? 0.4 : 0.6 + f[3] * 0.4))) o.push(f); return o; }
 const kept = new Map();
 /** The sealed thing in square (i, j), or null: { id, k, h, x, z, a, seed, realm, lvl }. */
 export function knotAt(i, j) {
@@ -24,7 +24,7 @@ export function knotAt(i, j) {
     const x = (i + 0.1 + R() * 0.8) * SQUARE, z = (j + 0.1 + R() * 0.8) * SQUARE, u = R(), a = R() * TAU, seed = Math.floor(R() * 1e9); if (Math.hypot(x, z) > geo.HALF * 1.3) continue; const h = geo.height(x, z); if (h < 1.6 || h > 190) continue;
     let lo = h, hi = h; for (let q = 0; q < 8; q++) { const y = geo.height(x + Math.sin(q * 0.785) * 7, z + Math.cos(q * 0.785) * 7); lo = Math.min(lo, y); hi = Math.max(hi, y); } if (hi - lo > (t < 20 ? 1.7 : 2.6) || lo < 0.8 || !clearOf(x, z, 7)) continue; const g = geo.ground(x, z, h, 0.98); if (g.town > 0.1 || g.under) continue; spots.push({ x, z, u, a, seed, g, near: standing(x, z, 8.2) }); if (spots.length > 9) break;
   }
-  for (let n = 0; n < KINDS.length && !s; n++) { const k = KINDS[(n0 + n * 7) % KINDS.length], w = WANTS[k], r = ROOM[k]; for (const p of spots) { if (w && !w(p.g) || p.near.some((f) => Math.hypot(f[1] - p.x, f[2] - p.z) < r + (LOW.has(f[0]) ? 0.4 : 0.6 + f[3] * 0.4))) continue; const lvl = geo.danger(p.x, p.z); s = { id: "z" + i + "," + j, k, h: clamp(Math.floor(lvl / 15 + p.u * 0.9), 0, 2), x: p.x, z: p.z, a: p.a, seed: p.seed, realm: p.g.realm, lvl }; break; }
+  for (let n = 0; n < KINDS.length && !s; n++) { const k = KINDS[(n0 + n * 7) % KINDS.length], w = WANTS[k], r = ROOM[k]; for (const p of spots) { if (w && !w(p.g) || p.near.some((f) => Math.hypot(f[1] - p.x, f[2] - p.z) < r + (geo.girth(f) || (LOW.has(f[0]) ? 0.4 : 0.6 + f[3] * 0.4)))) continue; const lvl = geo.danger(p.x, p.z); s = { id: "z" + i + "," + j, k, h: clamp(Math.floor(lvl / 15 + p.u * 0.9), 0, 2), x: p.x, z: p.z, a: p.a, seed: p.seed, realm: p.g.realm, lvl }; break; }
   } kept.set(key, s); return s;
 }
 /** The same without waiting: undefined while the worker looks (ask: terrain.js, errand). One of these is up to twenty milliseconds, and a step over a line wants three. */

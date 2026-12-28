@@ -8,7 +8,7 @@
  * so one shape serves everybody who wears it; the sculpt keeps the arms-out stance it was made in and is brought to ours by
  * its bones, which keeps armpits whole; tall, small, thin and broad are done there too; and people.js cuts belts, plates
  * and skirts from the sculpt's own measurements. If the files do not come, people.js draws the old figures instead. */
-import * as THREE from "three"; import { paint, ink } from "./paint.js"; import { Q } from "./gfx.js"; import { bendAll } from "./looks.js";
+import * as THREE from "three"; import { paint, ink } from "./paint.js"; import { Q } from "./gfx.js"; import { bendAll } from "./looks.js"; import { hangOn } from "./drape.js";
 
 let D = null, atlas = null; const url = (f) => new URL("../assets/models/" + f, import.meta.url);
 /** Resolves true when the sculpts are here, false when they are not coming. Never throws. */
@@ -32,7 +32,7 @@ const view = (e, lo) => { const b = D.b, v = e.v; return { v: lo ? e.n1 : v, p: 
 const LOOSE = { hairTousled: [0.13, -0.03, 0.6], hairSpiky: [0.11, -0.03, 0.42], hairShort: [0.12, -0.03, 0.5], hairBob: [0.1, -0.08, 0.7], hairLong: [0.1, -0.12, 0.92], hairSideTail: [0.1, -0.12, 0.92], hairTwinTails: [0.13, -0.05, 0.9] };
 /** Several parts as plain arrays. list: [name, { dye, keep(x, y, z), bend(p), tint(x, y, z), tag }]; hair and caps are kept about the head's own joint. */
 function gather(list, body, lo) {
-  const B = D.j.bodies[body], SC = D.j.scale / 32767, vs = list.map(([n, o]) => ({ o: o || {}, n, q: view(D.j.parts[n], lo) })), V = vs.reduce((s, e) => s + e.q.v, 0), R = { p: new Float32Array(V * 3), n: new Float32Array(V * 3), t: new Float32Array(V * 2), j: new Uint8Array(V * 4), w: new Float32Array(V * 4), dye: new Float32Array(V), aux: new Float32Array(V * 3), i: [], tg: null, skin: 0 }; let b = 0;
+  const B = D.j.bodies[body], SC = D.j.scale / 32767, vs = list.map(([n, o]) => ({ o: o || {}, n, q: view(D.j.parts[n], lo) })), V = vs.reduce((s, e) => s + e.q.v, 0), R = { p: new Float32Array(V * 3), n: new Float32Array(V * 3), t: new Float32Array(V * 2), j: new Uint8Array(V * 4), w: new Float32Array(V * 4), dye: new Float32Array(V), aux: new Float32Array(V * 3), i: [], tg: null, skin: 0, loose: [] }; let b = 0;
   for (const { o, n, q } of vs) {
     const hd = /^(hair|cap)/.test(n), g = hd ? B.g : 1, O = hd ? B.J[4] : [0, 0, 0]; for (let k = 0; k < q.v; k++) { const K = b + k; for (let c = 0; c < 3; c++) { R.p[K * 3 + c] = q.p[k * 3 + c] * SC * g + O[c]; R.n[K * 3 + c] = q.n[k * 4 + c] / 127; } R.t[K * 2] = q.t[k * 2] / 65535; R.t[K * 2 + 1] = q.t[k * 2 + 1] / 65535; for (let c = 0; c < 4; c++) { R.j[K * 4 + c] = q.j[k * 4 + c]; R.w[K * 4 + c] = q.w[k * 4 + c] / 255; } R.dye[K] = o.dye == null ? q.d[k * 2] : o.dye; R.aux[K * 3 + 1] = q.d[k * 2 + 1] / 200; }
     if (o.tint) { R.c = R.c || new Float32Array(V * 3).fill(1); for (let k = b; k < b + q.v; k++) { const c = o.tint(R.p[k * 3] - O[0], R.p[k * 3 + 1] - O[1], R.p[k * 3 + 2] - O[2]); R.c[k * 3] = c[0]; R.c[k * 3 + 1] = c[1]; R.c[k * 3 + 2] = c[2]; } }
@@ -42,6 +42,7 @@ function gather(list, body, lo) {
     }); // what has been done to this one body (looks.js)
     /* a skirt is carried by the thigh nearest it. The sculptor gave it mostly to the hips, and at a run your knee came out through the front of it */
     if (/^(frock|dress)/.test(n)) { const y0 = B.J[0][1] + 0.02; for (let k = 0; k < q.v; k++) { const K = b + k, y = R.p[K * 3 + 1]; if (y >= y0) continue; const leg = 0.88 * Math.min(1, (y0 - y) / 0.2), r = Math.max(0, Math.min(1, 0.5 + R.p[K * 3] / 0.12)); R.j.set([0, 11, 14, 0], K * 4); R.w.set([1 - leg, leg * (1 - r), leg * r, 0], K * 4); } }
+    if (HEMS.test(n)) R.loose.push([b, b + q.v]);
     if (LOOSE[n]) { const [y0, y1, most] = LOOSE[n]; for (let k = 0; k < q.v; k++) { // how much of a lock is the wind's: none at the crown, the most at its ends, and little of what lies on the face
       const K = (b + k) * 4, y = q.p[k * 3 + 1] * SC, z = q.p[k * 3 + 2] * SC; let on = 0, tip = 0; for (let c = 0; c < 4; c++) { if (R.j[K + c] === 20) on += R.w[K + c]; else if (R.j[K + c] === 21) tip += R.w[K + c]; } const had = on + tip, u = Math.max(0, Math.min(1, (y0 - y) / (y0 - y1))), f = Math.max(0, Math.min(1, (z + 0.1) / 0.12)), s = Math.max(had, u * u * (3 - 2 * u) * most * (0.25 + 0.75 * f)); if (s < 0.01) continue; const r = had ? tip / had : 0; R.j.set([4, 20, 21, 0], K); R.w.set([1 - s, s * (1 - r), s * r, 0], K); } }
     for (let k = 0; k < q.i.length; k += 3) { const x = q.i[k], y = q.i[k + 1], z = q.i[k + 2]; if (o.keep) { let X = 0, Y = 0, Z = 0; for (const e of [x, y, z]) { X += q.p[e * 3]; Y += q.p[e * 3 + 1]; Z += q.p[e * 3 + 2]; } const s = SC / 3; if (!o.keep(X * s, Y * s, Z * s)) continue; } R.i.push(b + x, b + y, b + z); }
@@ -49,13 +50,20 @@ function gather(list, body, lo) {
   }
   return R;
 }
+/* What hangs (drape.js): the rest is cut close. How a sculpt is asked where it is on the body everything is cut for. */
+const HEMS = /^(shirt|frock|dress)[FMC]$/, plain = (body) => ({ S: Array.from({ length: 22 }, () => [1, 1, 1]), J: D.j.bodies[body].R }), flat = (R, body) => { const f = plain(body), V = R.p.length / 3, p = new Float32Array(V * 3), n = new Float32Array(V * 3); settle(R, V, fitTo(body, f).inv.map((m) => m.elements), f, p, n); return p; };
+const hems = new Map(), named = (list, body) => body + "|" + list.map(([n, o]) => n + (o && o.dye != null ? "~" + o.dye : "") + (o && o.tag ? "~" + o.tag : "")).join();
+/** Whatever hangs in a list of parts: { p, j, w }, or null. */
+export function hemsOf(list, body) { const l = list.filter(([n]) => HEMS.test(n)); if (!l.length) return null; const key = named(l, body); let e = hems.get(key); if (!e) { const R = gather(l, body, true); e = { p: flat(R, body), j: R.j, w: R.w }; if (hems.size > 60) hems.clear(); hems.set(key, e); } return e; }
+/** Give the net what is loose. */
+const net = (R, T, j, w, spec, base) => { for (const [a, b] of R.loose) for (let k = a; k < b; k++) hangOn(j, w, k * 4, T[k * 3], T[k * 3 + 1], T[k * 3 + 2], spec, base); };
 const cache = new Map(); // shapes are shared: whoever wears the same things has the same one
 function shape(key, make) { let e = cache.get(key); if (!e) { if (cache.size > 70) for (const [k, q] of cache) if (!q.n) { q.g.dispose(); if (q.line && q.line !== q.g) q.line.dispose(); cache.delete(k); if (cache.size < 50) break; } e = make(); e.n = 0; cache.set(key, e); } e.n++; return e; }
 export const release = (e) => { e.n--; };
 const F32 = (a, n) => new THREE.BufferAttribute(a, n);
 function geometry(R) { const g = new THREE.BufferGeometry(); g.setAttribute("position", F32(R.p, 3)); g.setAttribute("normal", F32(R.n, 3)); g.setAttribute("uv", F32(R.t, 2)); g.setAttribute("color", F32(R.c || new Float32Array(R.p.length).fill(1), 3)); g.setAttribute("aux", F32(R.aux, 3)); g.setAttribute("dye", F32(R.dye, 1)); g.setAttribute("skinIndex", new THREE.BufferAttribute(R.j, 4)); g.setAttribute("skinWeight", F32(R.w, 4)); g.setIndex(R.i.length && R.p.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(R.i, 1) : new THREE.Uint16BufferAttribute(R.i, 1)); return g; }
 /** The body and what it has on. */
-export function clothed(list, body) { const key = body + "|" + list.map(([n, o]) => n + (o && o.dye != null ? "~" + o.dye : "") + (o && o.tag ? "~" + o.tag : "")).join(); return shape(key, () => ({ g: geometry(gather(list, body, false)) })); }
+export function clothed(list, body, spec) { const key = named(list, body) + (spec ? "|" + spec.key : ""); return shape(key, () => { const R = gather(list, body, false); if (!spec || !R.loose.length) return { g: geometry(R) }; const was = { j: R.j.slice(), w: R.w.slice() }; net(R, flat(R, body), R.j, R.w, spec, 28); const g = geometry(R); g.userData.was = was; return { g }; }); }
 /** A face, able to blink, smile, scowl, wince and talk; its ink goes round the skin and not round the lashes. */
 export function face(which, bend, tag) { return shape("face" + which + (bend ? "~" + tag : ""), () => { const R = gather([["face" + which]], which, false); if (bend) { // the pulls are bent as well: where a lid goes when it shuts is on the new eye and not on the old one
     const at = (p, i) => bend(p, R.dye[i], R.dye[i] === 0 && R.t[i * 2 + 1] > GLINT[1] && R.t[i * 2 + 1] < GLINT[3] && R.t[i * 2] < GLINT[2]), was = R.p.slice(), q = [0, 0, 0], n = was.length / 3; bendAll(R.p, R.n, 0, n, at); for (const g of R.tg) for (let i = 0; i < n; i++) { const o = i * 3; if (!g[o] && !g[o + 1] && !g[o + 2]) continue; for (let c = 0; c < 3; c++) q[c] = was[o + c] + g[o + c]; at(q, i); for (let c = 0; c < 3; c++) g[o + c] = q[c] - R.p[o + c]; } }
@@ -85,11 +93,11 @@ function settle(R, V, E, fit, p, n, j, w) {
   for (let k = 0; k < V; k++) { const x = R.p[k * 3], y = R.p[k * 3 + 1], z = R.p[k * 3 + 2], a = R.n[k * 3], b = R.n[k * 3 + 1], d = R.n[k * 3 + 2]; for (let q = 0; q < 4; q++) { const W = R.w[k * 4 + q]; if (!W) continue; const i = R.j[k * 4 + q], h = i < 22 ? i : EXTRA[i - 22], e = E[h], J = fit.J[h]; for (let r = 0; r < 3; r++) { p[k * 3 + r] += W * (e[r] * x + e[4 + r] * y + e[8 + r] * z + e[12 + r] + J[r]); n[k * 3 + r] += W * (e[r] * a + e[4 + r] * b + e[8 + r] * d); } if (j) { j[k * 4 + q] = h; w[k * 4 + q] = W; } } const l = Math.hypot(n[k * 3], n[k * 3 + 1], n[k * 3 + 2]) || 1; for (let r = 0; r < 3; r++) n[k * 3 + r] /= l; }
 }
 /** The same for a shape already made (clothed), for whoever wants to know where on a body it is (coat.js). */
-export function atRest(g, body, fit) { const A = g.attributes, V = A.position.count, p = new Float32Array(V * 3), n = new Float32Array(V * 3); settle({ p: A.position.array, n: A.normal.array, j: A.skinIndex.array, w: A.skinWeight.array }, V, fitTo(body, fit).inv.map((m) => m.elements), fit, p, n); return { p, n }; }
+export function atRest(g, body, fit) { const A = g.attributes, V = A.position.count, p = new Float32Array(V * 3), n = new Float32Array(V * 3), o = g.userData.was; settle({ p: A.position.array, n: A.normal.array, j: o ? o.j : A.skinIndex.array, w: o ? o.w : A.skinWeight.array }, V, fitTo(body, fit).inv.map((m) => m.elements), fit, p, n); return { p, n }; }
 /** Thinned parts and the tailor's work (g, already let out) in one shape at rest in our stance: one draw for one person. */
-export function crowdShape(list, body, fit, g) {
+export function crowdShape(list, body, fit, g, spec) {
   const R = gather(list, body, true), { inv } = fitTo(body, fit), V = R.p.length / 3, G = g.p.length / 3, N = V + G, p = new Float32Array(N * 3), n = new Float32Array(N * 3), t = new Float32Array(N * 2), c = new Float32Array(N * 3).fill(1), aux = new Float32Array(N * 3), dye = new Float32Array(N), j = new Uint8Array(N * 4), w = new Float32Array(N * 4), E = inv.map((m) => m.elements);
-  settle(R, V, E, fit, p, n, j, w);
+  settle(R, V, E, fit, p, n, j, w); if (spec && R.loose.length) net(R, flat(R, body), j, w, spec, 22);
   t.set(R.t); aux.set(R.aux); dye.set(R.dye); p.set(g.p, V * 3); n.set(g.n, V * 3); c.set(g.c, V * 3); aux.set(g.a, V * 3); j.set(g.si, V * 4); w.set(g.sw, V * 4); for (let k = V; k < N; k++) { t[k * 2] = DOT[0]; t[k * 2 + 1] = DOT[1]; }
   const i = R.i; for (const q of g.i) i.push(q + V); const o = geometry({ p, n, t, aux, dye, j, w, i }); o.getAttribute("color").array.set(c); return o;
 }

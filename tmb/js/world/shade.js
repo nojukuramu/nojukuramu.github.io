@@ -14,7 +14,7 @@ import * as THREE from "three"; import { S } from "../state.js"; import { scene 
 const DIR = []; for (let i = 0; i < 8; i++) DIR.push([Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]); const STEP = [0.8, 2.1, 4.6];
 /** How high the solids of a place stand, on a grid of a metre: { x0, z0, w, d, top, low }. */
 export function relief(solids) {
-  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; const l = solids.filter((b) => b.min && b.max && b.max[1] - b.min[1] > 0.5 && b.max[0] - b.min[0] < 60 && b.max[2] - b.min[2] < 60); if (!l.length) return null;
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; const l = solids.filter((b) => b.min && b.max && !b.stair /* its treads are inside it */ && b.max[1] - b.min[1] > 0.5 && b.max[0] - b.min[0] < 60 && b.max[2] - b.min[2] < 60); if (!l.length) return null;
   for (const b of l) { x0 = Math.min(x0, b.min[0]); z0 = Math.min(z0, b.min[2]); x1 = Math.max(x1, b.max[0]); z1 = Math.max(z1, b.max[2]); } x0 = Math.floor(x0) - 6; z0 = Math.floor(z0) - 6; const w = Math.ceil(x1) + 7 - x0, d = Math.ceil(z1) + 7 - z0; if (w * d > 6e5) return null;
   const top = new Float32Array(w * d).fill(-1e4), low = new Float32Array(w * d).fill(1e4);
   for (const b of l) for (let j = Math.floor(b.min[2] + 0.35 - z0); j <= b.max[2] - 0.35 - z0; j++) for (let i = Math.floor(b.min[0] + 0.35 - x0); i <= b.max[0] - 0.35 - x0; i++) { const k = j * w + i; if (b.max[1] > top[k]) top[k] = b.max[1]; if (b.min[1] < low[k]) low[k] = b.min[1]; }

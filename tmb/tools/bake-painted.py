@@ -163,8 +163,12 @@ def old(i, col):
 DRAWN = {0: grass, 1: soil, 2: rock, 3: cliff, 4: sand, 5: road, 6: snow, 7: cobble, 8: plaster, 9: planks, 10: rubble, 11: ashlar, 12: tiles, 13: slate, 14: bark, 15: pinebark, 17: thatch, 18: leafy, 19: smooth, 23: paving}
 _t = np.linspace(0, 1.99, 4000); _m = _t * _t * (.62 + .38 * _t)
 def encode(c): return np.interp(np.clip(c, 0, 3.4), _m, _t) * .5                                        # js/surfaces.js, ratio(), the other way
+def even(c):
+    """No part of the tile lighter or warmer than the rest of it. A wash two metres across is lovely once; laid every eight metres over a mountain it is a chequer. What
+    is as big as that is left to the ground's own colours (geo.js) and to the noise over them, which do not come round again."""
+    return c / np.dstack([blur(c[..., k], S * .075) for k in range(3)]) ** .88
 def one(i):
-    c, h, k = DRAWN[i](); c = c / c.mean((0, 1)); h = h * k * 1.5; gx, gy = np.roll(h, 1, 1) - np.roll(h, -1, 1), np.roll(h, 1, 0) - np.roll(h, -1, 0); v = np.dstack([gx, -gy, np.full_like(h, 2.2)]); v /= np.linalg.norm(v, axis=2, keepdims=True); return i, (np.clip(encode(c), 0, 1) * 255).astype("uint8"), ((v * .5 + .5) * 255).astype("uint8"), material(h, ROUGH[i])
+    c, h, k = DRAWN[i](); c = even(c); c = c / c.mean((0, 1)); h = h * k * 1.5; gx, gy = np.roll(h, 1, 1) - np.roll(h, -1, 1), np.roll(h, 1, 0) - np.roll(h, -1, 0); v = np.dstack([gx, -gy, np.full_like(h, 2.2)]); v /= np.linalg.norm(v, axis=2, keepdims=True); return i, (np.clip(encode(c), 0, 1) * 255).astype("uint8"), ((v * .5 + .5) * 255).astype("uint8"), material(h, ROUGH[i])
 if __name__ == "__main__":
     from concurrent.futures import ProcessPoolExecutor
     col, nor, mat = Image.open(f"{OUT}/surfaces.webp").convert("RGB"), Image.open(f"{OUT}/surfaces_n.webp").convert("RGB"), Image.new("RGB", (S, S * 24))

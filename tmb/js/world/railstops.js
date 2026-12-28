@@ -4,7 +4,7 @@
  * a smaller platform over the way, boards across the rails at either end. Each town then built it as it builds everything,
  * so the walls, the roof, the tower over the hall and what stands about on the platform are its own.
  * Local measures: x towards the town, y up from the rail's top, z along the line. */
-import * as THREE from "three"; import { Geo, shade, mixc } from "../mesh.js"; import { L } from "../surfaces.js"; import { makeBrush } from "./brush.js"; import { REALMS } from "./places.js"; import { placeById, height } from "./geo.js"; import { face, stick, block } from "./railworks.js"; import { mulberry, hashStr } from "../util.js";
+import * as THREE from "three"; import { Geo, shade, mixc } from "../mesh.js"; import { L } from "../surfaces.js"; import { makeBrush } from "./brush.js"; import { flight } from "./stairs.js"; import { REALMS } from "./places.js"; import { placeById, height } from "./geo.js"; import { face, stick, block } from "./railworks.js"; import { mulberry, hashStr } from "../util.js";
 
 export const DECK = 1.0, EDGE = 3.95; const IRON = 0x3a3b42, BRASS = 0xc79a4a, OAK = 0x6a4a34, LAMP = 0xffc070;
 /* wall, its surface, the trim, the roof and its surface; hip: the roof's outline as [half-width share, rise share]; tower: height; lit */
@@ -61,7 +61,7 @@ export function station(st) {
     // ceiling of the way through, and the arch at each end of it
     face(g.on(L.planks), [H0, top - 0.02, -P], [H1, top - 0.02, -P], [H1, top - 0.02, P], [H0, top - 0.02, P], OAK, [0, -1, 0]); for (const [x, o] of [[H0, -1], [H1, 1]]) for (let k = 0; k < 12; k++) { const t0 = Math.PI * k / 12, t1 = Math.PI * (k + 1) / 12, a = [DECK + 2.5 + Math.sin(t0) * 1.15, -Math.cos(t0) * P], b = [DECK + 2.5 + Math.sin(t1) * 1.15, -Math.cos(t1) * P]; for (const [xx, oo] of [[x, o], [x - 0.3 * o, -o]]) face(g.on(wl), [xx, a[0], a[1]], [xx, b[0], b[1]], [xx, top, b[1]], [xx, top, a[1]], wall, [oo, 0, 0]); face(g.on(L.ashlar), [x, a[0], a[1]], [x, b[0], b[1]], [x - 0.3 * o, b[0], b[1]], [x - 0.3 * o, a[0], a[1]], T.trim, [0, DECK + 2.5 - a[0], -a[1]]); stick(g, [x + 0.06 * o, a[0], a[1]], [x + 0.06 * o, b[0], b[1]], 0.12, T.trim); }
     // down to the street
-    for (let i = 0; i < 4; i++) box(H1 + i * 0.42, -1.4, -2.4, H1 + (i + 1) * 0.42, DECK - (i + 1) * 0.31, 2.4, shade(stone, 1), L.ashlar, true); for (const s of [-1, 1]) { box(H1, -1.2, 2.4 * s - 0.2, H1 + 1.7, DECK + 0.25, 2.4 * s + 0.2, shade(stone, 0.9), L.ashlar, true, 0.03); lampPost(H1 + 1.9, 3.1 * s, -0.3); }
+    { const R = { solids: S.solids, g, go(x, z, a, y) { g.place(x, y, z, a); return R; } }; flight(R, W(H1 + 1.92, -0.26, 0), W(H1, DECK, 0), { w: 4.6, c: stone, deep: 1.1 }); g.at(F.M); for (const s of [-1, 1]) lampPost(H1 + 2.1, 3.1 * s, -0.3); }
     tower(mid); canopy(); if (T.timber || T.heavy) { const z = Z - 2.2; box(mid + 0.9, top, z - 0.45, mid + 1.8, top + T.rise + 1.2, z + 0.45, shade(stone, 0.8), L.rubble, false, 0.05); S.smokes.push({ x: W(mid + 1.35, 0, z)[0], y: st.y + top + T.rise + 1.4, z: W(mid + 1.35, 0, z)[2] }); }
   } else ruin();
 

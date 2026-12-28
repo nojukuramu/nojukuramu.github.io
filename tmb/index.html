@@ -23,7 +23,7 @@
 <link rel="stylesheet" href="css/touch.css">
 <link rel="stylesheet" href="css/size.css">
 <!-- Bump once per release merge. Run node tools/validate.js --shell to sync the cache. -->
-<script>window.TMB_VERSION = "57"; addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.tmbInstall = e; dispatchEvent(new Event("tmb-offer")); }); // js/install.js makes the offer</script>
+<script>window.TMB_VERSION = "63"; addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); window.tmbInstall = e; dispatchEvent(new Event("tmb-offer")); }); // js/install.js makes the offer</script>
 <script type="importmap">{"imports":{"three":"./vendor/build/three.tmb.min.js"}}</script>
 <!-- early: written by node tools/validate.js --shell -->
 <link rel="modulepreload" href="js/ambience.js">
@@ -31,7 +31,9 @@
 <link rel="modulepreload" href="js/anim/hold.js">
 <link rel="modulepreload" href="js/anim/ragdoll.js">
 <link rel="modulepreload" href="js/anim/react.js">
+<link rel="modulepreload" href="js/anim/stairs.js">
 <link rel="modulepreload" href="js/anim/step.js">
+<link rel="modulepreload" href="js/anim/torso.js">
 <link rel="modulepreload" href="js/archery.js">
 <link rel="modulepreload" href="js/arms.js">
 <link rel="modulepreload" href="js/audio.js">
@@ -51,6 +53,7 @@
 <link rel="modulepreload" href="js/crowd.js">
 <link rel="modulepreload" href="js/cull.js">
 <link rel="modulepreload" href="js/device.js">
+<link rel="modulepreload" href="js/drape.js">
 <link rel="modulepreload" href="js/dyes.js">
 <link rel="modulepreload" href="js/encounters.js">
 <link rel="modulepreload" href="js/face.js">
@@ -195,6 +198,7 @@
 <link rel="modulepreload" href="js/world/shade.js">
 <link rel="modulepreload" href="js/world/shapes.js">
 <link rel="modulepreload" href="js/world/sky.js">
+<link rel="modulepreload" href="js/world/stairs.js">
 <link rel="modulepreload" href="js/world/streams.js">
 <link rel="modulepreload" href="js/world/terrain.js">
 <link rel="modulepreload" href="js/world/tiles.js">

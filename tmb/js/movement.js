@@ -54,7 +54,7 @@
  * bots, the hack worker's movement prediction and tools/validate.js all run
  * this same file. */
 
-import { trace, newTrace, GROUND } from "./world/brush.js";
+import { trace, newTrace, GROUND } from "./world/brush.js"; import { pace } from "./anim/stairs.js";
 
 export const TICK = 1 / 64;
 
@@ -386,6 +386,12 @@ function wish(p, cmd, maxspeed) {
   if (l < 1e-6) return [0, 0, 0];
   const speed = Math.min(1, l) * maxspeed;
   return [wx / l, wz / l, speed];
+}
+/* On a flight of stairs you go as fast as your legs can take it: so many treads to a stride (one at a walk, two at a run, three at a sprint, on an ordinary stair), and strides as fast as strides go. Across it, as on any floor. Only
+   what is asked for is changed, so what you bring to the stair is shed by friction like any other pace, and jumps, slides, dashes and ropes know nothing of it. */
+function onStair(p, w) {
+  const f = p.onGround && p.groundBrush && p.groundBrush.stair; if (!f || !(w[2] > 0)) return w;
+  const up = w[0] * f.dx + w[1] * f.dz, a = Math.abs(up); if (a > 0.2) w[2] = Math.min(w[2], pace(f, w[2], up) / a); return w;
 }
 const clamp1 = (v) => (typeof v === "number" && isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
 
@@ -1116,7 +1122,7 @@ export function pmove(W, p, cmd, dt, o) {
   if (p.onGround) {
     p.vy = 0;
     if (p.sliding) { wallRide(W, p, dt); slideTick(p, cmd, dt); }
-    else { endRide(p); if (!dash && !stepping && p.groundTicks > 0) { if (p.coastT > 0) { const w = wish(p, cmd, maxSpeed(p, o)); p.asks = w[2]; steer(p, w, dt); } friction(p, dt); } }
+    else { endRide(p); if (!dash && !stepping && p.groundTicks > 0) { if (p.coastT > 0) { const w = onStair(p, wish(p, cmd, maxSpeed(p, o))); p.asks = w[2]; steer(p, w, dt); } friction(p, dt); } }
     walkMove(W, p, cmd, dt, o);
   } else {
     airRide(W, p, crouch, dt);
@@ -1158,8 +1164,8 @@ export function pmove(W, p, cmd, dt, o) {
 
 function walkMove(W, p, cmd, dt, o) {
   if (!p.sliding) {
-    const w = wish(p, cmd, maxSpeed(p, o));
-    if (w[2] > 0) accelerate(p, w[0], w[1], w[2], PM.accelerate, dt);
+    const w = onStair(p, wish(p, cmd, maxSpeed(p, o)));
+    if (w[2] > 0) accelerate(p, w[0], w[1], w[2], PM.accelerate * (p.groundBrush && p.groundBrush.stair ? Math.max(1, 2.8 / w[2]) : 1) /* a slow foot on a stair has still to be stronger than friction's grip on slow things */, dt);
   }
   // a step taken under a blow: at least this fast that way, and nothing much across it. What you were already doing that way is not taken off you; friction has seen to that
   if (p.push > 0 && !p.sliding && p.stepT <= 0) { const on = p.vx * p.pushX + p.vz * p.pushZ, k = Math.exp(-14 * dt), to = Math.max(on, p.push * (p.slick ? 0.5 : 1)); p.vx = (p.vx - on * p.pushX) * k + to * p.pushX; p.vz = (p.vz - on * p.pushZ) * k + to * p.pushZ; }

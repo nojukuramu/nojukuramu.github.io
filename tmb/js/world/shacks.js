@@ -9,7 +9,7 @@
  *
  * Reuses build.js's Site, barrel, crate, fire and fence. The shell is new: build.js's house() is a town house with floors above
  * and nothing inside, and a shack is all inside. +v is the front, where the door is. */
-import { L } from "../surfaces.js"; import { shade, mixc } from "../mesh.js"; import * as W from "../marks.js"; import { roof, lean, OUT } from "./shackyard.js"; import { barrel, crate, fence, thing, STONE } from "./build.js"; import { TAU } from "../util.js";
+import { L } from "../surfaces.js"; import { shade, mixc } from "../mesh.js"; import * as W from "../marks.js"; import { roof, lean, OUT } from "./shackyard.js"; import { up as stairUp } from "./stairs.js"; import { barrel, crate, fence, thing, STONE } from "./build.js"; import { TAU } from "../util.js";
 
 const WOOD = 0x8a7056, DARK = 0x54412f, IRON = 0x4a464c, BRASS = 0xb8903c, CLAY = 0xa86a48, CREAM = 0xe8dcc0, STRAW = 0xc8a85a;
 const SKIN = { boards: [L.planks, 0x94806a], logs: [L.bark, 0x7a6048], stone: [L.rubble, 0xa09688], plaster: [L.plaster, 0xd8ccb4], reed: [L.thatch, 0xb8a068], slab: [L.ashlar, 0xa8a4a0] };
@@ -33,7 +33,7 @@ function shell(S, p, rnd, o) {
   door(K, o.door || "open"); if (!o.sunk) steps(K); roof(K, o, rot); wear(K, rot); if (o.lean) lean(K, 0, ...o.lean); return K;
 }
 function door(K, k) { const { S, P, d } = K, leaf = (g) => { g.on(L.planks); for (let i = 0; i < 4; i++) g.box(0.02 + i * 0.36, 0.02, -0.03, 0.36 + i * 0.36, 2.08, 0.03, shade(WOOD, 0.7 + i * 0.07)); g.box(0.04, 0.3, 0.03, 1.42, 0.42, 0.07, DARK).box(0.04, 1.6, 0.03, 1.42, 1.72, 0.07, DARK); g.on(0).set(0, 0.5).ball(1.3, 1.05, 0.07, 0.04, 0.04, 0.04, IRON, 6).set(0); }; if (k === "none") return; if (k === "off") { P(0.9, d + 1.15, 0.35, -0.02 - (K.o.up || 0.14)); S.g.place(S.x, S.y + 0.09, S.z, S.a + 0.6, 1, -1.5); leaf(S.g); } else { P(-0.74, d + 0.02, k === "shut" ? 0 : -1.95 + K.rnd() * 0.5); if (k === "hang") S.g.place(S.x, S.y - 0.03, S.z, S.a, 1, 0, -0.09); leaf(S.g); } }
-function steps(K) { const { S, P, d } = K, e = d + (K.o.deck || 0); let up = 0; for (let i = 0; i < 3; i++) up = Math.max(0, -(K.H(0, e + 0.4 + up * 1.2) - K.y0)); const n = up < 0.36 ? 0 : Math.ceil(up / 0.26); for (let i = 0; i < n; i++) { P(0, e + 0.25 + i * 0.32); const y = -(i + 1) * up / (n + 0.4); S.box(-0.8, y - 0.08, -0.18, 0.8, y, 0.18, shade(WOOD, 0.85), L.planks, "wood"); } }
+function steps(K) { const { S, P, d } = K, e = d + (K.o.deck || 0); let up = 0; for (let i = 0; i < 3; i++) up = Math.max(0, -(K.H(0, e + 0.4 + up * 1.45) - K.y0)); if (up < 0.3) return; const n = Math.max(2, Math.ceil(up / 0.19)); P(0, 0); stairUp(S, 0, e + 0.18 + (n - 1) * 0.29, 0, e + 0.18 /* a little clear of the floor's edge: there is no room under a lintel to step over a lip */, 0, { w: 1.5, n, c: shade(WOOD, 0.85), wood: true, y0: -up, deep: 0.5 }); }
 function roundHut(K, col, lay, rot) {
   const { S, P, w, h, rnd, o } = K; P(0, 0); const g = S.g, r = w, a0 = 0.4; g.on(L.soil).cyl(0, K.low, 0, r, 0, r, 0x5a4a38, 20); S.solid(-r * 0.92, K.low, -r * 0.92, r * 0.92, 0, r * 0.92, "wood");
   const n = 18; for (let i = 0; i < n; i++) { const a = i / n * TAU, m = Math.PI / 2 - a, dd = Math.abs(Math.atan2(Math.sin(m), Math.cos(m))); if (dd < a0) continue; const x = Math.cos(a) * r, z = Math.sin(a) * r, ww = Math.PI * r / n * 1.04, cut = rnd() < rot * 0.35 ? rnd() * 0.8 : 0; P(x, z, Math.PI / 2 - a); S.box(-ww, K.low, -0.12, ww, h - cut, 0.1, shade(col, 0.8 + rnd() * 0.3), lay, true); } P(0, 0);
