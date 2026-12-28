@@ -2,7 +2,9 @@
  *
  * What made a body look like a machine from the waist up was that all of it was on one shaft: the hips went one way and the chest the other in the same instant, once a stride, and between one footfall and the next nothing
  * happened to it at all. A trunk is a weight on top of a spring, and it is dropped on a leg twice in every stride. So, over whatever the legs and the performance are doing, on the flat and on stairs alike:
- *   tips      forward as the body comes down on a leg and back as it is thrown up off it, twice a stride (in running the trunk is furthest forward at mid stance). The back goes first and the chest after it
+ *   tips      a little forward as the body comes down on a leg and back as it is thrown up off it, twice a stride. The back goes first and the chest after it. Only a little: it falls in with the hips' own dip, and the two
+ *             together are a body that nods
+ *   sways     over the leg that has it, once a stride, the ribs bending back up over a hip that has dropped. Up and down twice for each time from side to side is a figure of eight lying down, which is what a walk is from behind
  *   trails    the chest turns against the hips, but gets there a little later, as anything does that is turned from below
  *   gives     and it has a weight of its own: how fast the hips are really going up or down is felt by a loose spring, so a landing, the lip of a stair, a hill or a sudden stop goes through it, and nobody has to say so
  *   the head  does not go with it. The neck takes out most of what the back puts in, so the eyes are held on where they are going
@@ -26,16 +28,18 @@ const R = [0, 0, 0]; const TRUNK = [CHEST, SPINE, 0], FACE = [HEAD, NECK, CHEST,
  *  y: how high the hips are, in the world.  S is what it remembers. Gives back S.
  */
 export function carry(F, S, g, y, dt) {
-  if (!S) S = { w: 0, y, v: 0, q: 0, u: 0, hard: 1, side: 0, step: 0, n: Math.random() * 1000, run: 0, mean: 0, face: 0 }; if (!(dt > 0)) return S; const b = F.bones, scale = F.scale || 1;
+  if (!S) S = { w: 0, y, v: 0, q: 0, u: 0, x: 0, vx: 0, p: 0, r: 0, hard: 1, side: 0, step: 0, n: Math.random() * 1000, run: 0, mean: 0, face: 0 }; if (!(dt > 0)) return S; const b = F.bones, scale = F.scale || 1;
   S.w += ((g.on ? smooth(0.35, 1.3, g.v) : 0) - S.w) * (1 - exp(-dt * 7)); const run = S.run += (smooth(2.4, 5.2, g.v) - S.run) * (1 - exp(-dt * 8)), fast = smooth(6.2, 8.2, g.v);
   /* its own weight. What is felt is the hips' pace changing; a jump from one place to another is not that */
-  { const h = min(dt, 0.034), v = clamp((y - S.y) / dt, -7, 7), a = Math.abs(y - S.y) > 0.6 ? 0 : clamp((v - S.v) / h, -45, 45); S.y = y; S.v += (v - S.v) * (1 - exp(-dt * 30)); for (let i = 0; i < 2; i++) { S.u += (-a * 0.055 / scale - 210 * S.q - 10 * S.u) * h / 2; S.q = clamp(S.q + S.u * h / 2, -0.13, 0.13); } }
+  { const h = min(dt, 0.034), v = clamp((y - S.y) / dt, -7, 7), a = Math.abs(y - S.y) > 0.6 ? 0 : clamp((v - S.v) / h, -45, 45); S.y = y; S.v += (v - S.v) * (1 - exp(-dt * 30)); for (let i = 0; i < 2; i++) { S.u += (-a * 0.034 / scale - 210 * S.q - 10 * S.u) * h / 2; S.q = clamp(S.q + S.u * h / 2, -0.11, 0.11); }
+    // and the same from side to side: a hip put out to the left leaves the ribs where they were
+    const x = b[0].position.x, vx = clamp((x - S.x) / dt, -2, 2), ax = Math.abs(x - S.x) > 0.2 ? 0 : clamp((vx - S.vx) / h, -20, 20); S.x = x; S.vx += (vx - S.vx) * (1 - exp(-dt * 24)); for (let i = 0; i < 2; i++) { S.r += (ax * 0.12 - 120 * S.p - 9 * S.r) * h / 2; S.p = clamp(S.p + S.r * h / 2, -0.07, 0.07); } }
   const free = g.free, w = S.w * free, give = S.q * free; if (w < 0.004 && Math.abs(give) < 0.0015) return S;
   { const k = floor(g.ph * 2); if (k !== S.step) { S.step = k; S.n++; } const e = 1 - exp(-dt * 9); S.hard += (0.8 + 0.42 * chance(S.n) - S.hard) * e; S.side += ((chance(S.n + 0.5) - 0.5) * 0.03 - S.side) * e; }
   /* A performer's shoulders swing further than anybody's need to when they are played over somebody else's hips. What they swing about is left alone; some of the swing is taken out of the back and given to the neck, so the head does not notice. */
   { const a = turned(b, TRUNK); S.mean += (a - S.mean) * (1 - exp(-dt * 1.6)); const k = -clamp(a - S.mean, -0.7, 0.7) * (0.22 + 0.16 * run) * w; more(b[SPINE], 0, k * 0.4, 0); more(b[CHEST], 0, k * 0.6, 0); more(b[NECK], 0, -k * 0.8, 0); }
-  const T = 2 * PI, two = T * g.low, one = T * g.ph, dir = g.back ? -1 : 1, tip = (0.024 + 0.034 * run + 0.006 * fast) * S.hard * w;
-  const back = -cos(two - 0.35) * tip * 0.75, chest = -cos(two - 1.05) * tip, late = sin(one) * (0.075 + 0.02 * run) * w * dir, bend = -sin(one - 0.55) * (0.012 + 0.012 * run) * w;
+  const T = 2 * PI, two = T * g.low, one = T * g.ph, dir = g.back ? -1 : 1, tip = (0.009 + 0.019 * run + 0.05 * run * (1 - run) + 0.012 * fast) * S.hard * w;
+  const back = -cos(two - 0.35) * tip * 0.75, chest = -cos(two - 1.05) * tip, late = sin(one) * (0.075 + 0.02 * run) * w * dir, bend = (sin(one - 0.45) * (0.014 + 0.025 * run + 0.01 * fast) * S.hard * dir) * w + S.p * free;
   more(b[SPINE], back + give * 0.5, -late * 0.25, S.side * w - bend * 0.4); more(b[CHEST], chest + give * 0.75, late, bend + S.side * 0.6 * w);
   const all = back + chest + give * 1.25; more(b[NECK], -all * 0.3, -late * 0.3, -bend * 0.3 - S.side * 0.7 * w); more(b[HEAD], -all * 0.42 + cos(two - 1.9) * 0.008 * w, -late * 0.4, -bend * 0.3 - S.side * 0.7 * w);
   /* and what the shoulders still do to the face is taken off it: looking somewhere else is slower than a stride, and is let be */
