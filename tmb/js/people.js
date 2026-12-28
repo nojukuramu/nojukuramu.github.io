@@ -62,18 +62,24 @@ function fitting(look, J) {
   for (const o of [0, 3]) { q(5 + o, w(0.42, 0.2) * lim, arm); q(6 + o, w(0.36, 0.16) * lim, arm); q(7 + o, w(0.2, 0.1), w(0.2, 0.1)); q(11 + o, w(0.27, 0.17) * lim, leg); q(12 + o, w(0.25, 0.15) * lim, leg); const f = w(0.12, 0.07) * (1 - kid * 0.06); q(13 + o, f, f); }
   const v = dialOf(look), by = (i, x, y, z) => { S[i][0] *= x; S[i][1] *= y; S[i][2] *= z ?? x; }, wst = v("waist"), tl = 1 + v("trunk") * 0.09, al = 1 + v("armL") * 0.11, ll = 1 + v("legL") * 0.17; // each dial by itself (looks.js), on top of the build
   by(0, 1 + v("hip") * 0.21 + wst * 0.03, tl, 1 + v("hip") * 0.06 + wst * 0.03); by(1, 1 + wst * 0.21, tl, 1 + wst * 0.15); by(2, 1 + v("chestW") * 0.1 + wst * 0.02, tl, 1 + v("chestD") * 0.15 + wst * 0.02); by(3, 1 + v("neckW") * 0.24, 1 + v("neckL") * 0.28); { const h = 1 + v("head") * 0.15; by(4, h * (1 + v("headW") * 0.08), h, h); }
+  // A clearer shoulder-to-waist taper and a little space under the jaw.
+  // Use the same frame for fitted gear, hair and skin. Leave children alone.
+  const adult = look.own ? 1 - kid : 0;
+  by(1, 1 - 0.045 * adult, 1);
+  by(2, 1 + 0.055 * adult, 1, 1 + 0.03 * adult);
+  by(3, 1, 1 + 0.13 * adult);
   // Keep some of each change in the frame, with a smooth transition
   // across elbows and knees. The sculpt supplies the remaining volume.
   const upper = v("upArm"), lower = v("foreArm"), thigh = v("thigh"), calf = v("calf");
   for (const o of [0, 3]) {
-    const hand = 1 + v("hand") * 0.16 + lower * 0.03;
-    const foot = 1 + v("foot") * 0.14 + calf * 0.025;
+    const hand = 1 + 0.06 * adult + v("hand") * 0.16 + lower * 0.03;
+    const foot = 1 + 0.035 * adult + v("foot") * 0.14 + calf * 0.025;
     by(5 + o, 1 + upper * 0.15 + lower * 0.035, al);
     by(6 + o, 1 + lower * 0.13 + upper * 0.035, al);
-    by(7 + o, hand, hand);
-    by(11 + o, 1 + thigh * 0.14 + calf * 0.03, ll);
-    by(12 + o, 1 + calf * 0.115 + thigh * 0.03, ll);
-    by(13 + o, foot, 1 + (foot - 1) * 0.55, foot);
+    by(7 + o, hand, hand, hand * (1 + v("handW") * 0.17));
+    by(11 + o, 1 + 0.045 * adult + thigh * 0.14 + calf * 0.03, ll);
+    by(12 + o, 1 + 0.055 * adult + calf * 0.115 + thigh * 0.03, ll);
+    by(13 + o, foot * (1 + v("footW") * 0.17), 1 + (foot - 1) * 0.55, foot);
   }
   const drop = (tor * tl * 0.45 + leg * ll * 0.95) / 1.4; for (const i of [17, 18, 19]) q(i, S[2][0], drop, S[2][2]); for (const i of [20, 21]) q(i, hd, hd * (1 - kid * 0.35));
   const N = [[0, 0, 0]]; for (let i = 1; i < J.length; i++) { const p = PARENT[i]; N[i] = J[i].map((v, c) => N[p][c] + (v - J[p][c]) * S[p][c]); if (i === 5 || i === 8) N[i][0] += Math.sign(J[i][0]) * (u * 0.012 + v("shoulder") * 0.024 + upper * 0.007); if (i === 6 || i === 9) {
@@ -466,14 +472,15 @@ export function makeFigure(look, gear, o) {
     if (o.plain) { if (!warden) list.push(["face" + who]); put(sculpt.crowdShape(list, key, made.fit, g), flesh, sk); return; }
     if (!F.sculpted) { const m = sculpt.fitTo(key, made.fit); F.fingers = sculpt.fingers(bones, m.at); F.sculpted = new THREE.Skeleton([...bones, ...F.fingers], m.inv); }
     const c = sculpt.clothed(list, key); worn.push(c); let cg = c.g; if (rows) cg = painted(c.g, made.fit, rows, bits, gr); const geo = g.empty ? null : g.build(); if (rows) { if (geo) { const of = new Uint8Array(g.p.length / 3); made.cuts.forEach(([v, n], i) => of.fill(n, v, i + 1 < made.cuts.length ? made.cuts[i + 1][0] : of.length)); bits.push({ g: geo, p: g.p, n: g.n, of: (i) => of[i] }); } coat.lie(bits, rows); } put(cg, flesh, F.sculpted, cg, line).userData.shared = !rows;
-    if (!warden) { const bend = mine ? K_.faceBend(look.f, who) : null, f = sculpt.face(who, bend, bend && JSON.stringify(K_.FACE_KEYS.map((k) => look.f[k]))); worn.push(f); F.face = put(f.g, flesh, F.sculpted, f.line, line); F.face.userData.shared = true; look1(true); }
+    if (!warden) { const bend = mine ? K_.faceBend(look.f, who) : null, f = sculpt.face(who, bend, bend && JSON.stringify(K_.FACE_KEYS.map((k) => look.f?.[k]))); worn.push(f); F.face = put(f.g, flesh, F.sculpted, f.line, line); F.face.userData.shared = true; look1(true); }
     if (geo) put(geo, mat, own, geo); grips();
   };
   /* a shape of your own of what everybody shares, to be told where it is painted (coat.js) */
   const PIECE = { 6: 1, 7: 1, 8: 1, 9: 1, 10: 4, 11: 3 }, painted = (g0, fit, rows, bits, gr) => { const g1 = g0.clone(), u = g0.userData, D = g1.attributes.dye.array; g1.userData = {}; g1.setDrawRange(0, Infinity); if (u.full) g1.setIndex(new THREE.BufferAttribute(g0.index.array.slice(0, u.full), 1)); bits.push(Object.assign(sculpt.atRest(g1, key, fit), { g: g1, of: (i) => { const n = PIECE[Math.round(D[i])] || 0; return n === 3 && !gr.hands || n === 4 && !gr.feet ? 0 : n; }, tint: (i) => dyes.value[Math.round(D[i])].toArray() })); return g1; };
   /* a mood is a face pulled, and it takes a moment: targets are blink, smile, open mouth, sorrow, anger, surprise */
   const WANT = [[], [1], [0, 0.9], [0, 0, 0, 0, 0.8], [0.25, 0, 0, 1], [0, 0.2, 0.75]], look1 = (now) => { const w = F.face && F.face.morphTargetInfluences, t = WANT[F.mood] || WANT[0]; if (w) for (let i = 0; i < w.length; i++) { const v = t[i] || 0; w[i] = now ? v : w[i] + (v - w[i]) * (i === 0 ? 0.6 : 0.25); if (w[i] < 0.004) w[i] = 0; } };
-  const grips = () => { for (const [s, k] of [[-1, "L"], [1, "R"]]) sculpt.close(F, s, F.hold[k] ? 1 : 0.12); if (F.anim) F.anim.clasped = false; }; /** The other hand of two, which has nothing of its own in it. */ F.clasp = (k, on) => sculpt.close(F, k === "L" ? -1 : 1, on || F.hold[k] ? 1 : 0.12);
+  const relaxed = mine ? 0.22 : 0.12;
+  const grips = () => { for (const [s, k] of [[-1, "L"], [1, "R"]]) sculpt.close(F, s, F.hold[k] ? 1 : relaxed); if (F.anim) F.anim.clasped = false; }; /** The other hand of two, which has nothing of its own in it. */ F.clasp = (k, on) => sculpt.close(F, k === "L" ? -1 : 1, on || F.hold[k] ? 1 : relaxed);
   if (eyes) { // looks.js, TINTS and the inner eye, told to the card (body.js, EYE)
     const E = eyes.uEye.value, k = (id) => K_.val(look.f, id), put_ = (i, t, m) => E[i].copy(V3(shade(tintOf(look, t), m || 1))); put_(0, "eyeR", 1.5); put_(1, "eyeL", 1.5); put_(2, "inner", 1.4); put_(3, "pupil"); put_(4, "lip"); put_(5, "blush"); put_(6, "white"); const q = eyes.uEyeK.value; q[0].set(k("innerK"), k("pupil"), k("pupilK"), k("glint")); q[1].set(k("ring"), k("lip"), k("blush"), k("freck")); q[2].set(k("glow"), k("lipF"), key === "M" ? 1 : 0, 0);
   }

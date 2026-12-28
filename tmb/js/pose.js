@@ -392,7 +392,13 @@ const clings = (st) => st.charge > 0 && !st.ground && (st.stuck || st.left == nu
 /* What there is besides a floor to hold on to, for anim/hold.js: null nearly always. */
 function holds(st, Z) {
   if (st.dead != null || st.frozen) return null; const g = Z.grip || (Z.grip = { kind: "" });
-  if (st.mantle) { const m = st.ledge; g.kind = "edge"; g.x = m ? m.x0 : null; g.z = m ? m.z0 : null; g.fx = m ? m.fx : null; g.fz = m ? m.fz : null; g.top = m ? m.y1 : null; return g; }
+  // Release the old holds for the push-off. Only plant palms on a real rim.
+  const pull = st.ledge;
+  if (pull?.out && pull.t < pull.out) return null;
+  if (pull?.out && !pull.rim) {
+    g.kind = "climb"; g.vy = st.vy; g.left = st.left; return g;
+  }
+  if (st.mantle) { const m = st.ledge; g.kind = "edge"; g.x = m ? m.x0 - m.fx * (m.back || 0) : null; g.z = m ? m.z0 - m.fz * (m.back || 0) : null; g.fx = m ? m.fx : null; g.fz = m ? m.fz : null; g.top = m ? m.y1 : null; return g; }
   if (st.climb) { g.kind = "climb"; g.vy = st.vy; g.left = st.left; return g; }
   if (clings(st)) { g.kind = "cling"; g.n = st.stuck; g.q = st.charge; g.arm = st.hold === "bow" ? 1 : -1; return g; }
   if (st.ride && !st.act && !st.charge) { g.kind = "ride"; g.n = st.wall; g.side = st.ride; g.floor = !!st.slide; return g; }
@@ -496,13 +502,22 @@ export function pose(F, st, dt) {
     const rate = climbRate(Math.max(0, st.vy == null ? 5 : st.vy), F.scale || 1);
     if (!(Z.mode & 128)) Z.pull = 1 - 0.13 * rate;
     Z.pull = (Z.pull + rate * dt) % 1;
-    const m = st.climb ? 0 : smooth(0.05, 0.76, st.mantle);
+    const lip = st.ledge?.out ? st.ledge : null;
+    const phase = lip ? (lip.t - lip.out) / (lip.up + lip.over - lip.out) : st.mantle;
+    const m = st.climb || (lip && !lip.rim) ? 0 : smooth(0.05, 0.76, phase);
     const a = st.climb ? Math.cos(TAU * Z.pull) : Math.sin(Math.PI * m) * 0.55;
     if (!st.climb) {
       const over = Math.sin(Math.PI * m);
       add(B.spine, -0.32 * over); add(B.head, 0.24 * over);
     }
-    set(B.armR, 2.3 - m * 1.2 + a * 0.5, 0, 0.3); set(B.armL, 2.3 - m * 1.2 - a * 0.5, 0, -0.3); set(B.foreR, 1.1 - a * 0.7); set(B.foreL, 1.1 + a * 0.7); set(B.legL, 0.75 + m * 0.45 + a * 0.5, 0, st.climb ? -0.06 : -0.25); set(B.legR, 0.75 + m * 0.2 - a * 0.5, 0, st.climb ? 0.06 : 0.25); set(B.shinL, -1.1 - m * 0.5 - a * 0.5); set(B.shinR, -1.1 - m * 0.3 + a * 0.5); set(B.footL, 0.3); set(B.footR, 0.3); k = 20; }
+    set(B.armR, 2.3 - m * 1.2 + a * 0.5, 0, 0.3); set(B.armL, 2.3 - m * 1.2 - a * 0.5, 0, -0.3); set(B.foreR, 1.1 - a * 0.7); set(B.foreL, 1.1 + a * 0.7); set(B.legL, 0.75 + m * 0.45 + a * 0.5, 0, st.climb ? -0.06 : -0.25); set(B.legR, 0.75 + m * 0.2 - a * 0.5, 0, st.climb ? 0.06 : 0.25); set(B.shinL, -1.1 - m * 0.5 - a * 0.5); set(B.shinR, -1.1 - m * 0.3 + a * 0.5); set(B.footL, 0.3); set(B.footR, 0.3);
+    if (lip) {
+      const tuck = smooth(0, lip.out, lip.t) * (1 - smooth(0, 0.58, phase));
+      add(B.spine, -0.24 * tuck); add(B.head, 0.25 * tuck);
+      add(B.legL, 0.8 * tuck); add(B.shinL, -0.75 * tuck);
+      add(B.legR, 0.36 * tuck); add(B.shinR, -0.52 * tuck);
+    }
+    k = 20; }
   else if (st.wings != null) { FT.fk = true; const b = clamp(Z.turn, -1.4, 1.4), fl = Math.sin(t * 6) * 0.03; set(B.hips, -1.5 + st.wings * 0.9, 0, b * 0.6); set(B.head, 0.95 - st.wings * 0.3, -b * 0.4); set(B.chest, 0.14 + fl); set(B.armR, -0.35 + fl, 0, 0.42 + Math.max(0, b) * 0.5); set(B.armL, -0.35 + fl, 0, -0.42 + Math.min(0, b) * 0.5); set(B.foreR, 0.12); set(B.foreL, 0.12); set(B.legL, -0.12 + fl * 2, 0, -0.03); set(B.legR, -0.12 - fl * 2, 0, 0.03); set(B.shinL, -0.1); set(B.shinR, -0.16); set(B.footL, -0.8); set(B.footR, -0.8); k = 9; }
   else if (st.glide) { FT.fk = true; const s = Math.sin(t * 1.3), b = clamp(Z.turn, -1, 1); set(B.hips, -0.45 - run * 0.2, 0, b * 0.35 + s * 0.04); set(B.chest, 0, b * 0.12, -b * 0.08);
     set(B.head, 0.4 + run * 0.1, b * 0.24, -b * 0.2);

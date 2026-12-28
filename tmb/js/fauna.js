@@ -14,6 +14,7 @@
  *
  * Wilds plug-in (wilds.js). Speaks through emit("life", kind, x, y, z, what), as life.js does. Kept in hero.known:
  * "a:rabbit" seen, "b:rabbit" how many hunted, "a:rabbit*" and "b:rabbit*" for the rare one. */
+import { crowdContact } from "./movement.js";
 import * as THREE from "three"; import { S, emit, on, turn as myTurn } from "./state.js"; import { scene, Q } from "./gfx.js"; import { height, chunkAt } from "./world/terrain.js"; import { ground, nearPlaces, places, roadLines, roadDist, lands, riverDist, danger } from "./world/geo.js"; import { railDist } from "./world/railroute.js";
 import * as swarm from "./swarm.js"; import * as gaits from "./gaits.js"; import * as flesh from "./flesh.js"; import { KINDS, who, leaves } from "./quarry.js"; import { living, gone, wound } from "./combat.js"; import { suffer } from "./magic/react.js"; import { substance } from "./magic/substance.js"; import { mote, puff } from "./magic/magicfx.js"; import { Geo } from "./mesh.js"; import { paint } from "./paint.js"; import { L } from "./surfaces.js"; import { MATS } from "./items.js"; import * as H from "./hero.js"; import { clamp, damp, turnTo, wrapA, TAU } from "./util.js";
 
@@ -63,6 +64,17 @@ function herd(k, x, z, o) {
   for (let i = 0; i < n; i++) { let X = x, Z = z; for (let t = 0; t < 4; t++) { const a = i * 2.4 + t, r = gap * Math.sqrt(i) * (0.9 + R() * 0.4); X = x + Math.cos(a) * r; Z = z + Math.sin(a) * r; if (o.sky || fits(K, X, Z) && !thick(K, X, Z)) break; X = x + (R() - 0.5) * gap; Z = z + (R() - 0.5) * gap; } if (i && !o.sky && !fits(K, X, Z)) continue; const male = !rare && K.male && i === 0 && R() < K.male.p; one(g, male ? { x: X, z: Z, m: K.male.m, s: K.male.s / K.s, hp: K.male.hp, male, name: K.male.name } : { x: X, z: Z, s: rare ? (K.rare.s || K.s * 1.12) / K.s : 1, coat: !rare && K.hen || undefined }); }
   if (!rare && K.young && !o.sky && n > 1 - (K.k === "boar") && R() < K.young.p) for (let i = 0, q = 1 + Math.floor(R() * Math.min(3, n)); i < q; i++) { const y = one(g, { x: x + (R() - 0.5) * 2, z: z + (R() - 0.5) * 2, m: K.young.m, s: K.young.s * (K.young.m ? 1 : 1), coat: K.young.coat, young: true }); if (y) y.of = g.b[Math.min(g.b.length - 1, K.male && g.b[0].male ? 1 : 0)]; }
   if (!g.b.length) return null; if (o.sky) aloft(g, x, z); herds.push(g); return g;
+}
+// Herd membership includes non-huntable horses and young animals.
+export function contacts(W, p) {
+  for (const { K, b: animals } of herds) {
+    if (K.rig !== "hoof" && K.rig !== "paw") continue;
+    for (const b of animals) {
+      if (b.dead || b.ghost || b.dying || b.fade < 0.25) continue;
+      const scale = b.scale / K.s, r = K.r * scale;
+      crowdContact(W, p, b.x, b.y, b.z, r * 0.5, K.h * scale, b.face, r * 0.8);
+    }
+  }
 }
 function drop(b) { const i = b.g.b.indexOf(b); if (i >= 0) { b.g.b.splice(i, 1); count--; } if (b.hp != null && !b.ghost) gone(b); b.ghost = true; b.fig.dispose(); }
 const disband = (g) => { for (const b of g.b.slice()) drop(b); const i = herds.indexOf(g); if (i >= 0) herds.splice(i, 1); if (g.rare && sign && sign.g === g) sign = null; };

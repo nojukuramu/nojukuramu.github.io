@@ -10,6 +10,17 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), si =
 { const ids = Object.keys(K.DIAL); ok(new Set(ids).size === ids.length && ids.length > 50, ids.length + " dials, each with a name of its own"); const worst = {};
   for (const [, name, l] of [...K.BROAD, ...K.BROAD_FACE].map((q) => [0, q[1], q[4]])) for (const k in l) if (!K.DIAL[k]) worst[name + "." + k] = 1; for (const [n, l] of [...K.SHAPES, ...K.FACES]) for (const k in l) if (!K.DIAL[k] || !(K.BODY_DIALS.has(k) || K.FACE_DIALS.has(k) || k === "iris")) worst[n + "." + k] = 1; ok(!Object.keys(worst).length, "whole shapes and broad sliders push dials that are there " + Object.keys(worst));
   for (const [, n, , , w] of K.BROAD) { const f = {}; K.set(f, Object.keys(w)[0], 0.4); const was = K.broadOf(f, w); K.push(f, w, 0.5); ok(Math.abs(K.broadOf(f, w) - 0.5) < 0.12 && was > 0, ". " + n + " goes where it is put, from where the dials are"); K.push(f, w, was); ok(Math.abs(f[Object.keys(w)[0]] - 0.4) < 0.06, ". and gives back what was set by hand"); }
+  for (const k of ["bustW", "bustFull", "handW", "footW", "jawAngle", "smile", "arch", "tipAngle"]) {
+    const f = K.set({}, k, 0.01);
+    ok(K.cleanFine(JSON.parse(JSON.stringify({ f }))).f[k] === 0.01, ". " + k + " keeps a single step through a save");
+    K.set(f, k, 0);
+    ok(!(k in f), ". " + k + " resets to the original model");
+  }
+  for (const [k, x, y] of [["bustW", 0.085, 1.258], ["bustFull", 0.052, 1.31]]) {
+    const depth = (v) => K.trunkOf({ [k]: v }, 1, true)(x, y, -0.09, [])[2];
+    ok(depth(-1) > -0.09 && depth(1) < -0.09, k + " changes the profile independently of size");
+  }
+  ok(!K.trunkOf({ bustW: 1, bustFull: 1 }, 0, true), "new contour controls leave small bodies unchanged");
   const c = K.cleanFine({ f: { bust: 99, nose: 3, pupilK: 2.4, jaw: NaN, __proto__: { hip: 1 }, constructor: 1 }, c: { eyeR: 0x1ffffff, bogus: 1, lip: "red" } }); ok(c.f.bust === 1 && c.f.pupilK === 2 && Object.keys(c.f).length === 2 && c.c.eyeR === 0xffffff && Object.keys(c.c).length === 1, "what comes from outside is cut to size: " + JSON.stringify(c)); ok(JSON.stringify(K.cleanFine(JSON.parse(JSON.stringify(c)))) === JSON.stringify(c), "and comes back from a save as it went in"); ok(K.trunkOf({ bust: 1, seat: 1, bustGap: 1 }, 0, true) === null, "a small body is drawn plain, whatever its dials say");
 }
 { const j = JSON.parse(fs.readFileSync(path.join(root, "assets/models/people.json"))), buf = fs.readFileSync(path.join(root, "assets/models/people.bin")), b = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), sc = j.scale / 32767;
@@ -31,7 +42,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), si =
       ok(delta(0.4, 1) > 0.003 && delta(0.4, 0) === 0 && delta(0.01, 1) < 0.0001 && delta(0.99, 1) < 0.0001,
         ". " + w + " muscle tapers toward both joints on bone " + bone);
     }
-    const T = j.bodies[w].trunk; for (const f of [{ bust: 1 }, { bust: -1 }, { belly: 1 }, { belly: -1 }, { seat: 1 }, { bust: 1, belly: 1, seat: 1, bustUp: 1, bustGap: 1 }]) { const g = K.girthOf(K.trunkOf(f, 1, w === "F"), T); let lo = 9, hi = 0; g.r.forEach((r, i) => r.forEach((v, q) => { const k = v / T.r[i][q]; lo = Math.min(lo, k); hi = Math.max(hi, k); })); ok(lo > 0.65 && hi < 1.75, `. ${w} ${JSON.stringify(f)}: ${lo.toFixed(2)} to ${hi.toFixed(2)} of what it was`); } }
+    const T = j.bodies[w].trunk; for (const f of [{ bust: 1 }, { bust: -1 }, { belly: 1 }, { belly: -1 }, { seat: 1 }, { bust: 1, belly: 1, seat: 1, bustUp: 1, bustGap: 1, bustW: 1, bustFull: 1 }, { bust: 1, bustW: -1, bustFull: -1, bustUp: -1, bustGap: -1 }]) { const g = K.girthOf(K.trunkOf(f, 1, w === "F"), T); let lo = 9, hi = 0; g.r.forEach((r, i) => r.forEach((v, q) => { const k = v / T.r[i][q]; lo = Math.min(lo, k); hi = Math.max(hi, k); })); ok(lo > 0.65 && hi < 1.75, `. ${w} ${JSON.stringify(f)}: ${lo.toFixed(2)} to ${hi.toFixed(2)} of what it was`); } }
 }
 if (sums) { console.log(`${good} good, ${bad} bad`); process.exit(bad ? 1 : 0); }
 
@@ -44,6 +55,11 @@ const shot = async (n) => { if (shots) await p.screenshot({ path: path.join(shot
 await p.evaluate(() => { TMB.S.byHand = true; TMB.menus.open("create", 2); }); for (const t of ["You", "Body", "Face", "Eyes", "Hair"]) { await p.locator(".looktabs button", { hasText: t }).click(); await p.waitForTimeout(1500); await shot(t.toLowerCase()); }
 await p.locator(".looktabs button", { hasText: "Eyes" }).click(); await p.locator(".rgb summary").first().click(); await p.locator(".rgb[open] input[type=range]").first().fill("250"); await p.locator(".rgb[open] input.hex").first().fill("#12ab9f"); ok(await p.locator(".rgb[open] summary small").first().textContent() === "#12ab9f", "a colour is taken by its number"); ok(await p.locator(".rgb[open] output").first().textContent() === "18", "and the strips go to it");
 await p.locator(".looktabs button", { hasText: "Body" }).click(); await p.locator(".shapes button", { hasText: "Curvy" }).click(); await p.locator(".fineGroup summary", { hasText: "Trunk" }).click(); ok(/\+60/.test(await p.locator(".set.fine", { hasText: "Bust size" }).locator("output").textContent()), "a whole shape turns the dials under it"); await p.waitForTimeout(600); await shot("turned");
+const width = p.getByRole("slider", { name: "Bust width", exact: true });
+await width.fill("0.01");
+ok(await width.getAttribute("aria-valuetext") === "+1", "fine sliders can move a single step from neutral");
+await p.getByRole("button", { name: "Put bust width back" }).click();
+ok(+await width.inputValue() === 0, "reset restores the neutral width");
 if (shots) { const url = await p.evaluate(async () => {
   const P = await import("./js/people.js"), st = await import("./js/ui/stage.js"), { pose } = await import("./js/pose.js"), K = await import("./js/looks.js"), H = TMB.H, I = TMB.I, W = 240, T = 300, c = document.createElement("canvas"), one = document.createElement("canvas"), x = c.getContext("2d"); one.width = W; one.height = T; const L = [], add = (name, sex, f, col, o) => L.push([name, Object.assign(P.defaultLook(), { sex, body: P.BODY[sex], hair: sex ? 2 : 5, hairCol: sex ? 5 : 1, f, c: col || {} }, o), !!(o && o.near)]);
   for (const [n, f] of K.FACES) { add(n, 1, f, {}, { near: 1 }); add(n, 0, f, {}, { near: 1 }); } add("Slit", 1, { pupilK: 2, innerK: 1, ring: 1 }, { eyeR: 0x20c070, eyeL: 0x20c070, inner: 0xffd030 }, { near: 1 }); add("Star", 1, { pupilK: 3, iris: 1, glow: 1 }, { eyeR: 0xff50b0, eyeL: 0x4080ff, pupil: 0xffffff }, { near: 1 }); add("Heart", 1, { pupilK: 4, iris: 1, pupil: 1 }, { eyeR: 0xc060ff, eyeL: 0xc060ff, pupil: 0xff3060 }, { near: 1 }); add("Painted", 1, { lip: 1, lipF: 1, blush: 1, freck: 1, tipK: 0.7, lash: 1 }, { lip: 0xb01838, tip: 0x40e0ff }, { near: 1, hair: 3 }); add("Night", 0, { innerK: 1 }, { eyeR: 0xff2020, eyeL: 0xff2020, white: 0x181018, skin: 0x8a7fb0, hair: 0xf4f4ff }, { near: 1 });

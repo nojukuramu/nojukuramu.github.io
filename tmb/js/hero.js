@@ -513,7 +513,14 @@ const CV = new THREE.Vector3(); export function carried(m, turn, look) {
   /* A floor that has tipped has a corner in the square you stand on, or has left it: the feet are put back on it here, or they are thrown out of it by a hand's breadth and come down again over the next five pictures. */
   if (me.onGround && me.gny > 0.3) { const e = m.elements, rest = (x, y, z) => (Math.abs(x) + Math.abs(z)) * PM.halfWidth / Math.max(0.3, y), nx = e[0] * me.gnx + e[4] * me.gny + e[8] * me.gnz, ny = e[1] * me.gnx + e[5] * me.gny + e[9] * me.gnz, nz = e[2] * me.gnx + e[6] * me.gny + e[10] * me.gnz; up = rest(nx, ny, nz) - rest(me.gnx, me.gny, me.gnz); me.gnx = nx; me.gny = ny; me.gnz = nz; me.y += up; GO.y += up; GO.ey = me.y; if (me.at) me.dy = me.at.y += up; }
   if (me.fig && me.fig.flesh) carryHolds(me.fig.flesh.grip, m); /* and what the hands have hold of */
-  if (turn) { const c = Math.cos(turn), s = Math.sin(turn), vx = me.vx; me.vx = vx * c + me.vz * s; me.vz = me.vz * c - vx * s; me.face += turn; me.yaw += turn; if (look) { S.view.yaw += turn; me.look += turn; } } if (S.carryCam) S.carryCam(...d); return d;
+  if (turn) { const c = Math.cos(turn), s = Math.sin(turn), vx = me.vx; me.vx = vx * c + me.vz * s; me.vz = me.vz * c - vx * s; me.face += turn; me.yaw += turn;
+    if (me.climbing) me.climbYaw += turn;
+    if (me.mantle) {
+      const m = me.mantle, fx = m.fx;
+      m.fx = fx * c + m.fz * s;
+      m.fz = m.fz * c - fx * s;
+    }
+    if (look) { S.view.yaw += turn; me.look += turn; } } if (S.carryCam) S.carryCam(...d); return d;
 }
 /** Where you are seen to be, this picture: said once, before the camera looks and before the body is drawn, so that the two cannot disagree. */
 export function place(dt, frac) { if (!me) return; follow(); const at = me.at || (me.at = { x: 0, y: 0, z: 0 }); GO.lift = Math.abs(GO.lift) < 1e-4 ? 0 : GO.lift * Math.exp(-dt * (me.onGround ? 18 : 60)); at.x = lerp(GO.x, me.x, frac); at.y = lerp(GO.y, me.y, frac) + GO.lift; at.z = lerp(GO.z, me.z, frac); me.dy = at.y; }
@@ -642,7 +649,10 @@ function petTick(dt) { if (!petted) return; const p = petted; p.t -= dt; if (p.t
 function nocked(h, q, load) { let m = h.userData.arrow; if (!m) { if (!arrowGeo) quiver(); m = h.userData.arrow = new THREE.Mesh(arrowGeo, arrowMat); h.add(m); } m.visible = q > 0.02; m.position.set(0.012, 0, 0.11 + q * 0.42 - 0.4); if (load && me.tip) { V3.set(0, 0, -0.75 + q * 0.42).applyMatrix4(h.matrixWorld); if (Math.random() < 0.6) puff(load.col, V3.x, V3.y, V3.z, 0.05, 0.35, 1); } }
 export function draw(dt) {
   if (!me) return; const f = me.fig, sp = hspeed(me), P3 = me.at || (place(dt, 1), me.at), w = kindInHand();
-  const mk = me.act && me.mark && !me.mark.dead ? me.mark : S.aim, chat = S.talkTo && S.ui ? S.talkTo : null, aimYaw = Math.atan2(-(mk.x - me.x), -(mk.z - me.z)), busy = me.act || me.cast || me.bow > 0 || me.lunge === LUNGE.CHARGE || me.after > 0; me.after = (me.after || 0) - dt; let want = busy ? aimYaw : sp > 0.6 || me.swim ? Math.atan2(-me.vx, -me.vz) : me.face; if (me.climbing || me.mantle) want = me.yaw; if (me.wings) want = Math.atan2(-me.vx, -me.vz); if (me.sliding || (me.wallSlide && sp > 1)) want = Math.atan2(-me.vx, -me.vz); if (me.lunge === LUNGE.DASH) want = Math.atan2(-me.vx, -me.vz); if (me.stepU != null && me.stepU < 0.6) want = me.stepBack ? me.face : S.locked ? aimYaw : Math.atan2(-me.stepX, -me.stepZ); const was = me.face; me.face = turnTo(me.face, want, dt * (busy ? 18 : me.onGround ? 11 : 6) * Math.max(0.35, Math.min(1, Math.abs(wrapA(want - me.face))))); if (chat && !busy) me.face = turnTo(was, Math.atan2(-(chat.x - me.x), -(chat.z - me.z)), dt * 5); if (me.dead) me.face = was;
+  const mk = me.act && me.mark && !me.mark.dead ? me.mark : S.aim, chat = S.talkTo && S.ui ? S.talkTo : null, aimYaw = Math.atan2(-(mk.x - me.x), -(mk.z - me.z)), busy = me.act || me.cast || me.bow > 0 || me.lunge === LUNGE.CHARGE || me.after > 0; me.after = (me.after || 0) - dt; let want = busy ? aimYaw : sp > 0.6 || me.swim ? Math.atan2(-me.vx, -me.vz) : me.face; if (me.wings) want = Math.atan2(-me.vx, -me.vz); if (me.sliding || (me.wallSlide && sp > 1)) want = Math.atan2(-me.vx, -me.vz); if (me.lunge === LUNGE.DASH) want = Math.atan2(-me.vx, -me.vz); if (me.stepU != null && me.stepU < 0.6) want = me.stepBack ? me.face : S.locked ? aimYaw : Math.atan2(-me.stepX, -me.stepZ); const was = me.face; me.face = turnTo(me.face, want, dt * (busy ? 18 : me.onGround ? 11 : 6) * Math.max(0.35, Math.min(1, Math.abs(wrapA(want - me.face))))); if (chat && !busy) me.face = turnTo(was, Math.atan2(-(chat.x - me.x), -(chat.z - me.z)), dt * 5);
+  if (me.climbing) me.face = me.climbYaw;
+  if (me.mantle) me.face = Math.atan2(-me.mantle.fx, -me.mantle.fz);
+  if (me.dead) me.face = was;
   // a weapon goes away when there has been nothing to use it on for a while, and is out again the instant it is wanted
   const hot = busy || me.lunge || S.locked || S.time - (S.lastFight || -99) < 4 || S.time - (me.lastCast || -99) < 3; if (hot && S.time - (S.lastFight || -99) < 1) out_.main = out_.off = false; /* once there has been a fight, the end of it puts everything away */ me.calm = hot ? 0 : (me.calm || 0) + dt; if (me.over && (me.over.t += dt / me.over.time) >= 1) me.over = null; if (me.over && me.over.k === "take" && (me.doing || me.act || chat)) me.over = null; fetch_(f, me.calm > 1.6 || !!chat);
   petTick(dt); act(dt, sp, hot, chat); const A = ACT;
