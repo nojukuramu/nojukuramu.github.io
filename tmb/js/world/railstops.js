@@ -18,6 +18,13 @@ const STYLE = {
 };
 /** The way in from the town, a seat on a bench, and so on, in the world's measures: filled by station(). */
 export function frame(st) { const tx = -st.hz * st.side, tz = st.hx * st.side, a = Math.atan2(-tz, tx), c = Math.cos(a), s = Math.sin(a); return { a, W: (x, y, z) => [st.x + x * c + z * s, st.y + y, st.z - x * s + z * c], M: new THREE.Matrix4().makeRotationY(a).setPosition(st.x, st.y, st.z) }; }
+// The station origin lies between the rails. Lead travellers to the porter.
+const porterAt = W => W(7.2, DECK, -7.8);
+export function stationTarget(st) {
+  if (STYLE[st.id].dead) return { x: st.x, z: st.z };
+  const [x, , z] = porterAt(frame(st).W);
+  return { x, z };
+}
 export function station(st) {
   const T = STYLE[st.id], F = frame(st), g = new Geo(), S = { g, solids: [], lamps: [], smokes: [], seats: [], signs: [], f: F, people: [], clock: null, st }, rnd = mulberry(hashStr(st.id) + 5), W = F.W, far = -1, dead = !!T.dead; g.at(F.M);
   const brick = (x0, y0, z0, x1, y1, z1, kind) => S.solids.push(block([W(x0, y0, z0), W(x1, y0, z0), W(x1, y0, z1), W(x0, y0, z1)], [W(x0, y1, z0), W(x1, y1, z0), W(x1, y1, z1), W(x0, y1, z1)], kind || "stone"));
@@ -103,7 +110,7 @@ export function station(st) {
     // over the way: a shelter, a bench, a lamp at each end
     { const x0 = -EDGE - 3.5, x1 = -EDGE - 1.3; box(x0, DECK, -4.5, x0 + 0.14, DECK + 2.7, 4.5, T.wall, L[T.on], true); for (const s of [-1, 1]) box(x0, DECK, 4.5 * s - 0.07, x1 - 0.5, DECK + 2.7, 4.5 * s + 0.07, T.wall, L[T.on], true); run([[x0 - 0.35, DECK + 2.75], [x0 + 0.8, DECK + 3.25], [x1 + 0.5, DECK + 2.85]], -4.9, 4.9, T.roof, L[T.tile], 1); run([[x0 - 0.35, DECK + 2.67], [x0 + 0.8, DECK + 3.17], [x1 + 0.5, DECK + 2.77]], -4.9, 4.9, OAK, L.planks, -1); brick(x0 - 0.2, DECK + 2.75, -4.9, x1 + 0.4, DECK + 3.0, 4.9, "wood"); for (const z of [-4.5, 0, 4.5]) { stick(g.on(L.planks), [x1, DECK, z], [x1, DECK + 2.95, z], 0.08, T.trim); } bench(x0 + 0.55, -1.9, Math.PI / 2); bench(x0 + 0.55, 1.9, Math.PI / 2); sign(x0 + 0.5, 14, DECK); for (const z of [-20, 20]) lampPost(-EDGE - 2.6, z, DECK); }
     if (T.posts) for (let i = 0; i < 9; i++) { const z = -30 + i * 7.5; g.on(L.planks).tube([{ p: [-EDGE - 4.2, -1.2, z], r: 0.2, c: OAK }, { p: [-EDGE - 4.2, 0.9, z], r: 0.18, c: OAK }, { p: [-EDGE - 4.2, 1.0, z], r: 0.21, c: 0xe8e2d4 }], 8); if (i) g.on(L.linen).tube([0, 0.25, 0.5, 0.75, 1].map((t) => ({ p: [-EDGE - 4.2, 0.75 - Math.sin(t * Math.PI) * 0.5, z - 7.5 + t * 7.5], r: 0.05, c: 0xb8a47a })), 5); }
-    S.people.push({ role: "porter", p: W(7.2, DECK, -7.8), a: F.a + Math.PI / 2 }, ...S.seats.filter((q, i) => i % 3 === 1).slice(0, 3).map((q) => ({ role: "sit", seat: q })), { role: "stand", p: W(5.6, DECK, 3), a: F.a + Math.PI / 2 }, { role: "stand", p: W(5.8, DECK, -17), a: F.a + Math.PI / 2 + 0.4 });
+    S.people.push({ role: "porter", p: porterAt(W), a: F.a + Math.PI / 2 }, ...S.seats.filter((q, i) => i % 3 === 1).slice(0, 3).map((q) => ({ role: "sit", seat: q })), { role: "stand", p: W(5.6, DECK, 3), a: F.a + Math.PI / 2 }, { role: "stand", p: W(5.8, DECK, -17), a: F.a + Math.PI / 2 + 0.4 });
     S.gate = W(H1 + 3, -0.3, 0);
   }
   g.at(null).set(0).on(0); void far; void makeBrush; void height; S.porter = S.people[0]; return S;

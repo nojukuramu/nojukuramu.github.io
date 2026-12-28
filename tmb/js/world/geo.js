@@ -382,8 +382,41 @@ const fits = (x, z) => roadDist(x, z) > 4.5 && rail.railDist(x, z) > 7 && stream
    The answer
    --------------------------------------------------------------- */
 export function height(x, z) { const h = hollow(x, z, surface(x, z)); return rail.railHollow ? rail.railHollow(x, z, h) : h; }
+// Seat the full width of each deck on the bank, including the two metres
+// beyond the surveyed crossing. Fade back into the road outside the landing.
+export const bridgeApron = 2;
+const crossings = lineIndex(14);
+// At a fork (Barrowmead), leave space between the parapets and give
+// the two roads a common level where they meet the bank.
+const ends = bridges.flatMap(b => ["a", "b"].map(k => ({ b, k, x: b[k + "x"], z: b[k + "z"] })));
+for (const e of ends) {
+  const other = ends.find(q => q.b !== e.b && Math.hypot(q.x - e.x, q.z - e.z) < 9);
+  if (!other) continue;
+  const dx = e.x - other.x, dz = e.z - other.z, shift = (9 / Math.hypot(dx, dz) - 1) / 2;
+  e.b[e.k + "x"] += dx * shift;
+  e.b[e.k + "z"] += dz * shift;
+  e.shared = Math.max(1.2, naturalSurface(e.x, e.z), naturalSurface(other.x, other.z));
+}
+for (let i = 0; i < ends.length; i += 2) {
+  const { ax, az, bx, bz } = ends[i].b;
+  const length = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / length, dz = (bz - az) / length;
+  const ya = ends[i].shared ?? Math.max(1.2, naturalSurface(ax - dx * bridgeApron, az - dz * bridgeApron));
+  const yb = ends[i + 1].shared ?? Math.max(1.2, naturalSurface(bx + dx * bridgeApron, bz + dz * bridgeApron));
+  addSeg(crossings, [ax, az], [bx, bz], { ax, az, dx, dz, length, ya, yb });
+}
 /** The same with the World Tree's hollow roofed over: what is seen of it from outside. */
 export function surface(x, z) {
+  const h = naturalSurface(x, z), near = nearest(crossings, x, z);
+  if (near.d >= 14) return h;
+  const { ax, az, dx, dz, length, ya, yb } = near.tag;
+  const along = (x - ax) * dx + (z - az) * dz, across = Math.abs((z - az) * dx - (x - ax) * dz);
+  const bank = Math.min(along, length - along), y = along < length / 2 ? ya : yb;
+  // Cut high ground below the arch without filling in the channel.
+  const ceiling = lerp(ya, yb, clamp((along + bridgeApron) / (length + 2 * bridgeApron), 0, 1)) - 0.5 * smooth(-1, 2, bank);
+  const bed = Math.min(ceiling, lerp(y, h, smooth(0, 3, bank)));
+  return lerp(h, bed, smooth(-11, -4, bank) * smooth(7, 4, across));
+}
+function naturalSurface(x, z) {
   let h = raw(x, z, true); const deep = ravine(x, z);
   const l = flat.get(Math.floor(x / FB) * 4096 + Math.floor(z / FB));
   let level = 0, y = 0;

@@ -4,6 +4,7 @@
  * kill you, and is the only way to climb the ranks, which is slow on purpose: a rank is years of somebody's life.
  * The favours are written by hand and given by particular people. The deeds are nobody's: do the thing, and something
  * notices. */
+import { PLANS } from "./world/plans.js";
 import { hero, me, giveCoin, giveMat, giveXp, give, giveScript, award, equip, owns as hasScript } from "./hero.js"; import { loadOf, free } from "./focus.js"; import { S, on, emit } from "./state.js"; import { KIND, spawn, WARDENS } from "./foes.js"; import * as I from "./items.js"; import { places, sites, placeById, siteById, danger, realmAt, everywhere } from "./world/geo.js"; import { height } from "./world/terrain.js"; import { VIGNETTES, CHAINS } from "./world/lore.js"; import { REALMS } from "./world/places.js"; import { mulberry, hashStr, pick, clamp } from "./util.js"; import * as wilds from "./wilds.js"; import * as dens from "./nests.js"; import { YARD } from "./course.js";
 
 export const RANKS = ["E", "D", "C", "B", "A", "S"], NEED = [0, 200, 1200, 5800, 23000, 84000], WORTH = [9, 24, 60, 150, 380, 900];
@@ -80,7 +81,7 @@ export function setMain(n) { if ((hero.flags.main || 0) >= n) return; hero.flags
 /** Everything the compass should point at: { x, z, name, kind }. */
 export function marks() {
   const o = [], m = hero.flags.main || 0; if (m === 1 || m === 2) o.push({ ...at("aldermill"), kind: "main" }); if (m === 3) for (const p of places) if (p.t === "shrine" && !hero.blades[p.el]) o.push({ x: p.x, z: p.z, name: p.name + " (level " + WARDENS[p.el].lvl + ")", kind: "main", far: true }); if (m === 4) o.push({ ...at("scar"), kind: "main" });
-  for (const j of hero.guild.jobs) { if (ready(j)) { const t = nearestGuild(); if (t) o.push({ x: t.x, z: t.z, name: "Hand in: " + j.title, kind: "guild" }); } else if (j.at) o.push({ ...at(j.at), kind: "guild" }); } for (const k in hero.tasks) { const c = FAVOURS[k] && current(k); if (!c) continue; if (c.do === "talk") o.push({ ...at(c.who[0]), kind: "favour" }); else if (c.at) o.push({ ...at(c.at), kind: "favour" }); } for (const g of hero.graves) o.push({ x: g.x, z: g.z, name: "What you dropped", kind: "grave" }); for (const w of wilds.marks()) o.push(w); return o;
+  for (const j of hero.guild.jobs) { if (ready(j)) { const t = nearestGuild(); if (t) { const [, x, z] = PLANS[t.id].f.find(([k]) => k === "guild"); o.push({ x, z, name: "Hand in: " + j.title, kind: "guild" }); } } else if (j.at) o.push({ ...at(j.at), kind: "guild" }); } for (const k in hero.tasks) { const c = FAVOURS[k] && current(k); if (!c) continue; if (c.do === "talk") o.push({ ...at(c.who[0]), kind: "favour" }); else if (c.at) o.push({ ...at(c.at), kind: "favour" }); } for (const g of hero.graves) o.push({ x: g.x, z: g.z, name: "What you dropped", kind: "grave" }); for (const w of wilds.marks()) o.push(w); return o;
 }
 export const spotOf = (id) => (id === "yard" ? YARD : placeById[id] || siteById[id] || null);
 export const at = (id) => { const p = spotOf(id); return { x: p.x, z: p.z, name: p.name }; }; export const nearestGuild = () => { let b = null, d = 1e9; for (const p of places) if (p.t === "city" || p.t === "town") { const e = Math.hypot(p.x - me.x, p.z - me.z); if (e < d) { d = e; b = p; } } return b; };

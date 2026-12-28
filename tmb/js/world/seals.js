@@ -7,7 +7,7 @@
  *
  * Also here, being the same errand: the way to one of them. S.way is what the map was asked to show; it goes on the compass
  * and both maps (quests.js marks()), its seal beats, and it is dropped when you get there. */
-import * as THREE from "three"; import { scene } from "../gfx.js"; import { airUniforms, NOISE_GLSL, AIR } from "../paint.js"; import { S, emit, on } from "../state.js"; import { save } from "../save.js"; import { up } from "./towns.js"; import { stations } from "./railroute.js"; import { KINDS, facsOf } from "../facilities.js"; import { seal } from "../ui/seal.js";
+import * as THREE from "three"; import { scene } from "../gfx.js"; import { airUniforms, NOISE_GLSL, AIR } from "../paint.js"; import { S, emit, on } from "../state.js"; import { save } from "../save.js"; import { up } from "./towns.js"; import { stationTarget } from "./railstops.js"; import { stations } from "./railroute.js"; import { KINDS, facsOf } from "../facilities.js"; import { seal } from "../ui/seal.js";
 const MAX = 96, SEE = 230, COLS = 4, ROWS = Math.ceil(KINDS.length / COLS), CELL = 160; let mesh = null, stale = true, list = [], wait = 0;
 function sheet() { const c = document.createElement("canvas"); c.width = CELL * COLS; c.height = CELL * ROWS; const x = c.getContext("2d"); KINDS.forEach((k, i) => seal(x, k, (i % COLS + 0.5) * CELL, (Math.floor(i / COLS) + 1) * CELL - 5, 57, { point: true })); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 function make() {
@@ -32,7 +32,7 @@ function over(t, s) {
 }
 function gather() {
   stale = false; list = []; for (const t of up.values()) if (t.spots && t.p.id) for (const { k, s } of facsOf(t.spots)) { const [x, y, z] = k === "stone" ? [s.x, (s.y || 0) + 4.4, s.z] : over(t, s); list.push({ k, x, y, z, at: s }); }
-  for (const q of stations) list.push({ k: "station", x: q.x, y: q.y + 13, z: q.z, at: q });
+  for (const q of stations) { const at = stationTarget(q); list.push({ k: "station", ...at, y: q.y + 13, at }); }
 }
 export const wayTo = (o) => { S.way = o; emit("way", o); };
 export function update(dt, me) { const w = S.way; if (w && Math.hypot(w.x - me.x, w.z - me.z) < (w.fac === "station" ? 14 : 5)) { S.way = null; emit("say", "Here it is: " + w.name + "."); } void dt; }

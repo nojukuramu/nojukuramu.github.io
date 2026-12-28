@@ -62,7 +62,14 @@ export function update() { if (!root || !stick) return; const show = (S.mode ===
 const PRESSED = new Set(["#magic", "#touch .tTop"]), sizeOf = (sel) => { const z = hudScale(); return ((book()[sel] || {}).k || 1) * (PRESSED.has(sel) ? z.press : z.read); };
 /** Move, size and hide the pieces of the hud as this phone has them: `translate` is this file's, and --pk, which css/size.css multiplies in. */
 export function pieces() {
-  const on_ = !!stick && document.body.classList.contains("touching"), a = appSize(), cl = document.body.classList; for (const [k] of LAYOUTS) cl.toggle("lay-" + k, on_ && save.settings.lay === k); emit("hudfit"); if (!on_) return;
+  const cl = document.body.classList, on_ = !!stick && cl.contains("touching"), a = appSize(), lay = save.settings.lay;
+  const claw = lay === "claw3" || lay === "claw4";
+  for (const [k] of LAYOUTS) cl.toggle("lay-" + k, on_ && (lay === k || (k === "small" && claw)));
+  if (on_ && claw) {
+    const trigger = startOf(btns.fire.d, lay, tall());
+    document.getElementById("app").style.setProperty("--trigger-space", trigger.x * a.w + trigger.s * grow() / 2 + "px");
+  }
+  emit("hudfit"); if (!on_) return;
   for (const [sel] of PIECES) { const e = document.querySelector(sel); if (!e || sel.endsWith("tStick")) { if (e) e.classList.toggle("off", !!(book()[sel] || {}).off); continue; } const m = book()[sel] || {}; e.style.translate = m.x || m.y ? `${(m.x || 0) * a.w}px ${(m.y || 0) * a.h}px` : ""; e.style.setProperty("--pk", m.k || 1); e.classList.toggle("off", !!m.off); }
   // what ails you is written between the bars and the compass, wherever those have been put: it wraps before it reaches the compass
   const vit = document.getElementById("vit"), comp = document.getElementById("compassBox"), t = document.getElementById("toasts"); if (vit && comp && vit.offsetWidth) { const v = appRect(vit.getBoundingClientRect()), c = appRect(comp.getBoundingClientRect()), gap = (c.left - v.left - v.width) / sizeOf("#vit") - 32; vit.style.setProperty("--room", (c.left > v.left && c.top < v.top + v.height ? clamp(gap, 58, 150) : 150) + "px"); }
@@ -79,17 +86,26 @@ function ghosts() {
 
 /* ---------------- moving them about ---------------- */
 let bar = null, picked = null, eyed = ""; const isHud = (id) => PIECES.some((p) => p[0] === id), FIXED = new Set(["use", "#touch .tTop", "#touch .tStick"]);
-function pickEdit(id) { picked = id; for (const k in btns) btns[k].e.classList.toggle("sel", k === id); if (!bar) return; const m = book()[id] || {}, hud = isHud(id), q = bar.querySelector(".one"); q.min = hud ? 50 : 26; q.max = hud ? 170 : 120; q.value = hud ? Math.round((m.k || 1) * 100) : spot(btns[id].d).s; q.disabled = id.endsWith("tStick"); const b = bar.querySelector("[data-a=off]"); b.textContent = m.off ? "Show" : "Hide"; b.disabled = FIXED.has(id); bar.querySelector(".what").textContent = hud ? PIECES.find((p) => p[0] === id)[1] : ACT[id] || id; for (const e of bar.querySelectorAll("[data-lay]")) e.classList.toggle("on", e.dataset.lay === save.settings.lay); if (editing) ghosts(); }
+function pickEdit(id) { picked = id; for (const k in btns) btns[k].e.classList.toggle("sel", k === id); if (!bar) return; const m = book()[id] || {}, hud = isHud(id), q = bar.querySelector(".one"); q.min = hud ? 50 : 26; q.max = hud ? 170 : 120; q.value = hud ? Math.round((m.k || 1) * 100) : spot(btns[id].d).s; q.disabled = id.endsWith("tStick"); const b = bar.querySelector("[data-a=off]"); b.textContent = m.off ? "Show" : "Hide"; b.disabled = FIXED.has(id); bar.querySelector(".what").textContent = hud ? PIECES.find((p) => p[0] === id)[1] : ACT[id] || id; bar.querySelector("select").value = save.settings.lay; if (editing) ghosts(); }
 const ACT = { fire: "Main hand", aim: "Launch", jump: "Jump", dash: "Dash", crouch: "Slide", cast: "Off hand", sprint: "Run", hook: "Tether", potion: "Drink", swap: "Swap hands", draw: "Draw in the air", lock: "Look at a target (tap), lock the view (hold)", use: "Use" };
 /* A button dropped on another slides to the nearest free place: none is ever lost under its neighbour. */
 function settle(id) { const a = appSize(), o = book(), s = spot(btns[id].d); const free = (x, y) => x > s.s / 2 && y > 4 + s.s / 2 && x < a.w - s.s / 2 && y < a.h - s.s / 2 && Object.keys(btns).every((k) => { if (k === id) return true; const q = spot(btns[k].d); return q.off || Math.hypot(q.x * a.w - x, q.y * a.h - y) > (q.s + s.s) / 2 + 3; }); const x0 = s.x * a.w, y0 = s.y * a.h; done: for (let r = 0; r < 500; r += 6) for (let i = 0; i < (r ? 24 : 1); i++) { const g = i / 24 * 6.283, x = x0 + Math.cos(g) * r, y = y0 + Math.sin(g) * r; if (free(x, y)) { o[id] = { x: x / a.w, y: y / a.h, s: s.s, off: s.off }; break done; } } place(); saveSettings(); }
-/** Start again from one of the three. */
-export function choose(lay) { save.settings.lay = lay; save.settings.touch = {}; saveSettings(); if (stick) { place(); idle(); if (editing) pickEdit(picked || "fire"); } }
+/** Keep the active layout in its original save slot, including older custom placements. */
+export function choose(lay) {
+  const s = save.settings;
+  if (lay === s.lay || !LAYOUTS.some(([id]) => id === lay)) return;
+  const saved = s.touchLayouts;
+  saved[s.lay] = s.touch;
+  s.touch = saved[lay] || {};
+  delete saved[lay];
+  s.lay = lay;
+  saveSettings(); if (stick) { place(); idle(); if (editing) pickEdit(picked || "fire"); } }
 export function startEdit() {
   if (!stick) { root.hidden = false; build(); } editing = S.arranging = true; /* a mouse needs its cursor for this (input.js) */ root.classList.add("editing"); document.body.classList.add("arranging");
-  bar = h("div", "tBar", `<div>${LAYOUTS.map(([k, n]) => `<button data-lay="${k}">${n}</button>`).join("")}<button data-a="done" class="go">Done</button></div><div><b class="what"></b><input class="one" type="range" aria-label="Size of this"><button data-a="off">Hide</button><button data-a="one">Reset this</button></div><div><span>Whole hud</span><input class="all" type="range" min="60" max="140" aria-label="Size of the whole hud"></div>`); bar.querySelector(".all").value = save.settings.hudSize * 100; document.getElementById("app").append(bar);
-  bar.addEventListener("input", (e) => { const v = +e.target.value; if (e.target.className === "all") { save.settings.hudSize = v / 100; saveSettings(); pieces(); return; } if (!picked) return; if (isHud(picked)) { const o = book(); o[picked] = Object.assign({ x: 0, y: 0 }, o[picked], { k: v / 100 }); saveSettings(); pieces(); return; } const s = spot(btns[picked].d); book()[picked] = { x: s.x, y: s.y, s: v, off: s.off }; settle(picked); });
-  bar.addEventListener("click", (e) => { const d = e.target.dataset; if (d.lay) return choose(d.lay); if (d.a === "done") return stopEdit(); if (!picked) return; const o = book(); if (d.a === "one") delete o[picked]; if (d.a === "off" && !FIXED.has(picked)) { if (isHud(picked)) o[picked] = Object.assign({ x: 0, y: 0, k: 1 }, o[picked], { off: !(o[picked] || {}).off }); else { const s = spot(btns[picked].d); o[picked] = { x: s.x, y: s.y, s: s.s, off: !s.off }; } } if (d.a) { saveSettings(); place(); idle(); pickEdit(picked); } });
+  bar = h("div", "tBar", `<div><label for="touchPreset">Preset</label><select id="touchPreset">${LAYOUTS.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select><button data-a="done" class="go">Done</button></div><div><b class="what"></b><input class="one" type="range" aria-label="Size of this"><button data-a="off">Hide</button><button data-a="one">Reset this</button></div><div><span>Whole hud</span><input class="all" type="range" min="60" max="140" aria-label="Size of the whole hud"></div>`); bar.querySelector(".all").value = save.settings.hudSize * 100; document.getElementById("app").append(bar);
+  bar.querySelector("select").onchange = (e) => choose(e.target.value);
+  bar.addEventListener("input", (e) => { if (e.target.tagName !== "INPUT") return; const v = +e.target.value; if (e.target.className === "all") { save.settings.hudSize = v / 100; saveSettings(); pieces(); return; } if (!picked) return; if (isHud(picked)) { const o = book(); o[picked] = Object.assign({ x: 0, y: 0 }, o[picked], { k: v / 100 }); saveSettings(); pieces(); return; } const s = spot(btns[picked].d); book()[picked] = { x: s.x, y: s.y, s: v, off: s.off }; settle(picked); });
+  bar.addEventListener("click", (e) => { const d = e.target.dataset; if (d.a === "done") return stopEdit(); if (!picked) return; const o = book(); if (d.a === "one") delete o[picked]; if (d.a === "off" && !FIXED.has(picked)) { if (isHud(picked)) o[picked] = Object.assign({ x: 0, y: 0, k: 1 }, o[picked], { off: !(o[picked] || {}).off }); else { const s = spot(btns[picked].d); o[picked] = { x: s.x, y: s.y, s: s.s, off: !s.off }; } } if (d.a) { saveSettings(); place(); idle(); pickEdit(picked); } });
   update(); place(); pickEdit("fire");
 }
 export function stopEdit() { editing = S.arranging = false; root.classList.remove("editing"); document.body.classList.remove("arranging"); for (const g of root.querySelectorAll(".tGhost")) g.remove(); if (bar) bar.remove(); bar = null; picked = null; for (const k in btns) btns[k].e.classList.remove("sel"); saveSettings(); place(); update(); emit("touchEdited"); }

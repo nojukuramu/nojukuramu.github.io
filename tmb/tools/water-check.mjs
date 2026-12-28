@@ -3,7 +3,7 @@
  * The ground is asked twice: as it is, and as the near ground is drawn, in triangles two metres across. */
 import * as geo from "../js/world/geo.js";
 import { streams, falls } from "../js/world/streams.js";
-const grid = (x, z) => { const u = x / 2, v = z / 2, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, h = (p, q) => geo.height((i + p) * 2, (j + q) * 2), A = h(0, 0), B = h(1, 0), C = h(0, 1), D = h(1, 1); return a + b <= 1 ? A + (B - A) * a + (C - A) * b : D + (C - D) * (1 - a) + (B - D) * (1 - b); };
+export const grid = (x, z) => { const u = x / 2, v = z / 2, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, h = (p, q) => geo.height((i + p) * 2, (j + q) * 2), A = h(0, 0), B = h(1, 0), C = h(0, 1), D = h(1, 1); return a + b <= 1 ? A + (B - A) * a + (C - A) * b : D + (C - D) * (1 - a) + (B - D) * (1 - b); };
 export function check(height) {
   const bad = { uphill: 0, dry: 0, floats: 0, rail: 0 }, where = []; let points = 0;
   for (const s of streams) for (let i = 1; i < s.n; i++) {
