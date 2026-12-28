@@ -41,6 +41,19 @@ export async function load(size, relief) {
 export const SURF_GLSL = `
 precision highp sampler2DArray; uniform highp sampler2DArray surf, surfN; uniform highp sampler2D leafTex; uniform highp sampler2D leafN; uniform float pbr; uniform float surfK[${LAYERS.length}], relief, fine; vec3 bump = vec3(0.0); vec4 stuff = vec4(1.0, 0.92, 0.0, 0.0); /* open to the sky, rough, metal; and how much of that is known: nothing, far off */
 vec3 ratio(vec3 t) { t *= 2.0; return t * t * (0.62 + 0.38 * t); }
+/* One look at a surface, and at its relief when it is near, without the tile showing. A picture that comes round again every few metres is a pattern, whatever is in
+   it, and on a cliff three hundred metres off it was the first thing you saw. So the land is cut by a slow noise into patches of two tiles or three, each
+   showing a part of the picture of its own, and where two meet the lighter of them laps over the other. Only there is it looked at twice. That is for what has
+   no courses (turf, soil, rock, sand, a road, snow, leaves, plaster); a joint in brickwork may not jump, and there tools/bake-painted.py (even) sees to it that no one part of the
+   picture is lighter than the rest. What is worn is too small to show it. */
+vec2 part(float i) { return fract(vec2(i * 0.7548777 + 0.11, i * 0.5698403 + 0.37)); }
+vec3 look(float l, vec2 u, vec2 ux, vec2 uy, bool near, out vec4 q) {
+  bool roam = (l < 6.5 || abs(l - 8.0) < 0.5 || abs(l - 18.0) < 0.5) && max(dot(ux, ux), dot(uy, uy)) < 0.0009 * fine * fine; /* where a whole tile is thirty dots across there is no more to see in it */ vec2 a = vec2(0.0), b = a; float w = 0.0; q = vec4(0.5, 0.5, 0.92, 1.0);
+  if (roam) { float n = vn(u * 0.47 + l * 3.7) * 9.0, i = floor(n); a = part(i); b = part(i + 1.0); w = n - i; }
+  vec3 c = textureGrad(surf, vec3(u + a, l), ux, uy).rgb; if (near) q = textureGrad(surfN, vec3(u + a, l), ux, uy);
+  if (w > 0.72) { vec3 d = textureGrad(surf, vec3(u + b, l), ux, uy).rgb; w = smoothstep(0.0, 1.0, clamp((w - 0.72) * 3.5714 + (1.0 - w) * (w - 0.72) * 38.0 * dot(d - c, vec3(1.0)), 0.0, 1.0)); c = mix(c, d, w); if (near) q = mix(q, textureGrad(surfN, vec3(u + b, l), ux, uy), w); }
+  return c;
+}
 /* one layer; adds its relief to bump, in world space */
 vec3 lay(float l, vec3 p, vec3 dx, vec3 dy, vec3 n, float k) {
   float s = surfK[int(l)]; p *= s; dx *= s; dy *= s;
@@ -50,19 +63,19 @@ vec3 lay(float l, vec3 p, vec3 dx, vec3 dy, vec3 n, float k) {
     // square to the wall, down the roof. The turn is taken to the nearest sixteenth and the slope to the nearest eighth:
     // a flat wall never sees the difference, and a round tower gets facets instead of a smear
     float a = floor(atan(n.z, n.x) * 2.5465 + 0.5) / 2.5465, c = cos(a), sn = sin(a), ny = nh > 0.94 ? 0.0 : floor(n.y * 8.0 + 0.5) / 8.0, h = sqrt(1.0 - ny * ny); vec3 T = vec3(-sn, 0.0, c), B = vec3(c * ny, -h, sn * ny);
-    vec2 u = vec2(dot(p, T), dot(p, B)), ux = vec2(dot(dx, T), dot(dx, B)), uy = vec2(dot(dy, T), dot(dy, B)); if (near) { vec4 q = textureGrad(surfN, vec3(u, l), ux, uy); vec2 b = q.xy * 2.0 - 1.0; bump += (T * b.x - B * b.y) * k; stuff = vec4(mix(1.0, q.a, known), q.b, metal, known); } else stuff = vec4(1.0, 0.92, metal, 0.0);
-    return ratio(textureGrad(surf, vec3(u, l), ux, uy).rgb);
+    vec2 u = vec2(dot(p, T), dot(p, B)), ux = vec2(dot(dx, T), dot(dx, B)), uy = vec2(dot(dy, T), dot(dy, B)); vec4 q; vec3 col = look(l, u, ux, uy, near, q); if (near) { vec2 b = q.xy * 2.0 - 1.0; bump += (T * b.x - B * b.y) * k; stuff = vec4(mix(1.0, q.a, known), q.b, metal, known); } else stuff = vec4(1.0, 0.92, metal, 0.0);
+    return ratio(col);
   }
   #ifdef SIMPLE
-  { vec3 q = abs(n); if (q.y > max(q.x, q.z) * 0.9) return ratio(textureGrad(surf, vec3(p.xz, l), dx.xz, dy.xz).rgb); if (q.x > q.z) return ratio(textureGrad(surf, vec3(p.z, -p.y, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).rgb); return ratio(textureGrad(surf, vec3(p.x, -p.y, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).rgb); }
+  { vec4 z4; vec3 q = abs(n); if (q.y > max(q.x, q.z) * 0.9) return ratio(look(l, vec2(p.xz), dx.xz, dy.xz, false, z4)); if (q.x > q.z) return ratio(look(l, vec2(p.z, -p.y), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y), false, z4)); return ratio(look(l, vec2(p.x, -p.y), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y), false, z4)); }
   #endif
   vec3 w = pow(abs(n), vec3(5.0)); w /= w.x + w.y + w.z; vec3 c = vec3(0.0); float cut = 0.12, t = 0.0; vec2 ms = vec2(0.0);
-  if (w.x > cut) { vec2 u = vec2(p.z, -p.y); t += w.x; c += textureGrad(surf, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)).rgb * w.x; if (near) { vec4 q = textureGrad(surfN, vec3(u, l), vec2(dx.z, -dx.y), vec2(dy.z, -dy.y)); vec2 b = q.xy * 2.0 - 1.0; ms += q.ab * w.x; bump += vec3(0.0, b.y, b.x) * w.x * k; } }
-  if (w.y > cut) { vec2 u = p.xz; t += w.y; c += textureGrad(surf, vec3(u, l), dx.xz, dy.xz).rgb * w.y; if (near) { vec4 q = textureGrad(surfN, vec3(u, l), dx.xz, dy.xz); vec2 b = q.xy * 2.0 - 1.0; ms += q.ab * w.y; bump += vec3(b.x, 0.0, -b.y) * w.y * k; } }
-  if (w.z > cut) { vec2 u = vec2(p.x, -p.y); t += w.z; c += textureGrad(surf, vec3(u, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)).rgb * w.z; if (near) { vec4 q = textureGrad(surfN, vec3(u, l), vec2(dx.x, -dx.y), vec2(dy.x, -dy.y)); vec2 b = q.xy * 2.0 - 1.0; ms += q.ab * w.z; bump += vec3(b.x, b.y, 0.0) * w.z * k; } }
+  if (w.x > cut) { vec2 u = vec2(p.z, -p.y); t += w.x; vec4 q; c += look(l, u, vec2(dx.z, -dx.y), vec2(dy.z, -dy.y), near, q) * w.x; if (near) { vec2 b = q.xy * 2.0 - 1.0; ms += q.ab * w.x; bump += vec3(0.0, b.y, b.x) * w.x * k; } }
+  if (w.y > cut) { vec2 u = p.xz; t += w.y; vec4 q; c += look(l, u, dx.xz, dy.xz, near, q) * w.y; if (near) { vec2 b = q.xy * 2.0 - 1.0; ms += q.ab * w.y; bump += vec3(b.x, 0.0, -b.y) * w.y * k; } }
+  if (w.z > cut) { vec2 u = vec2(p.x, -p.y); t += w.z; vec4 q; c += look(l, u, vec2(dx.x, -dx.y), vec2(dy.x, -dy.y), near, q) * w.z; if (near) { vec2 b = q.xy * 2.0 - 1.0; ms += q.ab * w.z; bump += vec3(b.x, b.y, 0.0) * w.z * k; } }
   t = max(t, 0.01); stuff = near ? vec4(mix(1.0, ms.x / t, known), ms.y / t, metal, known) : vec4(1.0, 0.92, metal, 0.0); return ratio(c / t);
 }
 /* lay a second over a first: its colour, its relief and what it is made of, all by the same share */
 #define OVER(X, W) { vec4 s_ = stuff; vec3 b_ = bump; float w_ = W; c = mix(c, X, w_); stuff = mix(s_, stuff, w_); bump = mix(b_, bump, w_); }
-/* the same from overhead with no relief: one look-up, for ground far off */
-vec3 layFar(float l, vec3 p, vec3 dx, vec3 dy) { float s = surfK[int(l)]; return ratio(textureGrad(surf, vec3(p.xz * s, l), dx.xz * s * fine, dy.xz * s * fine).rgb); }`;
+/* the same from overhead with no relief: one look-up or two, for ground far off */
+vec3 layFar(float l, vec3 p, vec3 dx, vec3 dy) { float s = surfK[int(l)]; vec4 q; return ratio(look(l, p.xz * s, dx.xz * s * fine, dy.xz * s * fine, false, q)); }`;

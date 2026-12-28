@@ -10,7 +10,8 @@ const VIEWS = [
   ["vantry", "vantry", [150, "40", 130], [0, "62", 0]], ["vantry-under", "vantry", [70, "8", 60], [0, "60", 0]], ["vantry-far", "vantry", [620, "130", 560], [0, "60", 0]], ["vantry-wall", "vantry", [-10, "40", 20], [150, "38", 90]],
   ["dunmark", "dunmark", [-40, 45, 0], [150, 30, 110]], ["dunmark-out", "dunmark", [330, 90, 330], [120, 40, 120]],
   ["ravine", "@ravine", [0, 24, 0], [40, 0, 30]], ["mesa", "@mesa", [70, 14, 50], [0, 2, 0]], ["peak", "@peak", [150, 10, 150], [0, 0, 0]],
-["castle", "castle", [250, "-70", 230], [0, "-30", 0]], ["castle-far", "castle", [1300, "-260", 900], [0, "-40", 0]]
+  ["street", "corrin", [0, 14, 70], [0, 2, 20]], ["meadow", "wick", [160, 26, 160], [40, 0, 40]], ["scree", "@peak", [420, 60, 420], [0, 0, 0]],
+  ["castle", "castle", [250, "-70", 230], [0, "-30", 0]], ["castle-far", "castle", [1300, "-260", 900], [0, "-40", 0]]
 ].filter((v) => !args.length || args.includes(v[0]));
 const TYPES = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".woff2": "font/woff2", ".webp": "image/webp", ".svg": "image/svg+xml", ".mp3": "audio/mpeg", ".webmanifest": "application/json", ".png": "image/png", ".json": "application/json" };
 fs.mkdirSync(out, { recursive: true });
@@ -33,7 +34,7 @@ for (const [name, at, eye, look] of VIEWS) {
     while (performance.now() - t0 < 30000 && still < 4) { place(); terrain.update(E[0], E[2], true); if (town) towns.update(c.x, c.z, 0, true); if (!g.placeById[at]) C.far(0.05); gfx.ship(); still = into(U.clip0.value) && into(U.clip1.value) && !terrain.busy() && (!town || towns.quiet()) ? still + 1 : 0; await nap(2); }
     S.hurry = false; if (still < 4) console.error("not all here yet"); gfx.followSun(c.x, terrain.height(E[0], E[2]), c.z, U.sunDir.value, 130); window.V_ = { place }; return { x: c.x | 0, z: c.z | 0, ms: (performance.now() - t0) | 0 };
   }, [at, eye, look]);
-  const cost = await p.evaluate(() => { const { gfx } = TMB, R = gfx.renderer, fx = { hurt: 0 }; for (let i = 0; i < 3; i++) { V_.place(); gfx.render(fx); } return { tris: R.info.render.triangles, calls: R.info.render.calls, url: document.querySelector("canvas").toDataURL("image/jpeg", 0.92) }; });
-  fs.writeFileSync(path.join(out, name + ".jpg"), Buffer.from(cost.url.split(",")[1], "base64")); console.log(name.padEnd(14), `${r.x},${r.z}`.padEnd(13), "triangles", cost.tris, "calls", cost.calls, "ready in", r.ms);
+  const cost = await p.evaluate(() => { const { gfx } = TMB, R = gfx.renderer, fx = { hurt: 0 }; for (let i = 0; i < 3; i++) { V_.place(); gfx.render(fx); } const gl = R.getContext(), px = new Uint8Array(4), ms = []; for (let i = 0; i < 7; i++) { V_.place(); const t = performance.now(); gfx.render(fx); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ms.push(performance.now() - t); } ms.sort((a, b) => a - b); return { draw: ms[3] | 0, tris: R.info.render.triangles, calls: R.info.render.calls, url: document.querySelector("canvas").toDataURL("image/jpeg", 0.92) }; });
+  fs.writeFileSync(path.join(out, name + ".jpg"), Buffer.from(cost.url.split(",")[1], "base64")); console.log(name.padEnd(14), `${r.x},${r.z}`.padEnd(13), "triangles", cost.tris, "calls", cost.calls, "ready in", r.ms, "drawn in", cost.draw);
 }
 await b.close(); srv.close(); process.exit(errs ? 1 : 0);
