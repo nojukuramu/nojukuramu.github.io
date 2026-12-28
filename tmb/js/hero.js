@@ -285,7 +285,8 @@ export function sail() { const c = hero.eq.cloak; if (!c) return 0; if (c.up >= 
  * drawn string and a gathered launch are paid for when they go off, so stopped short they cost nothing. A thrown line is thrown. */
 const CUTS = Object.fromEntries(Object.entries({
   jump: "wind after late charge", slide: "wind after late charge",   // the way out of anything heavy; a circle is not dropped by hopping
-  swing: "late loosed", draw: "late loosed", charge: "late loosed",
+  swing: "loosed",                                                  // never out of the end of another blow: that end is what attack speed is, and pressing fast went round it. The press waits for it (queued)
+  draw: "late loosed", charge: "late loosed",
   dash: "wind shot after late loosed draw charge",                   // out of anything but a blow already falling; a circle being said goes with you
   parry: "wind after late loosed draw",                             // up from anything not already on its way down
   cast: "wind shot after late loosed draw",                          // but a blow about to land lands first; said while gathering, it goes into the launch
@@ -301,6 +302,8 @@ const held = () => me.st.frozen > 0 || me.st.stun > 0, seated = () => !!(S.ridin
 /** What the hands are at, in the words of the table; "" for nothing. */
 function doing() { const a = me.act; if (me.cast) return "cast"; if (a) return a.flourish ? (a.t > 0.5 ? "loosed" : "shot") : a.t > 0.66 && !(a.then && a.then.length) ? "late" : a.spark || a.k === "cast" || a.k === "inward" ? (a.hit ? "shot" : "blow") : a.t < 0.34 ? "wind" : a.t <= 0.52 ? "blow" : "after"; return me.bow > 0 ? "draw" : me.lunge === LUNGE.CHARGE ? "charge" : ""; }
 const way = (by) => { const d = doing(); return !d || CUTS[by].includes(d) || d === "charge" && by === "cast"; };
+/* A press that comes in the last of a blow is kept until the blow is over, however slow the weapon: it is the next one, and it starts on time and no sooner. */
+const queued = (b, dt) => (b > 0 && doing() === "late" ? Math.max(b, (1 - me.act.t) * me.act.time + dt * 2) : b);
 const ungather = () => { me.lunge = LUNGE.IDLE; me.lungeStuck = false; me.lungeCharge = 0; me.aimNew = false; };
 /* Put a stop to it, if `by` may. What was stopped, by what and when is left on me.cutBy for whoever draws the body. */
 function stop(by) {
@@ -468,7 +471,7 @@ function archer(fire, press, can, slow, w, dt) {
   if (press) { me.bowHeld = true; me.bowT = 0; me.tapQ = 0; me.bowV = hspeed(me); } me.tapQ = Math.max(0, (me.tapQ || 0) - dt); if (me.nock && S.time > me.nock.till) { me.nock = null; emit("fizzle", me, "It has gone cold on the string."); } if (S.time - (me.shotAt || -9) > 1.1) me.shotN = 0;
   if (fire && me.bowHeld) { me.bowT += dt; if (me.stam > 3 && (me.bow > 0 || can && slow && !me.act)) { const was = me.bow; if (slow) me.bow = Math.min(1, me.bow + dt / (w.draw / (1 + stats.haste))); if (me.bow >= 1 && was < 1) { me.fullAt = S.time; emit("drawn", me); } const still = me.onGround && hspeed(me) < 2.2; me.steady = clamp((me.steady || 0) + (me.bow >= 1 && still ? dt / bows.STEADY * (me.crouched ? 1.5 : 1) : -dt * 3), 0, 1); } }
   else if (me.bowHeld) { me.bowHeld = false; const k = me.bow; me.bow = 0; if (me.bowT >= bows.TAP && k > 0.2) { loose(k); me.after = 0.3; me.shotN = 0; } else { me.tapQ = REMEMBER; me.after = 0.25; } }
-  if (me.tapQ > 0 && can && slow && !me.cast && (!me.act || way("swing"))) { me.tapQ = 0; if (me.act) stop("swing"); quick(); }
+  me.tapQ = queued(me.tapQ, dt); if (me.tapQ > 0 && can && slow && !me.cast && (!me.act || way("swing"))) { me.tapQ = 0; if (me.act) stop("swing"); quick(); }
   const a = me.act; if (a && a.shot && !a.hit && a.t > 0.4) { a.hit = true; const m = a.mv, q = m.kick; send(0.6, m); me.after = 0.35; if (q) { me.vx -= Math.sin(me.face) * q[0]; me.vz -= Math.cos(me.face) * q[0]; if (!me.onGround) me.vy = Math.max(me.vy, q[1]); } }
 }
 /* A circle finished with the string back is not let go of: it goes on the arrow, and waits there a while. What it costs, and what may go wrong, is the same. */
@@ -554,7 +557,7 @@ function body(cmd, dt) {
   /* hands */
   me.comboT -= dt; if (me.comboT < 0) { me.comboN = 0; me.beat = null; } if (me.beat != null) me.beat += dt; if (me.swim || me.climbing || me.mantle) stop("body"); if (me.next) { const n = me.next; me.next = null; n.t -= dt; if (n.t > 0) cast(n.ref, n.t); }
   if (me.stepT > 0) me.steppedAt = S.time; if (me.onGround) me.airN = 0;
-  const free = me.lunge === LUNGE.IDLE && me.stepT <= 0 && !(me.parryT != null && me.parryT < 0.24 * EASY) && !stuck && !me.swim && !me.climbing && !me.mantle; const late_ = me.leftBuf > 0 || me.altBuf > 0 && me.altCd <= 0; if (me.act && free && slow && dual() && (me.leftBuf > 0 && me.act.hand === "R" || me.buffer > 0 && me.act.hand === "L") && me.act.t < 0.24 && me.act.id === "plain") { me.act = null; me.leftBuf = me.buffer = 0; swing("cross"); } /* both together, or as near as thumbs get */ if (me.act && free && slow && (me.buffer > 0 || late_ || fire && k === "bow")) stop("swing");
+  const free = me.lunge === LUNGE.IDLE && me.stepT <= 0 && !(me.parryT != null && me.parryT < 0.24 * EASY) && !stuck && !me.swim && !me.climbing && !me.mantle; const late_ = me.leftBuf > 0 || me.altBuf > 0 && me.altCd <= 0; if (me.act && free && slow && dual() && (me.leftBuf > 0 && me.act.hand === "R" || me.buffer > 0 && me.act.hand === "L") && me.act.t < 0.24 && me.act.id === "plain") { me.act = null; me.leftBuf = me.buffer = 0; swing("cross"); } /* both together, or as near as thumbs get */ me.buffer = queued(me.buffer, dt); me.leftBuf = queued(me.leftBuf, dt); me.altBuf = queued(me.altBuf, dt); if (me.act && free && slow && (me.buffer > 0 || late_ || fire && k === "bow")) stop("swing");
   if (me.cast) { const c = me.cast; c.t += dt; if (st.hush > 0) stop("hush"); else if (c.t >= c.time) { if (c.ring) c.ring.done(); me.cast = null; if (me.mana < c.cost && !(me.broken > 0)) { emit("say", "Not enough mana."); emit("deny"); emit("fizzle", me, ""); } else { const on = k === "bow" && me.bow > 0 && !me.nock && rides(c.p); if (on) nock(c.p, c.cost); else release(c.p, null, false, c.cost); if (me.dead) return; if (!on && c.p.c.root && !c.p.c.root.vessel && !c.p.c.root.release && !c.p.c.root.absorb) me.woven = { mix: c.p.c.root.mix, q: Math.min(14, c.p.c.root.Q * 0.35), t: S.time }; if (!(me.bow > 0) && !me.swim && !me.climbing && !me.mantle && !me.act && me.lunge === LUNGE.IDLE) me.act = { k: c.p.c.root && c.p.c.root.vessel ? "inward" : "cast", t: 0.33, time: 0.42, hit: true, flourish: true }; } } }
   if (late_ && !me.act && !me.cast && free && slow && !(me.bow > 0) && !(me.gliding && !me.wings)) { const left = me.leftBuf > 0, gone = left && !isArm(hero.eq.second); /* asked for with a sword there, and there is a shield there now */ me.leftBuf = me.altBuf = 0; if (!gone) swing(left ? "left" : ALT[styleInHand()] || "shove"); }
   if (k === "bow") archer(fire, press, free, slow, w, dt); else { me.steady = 0; me.bowHeld = false; me.tapQ = 0; }
