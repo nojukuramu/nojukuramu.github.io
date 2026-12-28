@@ -25,7 +25,39 @@ export const U = {
 export const gradeUniforms = () => ({ uGradeA: U.gradeA, uGradeB: U.gradeB, uLookA: U.lookA, uLookB: U.lookB, uLookC: U.lookC });
 /* Two hundred and fifty-six by as many random numbers. Every surface asks for noise half a dozen times a pixel, and one look in here
    is a good deal less work than making it up on the spot, on a phone above all. They are h21's own numbers, whose spread every threshold in the ground was tuned to. */
-{ const n = 256, d = new Uint8Array(n * n); const fr = (v) => v - Math.floor(v); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let x = fr(i * 123.34), y = fr(j * 456.21); const q = x * (x + 45.32) + y * (y + 45.32); x += q; y += q; d[j * n + i] = Math.round(fr(x * y) * 255); } const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.noise.value = t; }
+let noiseData = null;
+{ const n = 256, d = new Uint8Array(n * n); const fr = (v) => v - Math.floor(v); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let x = fr(i * 123.34), y = fr(j * 456.21); const q = x * (x + 45.32) + y * (y + 45.32); x += q; y += q; d[j * n + i] = Math.round(fr(x * y) * 255); } noiseData = d; const t = new THREE.DataTexture(d, n, n, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.noise.value = t; }
+const sstep = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+function vnCPU(x, y) {
+  if (!noiseData) return 0.5;
+  const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const x0 = ix & 255, y0 = iy & 255, x1 = (x0 + 1) & 255, y1 = (y0 + 1) & 255;
+  const a = noiseData[y0 * 256 + x0], b = noiseData[y0 * 256 + x1], c = noiseData[y1 * 256 + x0], d = noiseData[y1 * 256 + x1];
+  return ((a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy) / 255;
+}
+/** The wind wave passing (x, z) right now — the exact same field the grass and hills draw. */
+export function windWaveAt(x, z) {
+  const g = U.gust.value, t = U.time.value;
+  let gu = 0;
+  if (g.z >= 0.01) {
+    const gp = x * g.x + z * g.y, gq = -x * g.y + z * g.x;
+    gu = sstep(0.3, 1.0, Math.sin(gp * 0.075 - t * 1.5 + Math.sin(gq * 0.05 + t * 0.17) * 1.5 + Math.sin(gp * 0.017) * 2.0)) * g.z;
+  }
+  const ww = U.windWave.value, ws = U.windStyle.value;
+  if (ww.w > 0.005) {
+    const dx = ww.x, dz = ww.y, wp = x * dx + z * dz, wq = -x * dz + z * dx, chop = ws.x;
+    const wv = vnCPU(wp * 0.014 - ww.z * 0.012, wq * 0.018) * 2 - 1;
+    let s1 = Math.sin(wp * 0.165 - ww.z * 0.165 + wv * (2.2 + chop * 1.8)) * 0.5 + 0.5;
+    s1 = s1 * s1 * (3 - 2 * s1);
+    const s2 = vnCPU(wp * (0.085 + 0.04 * chop) - ww.z * 0.11, wq * (0.024 + 0.022 * chop) + wv * 0.45);
+    const crest = sstep(0.28 - 0.08 * chop, 0.84, s1 * 0.55 + s2 * 0.55);
+    return { crest, gust: gu, strength: ww.w, chop, dirX: dx, dirZ: dz, active: true };
+  }
+  const w = U.wind.value, l = Math.hypot(w.x, w.y) || 1;
+  const sheen = sstep(0.52, 0.86, vnCPU(x * 0.055 - w.x * t * 0.42, z * 0.075 - w.y * t * 0.42)) * Math.min(w.z, 1.4);
+  return { crest: Math.min(1, sheen * 0.65 + gu * 0.55), gust: gu, strength: w.z, chop: 0.2, dirX: w.x / l, dirZ: w.y / l, active: false };
+}
 /** simple: the short way of painting, for machines that have to count. gfx.js sets it from the settings. */
 export const TUNE = { simple: false }; export function retune(simple) { if (TUNE.simple === simple) return; TUNE.simple = simple; for (const m of made) m.needsUpdate = true; }
 

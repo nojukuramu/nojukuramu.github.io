@@ -2,7 +2,7 @@
  *
  * One leaf is open at a time, drawn whole from the state each time something on it changes (draw()), so nothing on a page
  * can disagree with the world. Arrow keys go to the nearest button that way, Enter presses it, Escape closes the page. */
-import { S, on, emit } from "../state.js"; import { mirror } from "../face.js"; import { edge, MAKE } from "../magic/steel.js"; import * as H from "../hero.js"; import { room, loadOf, atOf, free as freeIn } from "../focus.js"; import * as I from "../items.js"; import * as T from "../trade.js"; import * as Dens from "../nests.js"; import { tally } from "../puzzles.js"; import { makerOf } from "../makers.js"; import * as Sch from "../scholars.js"; import { KINDS as GAME } from "../quarry.js"; import * as Qs from "../quests.js"; import { chatter } from "../story.js"; import { PRIMER } from "../magic/primer.js"; import { compile } from "../magic/compile.js"; import { drawPage } from "../magic/magicfx.js"; import { REALMS } from "../world/places.js"; import { toApp, appRect, canFill, filled, covered } from "../orient.js"; import * as Full from "../full.js"; import * as Inst from "../install.js"; import { places, placeById, siteById } from "../world/geo.js"; import { CHAINS } from "../world/lore.js"; import { save, saveSettings, readSlot, clearSlot } from "../save.js"; import * as gfx from "../gfx.js"; import { LAYOUTS, GROUPS, PADNAME, defaultPad, padOf, ACTIONS, codeName, validCode, defaultBinds } from "../controls.js"; import { device } from "../device.js"; import { choose } from "../touch.js"; import * as Looks from "./looks.js"; import * as Vat from "./dye.js"; import * as Dye from "../dyes.js"; import * as Ls from "../lessons.js"; import * as People from "../people.js"; import { sfx } from "../audio.js"; import { thumb, portrait, doll } from "./stage.js"; import { icon, itemIcon } from "./icons.js"; import * as C from "../craft.js"; import * as K from "../makings.js"; import * as Sc from "../scripts.js"; import * as Tales from "../tales.js"; import * as Br from "../briefs.js"; import { picture } from "../paper.js"; import { lightFire } from "../gather.js"; import { stuff, hueOf } from "./stuff.js"; import { iBtn, keys, infoOpen, closeInfo } from "./info.js"; import * as map from "./map.js"; import { FAC } from "../facilities.js"; import { wayTo } from "../world/seals.js"; import { $, h, esc, clamp } from "../util.js";
+import { S, on, emit } from "../state.js"; import { mirror } from "../face.js"; import { edge, MAKE } from "../magic/steel.js"; import * as H from "../hero.js"; import { room, loadOf, atOf, free as freeIn } from "../focus.js"; import * as I from "../items.js"; import * as T from "../trade.js"; import * as Dens from "../nests.js"; import { tally } from "../puzzles.js"; import { makerOf } from "../makers.js"; import * as Sch from "../scholars.js"; import { KINDS as GAME } from "../quarry.js"; import * as Qs from "../quests.js"; import { chatter } from "../story.js"; import { PRIMER } from "../magic/primer.js"; import { compile } from "../magic/compile.js"; import { drawPage } from "../magic/magicfx.js"; import { REALMS } from "../world/places.js"; import { toApp, appRect, canFill, filled, covered } from "../orient.js"; import * as Full from "../full.js"; import * as Inst from "../install.js"; import { places, placeById, siteById } from "../world/geo.js"; import { CHAINS } from "../world/lore.js"; import { save, saveSettings, readSlot, clearSlot, AUDIO_DEFAULTS } from "../save.js"; import * as gfx from "../gfx.js"; import { LAYOUTS, GROUPS, PADNAME, defaultPad, padOf, ACTIONS, codeName, validCode, defaultBinds } from "../controls.js"; import { device } from "../device.js"; import { choose } from "../touch.js"; import * as Looks from "./looks.js"; import * as Vat from "./dye.js"; import * as Dye from "../dyes.js"; import * as Ls from "../lessons.js"; import * as People from "../people.js"; import { sfx } from "../audio.js"; import { thumb, portrait, doll } from "./stage.js"; import { icon, itemIcon } from "./icons.js"; import * as C from "../craft.js"; import * as K from "../makings.js"; import * as Sc from "../scripts.js"; import * as Tales from "../tales.js"; import * as Br from "../briefs.js"; import { picture } from "../paper.js"; import { lightFire } from "../gather.js"; import { stuff, hueOf } from "./stuff.js"; import { iBtn, keys, infoOpen, closeInfo } from "./info.js"; import * as map from "./map.js"; import { FAC } from "../facilities.js"; import { wayTo } from "../world/seals.js"; import { $, h, esc, clamp } from "../util.js";
 const { defaultLook } = People; import { mannerOf, pick as pickPose, mine as POSES_OF, LAST } from "../manner.js"; let fresh = false, stood = null;
 let api = {}, root, name = "", arg = null, ui = {}, unload = null; const hero = () => H.hero; const css = (c) => "#" + c.toString(16).padStart(6, "0");
 export const isOpen = () => !!name; export const current = () => name;
@@ -143,7 +143,7 @@ const SCREENS = {
       r.insertAdjacentHTML("beforeend", iBtn("graphics"));
       section.append(r);
     }
-    function volume() { sl("Master volume", "master", 0, 1, 0.05, pc); sl("Music", "music", 0, 1, 0.05, pc); }
+    function volume() { sl("Master volume", "master", 0, 1, 0.05, pc); sl("Music", "music", 0, 1, 0.05, pc); sl("Ambience", "ambience", 0, 1, 0.05, pc); sl("Sound effects", "sfx", 0, 1, 0.05, pc); }
     function sensitivity() {
       if (hot) sl("Touch look speed", "touchSens", 0.3, 3, 0.05);
       if (!hot || ui.tab === "c") sl("Look speed", "sens", 0.2, 3, 0.05);
@@ -227,10 +227,14 @@ const SCREENS = {
     }
     else if (ui.tab === "s") {
       group("Volume");
-      volume();
-      group("Game audio");
-      sl("Effects", "sfx", 0, 1, 0.05, pc);
+      sl("Master volume", "master", 0, 1, 0.05, pc);
+      sl("Music", "music", 0, 1, 0.05, pc);
+      sl("Ambience", "ambience", 0, 1, 0.05, pc);
+      group("Sounds");
+      sl("Sound effects", "sfx", 0, 1, 0.05, pc);
       sl("Voices", "voice", 0, 1, 0.05, pc);
+      sl("Interface", "ui", 0, 1, 0.05, pc);
+      section.append(btns(btn("Default mix", () => { Object.assign(s, AUDIO_DEFAULTS); keep(); emit("settings", "sound"); draw(); }, "soft")));
     } else {
       group("Camera");
       camera();

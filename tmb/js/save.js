@@ -2,7 +2,8 @@
  * one record, every field checked on the way in, so an old or a broken save can never stop the game opening. */
 import { defaultBinds, defaultPad, validCode, ACTION_IDS } from "./controls.js";
 const KEY = "tmb:settings", SLOT = "tmb:journey:";
-const DEF = () => ({ preset: null, gfx: {}, sens: 1, invertY: false, fov: 55, dist: 1, shake: 1, master: 0.8, music: 0.6, sfx: 0.9, voice: 0.7, binds: defaultBinds(), pad: defaultPad(), forceLandscape: true, fillScreen: true, askFull: true, lay: "small", hudSize: 1, touchSens: 1, touch: {}, touchLayouts: {}, autoSprint: false, showFps: false, seals: true, ragdoll: true, bigText: false, name: "" });
+export const AUDIO_DEFAULTS = { master: 0.8, music: 0.7, ambience: 0.8, sfx: 0.85, voice: 0.85, ui: 0.7 };
+const DEF = () => ({ preset: null, gfx: {}, sens: 1, invertY: false, fov: 55, dist: 1, shake: 1, ...AUDIO_DEFAULTS, binds: defaultBinds(), pad: defaultPad(), forceLandscape: true, fillScreen: true, askFull: true, lay: "small", hudSize: 1, touchSens: 1, touch: {}, touchLayouts: {}, autoSprint: false, showFps: false, seals: true, ragdoll: true, bigText: false, name: "" });
 export const save = { settings: DEF(), slot: 0 };
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }, del(k) { try { localStorage.removeItem(k); } catch (e) { /* private window */ } } };
 export function loadSettings() {
