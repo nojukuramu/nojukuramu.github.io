@@ -19,8 +19,16 @@ const keyHeld = (a) => { const b = save.settings.binds[a]; return !!b && ((b[0] 
 const held = (a) => wheelNow === a || edges.has(a) || keyHeld(a) || touchState.held.has(a) || pad.held.has(a);
 const canvas = () => document.getElementById("gl");
 export const locked = () => document.pointerLockElement === canvas();
-export function lock() { const c = canvas(); if (!c.requestPointerLock || locked() || matchMedia("(pointer: coarse)").matches) return; const plain = () => { try { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* refused: a click will ask again */ } }; try { const p = c.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(plain); } catch (e) { plain(); } }
-export function unlock() { quiet = true; if (locked()) document.exitPointerLock(); } let quiet = false;
+/* The browser hides the cursor for as long as the world holds the pointer, and it hands it over a moment after it is asked: long enough for a page to have come up. So nobody who opens a page has to be trusted
+ * to let go of it, or to have been in time. There is one rule, asked when the pointer is given (below), when a page opens and once a frame: held only while the world is what is being pointed at. */
+const ours = () => S.mode === "scene" || playing() && !S.arranging && !S.stuck; let want = false, quiet = false, had = false, asking = false;
+export function lock() {
+  const c = canvas(); if (!c.requestPointerLock || matchMedia("(pointer: coarse)").matches || !ours()) return; want = true; if (locked() || asking) return; /* one asking at a time: two at once, and the browser refuses the one for the other */
+  const ask = (o, no) => { asking = true; try { const p = c.requestPointerLock(o); if (p && p.then) p.then(() => { asking = false; }, no); else asking = false; } catch (e) { no(); } };
+  ask({ unadjustedMovement: true }, () => { asking = false; if (want && ours() && !locked()) ask(undefined, () => { asking = false; /* refused: a click will ask again */ }); });
+}
+export function unlock() { want = false; if (locked()) { quiet = true; document.exitPointerLock(); } }
+const mind = () => { if (locked() && !ours()) unlock(); };
 export const playing = () => S.mode === "play" && !S.ui && !S.paused;
 export const autoRunning = () => autoRun; export function setAutoRun(v) { autoRun = !!v; }
 
@@ -58,7 +66,7 @@ function gamepad(dt) {
   g.buttons.forEach((b, i) => { const on_ = b.pressed || b.value > 0.4, was = pad.was[i]; pad.was[i] = on_; if (on_ === !!was) return; if (on_) hand("pad"); if (S.capturing) { if (on_) emit("padPressed", i); return; } const a = save.settings.pad[i]; if (i === 9 && on_) { emit("action", S.mode === "scene" ? "skip" : "menu"); return; } if (S.mode === "scene") { if (on_ && i < 2) emit("action", "skip"); return; } if (!a) return; if (on_) { if (HELD.has(a)) pad.held.add(a); begin(a); } else { pad.held.delete(a); if (a === "lock") emit("focus", false); } });
 }
 /** Once a frame. */
-export function update(dt) { gamepad(dt); }
+export function update(dt) { mind(); gamepad(dt); }
 
 /* ---------------- wiring ---------------- */
 const typing = (t) => t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
@@ -70,12 +78,12 @@ export function init() {
     if (e.code === "Escape") { if (!e.repeat) { e.preventDefault(); emit("action", "menu"); } return; } if (S.mode === "play" && (e.code === "Tab" || e.code === "Space" || e.code.startsWith("Arrow") || e.ctrlKey) && !(S.ui && e.code !== "Tab")) e.preventDefault(); if (!e.repeat) press(e.code);
   });
   addEventListener("keyup", (e) => { release(e.code); if (e.code.startsWith("Meta")) letGo(); /* a Mac never says that a key let go of under Cmd was let go of */ }); addEventListener("blur", letGo); on("ui", () => letGo());
-  addEventListener("mousedown", (e) => { if (capture) { e.preventDefault(); caught("Mouse" + e.button); return; } if (S.mode === "scene") { emit("action", "skip"); return; } if (!playing()) return; if (!locked()) { if (e.target === gl && !touching) lock(); return; } if (e.button === 1) e.preventDefault(); press("Mouse" + e.button); }, true);
+  addEventListener("mousedown", (e) => { if (capture) { e.preventDefault(); caught("Mouse" + e.button); return; } if (S.mode === "scene") { emit("action", "skip"); return; } if (!playing()) return; if (!locked()) { if (!thumbs && (e.target === gl || e.target.id === "touch")) lock(); /* a mouse, whatever has been touched before: the thumbs' layer lies over the picture from the first touch on */ return; } if (e.button === 1) e.preventDefault(); press("Mouse" + e.button); }, true);
   addEventListener("mouseup", (e) => release("Mouse" + e.button)); addEventListener("contextmenu", (e) => { if (S.mode === "play" && !typing(e.target)) e.preventDefault(); });
   addEventListener("mousemove", (e) => { if (locked() && playing()) wheel.open ? wheelPush(e.movementX || 0, e.movementY || 0) : look(e.movementX || 0, e.movementY || 0); });
   addEventListener("wheel", (e) => { hand("keys"); const c = e.deltaY < 0 ? "WheelUp" : "WheelDown"; if (capture) { e.preventDefault(); caught(c); return; } if (e.ctrlKey && playing() && !down.has("ControlLeft") && !down.has("ControlRight")) { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -40, 40) * 0.008)); return; } /* two fingers on a trackpad come as a wheel with Ctrl, and nobody's finger on Ctrl */ if (!playing() || !locked()) return; e.preventDefault(); for (const a of actionsFor(c)) { emit("pressed", a); if (once(a)) continue; if (HELD.has(a)) { if (wheelQ.length < 6) wheelQ.push(a); } else emit("action", a); } }, { passive: false });
   // the browser lets the pointer go on Escape before any key arrives: that is the menu, unless we did it
-  document.addEventListener("pointerlockchange", () => { if (locked()) { quiet = false; return; } letGo(); if (!quiet && playing()) emit("action", "menu"); quiet = false; });
+  document.addEventListener("pointerlockchange", () => { const held = had; had = locked(); if (had) { quiet = false; if (!want || !ours()) unlock(); return; } letGo(); const q = quiet; quiet = false; if (q) { if (want) lock(); } else if (held) { want = false; if (playing()) emit("action", "menu"); } }); on("menu", mind);
 }
 
 /* ---------------- the same things, in the hands ---------------- */

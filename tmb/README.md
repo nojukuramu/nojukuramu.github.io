@@ -192,6 +192,7 @@ node tools/steel.mjs             # parries and strings of blows, against things 
 node tools/bow.mjs               # every shot, what rides the arrow, and the hand on the string; --shots <folder> to look at them
 node tools/fluid.mjs              # do you shake on the screen as you run, at even frame rates and at uneven ones?
 node tools/full.mjs               # whose keys are they? the full screen notice, the shortcuts refused, a phone, an iPhone; --shots <folder>
+node tools/cursor.mjs             # is there a cursor on every page? each road to one walked with the pointer held, or asked for and not yet given
 node tools/gate.mjs               # the launcher: nothing new, something new, no network, a download that stalls
 node tools/smooth.mjs            # does it stand still? shaders made in view (none), and the worst frame after a curtain, in the open and in a fight
 node tools/engine.mjs            # our three.js against theirs: the same pictures? how much less is asked? --ms how much faster
