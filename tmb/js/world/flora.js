@@ -215,9 +215,9 @@ void main() {`).replace("#include <common>", `#include <common>\nattribute vec4 
           vec3 tip = soil * mix(vec3(1.42, 1.45, 1.22), vec3(1.85, 1.6, 1.05), dry * 0.6) + vec3(0.015, 0.03, 0.01); ${flower ? "" : "tip *= mix(vec3(0.88, 0.96, 1.04), vec3(1.12, 1.05, 0.9), ck);"}
           if (uWindWave.w > 0.005) {
             float sheenK = 0.42 + smoothstep(10.0, 48.0, d) * 0.2;
-            vColor = mix(soil * ${under ? "0.9" : "0.84"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 - waveTrough * 0.22 * (0.35 + 0.65 * t)) * (1.0 + (gu * 0.22 + sheen * sheenK) * t) * mix(vec3(1.0), mix(vec3(1.12, 1.18, 0.9), vec3(1.05, 1.1, 1.2), uNight * 0.7), waveCrest * 0.55 * t);
+            vColor = mix(soil * ${under ? "0.8" : "0.7"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 - waveTrough * 0.22 * (0.35 + 0.65 * t)) * (1.0 + (gu * 0.22 + sheen * sheenK) * t) * mix(vec3(1.0), mix(vec3(1.12, 1.18, 0.9), vec3(1.05, 1.1, 1.2), uNight * 0.7), waveCrest * 0.55 * t);
           } else {
-            vColor = mix(soil * ${under ? "0.9" : "0.84"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + (gu * 0.3 + sheen * 0.26) * t);
+            vColor = mix(soil * ${under ? "0.8" : "0.7"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + (gu * 0.3 + sheen * 0.26) * t);
           }
           { vec3 v = normalize(vec3(w.x, g.r, w.y) - cameraPosition); float thru = max(dot(v, sunDir) * 0.6 + 0.4 * dot(normalize(v.xz + 1e-4), normalize(sunDir.xz + 1e-4)), 0.0); vColor += vColor * vec3(1.0, 0.95, 0.45) * glowCol * thru * thru * t * 0.6 * (1.0 - uNight); }
           vColor = mix(vColor, vec3(0.5, 0.43, 0.3), stalk * t * 0.62);

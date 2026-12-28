@@ -33,7 +33,7 @@ export const DIALS = [
   { id: "grassWind", label: "Grass wind waves", kind: "flag", at: [0, 1, 1, 1, 1] },
   { id: "post", label: "Glow and film", kind: "pick", opts: [[0, "Off"], [1, "Glow"], [2, "Glow and sun rays"]], at: [0, 0, 1, 2, 2] },
   { id: "vignette", label: "Vignette", kind: "flag", at: [0, 1, 1, 1, 1] },
-  { id: "grade", label: "Colour grade", kind: "pick", opts: [[4, "Fantasy"], [5, "Faded legend"], [6, "Vivid"], [1, "Living"], [2, "Storybook"], [3, "Dramatic"], [0, "Plain film"]], at: [4, 4, 4, 4, 4] },
+  { id: "grade", label: "Colour grade", kind: "pick", opts: [[7, "Open sky"], [4, "Fantasy"], [5, "Faded legend"], [6, "Vivid"], [1, "Living"], [2, "Storybook"], [3, "Dramatic"], [0, "Plain film"]], at: [7, 7, 7, 7, 7] },
   { id: "edges", label: "Ink edges in the world", kind: "flag", at: [0, 0, 0, 0, 0] },
   { id: "brush", label: "Painted look", kind: "pick", opts: [[0, "Off"], [1, "Light"], [2, "Heavy"]], at: [0, 0, 0, 0, 0] },
   { id: "aa", label: "Smooth edges", kind: "pick", opts: [[0, "Off"], [1, "Quick"], [2, "2x"], [4, "4x"], [8, "8x"], [3, "Over time (TAA)"]], at: [0, 1, 2, 4, 4] },
@@ -63,15 +63,16 @@ export const GRADE = { gain: new THREE.Vector3(1, 1, 1), lift: new THREE.Vector3
 /** What hangs in the air for light to show up in: for the sun or the moon, and for lamps (sky.js); and the nearest lamps, spells first (magicfx.js): where, how bright, what colour. */
 export const VEIL = { sun: 0, lamp: 0 }, HALOS = Array.from({ length: 10 }, () => ({ at: new THREE.Vector4(), c: new THREE.Color() }));
 /* How much of it, extra colour, extra contrast | and the look over it (paint.js, LOOK): shade's tint, light's tint, [leaf green, hush, lifted black], and
-   how much of the softening glow a cel is given under the camera (the diffusion filter). */
+   how much of the softening glow a cel is given under the camera (the diffusion filter), and, for the one that has it, that it wants the other film (paint.js, clearFilm). */
 const STYLE = [[0, 1, 0], [1, 1, 0], [1.1, 1.16, -0.04], [1.25, 0.92, 0.24],
   [1, 0.99, 0.12, [0.84, 0.98, 1.28, 0.6], [1.01, 1.0, 1.04, 0.7], [0.88, 0.5, 0.014], 0.24],
   [1, 0.76, 0.1, [0.86, 1.0, 1.22, 0.75], [1.03, 1.0, 0.95, 0.7], [1, 0.6, 0.045], 0.34],
-  [1.05, 1.12, 0.1, [0.84, 0.95, 1.3, 0.5], [1.01, 1.0, 1.03, 0.6], [0.45, 0.12, 0.008], 0.22]];
+  [1.05, 1.12, 0.1, [0.84, 0.95, 1.3, 0.5], [1.01, 1.0, 1.03, 0.6], [0.45, 0.12, 0.008], 0.22],
+  [0.8, 1.12, 0.07, [0.86, 1.0, 1.1, 0.8], [0.985, 1.0, 1.02, 0.8], [1, 0.3, 0.016], 0.12, 2]];
 /** The grade of the moment, handed to whoever lays it on: gain (vec3), lift (vec3), colour, contrast. */
 function lay(gain, lift) {
-  const [m, st, cn, A, B, C] = STYLE[Q.grade] || STYLE[0]; gain.set(1, 1, 1).lerp(GRADE.gain, m); lift.copy(GRADE.lift).multiplyScalar(m);
-  U.lookA.value.set(...(A || [1, 1, 1, 0])); U.lookB.value.set(...(B || [1, 1, 1, 0])); U.lookC.value.set(...(C || [0, 0, 0]), C ? 1 : 0); return [(1 + (GRADE.sat - 1) * m) * st, Math.max(0, GRADE.con * m + cn)];
+  const [m, st, cn, A, B, C, , film] = STYLE[Q.grade] || STYLE[0]; gain.set(1, 1, 1).lerp(GRADE.gain, m); lift.copy(GRADE.lift).multiplyScalar(m);
+  U.lookA.value.set(...(A || [1, 1, 1, 0])); U.lookB.value.set(...(B || [1, 1, 1, 0])); U.lookC.value.set(...(C || [0, 0, 0]), film || (C ? 1 : 0)); return [(1 + (GRADE.sat - 1) * m) * st, Math.max(0, GRADE.con * m + cn)];
 }
 const V3 = new THREE.Vector3(), G3 = new THREE.Vector3(), L3 = new THREE.Vector3();
 
@@ -332,7 +333,7 @@ function makePost() {
       return sound(c); }
     vec3 dab(vec2 u) { return min(texture2D(t, u).rgb, vec3(6.0)); }
     void main() { vec2 q = vUv - 0.5; float e = dot(q, q); ${glass_ ? "vec2 fq = (vUv - fEye.xy) / fEye.zw; fq *= fq; float fm = fOn * (1.0 - smoothstep(0.5, 1.0, dot(fq * fq, vec2(1.0)))); if (fOn > 1.5) { fm *= 0.5; if (fm <= 0.0) discard; }" : ""} vec3 c = look(vUv); ${glass_ ? "if (fm > 0.0) { vec4 f4 = pane(vec2(-0.25)) + pane(vec2(0.25, -0.25)) + pane(vec2(-0.25, 0.25)) + pane(vec2(0.25)); vec3 near4 = f4.rgb / max(f4.a, 1.0); float k4 = f4.a * 0.25; if (fOn > 1.5) { fm *= k4; if (fm <= 0.0) discard; c = near4; } else c = mix(c, mix(k4 < 1.0 ? behind(c) : c, near4, k4), fm); }" : ""} if (warp > 0.001) { vec2 o = q * e * warp; c = vec3(texture2D(t, vUv - o).r, c.g, texture2D(t, vUv + o).b); }
-      ${Q.nook ? "{ float k = mix(1.0, texture2D(ao, vUv).r, clamp(texture2D(raw, vUv).a, 0.0, 1.0)); c *= mix(mix(vec3(0.34, 0.28, 0.42), vec3(1.0), k), vec3(1.0), smoothstep(1.2, 2.4, max(c.r, max(c.g, c.b)))); }" : ""}
+      ${Q.nook ? "{ float k = mix(1.0, texture2D(ao, vUv).r, clamp(texture2D(raw, vUv).a, 0.0, 1.0)); c *= mix(mix(uLookC.w > 1.5 ? vec3(0.26, 0.31, 0.38) : vec3(0.34, 0.28, 0.42), vec3(1.0), k), vec3(1.0), smoothstep(1.2, 2.4, max(c.r, max(c.g, c.b)))); }" : ""}
       ${Q.brush ? `{ // a painter's brush: of the four corners round this point take the calmest, and lay its colour down flat
         vec3 bc = c; float bv = 1e9; for (int k = 0; k < 4; k++) { vec2 s = vec2(k < 2 ? -1.0 : 1.0, mod(float(k), 2.0) < 0.5 ? -1.0 : 1.0) * px * ${Q.brush > 1 ? "1.9" : "1.15"}; vec3 m = vec3(0.0), q2 = vec3(0.0); for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec3 d = dab(vUv + s * vec2(float(i), float(j))); m += d; q2 += d * d; } m /= 9.0; vec3 v = q2 / 9.0 - m * m; float w = (v.r + v.g + v.b) / (0.02 + dot(m, m)); if (w < bv) { bv = w; bc = m; } } c = mix(c, bc, ${Q.brush > 1 ? "0.95" : "0.7"} * smoothstep(3.0, 11.0, far1(vUv))); } /* not across a face: its features are smaller than the brush */` : ""}
       ${Q.edges ? `{ // ink where one thing stands in front of another, or a surface turns sharply
@@ -340,7 +341,7 @@ function makePost() {
       ${vol ? "c += texture2D(vol, vUv).rgb;" : ""}
       ${dif ? "c = mix(c, max(c, texture2D(dif, vUv).rgb), dk);" : ""}
       if (glow > 0.5) c += (texture2D(b0, vUv).rgb * 0.22 + texture2D(b1, vUv).rgb * 0.26 + texture2D(b2, vUv).rgb * 0.3) * bk; if (rk > 0.0) c += texture2D(r, vUv).rgb * rk;
-      c *= (1.0 - smoothstep(0.14, 0.58, e) * 0.58 * vig) * (1.0 - e * edge.a * 1.05); c += edge.rgb * e * e * edge.a; c = mix(c, vec3(0.75, 0.04, 0.03), clamp(hurt * e * 2.4, 0.0, 0.75)); c = mix(c, veil.rgb, veil.a);
+      c *= (1.0 - smoothstep(0.14, 0.58, e) * (uLookC.w > 1.5 ? 0.26 : 0.58) * vig) * (1.0 - e * edge.a * 1.05); c += edge.rgb * e * e * edge.a; c = mix(c, vec3(0.75, 0.04, 0.03), clamp(hurt * e * 2.4, 0.0, 0.75)); c = mix(c, veil.rgb, veil.a);
       gl_FragColor = vec4(c, 1.0);
       ${Q.fsr ? "gl_FragColor.rgb = CustomToneMapping(gl_FragColor.rgb);" : "#include <tonemapping_fragment>"}
       { vec3 k = gl_FragColor.rgb; k = k * gGain + gLift * (1.0 - k) * (1.0 - k); float l = dot(k, vec3(0.2126, 0.7152, 0.0722)); k = mix(vec3(l), k, gSC.x); k = clamp(k, 0.0, 1.0); vec3 s = pow(k, vec3(0.4545)); s = mix(s, s * s * (3.0 - 2.0 * s), gSC.y); gl_FragColor.rgb = lookOf(pow(s, vec3(2.2))); }

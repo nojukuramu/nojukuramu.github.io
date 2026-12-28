@@ -140,9 +140,10 @@ signs ([`js/marks.js`](js/marks.js)), so whoever has learned to draw a circle ca
 
 ## How it looks
 
-An anime background with drawn people in front of it, and never loud. The colours go through three hands: the film (`FILM` in [`js/paint.js`](js/paint.js)), the hour's and the land's
-grade ([`js/world/sky.js`](js/world/sky.js)), and the look over both (`LOOK`): shade tinted and not merely darkened, leaf green drawn from lime to sage, the loudest colours hushed and skin let be.
-Settings, Graphics, Colour grade has them: Fantasy is what everybody gets, Faded legend is quieter still, Vivid is for those who want it.
+An anime background with drawn people in front of it, under a real sky, and never loud. The colours go through three hands: the film (`FILM` in [`js/paint.js`](js/paint.js)), the hour's and the land's
+grade ([`js/world/sky.js`](js/world/sky.js)), and the look over both (`LOOK`): shade tinted and not merely darkened, the loudest colours hushed and skin let be.
+Settings, Graphics, Colour grade has them. Open sky is what everybody gets: a film of its own with deep darks and a long shoulder, so that cloud and plaster never burn out (`clearFilm`), lit grass olive and the same grass teal in shade, blue that is azure and shade that is slate (`clearLook`). Fantasy is the softer, more violet one it had before, Faded legend is quieter still, Vivid is for those who want it.
+The air takes blue first, as air does (`AIR`), so a hill some way off is blue before it is pale. `node tools/hues.mjs <folder>` photographs the same places at the same hours and measures their light and colour.
 Far things lose their own colour to the air before they are hidden by it, and a softening glass lies over the bright parts, as it has over anime since there was film.
 
 - **Surfaces** are painted, not photographed: stone, streets, walls, roofs, ground and bark by `tools/bake-painted.py`, leaves by `tools/bake-leaves.py`, steel and cloth by `tools/bake-crafted.py`. Each has its colour, relief, roughness, occlusion and whether it is metal, and is lit as a material (GGX), so rain makes a street shine. None of them shows its tile: turf, soil, rock and road jump to another part of the picture every few metres (`look` in [`js/surfaces.js`](js/surfaces.js)), and no picture has a patch in it lighter than the rest (`even` in `tools/bake-painted.py`).
@@ -155,7 +156,7 @@ Far things lose their own colour to the air before they are hidden by it, and a 
 - **Music**: one player in each land who is heard nowhere else ([`js/voices.js`](js/voices.js)), and other hands for the tune by night.
 
 What was looked at: notes on miHoYo's talk about Genshin Impact's console pipeline ("fresh, bright, clean and anime-like"), Kuro Games on Wuthering Waves (grading strong enough to read as a filter,
-and care for gradients), Ghost of Tsushima's clumped grass and few plants to a place, how Genshin gives a region its own instruments and Breath of the Wild its silences, and 80.lv on painting stone.
+and care for gradients) and its open country, measured: slate-teal darks, olive in the sun, lights that stop well short of white; Ghost of Tsushima's clumped grass and few plants to a place, how Genshin gives a region its own instruments and Breath of the Wild its silences, and 80.lv on painting stone.
 
 ## Bodies
 
@@ -200,6 +201,7 @@ What was looked at: MDN's WebGL best practices (compile in parallel, and never a
 node tools/validate.js           # magic, movement, balance, the continent; --shell syncs the cache version and file list
 node tools/mana.mjs              # what follows what, the drawn shape and the sky (validate.js runs it too); --sky prints how each kind of day answers
 node tools/e2e.js                # the game in Chromium
+node tools/hues.mjs <folder>      # the country over your shoulder at every hour and in every land, and what its colours measure; --root for another copy, --grade, --preset
 node tools/gallery.mjs <folder>   # every model photographed on contact sheets: arms, armour, beasts, fauna, forms, boxes…; --one "wolf,bear" for one from four sides
 node tools/cuts.mjs              # every movement of a person cut short by every other: does a limb jump?
 node tools/bodies.mjs            # everybody killed and struck: joints, rest and ground; --shots <folder> to look at them

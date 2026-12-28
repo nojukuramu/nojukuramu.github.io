@@ -72,19 +72,27 @@ uniform vec3 uGust; float gustAt(vec2 w) { if (uGust.z < 0.01) return 0.0; float
 export const AIR = `${MIST_GLSL}
 uniform vec3 fogColor, sunDir, glowCol; uniform float fogFar;
 vec3 air(vec3 c, vec3 ray) {
-  float d = length(ray), n = d / fogFar, k = 1.0 - exp(-pow(n, 1.45) * 1.7); vec3 r = ray / max(d, 1e-3);
+  float d = length(ray), n = d / fogFar; vec3 k = 1.0 - exp(-pow(n, 1.18) * vec3(1.25, 1.5, 2.0)); /* blue first, as air does it: so what is some way off is blue before it is pale, and one hill stands clear of the next */ vec3 r = ray / max(d, 1e-3);
   /* Distance as a background painter lays it in: before a thing is hidden by the air it has already lost its own colour to it, and its darks first. */
   float l = dot(c, vec3(0.3, 0.6, 0.1)), a = 1.0 - exp(-n * 4.5); vec3 t = fogColor / max(dot(fogColor, vec3(0.3, 0.6, 0.1)), 0.04); c = mix(c, l * mix(vec3(1.0), t, 0.8), a * 0.42); c += fogColor * a * 0.1 * max(0.0, 1.0 - l * 2.5);
   float s = max(dot(r, sunDir), 0.0); k *= 1.0 - 0.35 * smoothstep(0.0, 0.5, r.y);
-  c = mix(c, mix(fogColor, glowCol, 0.55 * s * s * s), k); return mix(c, mix(uMistCol, glowCol, 0.45 * s * s * s), mistK(ray));
+  c = mix(c, mix(fogColor * mix(vec3(0.66, 0.84, 1.0), vec3(1.0), smoothstep(0.1, 0.9, k.g)), glowCol, 0.55 * s * s * s), k); return mix(c, mix(uMistCol, glowCol, 0.45 * s * s * s), mistK(ray));
 }`;
 /* The film, on every tier: a soft shoulder so white stone and fire keep their colour, then the base grade — shade
    leans to blue-violet and light to honey, the middle is lifted a little, and colour that is shy is brought out more
    than colour that is already loud (vibrance), so grass sings and skin does not burn. gfx.js lays the grade that
    changes with the hour and the realm over this one. */
 export const FILM = `
+/* Open sky's own film. The one below it lets the lights run straight up to white, and cloud, plaster and sand all went there together. This has a toe and a long
+   shoulder (Narkowicz's fit of ACES): darks that are really dark, and nothing but a lamp or the sun near the top. Put through it a channel at a time a colour drifts as
+   it brightens, a sky towards cyan and a fire towards lemon; so a good part is done on the brightest channel alone, which keeps the hue, and let pale only as it burns out. */
+vec3 toe(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 clearFilm(vec3 c) {
+  c *= 0.62; float m = max(c.r, max(c.g, c.b)) + 1e-5; vec3 one = c / m * toe(vec3(m)).r; one = mix(one, vec3(max(one.r, max(one.g, one.b))), smoothstep(1.2, 7.0, m) * 0.8);
+  vec3 x = mix(toe(c), one, 0.45); return x * (1.0 - 0.13 * smoothstep(0.35, 1.0, x)); /* white is a light grey: the glow has somewhere to go */
+}
 vec3 film(vec3 c) {
-  c = max(c * toneMappingExposure, 0.0); vec3 x = c * 0.86; x = clamp(x * (1.0 + x * 0.14) / (1.0 + x * 0.36) * 1.1, 0.0, 1.0);
+  c = max(c * toneMappingExposure, 0.0); if (uLookC.w > 1.5) return clearFilm(c); vec3 x = c * 0.86; x = clamp(x * (1.0 + x * 0.14) / (1.0 + x * 0.36) * 1.1, 0.0, 1.0);
   float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x *= mix(vec3(0.93, 0.97, 1.13), vec3(1.05, 1.0, 0.93), smoothstep(0.02, 0.55, l));
   float mx = max(x.r, max(x.g, x.b)), mn = min(x.r, min(x.g, x.b)), sat = (mx - mn) / (mx + 1e-4); x = mix(vec3(l), x, 1.0 + 0.32 * (1.0 - sat) - 0.06 * sat);
   x = mix(x, x * x * (3.0 - 2.0 * x), 0.2); x += vec3(0.012, 0.004, 0.02) * (1.0 - l) * (1.0 - l); return clamp(x * 0.985 + vec3(0.004, 0.004, 0.009), 0.0, 1.0);
@@ -96,9 +104,20 @@ vec3 film(vec3 c) {
              how far black is lifted off the floor, into the tint of the shade; 1 when there is a look at all.
    Shade goes to another colour and never merely darker: that, more than any line, is what reads as drawn. */
 export const LOOK = `
-uniform vec4 uLookA, uLookB, uLookC;
+/* Open sky: the hues are moved, and not only tinted, each to where it is found in the open under a real one. Lit grass is olive, nearly as red as it is green, and the same
+   grass in shade is teal; blue is azure and never violet; and shade is slate. Skin and timber are warm already, and are let be. */
+vec3 clearLook(vec3 k) {
+  vec3 s = sqrt(clamp(k, 0.0, 1.0)); float mx = max(s.r, max(s.g, s.b)), mn = min(s.r, min(s.g, s.b)), l = dot(s, vec3(0.3, 0.59, 0.11)), sat = (mx - mn) / (mx + 0.02), lit = smoothstep(0.2, 0.42, l);
+  float leaf = clamp((s.g - max(s.r, s.b)) / (mx + 0.02) * 9.0, 0.0, 1.0) * smoothstep(-0.05, 0.12, (s.r - s.b) / (mx + 0.02) + 0.1 + 0.45 * (1.0 - lit)) * uLookC.x; /* not what is already teal: water, and most of what is cast */
+  s = mix(s, mix(vec3(s.r * 0.75 + s.g * 0.1, s.g * 0.92, mix(s.b, s.g * 0.9, 0.72)), vec3(mix(s.r, s.g * 0.95, 0.46), s.g * 0.95, mix(s.b, s.g * 0.42, 0.5)), lit), leaf);
+  float blue = clamp((s.b - max(s.r, s.g)) / (mx + 0.02) * 4.0, 0.0, 1.0); s.g = mix(s.g, max(s.g, mix(s.r, s.b, 0.56)), blue * 0.85);
+  float plum = clamp((min(s.r, s.b) - s.g) / (mx + 0.02) * 4.0, 0.0, 1.0) * (1.0 - 0.75 * smoothstep(0.1, 0.6, sat)) * (1.0 - smoothstep(0.45, 0.7, l)); s = mix(s, vec3(mix(s.r, s.g, 0.75), s.g + 0.01, s.b), plum); /* violet that is only shade. The louder it is the more it was meant, and the more is left: by degrees, or a violet sky breaks into bands */
+  float warm = clamp((s.r - s.b) / (mx + 0.02) * 2.2 - 0.2, 0.0, 1.0) * step(s.g, s.r), dark = 1.0 - smoothstep(0.0, 0.58, l);
+  s *= mix(vec3(1.0), uLookA.rgb, uLookA.w * dark * (1.0 - 0.6 * warm)) * mix(vec3(1.0), uLookB.rgb, uLookB.w * smoothstep(0.45, 0.95, l));
+  l = dot(s, vec3(0.3, 0.59, 0.11)); s = mix(s, vec3(l), uLookC.y * smoothstep(0.5, 1.0, sat)); vec3 up = 1.0 - s; s = clamp(s + uLookC.z * uLookA.rgb * up * up * up, 0.0, 1.0); return s * s;
+}
 vec3 lookOf(vec3 k) {
-  if (uLookC.w < 0.5) return k; vec3 s = sqrt(clamp(k, 0.0, 1.0)); float mx = max(s.r, max(s.g, s.b)), mn = min(s.r, min(s.g, s.b));
+  if (uLookC.w < 0.5) return k; if (uLookC.w > 1.5) return clearLook(k); vec3 s = sqrt(clamp(k, 0.0, 1.0)); float mx = max(s.r, max(s.g, s.b)), mn = min(s.r, min(s.g, s.b));
   float leaf = clamp((s.g - max(s.r, s.b)) / (mx + 0.02) * 5.0, 0.0, 1.0) * uLookC.x * (1.0 - 0.4 * smoothstep(0.42, 0.75, s.g)); /* less of it in the sun: warm where it is lit and cool where it is not */ s = mix(s, vec3(s.r * 0.9 + s.g * 0.03, s.g * 0.93, mix(s.b, s.g * 0.6, 0.55)), leaf);
   mx = max(s.r, max(s.g, s.b)); mn = min(s.r, min(s.g, s.b)); float l = dot(s, vec3(0.3, 0.59, 0.11)); s = mix(s, vec3(l), uLookC.y * smoothstep(0.38, 0.95, (mx - mn) / (mx + 0.02)));
   float dark = 1.0 - smoothstep(0.0, 0.62, l); float warm = clamp((s.r - s.b) / (mx + 0.02) * 2.2 - 0.2, 0.0, 1.0) * step(s.g, s.r); /* skin and timber keep their blood in the shade */ s *= mix(vec3(1.0), uLookA.rgb, uLookA.w * dark * (1.0 - 0.65 * warm)) * mix(vec3(1.0), uLookB.rgb, uLookB.w * smoothstep(0.45, 1.0, l));
@@ -106,7 +125,7 @@ vec3 lookOf(vec3 k) {
 }`;
 
 const C = THREE.ShaderChunk;
-C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }", FILM + LOOK + "\nuniform vec4 uGradeA, uGradeB;\nvec3 CustomToneMapping( vec3 color ) { vec3 k = film(color); if (uGradeA.w > 0.001) { k = k * uGradeA.rgb + uGradeB.rgb * (1.0 - k) * (1.0 - k); float l = dot(k, vec3(0.2126, 0.7152, 0.0722)); k = clamp(mix(vec3(l), k, uGradeA.w), 0.0, 1.0); vec3 s = sqrt(k); s = mix(s, s * s * (3.0 - 2.0 * s), uGradeB.w); k = lookOf(s * s); } return k; }");
+C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }", "uniform vec4 uLookA, uLookB, uLookC;\n" + FILM + LOOK + "\nuniform vec4 uGradeA, uGradeB;\nvec3 CustomToneMapping( vec3 color ) { vec3 k = film(color); if (uGradeA.w > 0.001) { k = k * uGradeA.rgb + uGradeB.rgb * (1.0 - k) * (1.0 - k); float l = dot(k, vec3(0.2126, 0.7152, 0.0722)); k = clamp(mix(vec3(l), k, uGradeA.w), 0.0, 1.0); vec3 s = sqrt(k); s = mix(s, s * s * (3.0 - 2.0 * s), uGradeB.w); k = lookOf(s * s); } return k; }");
 C.lights_lambert_pars_fragment = C.lights_lambert_pars_fragment.replace("float dotNL = saturate( dot( geometryNormal, directLight.direction ) );",
   `float nl = dot( geometryNormal, directLight.direction );
   #ifdef TMB_PORTRAIT
