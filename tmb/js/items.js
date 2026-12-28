@@ -116,7 +116,7 @@ export const make = (k, t, r, o) => Object.assign({ id: newId(), k, t: t | 0, r:
 export const scriptOf = (src) => { const l = looksOf(src); return make("script", l.t, l.r, { src }); }; export const ownScript = (page, t) => make("script", t, 0, { page: cleanPage(page) }); export const canvasOf = (t, n) => make("canvas", t, t, { n: n || 1 });
 function cleanPaper(i) { const o = { id: String(i.id || newId()).slice(0, 20), k: i.k, t: clamp(i.t | 0, 0, 4), r: clamp(i.r | 0, 0, 4), up: 0 }; if (i.k === "canvas") return Object.assign(o, { r: o.t, n: clamp(i.n | 0, 1, STACK) }); if (typeof i.src === "string" && Object.hasOwn(PRIMER, i.src)) return Object.assign(o, looksOf(i.src), { src: i.src }); return i.page && Array.isArray(i.page.marks) ? Object.assign(o, { r: 0, page: cleanPage(i.page) }, i.ink ? { ink: clamp(i.ink | 0, 1, 4) } : null) : null; }
 export function clean(i) { if (!i || !BASE[i.k]) return null; if (isPaper(i)) return cleanPaper(i); return { id: String(i.id || newId()).slice(0, 20), k: i.k, t: clamp(i.t | 0, 0, 4), r: clamp(i.r | 0, 0, 4), up: clamp(i.up | 0, 0, 10), nm: typeof i.nm === "string" ? i.nm.slice(0, 40) : undefined, gem: typeof i.gem === "number" ? i.gem : undefined, el: i.el, sail: i.sail ? 1 : undefined, extra: i.extra && typeof i.extra === "object" ? Object.fromEntries(Object.entries(i.extra).filter(([k, v]) => TEMPERS.includes(k) && typeof v === "number").map(([k, v]) => [k, clamp(v, 0, 12)])) : undefined, page: i.page || undefined,
-  set: SETS[i.set] ? i.set : undefined, sock: GEM_EL[i.sock] ? i.sock : undefined, ink: i.ink ? clamp(i.ink | 0, 1, 4) : undefined, by: typeof i.by === "string" ? i.by.replace(/[<>&"]/g, "").slice(0, 18) : undefined, glide: typeof i.glide === "number" ? clamp(i.glide, 0.3, 1) : undefined, dye: Array.isArray(i.dye) && i.dye.length === 2 && i.dye.every(Number.isFinite) ? i.dye.map((c) => c & 0xffffff) : undefined, coat: Dye.takes(i, BASE) ? Dye.clean(i.coat) : undefined, ...(ROOM[i.k] ? { load: Array.from({ length: ROOM[i.k] }, (_, k) => { const q = Array.isArray(i.load) ? i.load[k] : null; return q && q.k === "script" ? cleanPaper(q) : null; }), at: clamp(i.at | 0, 0, ROOM[i.k] - 1), lit: Array.isArray(i.lit) ? i.lit.slice(0, ROOM[i.k]).map((c) => (Number.isFinite(c) ? c & 0xffffff : 0)) : undefined } : null), of: MATS[i.of] ? i.of : undefined, gr: cut1(i.gr) || undefined, ln: cut1(i.ln) || undefined, qn: QUENCH[i.qn] ? i.qn : undefined }; }
+  finery: fineryOf(i)?.key, set: SETS[i.set] ? i.set : undefined, sock: GEM_EL[i.sock] ? i.sock : undefined, ink: i.ink ? clamp(i.ink | 0, 1, 4) : undefined, by: typeof i.by === "string" ? i.by.replace(/[<>&"]/g, "").slice(0, 18) : undefined, glide: typeof i.glide === "number" ? clamp(i.glide, 0.3, 1) : undefined, dye: Array.isArray(i.dye) && i.dye.length === 2 && i.dye.every(Number.isFinite) ? i.dye.map((c) => c & 0xffffff) : undefined, coat: Dye.takes(i, BASE) ? Dye.clean(i.coat) : undefined, ...(ROOM[i.k] ? { load: Array.from({ length: ROOM[i.k] }, (_, k) => { const q = Array.isArray(i.load) ? i.load[k] : null; return q && q.k === "script" ? cleanPaper(q) : null; }), at: clamp(i.at | 0, 0, ROOM[i.k] - 1), lit: Array.isArray(i.lit) ? i.lit.slice(0, ROOM[i.k]).map((c) => (Number.isFinite(c) ? c & 0xffffff : 0)) : undefined } : null), of: MATS[i.of] ? i.of : undefined, gr: cut1(i.gr) || undefined, ln: cut1(i.ln) || undefined, qn: QUENCH[i.qn] ? i.qn : undefined }; }
 export const nameOf = (i) => (i.k === "script" ? pageOf(i).name || "Untitled page" : i.k === "canvas" ? CANVAS[i.t].name + (i.n > 1 ? " × " + i.n : "") : i.nm || BASE[i.k].mat[i.t][0] + " " + BASE[i.k].name) + (i.up ? " +" + i.up : "");
 export const WINGS_AT = 5;
 /* How a weapon was ground, how long it was drawn, and what it was put out in. The first two are trades, so there is no best one: heavy hits harder and
@@ -151,8 +151,50 @@ export const upgradeCost = (i) => { const late = i.up >= 5, c = classOf(i.k), to
 const GEM_COL = { f: 0xff7a2e, w: 0x3aa8ff, a: 0x6fe3bd, e: 0xc79a56, l: 0xffd65c, d: 0x9a6bff }, GEMS = [0xff8a3a, 0x4ab0ff, 0x7ff0c8, 0xe0b060, 0xffe28a, 0xa87bff];
 /** What shines in a wand or a staff: a colour for each place, 0 for an empty one. All that a friend is told of what is in it. */
 export const litOf = (i) => (ROOM[i.k] && Array.isArray(i.load) ? i.load.map((q) => (q ? hueOf(pageOf(q)) || 1 : 0)) : undefined);
+// Appearance only. Keep these keys stable in saves and multiplayer equipment.
+export const FINERY_SLOTS = ["head", "chest", "hands", "feet", "cloak"];
+export const FINERY = [
+  // key, name, clothes, headpiece, cloth, trim, jewel, lining, points
+  ["dawn", "Dawn Herald", "plate", "wings", 0xffe8ba, 0xe89837, 0x50d9eb, 0x75383c, 8],
+  ["iris", "Midnight Iris", "robe", "bloom", 0x352655, 0xd8b0ff, 0xff82bc, 0x70549e, 5],
+  ["briar", "Briar Court", "leather", "antlers", 0x205443, 0xe5be68, 0xf14e63, 0x382b32, 6],
+  ["tide", "Tide Oracle", "cloth", "fins", 0x17688a, 0x96f8de, 0xfff4cc, 0x132c52, 7],
+  ["cinder", "Cinder Drake", "plate", "horns", 0x392634, 0xff7340, 0xffd54b, 0x851b32, 4],
+  ["frost", "Frostglass", "mail", "spire", 0x739bc3, 0xe1faff, 0x5b5cff, 0x223755, 6],
+  ["rose", "Rose Duelist", "leather", "bloom", 0x9f234e, 0xffcd93, 0xffe5ec, 0x331f39, 8],
+  ["raven", "Raven Regent", "mail", "wings", 0x212336, 0x9e91d6, 0x49ffdc, 0x411d52, 5],
+  ["honey", "Honey Lantern", "cloth", "spire", 0xe89a2c, 0xffedb3, 0x64ffcc, 0x563528, 3],
+  ["moon", "Moon Keeper", "robe", "horns", 0xe1e3f4, 0x48427f, 0xffb756, 0x7768bd, 9]
+].map(([key, name, style, crown, cloth, trim, jewel, lining, points]) =>
+  ({ key, name, style, crown, cloth, trim, jewel, lining, points }));
+
+function fineryOf(i) {
+  return i.finery && FINERY_SLOTS.includes(BASE[i.k].slot) && FINERY.find(f => f.key === i.finery);
+}
+
+function dressUp(o, f, slot) {
+  // Draw the embroidery in the garment's paint coordinates, beneath the wearer's brushwork.
+  const head = slot === "head", cape = slot === "cloak";
+  Object.assign(o, { style: head || cape ? "cloth" : f.style, a: f.cloth, b: f.trim,
+    gem: f.jewel, u: f.lining, s: f.lining, dye: 1, coat: 1, t: 2 + f.points % 3 });
+  if (head) o.crown = f.crown;
+  if (cape || slot === "chest") {
+    const r = cape ? .36 : .15, y = cape ? .13 : -.6;
+    const star = (n, inner, size) => Dye.pack(Array.from({ length: 2*n+1 }, (_, i) => {
+      const a = i*Math.PI/n, d = size*r*(i%2 ? inner : 1);
+      return [Math.sin(a)*d, y-Math.cos(a)*d];
+    }));
+    return [[+cape, f.trim, r*.09, 0, star(f.points, .49, 1)],
+      [+cape, f.jewel, r*.11, 1, star(4, .5, .36)]];
+  }
+  return [];
+}
+
 /** How it looks: for arms.js or people.js. */
-export function lookOf(i) { const b = BASE[i.k], m = i.dye ? [0, i.dye[0], i.dye[1]] : b.mat[i.t], gem = i.sock ? GEM_COL[GEM_EL[i.sock]] : i.gem != null ? i.gem : GEMS[(i.id.charCodeAt(i.id.length - 1) + i.k.length) % 6], d = Math.min(4, i.t + (i.r > 2 ? 1 : 0)); const o = b.style || i.k === "cloak" ? { style: b.style, a: m[1], b: m[2], t: Math.min(4, d + (b.style === "plate" ? 1 : 0)), glow: i.up >= 8 ? 0.35 : i.up >= 5 ? 0.12 : 0, gem, dye: i.dye ? 1 : 0 } : { a: m[1], b: m[2], g: 0x4a3428, gem, t: d, el: i.el }; const own = litOf(i), lit = own && own.some(Boolean) ? own : i.lit || own; if (lit) o.lit = lit; if (i.coat) Dye.lay(o, i.coat); if (i.page) { const w = Dye.inscribed(i.page, b.slot); if (w.length) o.art = (o.art || []).concat(w); } return o; }
+export function lookOf(i) { const b = BASE[i.k], m = i.dye ? [0, i.dye[0], i.dye[1]] : b.mat[i.t], gem = i.sock ? GEM_COL[GEM_EL[i.sock]] : i.gem != null ? i.gem : GEMS[(i.id.charCodeAt(i.id.length - 1) + i.k.length) % 6], d = Math.min(4, i.t + (i.r > 2 ? 1 : 0)); const o = b.style || i.k === "cloak" ? { style: b.style, a: m[1], b: m[2], t: Math.min(4, d + (b.style === "plate" ? 1 : 0)), glow: i.up >= 8 ? 0.35 : i.up >= 5 ? 0.12 : 0, gem, dye: i.dye ? 1 : 0 } : { a: m[1], b: m[2], g: 0x4a3428, gem, t: d, el: i.el }; const own = litOf(i), lit = own && own.some(Boolean) ? own : i.lit || own; if (lit) o.lit = lit; const f = fineryOf(i), embroidery = f && dressUp(o, f, b.slot);
+  if (i.coat) Dye.lay(o, i.coat);
+  if (embroidery?.length) o.art = embroidery.concat(o.art || []);
+  if (i.page) { const w = Dye.inscribed(i.page, b.slot); if (w.length) o.art = (o.art || []).concat(w); } return o; }
 
 const FIRST = ["Quiet", "Last", "Widow's", "Borrowed", "Honest", "Crooked", "Patient", "Hollow", "Ninth", "Unpaid", "Saint's", "Winter", "Morning", "Liar's", "Drowned", "Gilded"], LAST = { sword: ["Answer", "Word", "Tooth", "Vow"], greatsword: ["Verdict", "Door", "Harvest", "Bell"], spear: ["Reach", "Horizon", "Needle", "Reed"], daggers: ["Whispers", "Sisters", "Secrets", "Debts"], bow: ["Breath", "Letter", "Far", "Song"], wand: ["Aside", "Errand", "Hint", "Murmur"], staff: ["Question", "Lantern", "Weather", "Thought"], shield: ["Porch", "Moon", "Refusal", "Wall"] };
 /** Something found. `lvl` is how dangerous the place was, luck 0..1. */

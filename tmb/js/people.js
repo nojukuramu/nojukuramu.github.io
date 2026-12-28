@@ -24,8 +24,8 @@ const PARENT = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15, 2, 17, 1
 /* Joints at rest. x is mirrored for the right; widths depend on the build. */
 const joints = (k) => { const sh = 0.158 + k.shoulder * 0.04, hp = 0.088 + k.hip * 0.012; return [[0, 0.95, 0], [0, 1.06, 0], [0, 1.2, 0], [0, 1.425, 0.005], [0, 1.49, 0], [-sh, 1.375, 0.005], [-sh - 0.02, 1.115, 0.01], [-sh - 0.03, 0.875, 0], [sh, 1.375, 0.005], [sh + 0.02, 1.115, 0.01], [sh + 0.03, 0.875, 0], [-hp, 0.92, 0], [-hp - 0.006, 0.505, -0.004], [-hp - 0.006, 0.085, 0.012], [hp, 0.92, 0], [hp + 0.006, 0.505, -0.004], [hp + 0.006, 0.085, 0.012], [0, 1.39, 0.09], [0, 1.0, 0.13], [0, 0.62, 0.15], [0, 1.66, 0.1], [0, 1.4, 0.17]]; };
 
-export const SKINS = [0xffe2cf, 0xf8cfb2, 0xe5ac84, 0xc68a60, 0x96603f, 0x6b4430], HAIRS = [0x2b2430, 0x5a3a2a, 0x9a6236, 0xe0b45e, 0xf2ead8, 0xb4433a, 0x4a6aa8, 0x7d5aa8, 0x58a08a, 0xe89ab0], EYES = [0x4a7fd0, 0x4f9a5c, 0x8a5a34, 0xd29a34, 0x8f5cc8, 0xc8444a, 0x46b6b8];
-export const HAIR_STYLES = ["Tousled", "Cropped", "Bob", "Long", "Side tail", "Swept", "Twin tails", "Bare"];
+export const SKINS = [0xffe2cf, 0xf8cfb2, 0xe5ac84, 0xc68a60, 0x96603f, 0x6b4430, 0xffede0, 0xffd9b6, 0xeabb9b, 0xdca075, 0xbc8155, 0xa76445, 0x86503a, 0x563329, 0x422621, 0x301d1b], HAIRS = [0x2b2430, 0x5a3a2a, 0x9a6236, 0xe0b45e, 0xf2ead8, 0xb4433a, 0x4a6aa8, 0x7d5aa8, 0x58a08a, 0xe89ab0, 0x131829, 0x596078, 0x97bedb, 0xede1ff, 0x552454, 0xa83370, 0xfa6946, 0xffca85, 0x176068, 0x8cebd2], EYES = [0x4a7fd0, 0x4f9a5c, 0x8a5a34, 0xd29a34, 0x8f5cc8, 0xc8444a, 0x46b6b8, 0x20203b, 0x7094a3, 0xbdeeff, 0x345b75, 0x087669, 0x98bf45, 0xffcc50, 0xc16c36, 0xff89ab, 0xc596ff];
+export const HAIR_STYLES = ["Tousled", "Cropped", "Bob", "Long", "Side tail", "Swept", "Twin tails", "Bare", ...K_.CUTS.map(c => c.name)];
 /** Who they look like. The shape follows from it; hair, height and build do not, and nor does anything else. */
 export const SEXES = ["Male", "Female"], BODY = [0.25, 0.75], sexOf = (l) => (l.sex === 0 || l.sex === 1 ? l.sex : (l.body ?? 0.35) < 0.5 ? 0 : 1);
 /* own: somebody's own hero. A passer-by is dressed by their colouring, for variety; you are not to find that another hair colour has changed your clothes. */
@@ -35,8 +35,9 @@ export const skinOf = (l) => (l.c && l.c.skin != null ? l.c.skin : SKINS[l.skin]
 /** Any of looks.js's TINTS, as it is when nobody has touched it. */
 export function tintOf(l, k) { if (l.c && l.c[k] != null) return l.c[k]; const h = (v) => new THREE.Color(...rgb(v)).getHex(); switch (k) { case "skin": return skinOf(l); case "hair": return hairOf(l); case "eyeR": case "eyeL": return eyeOf(l, k); case "tip": return h(mixc(hairOf(l), 0xffffff, 0.5)); case "inner": return h(mixc(eyeOf(l), 0xffe8a0, 0.6)); case "pupil": return h(shade(eyeOf(l), 0.1)); case "white": return 0xffffff; case "lash": return h(shade(hairOf(l), 0.8)); /* the hair's own, a little deeper */ case "brow": return h(mixc(shade(hairOf(l), 0.75), 0x2a1a1a, 0.35)); case "lip": return h(mixc(skinOf(l), 0xc83a4a, 0.55)); case "blush": return h(mixc(skinOf(l), 0xff6a6a, 0.45)); } return 0xffffff; }
 /** Anyone at all: mostly grown, now and then a child, now and then somebody old, white-haired and a little shorter. */
-export function randomLook(rnd) {
-  const l = { body: rnd(), skin: Math.floor(rnd() * SKINS.length), hair: Math.floor(rnd() * (HAIR_STYLES.length - 1)), hairCol: Math.floor(rnd() * (rnd() < 0.7 ? 6 : HAIRS.length)), eye: Math.floor(rnd() * EYES.length), tall: 0.93 + (rnd() + rnd()) * 0.08, build: (rnd() + rnd() - 1) * 0.95 }, age = rnd(); l.sex = sexOf(l);
+// Keep seeded townsfolk on the original palettes and draw order.
+export function randomLook(rnd, editor = false) {
+  const l = { body: rnd(), skin: Math.floor(rnd() * (editor ? SKINS.length : 6)), hair: Math.floor(rnd() * (editor ? HAIR_STYLES.length : 7)), hairCol: Math.floor(rnd() * (rnd() < 0.7 ? 6 : editor ? HAIRS.length : 10)), eye: Math.floor(rnd() * (editor ? EYES.length : 7)), tall: 0.93 + (rnd() + rnd()) * 0.08, build: (rnd() + rnd() - 1) * 0.95 }, age = rnd(); l.sex = sexOf(l);
   if (age < 0.1) { l.tall = 0.64 + rnd() * 0.15; l.build *= 0.5; } else if (age > 0.88) { l.hairCol = 4; l.tall = 0.9 + rnd() * 0.06; } return l;
 }
 
@@ -166,7 +167,7 @@ export function buildBody(look, gear, kind, plain, SC) {
     const K = SC.k, FM = K === "M" ? "M" : "F", hd = gear.head, covered = hd && (hd.style === "plate" || hd.style === "mail"), hood = hd && !covered, person = kind === "person", gl = H || hollow ? { dye: 11 } : null, skirted = frock || st === "cloth" && !t, top_ = skirted ? 0.88 /* it stays out of the cloth by itself now (drape.js), and a skirt that is blown up has legs in it */ : 9, low_ = F.style === "robe" ? -9 : 0.2, tuck = low_ < 0 && !skirted ? null : { tag: "tuck" + top_ + low_, keep: (x, y) => y > low_ && y < top_ } /* what a skirt hides is left out, so it has nothing to come through it with */, l = [["hands" + K, gl], ["boots" + FM]];
     if (hollow) l.push(["neck" + K, { dye: 11 }]); else l.push(["neck" + K, !frock && st === "cloth" && !t && !tight ? { tag: "low", keep: (x, y, z) => z > 0 || y > SC.J[3][1] - 0.062 } : null]); /* the skin goes on down under the shirt, and used to come out through the front of it */
     if (frock) l.push([(cut < 2 ? "dress" : "frock") + K], ["trousers" + K, tuck]); else { const top = st === "cloth" && !t ? "shirt" : tight ? "suit" : "blouse"; const h0 = SC.J[0][1], hk = 1 / SC.S[0][1], rim = { tag: "rim", keep: (x, y) => y > h0 + 0.375 * hk || y < h0 + 0.12 * hk }; l.push(top === "shirt" ? [top + K] : ["suit" + K, rim], [(tight ? "suitArm" : top === "shirt" ? "shirtArm" : "blouseArm") + K], [(mleg ? "suitLeg" : "trousers") + K, mleg ? null : tuck]); }
-    if (person && look.hair !== 7) { l.push(["cap" + FM]); const h = "hair" + ["Tousled", "Spiky", "Bob", "Long", "SideTail", "Short", "TwinTails"][look.hair % 7]; if (!covered && !(hood && plain)) l.push([h, hood ? { tag: "hood" + hd.style, keep: (x, y, z) => z < -0.03 && Math.abs(x) < 0.1 && y < (hd.style === "leather" ? 0.13 : 0.17) } : null]); } else if (person) l.push(["cap" + FM]);
+    if (person && look.hair !== 7) { l.push(["cap" + FM]); const h = "hair" + ["Tousled", "Spiky", "Bob", "Long", "SideTail", "Short", "TwinTails"][K_.CUTS[look.hair - 8]?.base ?? look.hair % 7]; if (!covered && !(hood && plain)) l.push([h, hood ? { tag: "hood" + hd.style, keep: (x, y, z) => z < -0.03 && Math.abs(x) < 0.1 && y < (hd.style === "leather" ? 0.13 : 0.17) } : null]); } else if (person) l.push(["cap" + FM]);
     /* what has been done to this one body goes on every part of it that is flesh or lies on flesh, and on the hair */
     const limb = K_.limbBend(SC, sizes);
     if (limb) {
@@ -177,8 +178,8 @@ export function buildBody(look, gear, kind, plain, SC) {
         part[1] = { ...opts, limb, tag: (opts.tag || "") + tag };
       }
     }
-    const bend = K_.bodyBend(SC.go, SC), f_ = look.f || {}, hb = K_.hairBend(f_), tk = f_.tipK || 0; if (bend || hb || tk) { const T = tk ? [rgb(hairOf(look)), rgb(tintOf(look, "tip"))] : null, ratio = T && T[0].map((c, i) => Math.min(9, T[1][i] / Math.max(c, 0.02))), lo = { Long: -0.33, SideTail: -0.33, TwinTails: -0.3, Bob: -0.07 }[(l.find((q) => /^hair/.test(q[0])) || [""])[0].slice(4)] || -0.03, tint = T && ((x, y, z) => { const k = Math.max(0, Math.min(1, (lo + (0.2 - lo) * tk * 1.1 - y) / ((0.2 - lo) * 0.45))) * (z < -0.05 && y > 0.06 ? 0.6 : 1); return ratio.map((r) => 1 + (r - 1) * k * k * (3 - 2 * k)); });
-      for (const q of l) { const o = Object.assign({}, q[1]), hair = /^hair/.test(q[0]); if (hair && (hb || tk)) { if (hb) o.bend = hb; if (tk) o.tint = tint; o.tag = (o.tag || "") + JSON.stringify([f_.hairL, f_.hairV, tk, tk && hairOf(look), tk && tintOf(look, "tip")]); q[1] = o; } else if (bend && !hair && !/^(cap|hands|boots)/.test(q[0])) { o.bend = bend; o.tag = (o.tag || "") + SC.goKey; q[1] = o; } } }
+    const bend = K_.bodyBend(SC.go, SC), f_ = look.f || {}, hb = K_.hairBend(f_, look.hair), tk = f_.tipK || 0; if (bend || hb || tk) { const T = tk ? [rgb(hairOf(look)), rgb(tintOf(look, "tip"))] : null, ratio = T && T[0].map((c, i) => Math.min(9, T[1][i] / Math.max(c, 0.02))), lo = { Long: -0.33, SideTail: -0.33, TwinTails: -0.3, Bob: -0.07 }[(l.find((q) => /^hair/.test(q[0])) || [""])[0].slice(4)] || -0.03, tint = T && ((x, y, z) => { const k = Math.max(0, Math.min(1, (lo + (0.2 - lo) * tk * 1.1 - y) / ((0.2 - lo) * 0.45))) * (z < -0.05 && y > 0.06 ? 0.6 : 1); return ratio.map((r) => 1 + (r - 1) * k * k * (3 - 2 * k)); });
+      for (const q of l) { const o = Object.assign({}, q[1]), hair = /^hair/.test(q[0]); if (hair && (hb || tk)) { if (hb) o.bend = hb; if (tk) o.tint = tint; o.tag = (o.tag || "") + JSON.stringify([look.hair, f_.hairL, f_.hairV, f_.wave, f_.sweep, f_.flare, f_.fringe, tk, tk && hairOf(look), tk && tintOf(look, "tip")]); q[1] = o; } else if (bend && !hair && !/^(cap|hands|boots)/.test(q[0])) { o.bend = bend; o.tag = (o.tag || "") + SC.goKey; q[1] = o; } } }
     return l;
   }
 
@@ -341,7 +342,7 @@ function lock(g, pts, near) {
   for (let i = 0; i < n - 1; i++) { const p = base + i * w; for (let k = 0; k < w - 1; k++) g.i.push(p + k, p + k + 1, p + w + k, p + k + 1, p + w + k + 1, p + w + k); const d = u0 + i * 2; g.i.push(d, d + 2, d + 1, d + 1, d + 2, d + 3); }
 }
 function hair(g, look, tucked, near) {
-  const s0 = look.hair, c = hairOf(look), rnd = mulberry(s0 * 91 + 7), root = shade(c, 0.62), mid = rgb(c), tip = mixc(shade(c, 1.12), look.hairCol % 2 ? 0xffd8b8 : 0xc8d0ff, 0.2), band = mixc(c, 0xffffff, 0.5); if (s0 === 7) return; g.set(0, 0).on(0);
+  const s0 = K_.CUTS[look.hair - 8]?.base ?? look.hair, c = hairOf(look), rnd = mulberry(s0 * 91 + 7), root = shade(c, 0.62), mid = rgb(c), tip = mixc(shade(c, 1.12), look.hairCol % 2 ? 0xffd8b8 : 0xc8d0ff, 0.2), band = mixc(c, 0xffffff, 0.5); if (s0 === 7) return; g.set(0, 0).on(0);
   if (tucked < 2) shell(g, root, 0, -0.5, 1.56, 0, TAU, near ? 11 : 6, near ? 26 : 13, (v, a) => { const face = Math.max(0, -Math.sin(a)); return v < 0.62 && (v < 0.12 ? -Math.sin(a) > -0.12 : face > 0.42 - v * 0.35) ? -0.035 : tucked ? 0.004 : 0.009; });
   /* The light on hair is a ring round the crown, whatever the light is doing: every illustrator's halo. */
   const tint = (y, u, z) => { let q = u < 0.3 ? mixc(root, mid, u / 0.3) : mixc(mid, tip, Math.max(0, (u - 0.55) / 0.45)); const h = Math.exp(-(((y - 1.695 + z * 0.12) / 0.017) ** 2)); return h > 0.05 ? mixc(q, band, h * 0.62) : q; };
@@ -371,6 +372,47 @@ function hair(g, look, tucked, near) {
   }
 }
 
+// Ornaments sit at the temples, outside the hair. The tips follow the head bone.
+function coronet(g, H, near) {
+  const tr = H.b, gem = H.gem, n = near ? 7 : 5;
+  for (const s of [-1, 1]) {
+    const point = (x, y, z) => [s*x, 1.69+y, z];
+    const blade = (x, y, z, w, bend, colour) => {
+      g.on(GILT_L).set(.06,.65).tube([
+        { p: point(.108,0,-.068), r: .009, c: tr },
+        { p: point(.108+(x-.108)*.53+bend,y*.52,(z-.068)*.5), r: w, f: .52, c: colour },
+        { p: point(x,y,z), r: .001, c: tr }
+      ], n);
+    };
+    switch (H.crown) {
+      case "wings":
+        for (let i=0;i<4;i++) blade(.183+i*.013,.156-i*.034,.05+i*.022,.019,.004,i%2 ? tr : H.a);
+        break;
+      case "fins":
+        for (let i=0;i<5;i++) blade(.156+.046*Math.sin(i*.73),.11-i*.038,.056,.017,0,i%2 ? H.a : gem);
+        break;
+      case "antlers":
+        blade(.16,.205,.055,.014,.026,tr);
+        blade(.223,.141,.022,.011,.005,tr);
+        blade(.112,.153,.018,.01,.028,tr);
+        break;
+      case "horns":
+        blade(.137,.196,.015,.034,.065,H.a);
+        blade(.212,.099,.046,.016,.012,tr);
+        break;
+      case "spire":
+        for (let i=0;i<3;i++) blade(.112+i*.04,.165-i*.042,-.05+i*.022,.022,0,i===1 ? gem : tr);
+        break;
+      case "bloom":
+        for (let i=0;i<7;i++) {
+          const a = TAU*i/7;
+          g.on(0).set(.08,.3).ball(...point(.122+.033*Math.cos(a),.012+.033*Math.sin(a),-.083),.021,.022,.014,i%2 ? tr : H.a,n);
+        }
+        break;
+    }
+    g.on(0).set(.36,.7).ball(...point(.122,.01,-.099),.018,.022,.012,gem,n);
+  }
+}
 function helm(g, H, near) {
   const m = H.style === "plate" || H.style === "mail", t = H.t | 0, tr = t >= 3 ? mixc(H.b, GOLD, 0.5) : H.b, R = near ? 12 : 10, S = near ? 28 : 22; g.set(H.glow || 0, m ? 0.5 : 0.04).on(m ? METAL_L : HIDE_L); const sc = steel(H.a), cf = (v, a) => sc(Math.cos(a), Math.sin(a));
   if (m) {
@@ -392,6 +434,7 @@ function helm(g, H, near) {
   } else {
     g.on(GILT_L).set(H.glow || 0.06, 0.7); const p = [], n = near ? 28 : 12; for (let i = 0; i <= n; i++) { const a = i / n * TAU, fr = Math.max(0, -Math.sin(a)); p.push({ p: [Math.cos(a) * 0.121, 1.7 - fr * 0.012, Math.sin(a) * 0.132 - 0.003], r: 0.0058, c: tr }); } g.tube(p, 6, { up: [0, 1, 0] }); for (const s of near ? [-2, -1, 0, 1, 2] : [0]) { const a = FRONT + s * 0.3, h = (0.05 + t * 0.007) * (1 - Math.abs(s) * 0.3); g.tube([{ p: [Math.cos(a) * 0.121, 1.692, Math.sin(a) * 0.134], r: 0.009, c: tr, f: 0.5 }, { p: [Math.cos(a) * 0.125, 1.692 + h * 0.5, Math.sin(a) * 0.138], r: 0.0065, c: tr, f: 0.5 }, { p: [Math.cos(a) * 0.128, 1.692 + h, Math.sin(a) * 0.14], r: 0.0008, c: mixc(tr, 0xffffff, 0.4) }], 5); } g.on(0).set(0.55, 0.9).ball(0, 1.692, -0.143, 0.012, 0.016, 0.009, H.gem || 0x8fd8ff, near ? 9 : 6); if (t >= 2 && near) for (const s of [-1, 1]) g.set(0.1, 0.6).tube([{ p: [s * 0.12, 1.69, 0.0], r: 0.004, c: tr }, { p: [s * 0.125, 1.63, 0.004], r: 0.0025, c: tr }], 4).set(0.4, 0.8).ball(s * 0.125, 1.615, 0.004, 0.007, 0.013, 0.007, H.gem || 0x8fd8ff, 6);
   }
+  if (H.crown) coronet(g, H, near);
   g.set(0);
 }
 function cloak(g, K, SX, near) {

@@ -44,6 +44,17 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), si =
     }
     const T = j.bodies[w].trunk; for (const f of [{ bust: 1 }, { bust: -1 }, { belly: 1 }, { belly: -1 }, { seat: 1 }, { bust: 1, belly: 1, seat: 1, bustUp: 1, bustGap: 1, bustW: 1, bustFull: 1 }, { bust: 1, bustW: -1, bustFull: -1, bustUp: -1, bustGap: -1 }]) { const g = K.girthOf(K.trunkOf(f, 1, w === "F"), T); let lo = 9, hi = 0; g.r.forEach((r, i) => r.forEach((v, q) => { const k = v / T.r[i][q]; lo = Math.min(lo, k); hi = Math.max(hi, k); })); ok(lo > 0.65 && hi < 1.75, `. ${w} ${JSON.stringify(f)}: ${lo.toFixed(2)} to ${hi.toFixed(2)} of what it was`); } }
 }
+const profiles = K.CUTS.map(({ name, base }, index) => {
+  const points = [[.04,.22,0], [.06,.1,-.12], [.08,-.12,.08]];
+  for (const edge of [-1, 1]) {
+    const f = {};
+    for (const d of K.FINE.find(g => g[0] === "hair")[2]) K.set(f, d.id, edge);
+    const bend = K.hairBend(f, index + 8);
+    ok(points.every(p => bend([...p]).every(Number.isFinite)), ". " + name + " at " + edge);
+  }
+  return JSON.stringify([base, points.map(K.hairBend({}, index + 8))]);
+});
+ok(new Set(profiles).size === profiles.length, "new cuts have distinct profiles");
 if (sums) { console.log(`${good} good, ${bad} bad`); process.exit(bad ? 1 : 0); }
 
 /* ---------------- the page, and a sheet ---------------- */
@@ -61,9 +72,10 @@ ok(await width.getAttribute("aria-valuetext") === "+1", "fine sliders can move a
 await p.getByRole("button", { name: "Put bust width back" }).click();
 ok(+await width.inputValue() === 0, "reset restores the neutral width");
 if (shots) { const url = await p.evaluate(async () => {
-  const P = await import("./js/people.js"), st = await import("./js/ui/stage.js"), { pose } = await import("./js/pose.js"), K = await import("./js/looks.js"), H = TMB.H, I = TMB.I, W = 240, T = 300, c = document.createElement("canvas"), one = document.createElement("canvas"), x = c.getContext("2d"); one.width = W; one.height = T; const L = [], add = (name, sex, f, col, o) => L.push([name, Object.assign(P.defaultLook(), { sex, body: P.BODY[sex], hair: sex ? 2 : 5, hairCol: sex ? 5 : 1, f, c: col || {} }, o), !!(o && o.near)]);
+  const P = await import("./js/people.js"), st = await import("./js/ui/stage.js"), { pose } = await import("./js/pose.js"), K = await import("./js/looks.js"), H = TMB.H, I = TMB.I, W = 240, T = 300, c = document.createElement("canvas"), one = document.createElement("canvas"), x = c.getContext("2d"); one.width = W; one.height = T; const L = [], add = (name, sex, f, col, o) => L.push([name, Object.assign(P.defaultLook(), { sex, body: P.BODY[sex], hair: sex ? 2 : 5, hairCol: sex ? 5 : 1, f, c: col || {} }, o), o?.near || 0]);
+  P.HAIR_STYLES.forEach((name, hair) => add(name, 1, { pupilK: hair % K.DIAL.pupilK.of.length }, {}, { hair, near: 2 }));
   for (const [n, f] of K.FACES) { add(n, 1, f, {}, { near: 1 }); add(n, 0, f, {}, { near: 1 }); } add("Slit", 1, { pupilK: 2, innerK: 1, ring: 1 }, { eyeR: 0x20c070, eyeL: 0x20c070, inner: 0xffd030 }, { near: 1 }); add("Star", 1, { pupilK: 3, iris: 1, glow: 1 }, { eyeR: 0xff50b0, eyeL: 0x4080ff, pupil: 0xffffff }, { near: 1 }); add("Heart", 1, { pupilK: 4, iris: 1, pupil: 1 }, { eyeR: 0xc060ff, eyeL: 0xc060ff, pupil: 0xff3060 }, { near: 1 }); add("Painted", 1, { lip: 1, lipF: 1, blush: 1, freck: 1, tipK: 0.7, lash: 1 }, { lip: 0xb01838, tip: 0x40e0ff }, { near: 1, hair: 3 }); add("Night", 0, { innerK: 1 }, { eyeR: 0xff2020, eyeL: 0xff2020, white: 0x181018, skin: 0x8a7fb0, hair: 0xf4f4ff }, { near: 1 });
   for (const [n, f] of K.SHAPES) { add(n, 1, f); add(n, 0, f); } add("All up", 1, Object.fromEntries([...K.BODY_DIALS].map((k) => [k, 1]))); add("All down", 1, Object.fromEntries([...K.BODY_DIALS].map((k) => [k, -1]))); add("All up", 0, Object.fromEntries([...K.BODY_DIALS].map((k) => [k, 1]))); add("Child", 1, Object.fromEntries([...K.BODY_DIALS].map((k) => [k, 1])), {}, { tall: 0.66 });
-  const n = 9; c.width = W * n; c.height = T * Math.ceil(L.length / n); x.fillStyle = "#6c6478"; x.fillRect(0, 0, c.width, c.height); x.font = "bold 18px sans-serif"; L.forEach(([name, l, near], i) => { const F = P.makeFigure(P.cleanLook(l), near ? {} : H.outfit(i % 4 < 2 ? I.starter() : { chest: I.make("mail_chest", 2, 0), feet: I.make("mail_feet", 2, 0), hands: I.make("mail_hands", 2, 0) })); for (let q = 0; q < 12; q++) pose(F, { speed: 0, ground: true, wind: 0 }, 0.03); F.root.updateMatrixWorld(true); st.still(F.root, one, near ? 0.3 : 0.55, near ? 0.5 : 2.2, F, near ? 1.58 * F.scale : 0.95); const X = i % n * W, Y = Math.floor(i / n) * T; x.drawImage(one, X, Y); x.fillStyle = "#fff"; x.fillText(name, X + 8, Y + 22); F.dispose(); }); return c.toDataURL("image/png"); });
+  const n = 9; c.width = W * n; c.height = T * Math.ceil(L.length / n); x.fillStyle = "#6c6478"; x.fillRect(0, 0, c.width, c.height); x.font = "bold 18px sans-serif"; L.forEach(([name, l, near], i) => { const F = P.makeFigure(P.cleanLook(l), near ? {} : H.outfit(i % 4 < 2 ? I.starter() : { chest: I.make("mail_chest", 2, 0), feet: I.make("mail_feet", 2, 0), hands: I.make("mail_hands", 2, 0) })); for (let q = 0; q < 12; q++) pose(F, { speed: 0, ground: true, wind: 0 }, 0.03); F.root.updateMatrixWorld(true); st.still(F.root, one, near ? 0.3 : 0.55, near === 2 ? 0.87 : near ? 0.5 : 2.2, F, near === 2 ? 1.51 * F.scale : near ? 1.58 * F.scale : 0.95); const X = i % n * W, Y = Math.floor(i / n) * T; x.drawImage(one, X, Y); x.fillStyle = "#fff"; x.fillText(name, X + 8, Y + 22); F.dispose(); }); return c.toDataURL("image/png"); });
   fs.writeFileSync(path.join(shots, "looks-sheet.png"), Buffer.from(url.split(",")[1], "base64")); }
 await b.close(); srv.close(); console.log(`${good} good, ${bad} bad`); process.exit(bad ? 1 : 0);

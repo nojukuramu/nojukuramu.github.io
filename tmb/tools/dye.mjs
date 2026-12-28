@@ -9,6 +9,19 @@ import { createRequire } from "module"; import http from "http"; import fs from 
 const arg = (n) => { const i = process.argv.indexOf("--" + n); return i < 0 ? null : process.argv[i + 1]; }, root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), shots = arg("shots"), PART = arg("part"), part = (k) => !PART || PART === k; let good = 0, bad = 0; const ok = (c, m) => { c ? (good++, process.argv.includes("--sums") || console.log("  ok " + m)) : (bad++, console.log("  FAIL " + m)); };
 {
   const D = await import("../js/dyes.js"), I = await import("../js/items.js"), K = await import("../js/makings.js"), sum = (o) => Object.values(o).reduce((a, b) => a + b, 0), top = (c) => { const m = D.mix(c); return Object.keys(m).sort((a, b) => m[b] - m[a])[0]; };
+  for (const f of I.FINERY) for (const slot of I.FINERY_SLOTS) {
+    const i = I.make(slot === "cloak" ? slot : "vest_" + slot, 0, 0);
+    const original = I.lookOf(i), armour = I.armourOf(i);
+    const worn = I.clean({ ...i, finery: f.key });
+    const look = I.lookOf(worn);
+    ok(worn.finery === f.key && look.a === f.cloth && look.gem === f.jewel && I.armourOf(worn) === armour, f.name + " " + slot);
+    worn.coat = { p: { a: [0x123456, 0] } };
+    ok(I.lookOf(worn).a === 0x123456, "personal dye overrides " + f.name);
+    delete worn.coat;
+    delete worn.finery;
+    ok(JSON.stringify(I.lookOf(worn)) === JSON.stringify(original), "restore " + slot);
+  }
+  ok(!I.clean(I.make("cloak", 0, 0, { finery: "unknown" })).finery, "unknown wardrobe design removed");
   for (const [c, k] of [[0xff0000, "berry"], [0xffff00, "root"], [0x0000ff, "flax"], [0xffffff, "shell"], [0x000000, "wood"]]) ok(top(c) === k && D.measures(c, 4)[k] === 4, "pure " + D.PIGMENT[k] + " is all " + k); { const m = D.mix(0x00ff00); ok(m.root > 0.3 && m.flax > 0.3 && !m.berry, "green is yellow and blue"); }
   for (let i = 0; i < 4096; i++) { const c = Math.floor(i / 4096 * 0xffffff), m = D.mix(c), n = 1 + i % 6; if (Math.abs(sum(m) - 1) > 1e-6 || sum(D.measures(c, n)) !== n || Object.values(D.measures(c, n)).some((v) => v < 0)) { ok(false, "a colour comes to more or less than itself: " + c.toString(16)); break; } } ok(true, "every colour adds up");
   const price = (b) => b.need.reduce((a, [k, n]) => a + I.MATS[k][2] * n, 0) + b.coin, plain = D.bill("chest", 0, null, { p: { all: [0xb02a30, 0] } }), lit = D.bill("chest", 0, null, { p: { all: [0xb02a30, 1] } }); ok(plain.need.every(([k]) => I.MATS[k][3] === 0), "an ordinary dye wants only common things: " + JSON.stringify(plain)); ok(price(lit) > price(plain) * 4 && lit.need.some(([k]) => I.MATS[k][3] >= 3), `glowing paint is dear and wants something rare: ${price(lit)} to ${price(plain)}`);

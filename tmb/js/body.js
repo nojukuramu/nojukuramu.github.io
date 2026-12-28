@@ -132,7 +132,18 @@ const EYE = `{ int ei = int(vDye + 0.5); vec2 at = vMapUv * 2048.0; float fw = m
     vec2 b = (q - vec2(0.0, 0.6)) * vec2(1.25, 2.1); c += (E * 0.75 + 0.2) * uEyeK[2].x * smoothstep(1.0, 0.25, length(b)) * smoothstep(1.0, 0.86, r);
     c = mix(c, E * 0.1 + 0.012, 0.9 * smoothstep(-0.12, -0.62, q.y + q.x * q.x * 0.35)); c *= 1.0 - (0.35 + 0.6 * uEyeK[1].x) * smoothstep(0.76 - fw, 0.95, r);
     vec2 p = q / (1.0 + uEyeK[0].y * 0.55), a = abs(p); int k = int(uEyeK[0].z + 0.5); float d = k == 0 ? length(p / vec2(0.29, 0.4)) : k == 1 ? length(p / vec2(0.36, 0.33)) : k == 2 ? a.x / (0.17 * max(1.0 - p.y * p.y / 0.4, 0.001)) + step(0.4, p.y * p.y) * 9.0 : k == 3 ? pow(a.x / 0.44, 0.62) + pow(a.y / 0.46, 0.62) : 0.0;
-    if (k == 4) { vec2 h = vec2(a.x, 0.1 - p.y) * 2.9; float w = h.x * h.x + h.y * h.y - 0.55; d = 1.0 + (w * w * w - h.x * h.x * h.y * h.y * h.y) * 3.0; } float e = min(0.5, fw * 3.0) + 0.03; c = mix(uEye[3], c, smoothstep(1.0 - e, 1.0 + e, d));
+    if (k == 4) { vec2 h = vec2(a.x, 0.1 - p.y) * 2.9; float w = h.x * h.x + h.y * h.y - 0.55; d = 1.0 + (w * w * w - h.x * h.x * h.y * h.y * h.y) * 3.0; }
+    else if (k == 5) d = a.x / 0.34 + a.y / 0.48;
+    else if (k == 6) d = abs(length(p) - 0.32) / 0.105;
+    else if (k == 7) d = max(min(a.x,a.y) / 0.13, max(a.x,a.y) / 0.43);
+    else if (k == 8) d = length(p / vec2(0.53,0.15));
+    else if (k == 9) d = max(a.x, dot(a,vec2(0.5,0.866))) / 0.35;
+    else if (k == 10) d = max(length(p) / 0.42, 2.0 - length(p-vec2(0.19,-0.09)) / 0.33);
+    else if (k == 11) d = length(p) / (0.35 + 0.095*cos(5.0*an));
+    else if (k == 12) d = length(p) / (0.37 + 0.11*cos(8.0*an));
+    else if (k == 13) d = max(p.y, 0.866*a.x - 0.5*p.y) / 0.26;
+    else if (k == 14) d = max(a.y / 0.41, a.x / (0.095 + 0.68*a.y));
+    float e = min(0.5, fw * 3.0) + 0.03; c = mix(uEye[3], c, smoothstep(1.0 - e, 1.0 + e, d));
     // A reflected arc along the lower iris, broken at the pupil.
     float arc = (1.0 - smoothstep(0.035, 0.105 + min(fw, 0.1), abs(r - 0.71))) * smoothstep(0.36, 0.68, q.y);
     c += (0.3 + E) * arc * uEyeK[0].w * 0.75;
