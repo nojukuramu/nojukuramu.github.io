@@ -31,14 +31,14 @@ const pulse = (u, a, b, c, d) => smooth(a, b, u) * (1 - smooth(c, d, u)), hum = 
 export function gait(M, g) {
   const { w, run, fast, c, s, dir } = g, { f, m, k } = M, walk = w * (1 - run), go = w * run, two = abs(s);
   if (f) { // the hips do the travelling and the elbows stay near the ribs
-    const q = f * walk, r = f * go; add(B.hips, -0.01 * q, -c * 0.11 * q * dir - c * 0.05 * r * dir, -s * 0.075 * q - s * 0.06 * r); add(B.spine, 0.015 * q + 0.09 * r, c * 0.07 * q * dir, s * 0.085 * q + s * 0.05 * r); add(B.chest, 0.03 * (q + r), c * 0.02 * q * dir - c * 0.12 * r * dir, -s * 0.03 * q); add(B.head, -0.05 * r, 0, -s * 0.022 * q); HP[0] += -s * 0.014 * q;
+    const q = f * walk, r = f * go; add(B.hips, -0.01 * q, -c * 0.11 * q * dir - c * 0.05 * r * dir, -s * 0.075 * q - s * 0.06 * r); add(B.spine, 0.015 * q + 0.09 * r, c * 0.07 * q * dir, s * 0.085 * q + s * 0.05 * r); add(B.chest, 0.03 * (q + r), c * 0.02 * q * dir - c * 0.12 * r * dir, -s * 0.03 * q); add(B.head, -0.05 * r, 0, -s * 0.022 * q); HP[0] += -s * (0.014 * q + 0.008 * r);
     FT.L[1] -= 0.022 * q; FT.R[1] -= 0.022 * q; /* walking, a narrower line than a man's, but not so narrow that two legs make a V; running, they go where anybody's do */ const kick = 0.045 * r; if (FT.L[0] < 0) FT.L[2] += kick * two; if (FT.R[0] < 0) FT.R[2] += kick * two; HP[1] += 0.014 * r;
     // walking, the arms swing from the elbow with the hands a little out; running, the forearms are carried high and go across
-    mixTo({ armL: [-c * 0.3 * dir + 0.02, 0, -0.1], armR: [c * 0.3 * dir + 0.02, 0, 0.1], foreL: [0.26 + max(0, -c * dir) * 0.3, 0, -0.08], foreR: [0.26 + max(0, c * dir) * 0.3, 0, 0.08], handL: [0.1, 0, -0.28], handR: [0.1, 0, 0.28] }, q * 0.75);
-    mixTo({ armL: [-c * 0.52 * dir + 0.12, 0, -0.34], armR: [c * 0.52 * dir + 0.12, 0, 0.34], foreL: [1.72 - c * 0.12, 0, 0.42 - c * 0.2 * dir], foreR: [1.72 + c * 0.12, 0, -0.42 - c * 0.2 * dir], handL: [-0.12, 0, -0.34], handR: [-0.12, 0, 0.34] }, r * (1 - fast * 0.45));
+    mixTo({ armL: [-c * 0.42 * dir + 0.02, 0, -0.1], armR: [c * 0.42 * dir + 0.02, 0, 0.1], foreL: [0.26 + max(0, -c * dir) * 0.3, 0, -0.08], foreR: [0.26 + max(0, c * dir) * 0.3, 0, 0.08], handL: [0.1, 0, -0.28], handR: [0.1, 0, 0.28] }, q * 0.75);
+    mixTo({ armL: [-c * 0.64 * dir + 0.1, 0, -0.3], armR: [c * 0.64 * dir + 0.1, 0, 0.3], foreL: [1.72 - c * 0.12, 0, 0.42 - c * 0.2 * dir], foreR: [1.72 + c * 0.12, 0, -0.42 - c * 0.2 * dir], handL: [-0.12, 0, -0.34], handR: [-0.12, 0, 0.34] }, r * (1 - fast * 0.45));
   }
   if (m) { // the shoulders lead, the feet are planted wide and the arms hang clear of a bigger back
-    const q = m * walk, r = m * go; add(B.hips, 0, c * 0.035 * q * dir, s * 0.028 * q); add(B.spine, -0.02 * q - 0.05 * r, 0, -s * 0.015 * q); add(B.chest, 0.045 * q - 0.05 * r, c * 0.1 * q * dir + c * 0.1 * r * dir, s * 0.055 * q + s * 0.05 * r); add(B.head, 0.05 * r - 0.02 * q, -c * 0.06 * (q + r) * dir, -s * 0.03 * q);
+    const q = m * walk, r = m * go; add(B.hips, 0, c * 0.035 * q * dir, s * 0.028 * q); add(B.spine, -0.02 * q - 0.05 * r, 0, -s * 0.015 * q); add(B.chest, 0.045 * q - 0.05 * r, c * 0.1 * q * dir + c * 0.05 * r * dir, s * 0.055 * q + s * 0.05 * r); add(B.head, 0.05 * r - 0.02 * q, -c * 0.06 * (q + r) * dir, -s * 0.03 * q);
     FT.L[1] += 0.03 * q + 0.022 * r; FT.R[1] += 0.03 * q + 0.022 * r; HP[1] -= 0.012 * q + 0.016 * r; mixTo({ armL: [-c * 0.42 * dir, 0, -0.25], armR: [c * 0.42 * dir, 0, 0.25], foreL: [0.34 + max(0, -c * dir) * 0.25, 0, 0.12], foreR: [0.34 + max(0, c * dir) * 0.25, 0, -0.12] }, q * 0.6);
     mixTo({ armL: [-c * 1.05 * dir - 0.12, 0, -0.22], armR: [c * 1.05 * dir - 0.12, 0, 0.22], foreL: [1.5 + c * 0.25 * dir, 0, 0.08], foreR: [1.5 - c * 0.25 * dir, 0, -0.08] }, r * 0.7);
   }

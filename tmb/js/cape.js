@@ -42,6 +42,8 @@ export function wear(F, net) {
   for (let i = 0; i < N; i++) { const b = new THREE.Bone(); b.matrixAutoUpdate = false; F.root.add(b); K.bones.push(b); v1.fromArray(net.rest, i * 3); K.inv.push(M().makeTranslation(-v1.x, -v1.y, -v1.z)); b.matrix.makeTranslation(v1.x, v1.y, v1.z); }
   for (let i = 0; i < N; i++) K.flat.push(frame(net.rest, i, new THREE.Quaternion()).invert()); K.sk = new THREE.Skeleton([...F.bones, ...K.bones], [...F.inv, ...K.inv]); F.cape = K; return K.sk;
 }
+/** More bones for the same skeleton: whatever else the tailor's work hangs on. */
+export function also(F, bones, inv) { const K = F.cape, o = K.sk; K.sk = new THREE.Skeleton([...o.bones, ...bones], [...o.boneInverses, ...inv]); o.dispose(); return K.sk; }
 export function shed(F) { const K = F.cape; if (!K) return; for (const b of K.bones) F.root.remove(b); K.sk.dispose(); F.cape = null; }
 
 /** Which way the cloth faces at point i: along, down, and out. */
@@ -61,7 +63,7 @@ function gauge(F) {
   const bin = (s, x, y, z) => { const d = Math.sqrt(x * x + z * z), o = Math.round((y - s.lo) / s.dy) * NA + Math.round(round(x, z)) % NA; if (d > s.r[o]) s.r[o] = d; if (d > s.far) s.far = d; };
   for (let pass = 0; pass < 2; pass++) {
     for (const m of F.parts) {
-      if (m.userData.ink || !m.isSkinnedMesh) continue; const g = m.geometry, sk = m.skeleton, A = g.attributes, P = A.position.array, I = A.skinIndex.array, W = A.skinWeight, w = W.array, one = W.normalized ? 1 / (w instanceof Uint8Array ? 255 : 65535) : 1, least = 0.34 / one, ix = g.index.array, n = g.userData.full || ix.length, own = sk === F.skeleton || F.cape && sk === F.cape.sk, /* fingers have bones of their own, and are part of the hand they are on */ to = sk.bones.map((o, i) => (i < HAIR ? S[i] : !own && i >= FIRST && o.parent ? S[F.bones.indexOf(o.parent)] : null)), into = sk.bones.map((o, i) => { if (own || i < FIRST) return sk.boneInverses[i].elements; o.updateMatrix(); return o.matrix.clone().multiply(sk.boneInverses[i]).elements; }); let end = A.position.count; if (F.cape && sk === F.cape.sk) { let q = 0; while (q < end && I[q * 4] < FIRST) q++; end = q; } // the cloak is the last thing the tailor makes, and does not lie on itself
+      if (m.userData.ink || !m.isSkinnedMesh) continue; const g = m.geometry, sk = m.skeleton, A = g.attributes, P = A.position.array, was = g.userData.was, I = was ? was.j : A.skinIndex.array, W = was ? { array: was.w } : A.skinWeight, w = W.array, one = W.normalized ? 1 / (w instanceof Uint8Array ? 255 : 65535) : 1, least = 0.34 / one, ix = g.index.array, n = g.userData.full || ix.length, own = sk === F.skeleton || F.cape && sk === F.cape.sk, /* fingers have bones of their own, and are part of the hand they are on */ to = sk.bones.map((o, i) => (i < HAIR ? S[i] : !own && i >= FIRST && o.parent ? S[F.bones.indexOf(o.parent)] : null)), into = sk.bones.map((o, i) => { if (own || i < FIRST) return sk.boneInverses[i].elements; o.updateMatrix(); return o.matrix.clone().multiply(sk.boneInverses[i]).elements; }); let end = A.position.count; if (F.cape && sk === F.cape.sk) { let q = 0; while (q < end && I[q * 4] < FIRST) q++; end = q; } /* `was`: a skirt by the bones it is over, and not by its own net (drape.js) */ // the cloak is the last thing the tailor makes, and does not lie on itself
       for (let i = 0; i < end; i++) for (let k = i * 4; k < i * 4 + 4; k++) { const s = w[k] >= least && to[I[k]]; if (!s) continue; const e = into[I[k]], x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; if (!pass) { if (Y < s.lo) s.lo = Y; if (Y > s.hi) s.hi = Y; } else bin(s, e[0] * x + e[4] * y + e[8] * z + e[12], Y, e[2] * x + e[6] * y + e[10] * z + e[14]); }
       if (pass) for (let t = 0; t < n; t += 3) {
         const a = ix[t], b = ix[t + 1], c = ix[t + 2]; if (a >= end || b >= end || c >= end) continue; const l2 = Math.max((P[a * 3] - P[b * 3]) ** 2 + (P[a * 3 + 1] - P[b * 3 + 1]) ** 2 + (P[a * 3 + 2] - P[b * 3 + 2]) ** 2, (P[b * 3] - P[c * 3]) ** 2 + (P[b * 3 + 1] - P[c * 3 + 1]) ** 2 + (P[b * 3 + 2] - P[c * 3 + 2]) ** 2, (P[a * 3] - P[c * 3]) ** 2 + (P[a * 3 + 1] - P[c * 3 + 1]) ** 2 + (P[a * 3 + 2] - P[c * 3 + 2]) ** 2); if (l2 < 0.0036) continue;
@@ -155,8 +157,8 @@ function keep(K, P, O, floor, asks) {
 }
 const UP = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15, 2, 17, 18];
 
-/** Once a frame, after the body is posed. st is pose()'s: speed, ground, swim, wind. open 0..1: how far it has been told to be wings. G: what the body is doing (hair.js, going). */
-export function flow(F, st, dt, open, G_) {
+/** Once a frame, after the body is posed. st is pose()'s: speed, ground, swim, wind. open 0..1: how far it has been told to be wings. G: what the body is doing (hair.js, going); W: the wind it stands in (hair.js, blowing). */
+export function flow(F, st, dt, open, G_, W) {
   const K = F.cape, P = K.p, O = K.q, G = K.goal, root = F.root, b = F.bones; for (let i = 0; i < 20; i++) { b[i].updateMatrix(); if (i) CH[i].multiplyMatrices(CH[UP[i]], b[i].matrix); else CH[0].copy(b[0].matrix); }
   // where the old way would have it, in the body's room
   const rest = K.net.rest; for (let i = 0; i < 4; i++) { const o = OLD[i]; K.m = K.m || [M(), M(), M(), M()]; K.m[i].multiplyMatrices(CH[o], F.inv[o]); }
@@ -171,8 +173,8 @@ export function flow(F, st, dt, open, G_) {
   near(F, K, dt, open, st.swim ? 0.13 : st.glide && st.wings == null ? 0.16 : 0); // afloat it floats, and under a glide it fills
   // where it lies if it goes nowhere the back does not: what a strap holds it to
   K.back = K.back || new Float32Array(N * 3); if (straps) { mB.multiplyMatrices(mR, K.m[0]); for (let i = 0; i < N; i++) v1.fromArray(rest, i * 3).applyMatrix4(mB).toArray(K.back, i * 3); }
-  const wind = (st.wind || 0) * 2.6 + 0.35, floor = st.ground === false ? -1e9 : 0.025 * k; K.left = Math.min(K.left + dt, 0.08); const n = Math.min(5, Math.floor(K.left / STEP + 1e-6));
-  for (let i = 1; i <= n; i++) { K.left -= STEP; K.t += STEP; tick(K, i === n ? H : between(K, was, H, i / n), k, wind, st, floor, open, G_); }
+  const wind = (st.wind || 0) * 2.6 + 0.35, blow = W || STILL, floor = st.ground === false ? -1e9 : 0.025 * k; K.left = Math.min(K.left + dt, 0.08); const n = Math.min(5, Math.floor(K.left / STEP + 1e-6));
+  for (let i = 1; i <= n; i++) { K.left -= STEP; K.t += STEP; tick(K, i === n ? H : between(K, was, H, i / n), k, wind, st, floor, open, G_, blow); }
   mI.copy(mR).invert(); const L = K.local || (K.local = new Float32Array(N * 3)); for (let i = 0; i < N; i++) v1.fromArray(P, i * 3).applyMatrix4(mI).toArray(L, i * 3);
   for (let c = 0; c < C; c++) for (let j = 0; j < 3; j++) L[c * 3 + j] = G[c * 3 + j]; place(K, L);
 }
@@ -180,8 +182,9 @@ export function flow(F, st, dt, open, G_) {
 const between = (K, a, b, t) => { const o = K.mid || (K.mid = new Float32Array(N * 3)); for (let i = 0; i < o.length; i++) o[i] = a[i] + (b[i] - a[i]) * t; return o; };
 /* How sturdy it is. Heavy cloth: it is thrown by most of what you do, it soon gives up what it was given, it ripples and does not flap, and it has some memory of how it was cut. */
 const THROWN = 0.75, LOSES = 0.968, RIPPLE = 0.1, SHAPE = 0.022;
-function tick(K, H, k, wind, st, floor, open, G) {
-  const P = K.p, O = K.q, h2 = STEP * STEP, t = K.t, wx = Math.sin(t * 0.13) * wind, wz = Math.cos(t * 0.17 + 1) * wind, wet = st.swim ? 0.86 : LOSES, fall = st.swim ? -1.2 : -9.8 * 1.25, lift = straps ? 0.5 : 0.8;
+const STILL = { x: 0, z: 0 };
+function tick(K, H, k, wind, st, floor, open, G, W) {
+  const P = K.p, O = K.q, h2 = STEP * STEP, t = K.t, wx = W.x, wz = W.z, wet = st.swim ? 0.86 : LOSES, fall = st.swim ? -1.2 : -9.8 * 1.25, lift = straps ? 0.5 : 0.8;
   for (let r = 1; r < R; r++) for (let c = 0; c < C; c++) {
     const i = r * C + c, o = i * 3, vx = (P[o] - O[o]) / STEP, vy = (P[o + 1] - O[o + 1]) / STEP, vz = (P[o + 2] - O[o + 2]) / STEP;
     // the air it feels is the wind less its own going, and only what strikes it square on counts for much

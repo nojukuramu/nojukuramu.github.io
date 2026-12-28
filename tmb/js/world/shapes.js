@@ -7,15 +7,14 @@
  * copied into one mesh for the whole square of ground: a field, its hedges and its scarecrow are one thing to draw.
  *
  * The Geo it writes with is mesh.js's, and the leaf cards are flora.js's trees' own. `solidsOf` gives the brushes, in
- * boxes, from the same word. Written new where it is new: vista.js has a cairn and some bones, but they are single small
+ * boxes, from the same word. The pushing and the lighting again are mesh.js's too, since cities and castles stand on stone as well. Written new where it is new: vista.js has a cairn and some bones, but they are single small
  * pieces built with the place they stand in, too dear to have two thousand of. */
 import * as THREE from "three";
-import { Geo, rgb, shade, mixc } from "../mesh.js";
+import { Geo, rgb, shade, mixc, n3, mark, push, relight } from "../mesh.js";
 import { L } from "../surfaces.js";
 import { mulberry, hashStr, noise, smooth, lerp, TAU } from "../util.js";
 
 /* ---------------- cutting and pushing ---------------- */
-const n3 = (x, y, z, s) => (noise(x + z * 0.71, y - z * 0.37, s) + noise(z - x * 0.53, y * 0.9 + x * 0.31, s + 7)) * 0.62;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 /** A block, `h` half as wide each way, with planes [normal, distance] taken off it: faces as rings of corners. */
 function carve(h, planes) {
@@ -44,16 +43,6 @@ function rock(g, x, y, z, a, b, c, rnd, n, col, o) {
   const turn = rnd() * TAU, moss = o.moss == null ? 0.5 : o.moss, base = rgb(col), t0 = rnd();
   return lay(g, carve([a, b, c], planes), spot(x, y, z, o.ry == null ? turn : o.ry, o.rx || (rnd() - 0.5) * 0.2, o.rz || (rnd() - 0.5) * 0.2), (p, m) => { const f = 0.8 + 0.2 * smooth(-b, b * 0.5, p[1]) + ((Math.abs(m[0] * 7.3 + m[2] * 3.1 + t0) * 5) % 1) * 0.16 - (m[1] < -0.2 ? 0.25 : 0); return mixc([base[0] * f, base[1] * f, base[2] * f], MOSS, smooth(0.55, 0.95, m[1]) * moss); }, 0.38);
 }
-/** Light everything written since `mark` again from its own shape. Edges sharper than `crease` stay edges. */
-const mark = (g) => [g.p.length / 3, g.i.length];
-function relight(g, [v0, i0], crease) {
-  const at = new Map(), id = [], N = []; for (let v = v0; v < g.p.length / 3; v++) { const k = Math.round(g.p[v * 3] * 800) + "," + Math.round(g.p[v * 3 + 1] * 800) + "," + Math.round(g.p[v * 3 + 2] * 800); let w = at.get(k); if (w == null) at.set(k, (w = at.size)); id[v - v0] = w; } const by = Array.from({ length: at.size }, () => []);
-  for (let t = i0; t < g.i.length; t += 3) { const [a, b, c] = [g.i[t] * 3, g.i[t + 1] * 3, g.i[t + 2] * 3], P = g.p, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = Math.hypot(...n), e = [n[0] / (l || 1), n[1] / (l || 1), n[2] / (l || 1), l]; N.push(e); if (l > 1e-7) for (const q of [a, b, c]) by[id[q / 3 - v0]].push(e); }
-  const o = { p: [], n: [], c: [], a: [], uv: g.uv ? [] : null }, seen = new Map(), ix = []; for (let t = i0; t < g.i.length; t += 3) { const e = N[(t - i0) / 3]; if (e[3] < 1e-7) continue; for (let k = 0; k < 3; k++) { const v = g.i[t + k], w = id[v - v0]; let x = 0, y = 0, z = 0; for (const f of by[w]) if (dot(f, e) > crease) { x += f[0] * f[3]; y += f[1] * f[3]; z += f[2] * f[3]; } const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; const q = w + "|" + Math.round(x * 12) + "|" + Math.round(y * 12) + "|" + Math.round(z * 12); let j = seen.get(q); if (j == null) { seen.set(q, (j = o.p.length / 3)); o.p.push(g.p[v * 3], g.p[v * 3 + 1], g.p[v * 3 + 2]); o.n.push(x, y, z); o.c.push(g.c[v * 3], g.c[v * 3 + 1], g.c[v * 3 + 2]); o.a.push(g.a[v * 3], g.a[v * 3 + 1], g.a[v * 3 + 2]); if (o.uv) o.uv.push(0, 0); } ix.push(j + v0); } }
-  g.p.length = g.n.length = g.c.length = g.a.length = v0 * 3; if (g.uv) g.uv.length = v0 * 2; g.i.length = i0; for (const k of ["p", "n", "c", "a", "uv"]) if (o[k]) for (const e of o[k]) g[k].push(e); for (const e of ix) g.i.push(e); return g;
-}
-/** Move what was written since `m`: f(x, y, z) is how far out along its own face each point goes. */
-function push(g, [v0], f) { for (let v = v0 * 3; v < g.p.length; v += 3) { const d = f(g.p[v], g.p[v + 1], g.p[v + 2], g.n[v], g.n[v + 1], g.n[v + 2]); g.p[v] += g.n[v] * d; g.p[v + 1] += g.n[v + 1] * d; g.p[v + 2] += g.n[v + 2] * d; } return g; }
 function dye(g, [v0], f) { for (let v = v0 * 3; v < g.p.length; v += 3) { const c = f(g.p[v], g.p[v + 1], g.p[v + 2], g.n[v], g.n[v + 1], g.n[v + 2], [g.c[v], g.c[v + 1], g.c[v + 2]]); g.c[v] = c[0]; g.c[v + 1] = c[1]; g.c[v + 2] = c[2]; } return g; }
 /** A surface of turning: rings [radius, height, colour, glow], `f(angle, ring)` stretches each point's radius, `y(…)` lifts it. */
 function lathe(g, x, z, rings, seg, f, up) { const b = g.p.length / 3, w = seg + 1; rings.forEach(([r, y, c, glow], j) => { g.glow = glow || 0; for (let i = 0; i <= seg; i++) { const a = (i % seg) / seg * TAU, k = f ? f(a, j) : 1; g.v(x + Math.cos(a) * r * k, y + (up ? up(a, j, i) : 0), z + Math.sin(a) * r * k, Math.cos(a), 0, Math.sin(a), rgb(c)); } }); g.glow = 0; for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < seg; i++) { const q = b + j * w + i; g.i.push(q, q + w, q + 1, q + 1, q + w, q + w + 1); } return g; }
@@ -70,6 +59,15 @@ const weather = (x, y, z, up, lo, hi) => { const k = 0.8 + 0.2 * noise(x * 2.3 +
 const MAKE = {
   boulder(g, rnd, q) { g.on(L.rock); rock(g, 0, 0.45, 0, 1.2, 0.9, 1.0, rnd, [14, 9, 5][q], 0x97928c, { moss: 0.6 }); if (rnd() < 0.6) rock(g, 1.0, 0.14, 0.5, 0.6, 0.46, 0.55, rnd, [10, 6, 4][q], 0x8a8580, { moss: 0.55 }); else rock(g, 0.35, 1.0, -0.3, 0.72, 0.5, 0.6, rnd, [11, 7, 4][q], 0x9d968e, { moss: 0.7 }); if (q < 2) for (let i = 0; i < (q ? 1 : 4); i++) { const a = rnd() * TAU, k = 0.16 + rnd() * 0.2; rock(g, Math.cos(a) * 1.35, 0, Math.sin(a) * 1.2, k * 1.2, k * 0.8, k, rnd, 6, 0x8f8a84, { moss: 0.4 }); } },
   rock(g, rnd, q) { g.on(L.rock); rock(g, 0, 0.12, 0, 0.56, 0.36, 0.46, rnd, q ? 5 : 13, 0x97928c, { moss: 0.45 }); if (!q) rock(g, 0.55, 0.03, 0.22, 0.2, 0.15, 0.18, rnd, 6, 0x8a8580, { moss: 0.3 }); },
+  // What stands out of a cliff. +x is down the hill: the back of it is in the ground and the foot of it a long way under (geo.js, crags, sees to that).
+  crag(g, rnd, q) { // ribs side by side, none as tall as the next
+    g.on(L.cliff); const n = 4, mid = 1 + Math.floor(rnd() * 2); let z = -2.7; for (let i = 0; i < n; i++) { const c = 0.8 + rnd() * 0.5, top = i === mid ? 2.0 + rnd() * 0.9 : 1.3 - Math.abs(i - mid) * 1.3 + rnd() * 1.3, b = (top + 6) / 2, a = 1.9 + rnd() * 0.3; rock(g, (i === mid ? -0.1 : -0.5) - rnd() * 0.4, top - b, z + c * 0.8, a, b, c * 1.15, rnd, [13, 9, 5][q], [0x887e76, 0x8e847a, 0x80776f, 0x938980][(i + mid) % 4], { ry: (rnd() - 0.5) * 0.55, rx: (rnd() - 0.5) * 0.16, rz: rnd() * 0.14, moss: 0.6, round: 0.25 }); z += c * 1.5; }
+    if (!q) for (let i = 0; i < 3; i++) rock(g, 1.0 + rnd() * 0.4, -2.4 - rnd() * 1.6, (rnd() - 0.5) * 4, 0.6, 0.8 + rnd() * 0.5, 0.6, rnd, 9, 0x857b72, { moss: 0.3, round: 0.3 });
+  },
+  ledge(g, rnd, q) { // a hard bed that has outlasted what was over and under it, in broken lengths
+    g.on(L.cliff); let z = -3.1; for (let i = 0; i < 3; i++) { const c = 0.9 + rnd() * 0.6, b = 1.0 + rnd() * 0.45; rock(g, -0.6 - rnd() * 0.5, -b + 0.35 + rnd() * 0.3, z + c, 2.1, b, c * 1.15, rnd, [13, 9, 5][q], [0x938980, 0x887e76, 0x8d837a][i], { ry: (rnd() - 0.5) * 0.5, rx: (rnd() - 0.5) * 0.14, rz: (rnd() - 0.4) * 0.2, moss: 0.8, round: 0.35 }); z += c * 1.8; }
+    rock(g, -0.6, -2.1, (rnd() - 0.5) * 2, 1.6, 1.4, 1.9, rnd, [12, 7, 4][q], 0x7b726b, { ry: rnd() - 0.5, moss: 0.1, round: 0.35 });
+  },
   pool(g, rnd, q) {
     // a basin the hot water has built round itself, and gone on spilling out of
     const seg = [26, 16, 9][q], s = rnd() * 9, m = mark(g), lobe = (a) => 1 + 0.13 * Math.sin(a * 3 + s) + 0.09 * Math.sin(a * 5 + s * 2.3), drip = (a, i) => (q ? 0 : (i % 2 ? 0.06 : -0.03)); g.on(L.sand); lathe(g, 0, 0, [[2.35, -1.5, 0xc89a62], [2.2, -0.5, 0xd8b888], [2.12, 0.1, 0xf0e4cc], [1.98, 0.24, 0xfaf4e6], [1.84, 0.17, 0xe8dcc0], [1.74, -0.05, 0xb0c8b8]], seg, (a, j) => lobe(a) * (1 + (j < 3 ? 0.03 * Math.sin(a * 17 + s) : 0)), (a, j, i) => (j < 2 ? drip(a, i) * 3 : 0)); relight(g, m, 0.35);
@@ -161,10 +159,10 @@ const MAKE = {
 };
 
 /* ---------------- one mesh for a square of ground ---------------- */
-const VARIANTS = { hedge: 2, wall: 3, scare: 1, stook: 2, boulder: 4, rock: 4, bush: 3, skull: 1, cane: 3, column: 3, rib: 2 }, LEAFY = new Set(["hedge", "cane", "bush"]), done = new Map();
+const VARIANTS = { crag: 5, ledge: 4, hedge: 2, wall: 3, scare: 1, stook: 2, boulder: 4, rock: 4, bush: 3, skull: 1, cane: 3, column: 3, rib: 2 }, LEAFY = new Set(["hedge", "cane", "bush"]), done = new Map();
 export const isShape = (k) => !!MAKE[k];
 /** How much of the skyline each is worth, so that from far off the small go first. */
-const LOOM = { arch: 9, hoodoo: 6, snag: 6, shroom: 5, cane: 4.4, column: 3, crystal: 3.6, slab: 3, skull: 3, rib: 3.4, hedge: 1.6, log: 1.2, wall: 1.3, stook: 1.1, scare: 1.4, boulder: 1.9, pool: 2.4, rock: 0.6, bush: 1.1, cairn: 1.1, rubble: 0.7 };
+const LOOM = { crag: 6, ledge: 4, arch: 9, hoodoo: 6, snag: 6, shroom: 5, cane: 4.4, column: 3, crystal: 3.6, slab: 3, skull: 3, rib: 3.4, hedge: 1.6, log: 1.2, wall: 1.3, stook: 1.1, scare: 1.4, boulder: 1.9, pool: 2.4, rock: 0.6, bush: 1.1, cairn: 1.1, rubble: 0.7 };
 const proto = (kind, v, q) => { const key = kind + v + q; let m = done.get(key); if (!m) { const g = new Geo(); MAKE[kind](g, mulberry(hashStr(kind) + v * 101), q); m = { n: g.p.length / 3, p: Float32Array.from(g.p), N: Float32Array.from(g.n), c: Float32Array.from(g.c), a: Float32Array.from(g.a), uv: g.uv && g.uv.length ? Float32Array.from(g.uv) : null, i: Uint32Array.from(g.i) }; done.set(key, m); } return m; };
 /** Every shape that will be wanted, one for each call to next(): main.js has them made while the title is up. The first of each was ten milliseconds in the middle of a walk. */
 export function* protos(q) { for (const kind in MAKE) for (let v = 0; v < (VARIANTS[kind] || 3); v++) { proto(kind, v, q); yield; } }
@@ -188,6 +186,7 @@ export const loom = (f) => (LOOM[f[0]] || 0.5) * f[3];
 /* ---------------- what you bump into ---------------- */
 /* [x0, y0, z0, x1, y1, z1] about the foot, at size one. */
 const HARD = {
+  crag: [[-2.1, -5, -2.1, 1.3, 1.1, 2.1]], ledge: [[-2.4, -2.2, -2.5, 1.0, 0.3, 2.5]],
   arch: [[-8.6, -1, -1.9, -4.9, 4.2, 1.9], [4.9, -1, -1.7, 8.2, 4.2, 1.7], [-7.4, 4.2, -1.5, -3.4, 7.4, 1.5], [3.4, 4.2, -1.4, 7.4, 7.4, 1.4], [-4.6, 6.2, -1.2, 4.6, 8.9, 1.2]], hoodoo: [[-1.15, -1, -1.15, 1.15, 6.2, 1.15]], column: [[-1.3, -2, -1.1, 1.3, 2.1, 1.1]], crystal: [[-0.6, -0.5, -0.6, 0.6, 3, 0.6]], shroom: [[-0.5, -0.5, -0.5, 0.7, 3.4, 0.7], [-1.6, 3.5, -1.6, 1.7, 4.4, 1.7]], snag: [[-0.5, -0.5, -0.5, 0.5, 8, 0.5]], log: [[-3.5, -0.3, -0.42, 3.9, 0.74, 0.42]], stump: [[-0.45, -0.3, -0.45, 0.45, 0.72, 0.45]],
   cairn: [[-0.55, -0.2, -0.5, 0.55, 1.5, 0.5]], slab: [[-1.3, -0.5, -1.0, 1.3, 3.2, 1.0]], wall: [[-2.1, -0.4, -0.34, 2.1, 1.2, 0.34]], rubble: [[-0.7, -0.2, -0.7, 0.7, 0.6, 0.7]], rib: [[-2.1, -0.3, -0.5, -1.6, 2.2, 0.2], [1.6, -0.3, -0.5, 2.1, 2.2, 0.2]], skull: [[-2, 0, -1.1, 1.2, 2.5, 1.1], [1.2, 0, -0.6, 2.9, 1.7, 0.6]], hedge: [[-2.1, -0.3, -0.45, 2.1, 1.25, 0.45]], cane: [[-0.3, -0.3, -0.3, 0.3, 4, 0.3]], pool: [[-1.7, -1, -1.7, 1.7, 0.08, 1.7]], boulder: [[-0.85, -0.4, -0.7, 0.85, 1.05, 0.7]]
 };

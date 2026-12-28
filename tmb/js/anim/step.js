@@ -10,7 +10,7 @@
  * A foot keeps to its own side of the body. The hips go down as far as the legs need and no further, a foot still out of reach is brought in along the ground, and each leg is bent in the plane it was already bent in, so a knee stays a knee and a hock a hock.
  *
  * What is kept is only how far each foot is from where the animation has it. On flat ground, walking straight, that is nothing, and the animation is what you see. */
-const { sqrt, abs, min, max, hypot, sin, acos, atan2, exp, PI } = Math, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+import { treadAt } from "./stairs.js"; const { sqrt, abs, min, max, hypot, sin, acos, atan2, exp, PI } = Math, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const TR = { fraction: 1, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, startsolid: false, allsolid: false, brush: null };
 let W = null; export const setWorld = (w) => { W = w; };
 export const rot = (q, x, y, z, o) => { const tx = 2 * (q.y * z - q.z * y), ty = 2 * (q.z * x - q.x * z), tz = 2 * (q.x * y - q.y * x); o[0] = x + q.w * tx + q.y * tz - q.z * ty; o[1] = y + q.w * ty + q.z * tx - q.x * tz; o[2] = z + q.w * tz + q.x * ty - q.y * tx; return o; };
@@ -25,7 +25,7 @@ export function legsOf(A) {
   return (A.walk = l);
 }
 /** The ground under (x, z), near height y: how high in g[1], how upright in the answer. 0: nothing to stand on. */
-const ground = (x, y, z, r) => { if (!W) { g[1] = y; return 1; } W.ray(x, y + r, z, x, y - r, z, TR); if (TR.startsolid || TR.fraction >= 1) return 0; g[1] = TR.y; g[0] = TR.nx; g[2] = TR.nz; return TR.ny; };
+const ground = (x, y, z, r) => { if (!W) { g[1] = y; return 1; } W.ray(x, y + r, z, x, y - r, z, TR); if (TR.startsolid || TR.fraction >= 1) return 0; if (TR.brush && TR.brush.stair) { const h = treadAt(TR.brush.stair, x, z); if (h === h) { g[0] = g[2] = 0; g[1] = h; return 1; } } /* what is stood on is the tread, and not the slope over it */ g[1] = TR.y; g[0] = TR.nx; g[2] = TR.nz; return TR.ny; };
 const STRAIGHT = 0.965, REACH = 0.985, FOLDED = 0.62; /* of a leg's length: past the first the hips come down for it, past the second the foot is brought in, and they never come down so far that the other leg is shorter than the last */
 const NEAR = [[0, 0], [0.13, 0], [-0.13, 0], [0, 0.1], [0, -0.1], [0.24, 0], [-0.22, 0]];
 
@@ -36,10 +36,12 @@ const NEAR = [[0, 0], [0.13, 0], [-0.13, 0], [0, 0.1], [0, -0.1], [0.24, 0], [-0
  */
 export function step(F, A, S, on, B, dt, fine) {
   const L = legsOf(A), r = F.root, s = F.scale || 1, b = F.bones, tall = L.length ? L[0].l1 + L[0].l2 : 1; if (!S) S = { w: 0, drop: 0, pitch: 0, grade: 0, legs: L.map(() => ({ ox: 0, oz: 0, dy: 0, up: 0, sw: new Float64Array(7), ax: 0, az: 0, live: false, down: true, lx: 0, lz: 0, swing: 0, takes: 0.32, land: null, tx: 0, tz: 0, tg: null, own: -1, px: 0, pz: 0, rx: 0, rz: 0, tilt: [0, 0] })), steps: 0 };
-  S.w += ((on ? 1 : 0) - S.w) * (1 - exp(-dt * (on ? 9 : 16))); { const g = min(1, S.grade) * S.w; swift = on ? 1.5 + 5.5 * S.w + 14 * g : 5; soon = 32 + 90 * g; } if (S.w < 0.01) { S.w = 0; if (!on) { let left = 0; S.drop = S.pitch = S.grade = 0; for (let j = 0; j < L.length; j++) { const q = S.legs[j]; q.ox = q.oz = q.dy = q.up = 0; q.live = false; q.own = -1; q.down = false; for (let c = 0; c < 6; c++) left += abs(q.sw[c]); if (left > 0.01) { ease(b[L[j].i], q.sw, 0, 0, 0, 0, 1, dt); ease(b[L[j].b], q.sw, 3, 0, 0, 0, 1, dt); } } } return S; }
+  S.w += ((on ? 1 : 0) - S.w) * (1 - exp(-dt * (on ? 9 : 16))); { const g = min(1, S.grade) * S.w; swift = on ? 1.5 + 5.5 * S.w + 14 * g : 5; soon = 32 + 90 * g; } if (S.w < 0.01) { S.w = 0; if (!on) { let left = 0; S.sink = 0; S.drop = S.pitch = S.grade = 0; for (let j = 0; j < L.length; j++) { const q = S.legs[j]; q.ox = q.oz = q.dy = q.up = 0; q.live = false; q.own = -1; q.down = false; for (let c = 0; c < 6; c++) left += abs(q.sw[c]); if (left > 0.01) { ease(b[L[j].i], q.sw, 0, 0, 0, 0, 1, dt); ease(b[L[j].b], q.sw, 3, 0, 0, 0, 1, dt); } } } return S; }
+  /* On a stair a body is carried on the line over the lips of the treads, which is as much as a child's knee over the tread it stands on: the whole of it is let down that far first, and the legs do the rest. */
+  { let k = 0; if (fine && W) { const p = r.position; W.ray(p.x, p.y + 0.5, p.z, p.x, p.y - 0.9, p.z, TR); if (!TR.startsolid && TR.fraction < 1 && TR.brush && TR.brush.stair) { const h = treadAt(TR.brush.stair, p.x, p.z); if (h === h) k = clamp(p.y - h, 0, 0.7); } } S.sink = (S.sink || 0) + (k - (S.sink || 0)) * (1 - exp(-dt * 12)); } const sunk = S.sink * S.w / s;
   const speed = hypot(B.vx, B.vz), idle = speed < 0.35, reach = tall * s, R = r.quaternion, H0 = b[0]; let low = 0, busy = false; const front = min(...L.map((l) => l.rest[2])), hind = max(...L.map((l) => l.rest[2])), four = L.length > 3 && hind - front > tall * 0.4 ? hind - front : 0, mid = (front + hind) / 2, sum = [0, 0], many = [0, 0]; for (const q of S.legs) if (q.own >= 0) busy = true; let worst = -1, far = 0;
   for (let j = 0; j < L.length; j++) {
-    const l = L[j], q = S.legs[j]; foot(l, b, H0); const lift = t[1] - l.rest[1]; q.hx = h[0]; q.hy = h[1]; q.hz = h[2]; q.x = t[0]; q.y = t[1]; q.z = t[2]; rot(R, t[0] * s, t[1] * s, t[2] * s, u); const X = r.position.x + u[0], Z = r.position.z + u[2], Y = r.position.y + (u[1] - t[1] * s) * 1; const fx = q.live && dt > 0 ? (X - q.ax) / dt : 0, fz = q.live && dt > 0 ? (Z - q.az) / dt : 0, pace = hypot(fx, fz); if (!q.live || hypot(X - q.ax, Z - q.az) > 1.5 + speed * dt * 2) { q.ox = q.oz = 0; q.own = -1; q.down = false; q.live = true; } q.ax = X; q.az = Z;
+    const l = L[j], q = S.legs[j]; foot(l, b, H0); const lift = t[1] - l.rest[1]; q.hx = h[0]; q.hy = h[1]; q.hz = h[2]; q.x = t[0]; q.y = t[1]; q.z = t[2]; rot(R, t[0] * s, t[1] * s, t[2] * s, u); const X = r.position.x + u[0], Z = r.position.z + u[2], Y = r.position.y + (u[1] - t[1] * s) * 1 - S.sink; const fx = q.live && dt > 0 ? (X - q.ax) / dt : 0, fz = q.live && dt > 0 ? (Z - q.az) / dt : 0, pace = hypot(fx, fz); if (!q.live || hypot(X - q.ax, Z - q.az) > 1.5 + speed * dt * 2) { q.ox = q.oz = 0; q.own = -1; q.down = false; q.live = true; } q.ax = X; q.az = Z;
     const stands = lift < tall * 0.17 && pace < (q.down ? 0.62 : 0.42) * speed + (q.down ? 0.75 : 0.45) && dt > 0;
     if (stands) {
       if (!q.down) { q.down = true; q.lx = X + q.ox; q.lz = Z + q.oz; if (q.swing > 0.08) { q.takes += (clamp(q.swing, 0.1, 0.6) - q.takes) * 0.5; inv(R, X - r.position.x, 0, Z - r.position.z, u); q.land = [u[0], u[2]]; } q.swing = 0; q.tg = null; }
@@ -70,10 +72,10 @@ export function step(F, A, S, on, B, dt, fine) {
     if (tilt > 0.01) for (let j = 0; j < L.length; j++) { const l = L[j], q = S.legs[j], all = l.l1 + l.l2; inv(R, q.ox, 0, q.oz, u); const x = q.x + u[0] / s - q.hx, z = q.z + u[2] / s - q.hz, flat = x * x + z * z, far = max(all * STRAIGHT, hypot(q.x - q.hx, q.y - q.hy, q.z - q.hz)), y = q.y + q.dy - q.hy; slope = min(slope, y + sqrt(max(0, far * far - flat))); least = max(least, y + sqrt(max(0, FOLDED * FOLDED * all * all - flat))); }
     low = stair + (max(slope, min(0, least)) - stair) * tilt;
   }
-  S.drop += (low - S.drop) * (1 - exp(-dt * 13)); if (abs(S.drop) > 0.002) H0.position.y += S.drop * S.w;
-  for (let j = 0; j < L.length; j++) { const q = S.legs[j]; inv(R, q.ox, 0, q.oz, u); let x = q.x + u[0] / s * S.w, y = q.y + (q.dy + q.up) * S.w, z = q.z + u[2] / s * S.w;
+  S.drop += (low - S.drop) * (1 - exp(-dt * 13)); if (abs(S.drop) > 0.002 || sunk > 0.002) H0.position.y += S.drop * S.w - sunk;
+  for (let j = 0; j < L.length; j++) { const q = S.legs[j]; inv(R, q.ox, 0, q.oz, u); let x = q.x + u[0] / s * S.w, y = q.y + (q.dy + q.up) * S.w - sunk, z = q.z + u[2] / s * S.w;
     if (!four && abs(q.tilt[0]) + abs(q.tilt[1]) > 0.1) { // still too far: nearer, along the ground, until it is not. On a flat tread there is nothing to be had by it, and the foot would only slide
-      const l = L[j], hx = q.hx, hy = q.hy + S.drop * S.w, hz = q.hz, most = max((l.l1 + l.l2) * REACH, hypot(q.x - q.hx, q.y - q.hy, q.z - q.hz)); if (hypot(x - hx, y - hy, z - hz) > most) { inv(R, q.tilt[0], 0, q.tilt[1], u); const rise = -(u[0] * (x - hx) + u[2] * (z - hz)) * S.w; let a = 0, c = 1; for (let i = 0; i < 7; i++) { const m = (a + c) / 2; if (hypot((x - hx) * m, y - rise * (1 - m) - hy, (z - hz) * m) > most) c = m; else a = m; } x = hx + (x - hx) * a; z = hz + (z - hz) * a; y -= rise * (1 - a); } }
+      const l = L[j], hx = q.hx, hy = q.hy + S.drop * S.w - sunk, hz = q.hz, most = max((l.l1 + l.l2) * REACH, hypot(q.x - q.hx, q.y - q.hy, q.z - q.hz)); if (hypot(x - hx, y - hy, z - hz) > most) { inv(R, q.tilt[0], 0, q.tilt[1], u); const rise = -(u[0] * (x - hx) + u[2] * (z - hz)) * S.w; let a = 0, c = 1; for (let i = 0; i < 7; i++) { const m = (a + c) / 2; if (hypot((x - hx) * m, y - rise * (1 - m) - hy, (z - hz) * m) > most) c = m; else a = m; } x = hx + (x - hx) * a; z = hz + (z - hz) * a; y -= rise * (1 - a); } }
     bend(L[j], b, H0, x, y, z, L[j].f != null && fine ? q.tilt : null, R, S.w, q.sw, dt); } return S;
 }
 /* Half a foot over nothing is not a place to stand. */

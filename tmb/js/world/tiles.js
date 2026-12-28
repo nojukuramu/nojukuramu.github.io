@@ -10,7 +10,7 @@ export const NEAR_N = 32, MID = 256, MID_N = 32;
 /** A square of ground: (n+1)² vertices and a skirt round the edge, hung down to hide the seam with the next size. */
 function sheet(x0, z0, size, n, skirt, rich) {
   const m = n + 3, step = size / n, H = new Float32Array(m * m);
-  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) H[j * m + i] = (rich ? height : surface)(x0 + (i - 1) * step, z0 + (j - 1) * step);
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) H[j * m + i] = (rich ? height : surface)(x0 + (i - 1) * step, z0 + (j - 1) * step, size > 1000);
   const pos = new Float32Array(m * m * 3), nor = new Float32Array(m * m * 3), col = new Float32Array(m * m * 3), spl = new Uint8Array(m * m * 4), spl2 = new Uint8Array(m * m * 2), tex = rich ? new Float32Array(n * n * 4) : null, fuel = rich ? new Uint8Array(n * n) : null;
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
     const ci = Math.max(1, Math.min(m - 2, i)), cj = Math.max(1, Math.min(m - 2, j)), k = j * m + i, c = cj * m + ci, x = x0 + (ci - 1) * step, z = z0 + (cj - 1) * step, h = H[c];
@@ -52,9 +52,9 @@ export function midTile(tx, tz) {
 export const FAR_N = 150;
 export function farTile() { const s = sheet(-HALF * 1.06, -HALF * 1.06, HALF * 2.12, FAR_N, 0, false); return { pos: s.pos, nor: s.nor, col: s.col, spl: s.spl, spl2: s.spl2 }; }
 /** Landform pieces big enough to see from the next hill. */
-export const BIG = new Set(["boulder", "bush", "pool", "hoodoo", "arch", "column", "crystal", "shroom", "snag", "log", "hedge", "wall", "slab", "rib", "skull", "cane", "cairn", "rubble"]);
+export const BIG = new Set(["crag", "ledge", "boulder", "bush", "pool", "hoodoo", "arch", "column", "crystal", "shroom", "snag", "log", "hedge", "wall", "slab", "rib", "skull", "cane", "cairn", "rubble"]);
 /* How wide the dark is at the foot of a landform's pieces. */
-const FOOT = { hoodoo: 3.6, column: 3.4, crystal: 3, shroom: 4.4, snag: 3, slab: 4.2, cairn: 2.2, hedge: 3, wall: 2.8, cane: 2.6, stook: 2, rubble: 2.4, skull: 4, stump: 2 };
+const FOOT = { crag: 5.5, ledge: 5, hoodoo: 3.6, column: 3.4, crystal: 3, shroom: 4.4, snag: 3, slab: 4.2, cairn: 2.2, hedge: 3, wall: 2.8, cane: 2.6, stook: 2, rubble: 2.4, skull: 4, stump: 2 };
 export const TREES = new Set(["oak", "round", "birch", "willow", "pine", "gold", "dead", "dark"]);
 
 export const JOBS = { near: nearTile, mid: midTile, far: farTile, knot: knotAt };

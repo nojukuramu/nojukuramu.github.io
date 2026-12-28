@@ -218,6 +218,8 @@ for (const p of places) {
 }
 for (const r of roadLines) for (let i = 1; i < r.pts.length; i++) addSeg(roads, r.pts[i - 1], r.pts[i], r);
 for (const p of places) p.gates = roadLines.filter((r) => r.a === p.id || r.b === p.id).map((r) => { const q = (r.a === p.id ? r.pts : r.pts.slice().reverse()).find((u) => Math.hypot(u[0] - p.x, u[1] - p.z) > p.r * 0.97) || [p.x + 1, p.z]; return Math.atan2(q[1] - p.z, q[0] - p.x); }).filter((a, i, l) => l.findIndex((b) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.25) === i);
+/* The wall of the bowl that has the Door in it: the one furthest from any gate (cities.js asks it of here). */
+for (const p of places) if (p.form === "bowl") { let best = -1; for (let i = 0; i < 48; i++) { const a = i / 48 * TAU, d = Math.min(...p.gates.map((g) => Math.abs(((a - g + Math.PI * 3) % TAU) - Math.PI))); if (d > best) { best = d; p.back = a; } } }
 /* Corrin's streets, as cities.js builds them: its gates, then one down the middle of each of the three widest gaps. The banks between its rings are
    turf from side to side of them, and only the ramps are paved. */
 for (const p of places) if (p.form === "tiers") { const at = roadLines.filter((r) => r.a === p.id || r.b === p.id).map((r) => { const l = r.a === p.id ? r.pts : r.pts.slice().reverse(), d = (u) => Math.hypot(u[0] - p.x, u[1] - p.z), i = l.findIndex((u) => d(u) > p.r * 0.93), A = l[i - 1], B = l[i], t = (p.r * 0.93 - d(A)) / (d(B) - d(A)); return Math.atan2(lerp(A[1], B[1], t) - p.z, lerp(A[0], B[0], t) - p.x); }); /* where they cross the line of its wall, to the foot: the road runs in at the middle of the gate */
@@ -404,9 +406,43 @@ for (let i = 0; i < ends.length; i += 2) {
   const yb = ends[i + 1].shared ?? Math.max(1.2, naturalSurface(bx + dx * bridgeApron, bz + dz * bridgeApron));
   addSeg(crossings, [ax, az], [bx, bz], { ax, az, dx, dz, length, ya, yb });
 }
-/** The same with the World Tree's hollow roofed over: what is seen of it from outside. */
-export function surface(x, z) {
-  const h = naturalSurface(x, z), near = nearest(crossings, x, z);
+/* ---------------- cliffs that are not smooth ----------------
+   Nothing here names a place. Wherever the land is steep, whoever made it so (a range, a ravine, a bowl a city stands in, a hole a city hangs
+   over), it is broken into buttresses and gullies; and because it is asked of the one function all of the ground comes from, feet, trees, water
+   and a friend's phone agree about it. The land is asked for again a few metres to one side, by a slow noise: on the level that is the same
+   land, and on a cliff it is the face pushed in or out, which is what a height alone cannot say. Lumps are eight metres and more across, since
+   the ground is drawn from points two metres apart and anything finer would be spikes. */
+/** How far this is from anything somebody made and counts on: 0 at it, 1 well clear. Roads, rails, water, bridges, and whoever lives here. `grow`: how wide the thing to be put here is. */
+export function wildAt(x, z, grow) {
+  const w = grow || 0; let k = smooth(8 + w, 20 + w, nearest(roads, x, z).d); if (k <= 0) return 0;
+  k = Math.min(k, smooth(12 + w, 26 + w, rail.railDist(x, z))); if (k <= 0) return 0; k = Math.min(k, smooth(3 + w, 12 + w, streams.streamDist(x, z)), smooth(1 + w, 9 + w, riverDist(x, z)), smooth(10 + w, 18 + w, nearest(crossings, x, z).d)); if (k <= 0) return 0;
+  for (const p of nearPlaces(x, z)) {
+    const d = Math.hypot(x - p.x, z - p.z); if (p.form === "sky") continue; // the hole under it is the wildest place there is, and its bridges are roads
+    if (p.form === "bowl") { const e = Math.atan2(z - p.z, x - p.x), door = Math.abs(((e - p.back + Math.PI * 5) % TAU) - Math.PI) * d; k = Math.min(k, Math.max(smooth(p.r * 1.06 + w, p.r * 1.13 + w, d) * smooth(34 + w, 48 + w, door), smooth(p.r * 1.36, p.r * 1.45, d))); } // galleries are cut into the foot of the wall, and there is the Door
+    else if (p.t === "tree") k = Math.min(k, smooth(440, 500, d)); else { const r = p.form ? REACH(p) : p.t === "vista" ? 11 : p.t === "shack" ? 15 : p.r * 1.35 + 8; k = Math.min(k, smooth(r + w, r + 14 + w, d)); }
+    if (k <= 0) return 0;
+  }
+  return k;
+}
+/* Most of the land is not steep and need not be asked twice. The heights at the corners of a sixteen metre net are kept, and how steep it is
+   between them; what lies among four level corners is left as it is. It fades from one square to the next, so there is no step at their edges. */
+const NET = 16, tops = new Map(), steeps = new Map(), pin = (i, j) => (i + 2048) * 4096 + j + 2048;
+function topAt(i, j) { const k = pin(i, j); let h = tops.get(k); if (h === undefined) { if (tops.size > 60000) tops.clear(); tops.set(k, (h = naturalSurface(i * NET, j * NET))); } return h; }
+function steepAt(i, j) {
+  const k = pin(i, j); let s = steeps.get(k); if (s !== undefined) return s; if (steeps.size > 60000) steeps.clear();
+  const h = topAt(i, j); s = smooth(3.2, 6.4, Math.max(Math.abs(topAt(i + 1, j) - h), Math.abs(topAt(i - 1, j) - h), Math.abs(topAt(i, j + 1) - h), Math.abs(topAt(i, j - 1) - h))); steeps.set(k, s); return s;
+}
+/** 0 where the land is plainly not steep, 1 where it may well be. */
+function maybe(x, z) { const u = x / NET, v = z / NET, i = Math.floor(u), j = Math.floor(v), a = steepAt(i, j), b = steepAt(i + 1, j), c = steepAt(i, j + 1), d = steepAt(i + 1, j + 1); return a + b + c + d === 0 ? 0 : lerp(lerp(a, b, u - i), lerp(c, d, u - i), v - j); }
+const crease = (n) => 1 - Math.min(1, Math.abs(n) * 2.4);
+/** The land, and where it is steep the land with its face broken. */
+function broken(x, z) {
+  const h = naturalSurface(x, z), may = h < -7 ? 0 : maybe(x, z); if (may <= 0) return h; const a = noise(x / 17, z / 17, 401), b = noise(x / 17, z / 17, 402), u = a * 4.6 - crease(noise(x / 26, z / 26, 403)) * 4.2 + 1.6 + noise(x / 52, z / 52, 405) * 9, v = b * 4.6 - crease(noise(x / 26, z / 26, 404)) * 4.2 + 1.6 + noise(x / 52, z / 52, 406) * 9, l = Math.hypot(u, v); if (l < 0.05) return h;
+  const q = naturalSurface(x + u, z + v), k = smooth(0.42, 1.0, Math.abs(q - h) / l); if (k <= 0) return h; const w = wildAt(x, z); return w > 0 ? h + clamp(q - h, -18, 18) * k * w * may : h;
+}
+/** The same with the World Tree's hollow roofed over: what is seen of it from outside. `far`: for the sheet the whole continent is on, whose points are too far apart to show a broken face. */
+export function surface(x, z, far) {
+  const h = far ? naturalSurface(x, z) : broken(x, z), near = nearest(crossings, x, z);
   if (near.d >= 14) return h;
   const { ax, az, dx, dz, length, ya, yb } = near.tag;
   const along = (x - ax) * dx + (z - az) * dz, across = Math.abs((z - az) * dx - (x - ax) * dz);
@@ -493,7 +529,26 @@ export function flora(cx, cz, big) {
     else if (a > 0.8 && a < 0.836 && g.town < 0.2 && g.road < 0.1 && g.rock < 0.5) { const k = g.tree > 0.25 ? (b < 0.4 ? "stump" : b < 0.7 ? "fungi" : "log") : g.sand > 0.4 ? "bone" : b < 0.5 ? "fungi" : "pebbles", t = b * 40; out.push([k, x, z, (k === "log" ? 0.45 : 0.7) + s * 0.4, t, s, h, k === "log" ? hx * Math.cos(t) - hz * Math.sin(t) : 0]); }
   }
   for (let i = Math.floor(x0 / CELL); i <= Math.floor((x0 + CHUNK - 0.01) / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor((z0 + CHUNK - 0.01) / CELL); j++) { const f = formOf(i, j); if (f) for (const p of stand(f, surface, fits)) if (p[1] >= x0 && p[1] < x0 + CHUNK && p[2] >= z0 && p[2] < z0 + CHUNK) out.push(p); }
+  crags(cx, cz, out);
   const fx = YARD.x - x0 - CHUNK / 2, fz = YARD.z - z0 - CHUNK / 2, m = CHUNK / 2 + YARD.clear; if (Math.abs(fx) > m || Math.abs(fz) > m) return out; /* the low field is mown */ return out.filter((q) => q[0] === "flower" || q[0] === "pebbles" || Math.hypot(q[1] - YARD.x, q[2] - YARD.z) > YARD.clear);
+}
+/* Rock standing out of a steep face (shapes.js: crag, ledge): the bigger the drop, the bigger the rock. It is dealt from a pack of its own, so that
+   nothing else that stands anywhere has moved, and it is the same on every machine, because it can be climbed. */
+/** How much room a rock that size takes up, from its middle: for whoever puts something down beside one. 0 for anything else that stands on a chunk. */
+export const girth = (f) => (f[0] === "crag" || f[0] === "ledge" ? f[3] * 2.6 : 0);
+const steepness = (x, z, h, e) => [(surface(x + e, z) - h) / e, (surface(x, z + e) - h) / e];
+export function crags(cx, cz, out) {
+  const rnd = mulberry(Math.floor(hash2(cx, cz, SEED + 71) * 1e9)), n = 5, step = CHUNK / n;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = (cx + (i + 0.1 + rnd() * 0.8) / n) * CHUNK, z = (cz + (j + 0.1 + rnd() * 0.8) / n) * CHUNK, a = rnd(), b = rnd(), s = rnd(); if (a > 0.58 || maybe(x, z) < 0.5) continue;
+    const h = surface(x, z); if (h < -3) continue; let [gx, gz] = steepness(x, z, h, 5), g = Math.hypot(gx, gz); if (g < 0.8) continue; if (h > 112 && g < 1.05) continue; // snow lies on those
+    const dx = -gx / g, dz = -gz / g, drop = h - surface(x + dx * 9, z + dz * 9), tall = Math.max(0, drop) + Math.max(0, surface(x - dx * 9, z - dz * 9) - h) + Math.max(0, h - surface(x + dx * 18, z + dz * 18) - drop); if (drop < 3 || tall < 9) continue;
+    const size = clamp(tall / 16, 0.8, 3.1) * (0.65 + s * 0.6); if (wildAt(x, z, size * 3.2) < 0.6) continue; if (height(x, z) < h - 0.5) continue; // over a tunnel's mouth
+    const crag = b < 0.62, back = Math.max(0, 1.7 - (crag ? 4.6 : 2.6) / g) * size; // the steeper the face the further into it, or the foot would hang in the air
+    if (h - (crag ? 5.3 : 2.7) * size > surface(x - dx * (back - (crag ? 1.3 : 1) * size), z - dz * (back - (crag ? 1.3 : 1) * size)) + 0.5) continue; // and where the land falls away under it all the same, there is none
+    out.push([crag ? "crag" : "ledge", x - dx * back, z - dz * back, size, Math.atan2(-dz, dx) + (rnd() - 0.5) * 0.5, rnd(), h]);
+  }
+  return out;
 }
 /** How dangerous it is here: a level. Rises away from towns and from the Hearthlands. */
 export function danger(x, z) {
