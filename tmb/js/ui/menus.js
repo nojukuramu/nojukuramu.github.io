@@ -206,8 +206,8 @@ const SCREENS = {
       dials("Frame pacing", "steady", "vsync");
       dials("Characters", "self", "folk", "ink");
       flag("Ragdoll", "ragdoll", "The fallen fall as they would", null, "ragdoll");
-      dials("Environment", "detail", "grass", "water", "clouds", "life", "air");
-      dials("Lighting and effects", "post", "shafts", "nook", "lamps", "motes");
+      dials("Environment", "detail", "grass", "grassWind", "water", "clouds", "life", "air");
+      dials("Lighting and effects", "post", "vignette", "shafts", "nook", "lamps", "motes");
       dials("Art style", "grade", "brush", "edges");
       dials("Materials", "paint", "relief", "pbr");
     } else if (ui.tab === "c") {

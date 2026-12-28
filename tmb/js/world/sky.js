@@ -141,7 +141,7 @@ export function update(dt, x, y, z, fixed) {
   { const lum1 = (c) => c.r * 0.3 + c.g * 0.6 + c.b * 0.1, light = sun.intensity * lum1(sun.color) + (hemi.intensity - w.flash * 3) * lum1(hemi.color), want = Math.max(night, 1 - smooth(DIM[0], DIM[1], light)); U.dark.value = fixed || Math.abs(want - U.dark.value) > 0.9 ? want : damp(U.dark.value, want, 1.2, dt); }
   over.set(w.over * (Q.clouds ? 1 : 0.85) * (1 - way.w * 0.7), smooth(0.1, 0.95, w.rain), clamp(w.fog, 0, 1)); U.night.value = night; U.sunCol.value.copy(now.sun).multiplyScalar(0.35 + now.k * 0.2); U.shadeCol.value.copy(now.shade); U.fogColor.value.copy(now.hor); U.glowCol.value.copy(now.glow); U.fogFar.value = Math.max(viewFar(), S.mode !== "play" ? 2400 : 0, Math.min(2600, (y - Math.max(0, height(x, z)) - 14) * 14)) * (1.35 - 0.75 * w.rain) * land.far * (1 - 0.76 * w.fog) * (1 - 0.3 * w.haze) * (1 - 0.4 * w.snow) * (1 - 0.18 * M.wood * (1 - M.high)) * (1 - 0.15 * M.deep) * (1 + 0.12 * M.high + 0.12 * lift) * (Q.view === 4 ? 1.2 : 1);
   U.cloudy.value.set(clamp(w.cloud, 0, 1), Q.clouds ? 0.5 * (1 - way.z * 0.6) * (1 - night) * (1 - 0.75 * smooth(0.6, 0.95, w.cloud)) : 0);
-  U.wind.value.set(w.wind[0], w.wind[1], w.gust); U.rainy.value = w.rain; U.time.value = S.time; mist(dt, x, z, night, w, M, lum); gusts(dt, w); signs(dt, x, y, z, night, w, M);
+  U.wind.value.set(w.wind[0], w.wind[1], w.gust); U.rainy.value = w.rain; U.time.value = S.time; mist(dt, x, z, night, w, M, lum); gusts(dt, w, M, fixed); signs(dt, x, y, z, night, w, M);
   dome.material.uniforms.cloud.value = Q.clouds ? clamp(w.cloud + w.rain * 0.4, 0, 1) * (1 - way.w * 0.75) : 0; dome.material.uniforms.flash.value = w.flash; const fall = Math.max(w.rain, w.snow * 0.95); rainMesh.visible = fall > 0.04; rainMesh.material.uniforms.amt.value = fall; rainMesh.material.uniforms.snow.value = y > 118 || w.snow > w.rain ? 1 : 0; rainMesh.geometry.setDrawRange(0, Math.floor(DROPS * clamp(0.25 + fall, 0, 1)) * 2);
   followSun(x, y, z, sunVec, Q.shadow > 3000 ? 70 : Q.shadow > 1024 ? 48 : 34); scene.background = null;
   grade(fixed ? 9 : dt, x, z, h, night, w.rain * w.over);
@@ -195,8 +195,28 @@ function mist(dt, x, z, night, w, M, lum) {
   const g = Math.max(0, height(x, z)), jump = Math.abs(g - low.y) > 40; low.y = jump ? g : damp(low.y, g * (1 - M.water), 0.7, dt); const early = Math.max(M.dawn, M.night * 0.45), sum = land.mk * (1 + M.dawn * 0.8) + 0.006 * M.deep * (0.5 + early) + 0.009 * M.water * early + 0.0035 * M.dawn * (1 - M.high) + 0.0085 * w.fog + 0.0012 * w.haze + 0.0016 * w.glim + 0.0035 * w.blow * dusty(M) + 0.002 * U.wet.value * (1 - w.rain) * (1 - night);
   const want = sum * (1 - 0.9 * M.high) * (1 - 0.55 * M.town) * (1 - 0.4 * M.wonder); low.k = jump ? want : damp(low.k, want, 0.5, dt); U.mist.value.set(low.y - 0.5, land.md + 7 * M.deep + 22 * w.fog, low.k, 0.92); C1.copy(land.mc).multiplyScalar(lum * (1 - 0.35 * w.rain)); U.mistCol.value.copy(C1).lerp(now.hor, 0.35);
 }
-/* The gusts go where the wind goes; when it turns they die down first, or the whole field would spin. */
-function gusts(dt, w) { const g = U.gust.value, l = Math.hypot(w.wind[0], w.wind[1]) || 1, a = w.wind[0] / l, b = w.wind[1] / l, same = g.x * a + g.y * b > 0.995; if (!same && g.z < 0.03) { g.x = a; g.y = b; } g.z = damp(g.z, same ? clamp((w.gust - 0.45) * 0.8, 0, 1.3) : 0, 0.8, dt); }
+/* The gusts go where the wind goes; when it turns they die down first, or the whole field would spin.
+   When Grass wind waves is on, also advance the weather-shaped meadow wave field (dir, travel phase, strength)
+   and its character (chop, sunlit crest sheen, shadow trough, blade tilt). */
+function gusts(dt, w, M, fixed) {
+  const g = U.gust.value, l = Math.hypot(w.wind[0], w.wind[1]) || 1, a = w.wind[0] / l, b = w.wind[1] / l, same = g.x * a + g.y * b > 0.995, ddt = fixed ? 9 : dt;
+  if (!same && g.z < 0.03) { g.x = a; g.y = b; }
+  g.z = damp(g.z, same ? clamp((w.gust - 0.45) * 0.8, 0, 1.3) : 0, 0.8, ddt);
+  const ww = U.windWave.value, ws = U.windStyle.value;
+  if (!Q.grassWind) { ww.w = 0; return; }
+  if (ww.x * a + ww.y * b <= 0.995 && (ww.w < 0.04 || fixed)) { ww.x = a; ww.y = b; }
+  const aligned = ww.x * a + ww.y * b > 0.995;
+  const high = M ? M.high : 0, blow = w.blow || 0, rain = w.rain || 0, storm = w.storm || 0, fog = w.fog || 0, over = w.over || 0, haze = w.haze || 0, snow = w.snow || 0, glim = w.glim || 0, cloud = w.cloud || 0;
+  const speed = clamp(6.5 + cloud * 3.0 + rain * 5.5 + blow * 11.5 + storm * 5.0 + high * 3.0 - fog * 4.5 - haze * 1.5 - snow * 1.8, 2.4, 26);
+  ww.z += speed * dt; if (ww.z > 1e5) ww.z -= 1e5;
+  const wantStr = aligned ? clamp(0.62 + (w.gust - 0.7) * 0.42 + blow * 0.72 + rain * 0.32 + storm * 0.35 + high * 0.22 - fog * 0.55 - snow * 0.22, 0.14, 2.0) : 0;
+  ww.w = damp(ww.w, wantStr, 1.4, ddt);
+  const sunlit = (1 - over * 0.75) * (1 - fog * 0.7), sunRain = rain > 0.1 && over < 0.5 ? 0.35 : 0;
+  ws.x = damp(ws.x, clamp(0.18 + blow * 0.38 + rain * 0.32 + storm * 0.48 - fog * 0.15 - haze * 0.12 - glim * 0.12, 0.05, 1.0), 1.2, ddt);
+  ws.y = damp(ws.y, clamp(0.55 + sunlit * 0.55 + haze * 0.25 + glim * 0.35 + sunRain + blow * 0.25 - fog * 0.45 - over * 0.2, 0.15, 1.4), 1.2, ddt);
+  ws.z = damp(ws.z, clamp(0.38 + over * 0.28 + blow * 0.32 + rain * 0.25 + storm * 0.25 - fog * 0.32, 0.1, 1.15), 1.2, ddt);
+  ws.w = damp(ws.w, clamp(0.55 + blow * 0.65 + rain * 0.45 + storm * 0.45 + high * 0.2 - fog * 0.4 - snow * 0.15, 0.15, 1.75), 1.2, ddt);
+}
 /* What the sky does now and then: the northern lights over a cold clear height, and a bow when the sun gets in under the rain. */
 function signs(dt, x, y, z, night, w, M) {
   const clear = 1 - smooth(0.4, 0.7, w.cloud); more.x = damp(more.x, night * clear * (S.day % 3 === 1 || M.snow > 0.3 ? 1 : 0) * Math.max(M.high, M.snow) * (1 - M.scar) + w.glim * (0.35 + 0.65 * night), 0.3, dt); const bow = w.want < 0.3 && w.rain < 0.4 || w.kind === "sunshower" ? smooth(0.25, 0.6, U.wet.value) * (1 - night) * smooth(0.95, 0.72, sunVec.y) * (1 - way.z) * (1 - way.w) * (1 - w.fog) * (1 - w.over) : 0; more.y = damp(more.y, bow, 0.25, dt); more.z = (1 + 0.5 * M.high) * (1 - way.z * 0.9) * (1 - clamp(land.mk * 60, 0, 0.6));

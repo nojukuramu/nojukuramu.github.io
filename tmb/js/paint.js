@@ -18,7 +18,8 @@ export const U = {
   fogColor: val(new THREE.Color(0.7, 0.85, 1)), fogFar: val(900), glowCol: val(new THREE.Color(1, 0.8, 0.5)), night: val(0), dark: val(0), /* night is the hour; dark is how little light there is, whatever the hour, and is what lamps and windows go by */ wind: val(new THREE.Vector3(0.5, 0.2, 1)), rainy: val(0),
   cloudy: val(new THREE.Vector2(0, 0)), mist: val(new THREE.Vector4(0, 10, 0, 0.9)), mistCol: val(new THREE.Color(0.8, 0.85, 0.9)), wet: val(0), white: val(0), /* how much snow has settled */ lawnA: val(1), gust: val(new THREE.Vector3(1, 0, 0)), ground: val(null), eye: val(new THREE.Vector3()), me: val(new THREE.Vector3()), town: val(new THREE.Vector4(0, 0, 0, 0)), townR: val(new THREE.Vector4(0, 0, 0, 0)), townW: val(Array.from({ length: 6 }, () => new THREE.Vector4())), /* whose streets lie near: see terrain.js, streets */ clip0: val(new THREE.Vector4(1, 1, -1, -1)), clip1: val(new THREE.Vector4(1, 1, -1, -1)), pixel: val(1), fwd: val(new THREE.Vector3(0, -1, -1)),
   noise: val(null), gradeA: val(new THREE.Vector4(1, 1, 1, 0)), gradeB: val(new THREE.Vector4(0, 0, 0, 0)),
-  lookA: val(new THREE.Vector4(1, 1, 1, 0)), lookB: val(new THREE.Vector4(1, 1, 1, 0)), lookC: val(new THREE.Vector4(0, 0, 0, 0))
+  lookA: val(new THREE.Vector4(1, 1, 1, 0)), lookB: val(new THREE.Vector4(1, 1, 1, 0)), lookC: val(new THREE.Vector4(0, 0, 0, 0)),
+  windWave: val(new THREE.Vector4(1, 0, 0, 0)), windStyle: val(new THREE.Vector4(0.18, 1, 0.4, 0.6))
 };
 /** What anything that ends in the film has to be given. */
 export const gradeUniforms = () => ({ uGradeA: U.gradeA, uGradeB: U.gradeB, uLookA: U.lookA, uLookB: U.lookB, uLookC: U.lookC });
@@ -109,10 +110,10 @@ C.lights_lambert_pars_fragment = C.lights_lambert_pars_fragment.replace("float d
 
 const patch = (o) => (sh) => {
   const cel = o.cel == null ? !!(o.local || o.map) : o.cel > 0.5, folk = !!(o.local || o.map);
-  Object.assign(sh.uniforms, { uTime: U.time, sunDir: U.sunDir, glowCol: U.glowCol, fogFar: U.fogFar, uNight: U.night, uDark: U.dark, uWind: U.wind, uMe: U.me, clip0: U.clip0, clip1: U.clip1, uRain: U.rainy, uWet: U.wet, uWhite: U.white, uGust: U.gust, uLawnA: U.lawnA, uMist: U.mist, uMistCol: U.mistCol, uTint: o.tint || val(new THREE.Vector4(0, 0, 0, 0)), uFade: o.fade || val(1), uCloudy: U.cloudy, groundTex: U.ground, uNoise: U.noise }, o.ground ? { uTown: U.town, uTownR: U.townR, uTownW: U.townW } : null, gradeUniforms(), TEXU);
+  Object.assign(sh.uniforms, { uTime: U.time, sunDir: U.sunDir, glowCol: U.glowCol, fogFar: U.fogFar, uNight: U.night, uDark: U.dark, uWind: U.wind, uMe: U.me, clip0: U.clip0, clip1: U.clip1, uRain: U.rainy, uWet: U.wet, uWhite: U.white, uGust: U.gust, uWindWave: U.windWave, uWindStyle: U.windStyle, uLawnA: U.lawnA, uMist: U.mist, uMistCol: U.mistCol, uTint: o.tint || val(new THREE.Vector4(0, 0, 0, 0)), uFade: o.fade || val(1), uCloudy: U.cloudy, groundTex: U.ground, uNoise: U.noise }, o.ground ? { uTown: U.town, uTownR: U.townR, uTownW: U.townW } : null, gradeUniforms(), TEXU);
   sh.uniforms.fogColor = U.fogColor;
   sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
-    attribute vec3 aux; varying vec3 vAux; ${o.leaf ? "attribute vec2 luv; varying vec2 vLuv;" : ""} ${o.pick ? "attribute float cell; varying float vBark;" : ""} ${o.ground ? "attribute vec4 splat; attribute vec2 splat2; varying vec4 vSplat; varying vec2 vSplat2;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime; uniform vec3 uWind, uMe; uniform vec4 clip0; ${o.sway || o.lawn ? GUST_GLSL : ""}`)
+    attribute vec3 aux; varying vec3 vAux; ${o.leaf ? "attribute vec2 luv; varying vec2 vLuv;" : ""} ${o.pick ? "attribute float cell; varying float vBark;" : ""} ${o.ground ? "attribute vec4 splat; attribute vec2 splat2; varying vec4 vSplat; varying vec2 vSplat2;" : ""} ${o.lawn ? "uniform vec4 uWindWave, uWindStyle; varying vec2 vWaveN;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime; uniform vec3 uWind, uMe; uniform vec4 clip0; ${o.sway || o.lawn ? GUST_GLSL : ""}`)
     .replace("#include <begin_vertex>", `#include <begin_vertex>
     vAux = aux; vObj = position; ${o.leaf ? "vLuv = luv;" : ""} ${o.pick ? "vLuv += vec2(mod(cell, 4.0) * 0.25, floor(cell * 0.25 + 0.01) * 0.5); if (aux.z > -0.5) vBark = 1.0; else vBark = 0.0;" : ""} ${o.ground ? "vSplat = splat; vSplat2 = splat2;" : ""}
     ${o.sway ? `{ vec3 root = vec3(0.0);
@@ -134,8 +135,8 @@ const patch = (o) => (sh) => {
     .replace("#include <fog_pars_vertex>", "");
   if (cel) sh.fragmentShader = "#define CEL\n" + sh.fragmentShader; if (TUNE.simple) sh.fragmentShader = "#define SIMPLE\n" + sh.fragmentShader;
   sh.fragmentShader = sh.fragmentShader.replace("#include <fog_pars_fragment>", `${AIR}
-    uniform vec2 uCloudy; ${o.foot ? "uniform highp sampler2D groundTex;" : ""} ${o.lawn ? "uniform float uLawnA; varying float vShade;" : ""}
-    varying vec3 vAux; ${o.leaf ? "varying vec2 vLuv;" : ""} ${o.pick ? "varying float vBark;" : ""} ${o.ground ? "varying vec4 vSplat; varying vec2 vSplat2; uniform vec4 uTown, uTownR, uTownW[6];" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime, uNight, uDark, uRain, uWet, uWhite, uFade; uniform vec4 clip0, clip1, uTint; ${o.leaf && o.sway ? "uniform vec3 uMe;" : ""}
+    uniform vec2 uCloudy; ${o.foot ? "uniform highp sampler2D groundTex;" : ""} ${o.lawn ? "uniform float uLawnA; varying float vShade; varying vec2 vWaveN;" : ""}
+    varying vec3 vAux; ${o.leaf ? "varying vec2 vLuv;" : ""} ${o.pick ? "varying float vBark;" : ""} ${o.ground ? "varying vec4 vSplat; varying vec2 vSplat2; uniform vec4 uTown, uTownR, uTownW[6], uWindWave, uWindStyle;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime, uNight, uDark, uRain, uWet, uWhite, uFade; uniform vec4 clip0, clip1, uTint; ${o.leaf && o.sway ? "uniform vec3 uMe;" : ""}
     ${NOISE_TEX} ${CLOUD_GLSL} ${SURF_GLSL}`)
     .replace("#include <clipping_planes_fragment>", `${o.clip ? `if (vWorld.x > clip${o.clip - 1}.x && vWorld.z > clip${o.clip - 1}.y && vWorld.x < clip${o.clip - 1}.z && vWorld.z < clip${o.clip - 1}.w) discard;` : ""}
       ${o.fade ? "if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;" : "" /* only where something does fade: a phone's card cannot throw hidden work away early in a shader with a discard in it, used or not */}`)
@@ -155,7 +156,7 @@ const patch = (o) => (sh) => {
       ${folk ? "" : `if (uWhite > 0.01 && vAux.x < 0.9) { float lie = smoothstep(0.3, 0.75, wn.y + (vn(vWorld.xz * 0.9) - 0.5) * 0.5 + (vn(vWorld.xz * 4.7) - 0.5) * 0.25 + uWhite * 0.45 - 0.45); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.79, 0.9), lie * uWhite * ${o.lawn ? "0.5" : o.leaf ? "0.72" : "0.9"}); } // snow lies on what faces up, thin in places and never on people`}
       ${folk || o.lawn ? "" : `float pud = 0.0; if (uWet > 0.01) { float flat1 = smoothstep(0.55, 0.95, wn.y); ${o.ground ? "pud = smoothstep(0.94, 0.99, wn.y) * (0.15 + 0.85 * smoothstep(0.3, 0.7, max(vSplat.w, vSplat2.x))) * smoothstep(0.74 - uWet * 0.22, 0.8 - uWet * 0.2, vn(vWorld.xz * 0.42) * 0.72 + vn(vWorld.xz * 1.7) * 0.28);" : o.foot ? "pud = flat1 * 0.3 * smoothstep(0.35, 0.8, vn(vWorld.xz * 0.9));" : ""} diffuseColor.rgb *= 1.0 - uWet * (0.1 + 0.2 * flat1); diffuseColor.rgb *= 1.0 - pud * uWet * 0.45; }`}`)
     .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-      ${o.leaf ? "if (vAux.z < -0.5) normal = normalize(normalize(vNormal) + vec3(tilt * 0.3, 0.0));" : ""} ${o.lawn ? "normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);" : "normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz);"}`)
+      ${o.leaf ? "if (vAux.z < -0.5) normal = normalize(normalize(vNormal) + vec3(tilt * 0.3, 0.0));" : ""} ${o.lawn ? "normal = normalize((viewMatrix * vec4(vWaveN.x, 1.0, vWaveN.y, 0.0)).xyz);" : "normal = normalize(normal + (viewMatrix * vec4(bump, 0.0)).xyz);"}`)
     .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
       ${o.lawn || TUNE.simple ? "" : "if (pbr > 0.5) { reflectedLight.indirectDiffuse *= stuff.x; reflectedLight.directDiffuse *= mix(1.0, stuff.x, 0.45); }" /* hollows get less of the sky, and a little less of the sun */}
       { float cs = ${o.lawn ? "vShade" : "cloudShade(vWorld.xz + vWorld.y * vec2(-0.5))"}; reflectedLight.directDiffuse *= 1.0 - cs; }

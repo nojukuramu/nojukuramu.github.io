@@ -30,7 +30,9 @@ export const DIALS = [
   { id: "relief", label: "Surface relief", kind: "flag", at: [0, 0, 1, 1, 1] },
   { id: "pbr", label: "Materials (PBR)", kind: "flag", at: [0, 0, 1, 1, 1] },
   { id: "grass", label: "Grass", kind: "pick", opts: [[0, "Off"], [0.12, "Tufts"], [0.3, "Sparse"], [0.6, "Medium"], [1, "Thick"], [1.7, "Meadow"], [2.4, "Sea of grass"]], at: [0.12, 0.3, 0.6, 1, 1.7] },
+  { id: "grassWind", label: "Grass wind waves", kind: "flag", at: [0, 1, 1, 1, 1] },
   { id: "post", label: "Glow and film", kind: "pick", opts: [[0, "Off"], [1, "Glow"], [2, "Glow and sun rays"]], at: [0, 0, 1, 2, 2] },
+  { id: "vignette", label: "Vignette", kind: "flag", at: [0, 1, 1, 1, 1] },
   { id: "grade", label: "Colour grade", kind: "pick", opts: [[4, "Fantasy"], [5, "Faded legend"], [6, "Vivid"], [1, "Living"], [2, "Storybook"], [3, "Dramatic"], [0, "Plain film"]], at: [4, 4, 4, 4, 4] },
   { id: "edges", label: "Ink edges in the world", kind: "flag", at: [0, 0, 0, 0, 0] },
   { id: "brush", label: "Painted look", kind: "pick", opts: [[0, "Off"], [1, "Light"], [2, "Heavy"]], at: [0, 0, 0, 0, 0] },
@@ -109,15 +111,26 @@ export function init(canvas) {
   canvas.addEventListener("webglcontextrestored", () => { lost = 0; mean = 16; slowFor = fastFor = 0; tried = null; beat = 0; const less = times > 1 && save.settings.preset > 0; if (less) { times = 0; save.settings.preset = Math.min(4, save.settings.preset) - 1; save.settings.gfx = presetOf(save.settings.preset); apply(); } else size(true); emit("picture", less ? "less" : "back"); });
   apply(); addEventListener("resize", size); size();
 }
+const LIGHT_DIALS = new Set(["vignette", "grassWind"]);
+function syncVignette() {
+  if (post && post.setVignette) post.setVignette(Q.vignette ? 1 : 0);
+  const el = typeof document !== "undefined" && document.getElementById("vignette");
+  if (el) el.hidden = !Q.vignette || !!post;
+}
 export function apply() {
-  const before = JSON.stringify(Q); Object.assign(Q, presetOf(2), save.settings.gfx); if (!Q.steady) { ease = 1; strain = 0; }
-  if (JSON.stringify(Q) === before) return;
+  const prev = Object.assign({}, Q), had = Object.keys(prev).length > 0;
+  Object.assign(Q, presetOf(2), save.settings.gfx); if (!Q.steady) { ease = 1; strain = 0; }
+  const changed = Object.keys(Q).filter((k) => Q[k] !== prev[k]);
+  if (!changed.length) return;
+  if (!Q.grassWind && U.windWave) U.windWave.value.w = 0;
+  if (had && changed.every((k) => LIGHT_DIALS.has(k))) { syncVignette(); return; }
   renderer.shadowMap.enabled = Q.shadow > 0; sun.castShadow = Q.shadow > 0;
   if (Q.shadow && sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
   while (lamps.length > Q.lamps) { const l = lamps.pop(); scene.remove(l); l.dispose(); }
   while (lamps.length < Q.lamps) { const l = new THREE.PointLight(0xffffff, 0, 16, 1.6); lamps.push(l); scene.add(l); }
   if (post) { post.dispose(); post = null; }
   retune(!Q.paint); if (Q.post || Q.aa || Q.edges || Q.brush || Q.nook || Q.shafts || Q.fsr || Q.self) { if (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float")) post = makePost(); }
+  syncVignette();
   camera.far = Math.max(1200, viewFar() * 3.4); camera.updateProjectionMatrix();
   size(true); emit("quality");
 }
@@ -296,10 +309,10 @@ function makePost() {
       gl_FragColor = vec4(min(c, vec3(4.0)), d); }`), mCalm = vol && pass({ t: val(null), d: val(new THREE.Vector2()) }, `uniform highp sampler2D t; uniform vec2 d; void main() { vec4 c = texture2D(t, vUv); vec3 s = c.rgb; float w = 1.0; for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec4 q = texture2D(t, vUv + d * float(i)); float k = max(0.0, 1.0 - abs(q.a - c.a) / (0.15 + c.a * 0.08)); s += q.rgb * k; w += k; } gl_FragColor = vec4(s / w, c.a); }`);
   /* The last picture, kept small with how far off each part of it was, for water to look into (sea.js). */
   const keep = Q.water > 2 ? target({ minFilter: THREE.LinearFilter }) : null, mKeep = keep && pass({ t: val(main.texture), z: val(main.depthTexture), nf: val(new THREE.Vector2()) }, `uniform highp sampler2D t, z; uniform vec2 nf; void main() { float d = texture2D(z, vUv).r; gl_FragColor = vec4(min(texture2D(t, vUv).rgb, vec3(4.0)), d > 0.99999 ? 60000.0 : nf.x * nf.y / (nf.y - d * (nf.y - nf.x))); }`); MIRROR.tex.value = keep ? keep.texture : null; MIRROR.on.value = 0;
-  const mEnd = pass({ ao: val(nook && nook.texture), raw: val(main.texture), t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), vol: val(vol && vol.texture), dif: val(dif && dif.texture), dk: val(dif ? STYLE[Q.grade][6] : 0), uLookA: U.lookA, uLookB: U.lookB, uLookC: U.lookC, crisp: val(0), glow: val(Q.post ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), edge: val(GRADE.edge), bk: val(1), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)), z: val(main.depthTexture), px: val(new THREE.Vector2()), nf: val(new THREE.Vector2(0.1, 1000)), fogC: val(new THREE.Color()), fov: val(glass_ && glass_.texture), fz: val(glass_ && glass_.depthTexture), fAt: val(new THREE.Vector4(0, 0, 1, 1)), fEye: val(new THREE.Vector4(0, 0, 1, 1)), fPx: val(new THREE.Vector4()), fOn: val(0) }, `
+  const mEnd = pass({ ao: val(nook && nook.texture), raw: val(main.texture), t: val(main.texture), b0: val(lv[0] && lv[0].texture), b1: val(lv[1] && lv[1].texture), b2: val(lv[2] && lv[2].texture), r: val(ray && ray.texture), rk: val(0), vol: val(vol && vol.texture), dif: val(dif && dif.texture), dk: val(dif ? STYLE[Q.grade][6] : 0), uLookA: U.lookA, uLookB: U.lookB, uLookC: U.lookC, crisp: val(0), glow: val(Q.post ? 1 : 0), vig: val(Q.vignette ? 1 : 0), hurt: val(0), warp: val(0), veil: val(new THREE.Vector4(0, 0, 0, 0)), edge: val(GRADE.edge), bk: val(1), gGain: val(new THREE.Vector3(1, 1, 1)), gLift: val(new THREE.Vector3()), gSC: val(new THREE.Vector2(1, 0)), z: val(main.depthTexture), px: val(new THREE.Vector2()), nf: val(new THREE.Vector2(0.1, 1000)), fogC: val(new THREE.Color()), fov: val(glass_ && glass_.texture), fz: val(glass_ && glass_.depthTexture), fAt: val(new THREE.Vector4(0, 0, 1, 1)), fEye: val(new THREE.Vector4(0, 0, 1, 1)), fPx: val(new THREE.Vector4()), fOn: val(0) }, `
     ${Q.fsr ? "#include <tonemapping_pars_fragment>" : ""}
     uniform highp sampler2D z; uniform vec2 px, nf; uniform vec3 fogC; float far1(vec2 u) { return nf.x * nf.y / (nf.y - texture2D(z, u).r * (nf.y - nf.x)); }
-    uniform float crisp, dk; uniform highp sampler2D t, b0, b1, b2, r, dif, vol; uniform float rk, glow, hurt, warp, bk; uniform vec4 edge; uniform vec4 veil; uniform vec3 gGain, gLift; uniform vec2 gSC;
+    uniform float crisp, dk; uniform highp sampler2D t, b0, b1, b2, r, dif, vol; uniform float rk, glow, vig, hurt, warp, bk; uniform vec4 edge; uniform vec4 veil; uniform vec3 gGain, gLift; uniform vec2 gSC;
     ${Q.nook ? "uniform highp sampler2D ao, raw;" : ""}
     float lum(vec3 c) { float l = dot(c, vec3(0.3, 0.6, 0.1)); return l / (1.0 + l); }
     /* the picture at a point, its stairs smoothed if nothing else has done it, and its edge put back if it was drawn small */
@@ -327,7 +340,7 @@ function makePost() {
       ${vol ? "c += texture2D(vol, vUv).rgb;" : ""}
       ${dif ? "c = mix(c, max(c, texture2D(dif, vUv).rgb), dk);" : ""}
       if (glow > 0.5) c += (texture2D(b0, vUv).rgb * 0.22 + texture2D(b1, vUv).rgb * 0.26 + texture2D(b2, vUv).rgb * 0.3) * bk; if (rk > 0.0) c += texture2D(r, vUv).rgb * rk;
-      c *= 1.0 - e * (0.32 + edge.a * 1.05); c += edge.rgb * e * e * edge.a; c = mix(c, vec3(0.75, 0.04, 0.03), clamp(hurt * e * 2.4, 0.0, 0.75)); c = mix(c, veil.rgb, veil.a);
+      c *= (1.0 - smoothstep(0.14, 0.58, e) * 0.58 * vig) * (1.0 - e * edge.a * 1.05); c += edge.rgb * e * e * edge.a; c = mix(c, vec3(0.75, 0.04, 0.03), clamp(hurt * e * 2.4, 0.0, 0.75)); c = mix(c, veil.rgb, veil.a);
       gl_FragColor = vec4(c, 1.0);
       ${Q.fsr ? "gl_FragColor.rgb = CustomToneMapping(gl_FragColor.rgb);" : "#include <tonemapping_fragment>"}
       { vec3 k = gl_FragColor.rgb; k = k * gGain + gLift * (1.0 - k) * (1.0 - k); float l = dot(k, vec3(0.2126, 0.7152, 0.0722)); k = mix(vec3(l), k, gSC.x); k = clamp(k, 0.0, 1.0); vec3 s = pow(k, vec3(0.4545)); s = mix(s, s * s * (3.0 - 2.0 * s), gSC.y); gl_FragColor.rgb = lookOf(pow(s, vec3(2.2))); }
@@ -340,7 +353,7 @@ function makePost() {
   const soften = (a, b) => { mSoft.uniforms.t.value = a.texture; mSoft.uniforms.d.value.set(1 / a.width, 0); draw(mSoft, b); mSoft.uniforms.t.value = b.texture; mSoft.uniforms.d.value.set(0, 1 / a.height); draw(mSoft, a); };
   const s4 = new THREE.Vector4(), D2 = new THREE.Vector2(), CC = new THREE.Color(), all = [main, ...(glass_ ? [glass_] : []), ...lv, ...lw, ...(ray ? [ray, ray2] : []), ...(dif ? [dif, dif2] : []), ...(vol ? [vol, vol2] : []), ...(nook ? [nook, nook2] : []), ...(keep ? [keep] : []), ...(old || []), ...(low ? [low] : []), ...(high ? [high] : [])];
   return {
-    main, size(w, h) { const at = (r, k) => r.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0)); at(main, 1); if (old) { at(old[0], 1); at(old[1], 1); fresh = true; } lv.forEach((r, i) => { at(r, 4 << i); at(lw[i], 4 << i); }); if (ray) { at(ray, 4); at(ray2, 4); mRay.uniforms.asp.value = w / h; } if (dif) { at(dif, 4); at(dif2, 4); } if (vol) { at(vol, 2); at(vol2, 2); } if (nook) { at(nook, 2); at(nook2, 2); } if (keep) at(keep, 2); const r = renderer.getPixelRatio() * H / Math.max(1, h); if (low) { at(low, 1); renderer.getDrawingBufferSize(mUp.uniforms.big.value); const b = mUp.uniforms.big.value; if (high) { high.setSize(b.x, b.y); mKeen.uniforms.sharp.value = Q.sharp; } mUp.uniforms.sharp.value = Q.sharp; mUp.uniforms.small.value.set(low.width, low.height); } mEnd.uniforms.crisp.value = low ? 0 : Math.max(old ? 0.3 : 0, r > 1.04 ? Math.min(0.6, (r - 1) * 1.2) : 0); },
+    main, setVignette(v) { mEnd.uniforms.vig.value = v; }, size(w, h) { const at = (r, k) => r.setSize(Math.max(2, w / k | 0), Math.max(2, h / k | 0)); at(main, 1); if (old) { at(old[0], 1); at(old[1], 1); fresh = true; } lv.forEach((r, i) => { at(r, 4 << i); at(lw[i], 4 << i); }); if (ray) { at(ray, 4); at(ray2, 4); mRay.uniforms.asp.value = w / h; } if (dif) { at(dif, 4); at(dif2, 4); } if (vol) { at(vol, 2); at(vol2, 2); } if (nook) { at(nook, 2); at(nook2, 2); } if (keep) at(keep, 2); const r = renderer.getPixelRatio() * H / Math.max(1, h); if (low) { at(low, 1); renderer.getDrawingBufferSize(mUp.uniforms.big.value); const b = mUp.uniforms.big.value; if (high) { high.setSize(b.x, b.y); mKeen.uniforms.sharp.value = Q.sharp; } mUp.uniforms.sharp.value = Q.sharp; mUp.uniforms.small.value.set(low.width, low.height); } mEnd.uniforms.crisp.value = low ? 0 : Math.max(old ? 0.3 : 0, r > 1.04 ? Math.min(0.6, (r - 1) * 1.2) : 0); },
     render(fx) {
       let pic = main.texture; const you = glass_ && frameYou(renderer.getDrawingBufferSize(D2).x, D2.y, main.height); if (old) { P0.copy(camera.projectionMatrix); const [jx, jy] = JITTER[step++ % JITTER.length], e = camera.projectionMatrix.elements; e[8] += jx * 2 / main.width; e[9] += jy * 2 / main.height; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); mTime.uniforms.jit.value.set(-jx / main.width, -jy / main.height); }
       renderer.setRenderTarget(main); renderer.clear(); world();
