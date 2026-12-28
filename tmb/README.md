@@ -194,6 +194,7 @@ node tools/smooth.mjs            # does it stand still? shaders made in view (no
 node tools/engine.mjs            # our three.js against theirs: the same pictures? how much less is asked? --ms how much faster
 node tools/parade.mjs            # everybody drawn together against everybody drawn alone, nose to nose too; --bare as an old browser would
 node tools/hidden.mjs            # does leaving things out leave anything out? the same picture with it and without, laid over one another
+node tools/pace.mjs              # attack speed is the same pressed as held: every weapon, at several speeds of thumb
 node tools/clash.mjs             # every action of yours begun in the middle of every other, with every weapon, and strings of them at random
 node tools/lessons.mjs            # can Pip's lessons be done? each gap with what it teaches and without; then every chapter played. --sums for the first half, --part steel,feet
 node tools/opening.mjs            # is the opening a film? who each shot is of is in it, the lens in the open, and nothing left behind however it is stopped. --shots folder, --size 844x390, --preset 0, --only wick
