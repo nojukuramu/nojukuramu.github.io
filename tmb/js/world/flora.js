@@ -183,18 +183,42 @@ void main() {`).replace("#include <common>", `#include <common>\nattribute vec4 
       vec4 lay(vec2 w) { vec2 p = w * 0.5, b = floor(p), f = p - b; ivec2 c = ivec2(b); vec4 a = gt(c), x = gt(c + ivec2(1, 0)), z = gt(c + ivec2(0, 1)); float h = a.r + (x.r - a.r) * f.x + (z.r - a.r) * f.y;
         if (f.x + f.y > 1.0) { float d = gt(c + 1).r; h = d + (z.r - d) * (1.0 - f.x) + (x.r - d) * (1.0 - f.y); } return vec4(h, mix(mix(a.g, x.g, f.x), z.g, f.y * 0.5), a.b, a.a); }`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        vec2 tile = vec2(modelMatrix[3].x, modelMatrix[3].z); vShade = 0.0; { vec2 ti = floor(tile / ${T.toFixed(4)} + 0.5), o2 = off.xy; if (mod(ti.x, 2.0) > 0.5) o2.x = ${T.toFixed(4)} - o2.x; if (mod(ti.y, 2.0) > 0.5) o2.y = ${T.toFixed(4)} - o2.y; if (mod(ti.x + ti.y * 2.0, 3.0) > 1.5) o2 = o2.yx; vec2 w = tile + o2; vec2 ew = w - eye.xz + uFwd.xy * 7.0; if (dot(ew, uFwd.xy) < uFwd.z * length(ew)) transformed = vec3(0.0, -999.0, 0.0); /* not in sight: ask no more about it */ else {
+        vec2 tile = vec2(modelMatrix[3].x, modelMatrix[3].z); vShade = 0.0; vWaveN = vec2(0.0); { vec2 ti = floor(tile / ${T.toFixed(4)} + 0.5), o2 = off.xy; if (mod(ti.x, 2.0) > 0.5) o2.x = ${T.toFixed(4)} - o2.x; if (mod(ti.y, 2.0) > 0.5) o2.y = ${T.toFixed(4)} - o2.y; if (mod(ti.x + ti.y * 2.0, 3.0) > 1.5) o2 = o2.yx; vec2 w = tile + o2; vec2 ew = w - eye.xz + uFwd.xy * 7.0; if (dot(ew, uFwd.xy) < uFwd.z * length(ew)) transformed = vec3(0.0, -999.0, 0.0); /* not in sight: ask no more about it */ else {
           ${flower ? "" : `vec2 ci = floor(w / 1.15), cc = (ci + 0.2 + 0.6 * vec2(h2(ci), h2(ci + 17.3))) * 1.15, out2 = w - cc; float ck = h2(ci + 5.1); w -= out2 * ${under ? "0.1" : "0.3"} * step(0.2, ck); out2 /= max(length(out2), 0.05);`}
           vec4 g = lay(w); float d = length(w - eye.xz), fade = 1.0 - smoothstep(${(S2 * 0.3).toFixed(1)}, ${(S2 * 0.49).toFixed(1)}, d);
           float clump = sin(w.x * 0.7) * cos(w.y * 0.6) * 0.2 + 0.75${flower ? "" : " + (ck - 0.5) * 0.45"}, stalk = ${flower || under ? "0.0" : "step(0.967, fract(off.z * 31.7)) * smoothstep(0.35, 0.6, vn3(w * 0.035 + 9.0))"}; float tall = ${under ? "(0.13 + off.z * 0.15)" : "(0.26 + off.z * 0.42) * (1.0 + stalk * 0.75)"} * clump * ${flower || kind === "broad" ? "smoothstep(off.w * 0.5, off.w * 0.5 + 0.3, g.g)" : "smoothstep(ck * 0.42 + off.w * 0.18, ck * 0.42 + off.w * 0.18 + 0.1, g.g)" /* towards a path whole tufts are missing, and those there are stand at their height: grass that only shrinks looks mown */} * (0.35 + 0.65 * fade) * step(0.12, g.g) * step(off.w, 0.35 + fade); float wide = (${under ? "0.011 + 0.008 * off.z + d * 0.0011" : "0.018 + 0.013 * off.w + d * 0.0014"}) * (1.0 - 0.45 * stalk); ${kind === "broad" ? "wide *= 2.7;" : ""}
           float a = off.w * 40.0; vec2 side = vec2(cos(a), sin(a)), lean = vec2(-side.y, side.x); float t = position.y; ${flower ? "" : `lean = normalize(lean + out2 * 1.1 + 1e-4); side = vec2(lean.y, -lean.x);
           { vec2 v = normalize(w - cameraPosition.xz + 1e-4), f = vec2(v.y, -v.x); side = normalize(side + f * (dot(side, f) < 0.0 ? -0.8 : 0.8) + 1e-4); }`}
-          vec2 blow = uWind.xy * uWind.z * (0.35 + 0.4 * sin(uTime * 1.6 + dot(w, vec2(0.18, 0.13))) + 0.12 * sin(uTime * 5.0 + off.z * 30.0)); float gu = gustAt(w); blow += uGust.xy * gu * 1.25; float sheen = smoothstep(0.52, 0.86, vn3(w * vec2(0.055, 0.075) - uWind.xy * uTime * 0.42)) * min(uWind.z, 1.4); blow += uWind.xy * sheen * 0.4;
+          vec2 blow; float gu = gustAt(w), sheen = 0.0, waveCrest = 0.0, waveTrough = 0.0;
+          if (uWindWave.w > 0.005) {
+            vec2 wd = uWindWave.xy; float wp = dot(w, wd), wq = dot(w, vec2(-wd.y, wd.x));
+            float wv = vn3(vec2(wp * 0.014 - uWindWave.z * 0.012, wq * 0.018)) * 2.0 - 1.0;
+            float s1 = sin(wp * 0.165 - uWindWave.z * 0.165 + wv * (2.2 + uWindStyle.x * 1.8)) * 0.5 + 0.5; s1 = s1 * s1 * (3.0 - 2.0 * s1);
+            float s2 = vn3(vec2(wp * (0.085 + 0.04 * uWindStyle.x) - uWindWave.z * 0.11, wq * (0.024 + 0.022 * uWindStyle.x) + wv * 0.45));
+            waveCrest = smoothstep(0.28 - 0.08 * uWindStyle.x, 0.84, s1 * 0.55 + s2 * 0.55);
+            float str = min(uWindWave.w, 2.0), distBoost = 1.0 + smoothstep(10.0, 50.0, d) * 0.45;
+            float flut = sin(uTime * (4.2 + uWindStyle.x * 4.8) + off.z * 30.0 + wp * 0.35) * (0.09 + 0.12 * uWindStyle.x);
+            float push = (0.18 + waveCrest * (0.85 + 0.35 * uWindStyle.w) + flut) * str * (0.55 + 0.45 * uWindStyle.w);
+            blow = (wd * push + vec2(-wd.y, wd.x) * (wv * 0.22 * uWindStyle.x * str)) * distBoost + uGust.xy * gu * (0.65 + 0.45 * uWindStyle.w);
+            float bl = length(blow); if (bl > 1.35) blow *= (1.35 + (bl - 1.35) * 0.18) / bl;
+            sheen = min(waveCrest * clamp(str * 0.85, 0.0, 1.45) * uWindStyle.y, 1.35);
+            waveTrough = (1.0 - waveCrest) * clamp(str * 0.72, 0.0, 1.25) * uWindStyle.z;
+            vWaveN = wd * clamp((waveCrest - 0.38) * str * uWindStyle.w * 0.52, -0.65, 0.75) * t;
+          } else {
+            blow = uWind.xy * uWind.z * (0.35 + 0.4 * sin(uTime * 1.6 + dot(w, vec2(0.18, 0.13))) + 0.12 * sin(uTime * 5.0 + off.z * 30.0)); blow += uGust.xy * gu * 1.25; sheen = smoothstep(0.52, 0.86, vn3(w * vec2(0.055, 0.075) - uWind.xy * uTime * 0.42)) * min(uWind.z, 1.4); blow += uWind.xy * sheen * 0.4;
+          }
           vec2 away = w - uMe.xz; float md = length(away); float press = (1.0 - smoothstep(0.25, 1.05, md)) * step(abs(uMe.y - g.r), 1.2);
           vec2 bend = (lean * (0.15 + 0.35 * off.z) + blow) * t * t * tall * 1.1 + away / max(md, 0.05) * press * t * 0.45;
-          transformed = vec3(w.x, g.r - 0.03, w.y) + vec3(side.x * position.x * wide, t * tall * (1.0 - press * 0.65), side.y * position.x * wide) + vec3(bend.x, -dot(bend, bend) * 0.5, bend.y); if (tall < 0.03) transformed = vec3(0.0, -999.0, 0.0);
+          float dropY = uWindWave.w > 0.005 ? min(dot(bend, bend) * 0.5, t * tall * 0.72) : dot(bend, bend) * 0.5;
+          transformed = vec3(w.x, g.r - 0.03, w.y) + vec3(side.x * position.x * wide, t * tall * (1.0 - press * 0.65), side.y * position.x * wide) + vec3(bend.x, -dropY, bend.y); if (tall < 0.03) transformed = vec3(0.0, -999.0, 0.0);
           float pk = g.b; vec3 soil = vec3(floor(pk / 4096.0), floor(mod(pk, 4096.0) / 64.0), mod(pk, 64.0)) / 63.0; soil = pow(clamp(soil, 0.0, 1.0), vec3(2.1)); float mead = sin(w.x * 0.031 + 2.0) * sin(w.y * 0.027) * 0.5 + 0.5, dry = smoothstep(0.55, 0.95, fract(off.z * 7.3 + mead * 0.5)); soil *= mix(vec3(0.84, 0.97, 1.0), vec3(1.14, 1.05, 0.84), smoothstep(0.3, 0.7, vn3(w * 0.011 + 3.0) * 0.6 + vn3(w * 0.031) * 0.4)); /* the ground's own drift of warm and cool (terrain.js), or the blades stand on it like something spilt */
-          vec3 tip = soil * mix(vec3(1.42, 1.45, 1.22), vec3(1.85, 1.6, 1.05), dry * 0.6) + vec3(0.015, 0.03, 0.01); ${flower ? "" : "tip *= mix(vec3(0.88, 0.96, 1.04), vec3(1.12, 1.05, 0.9), ck);"} vColor = mix(soil * ${under ? "0.9" : "0.84"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + (gu * 0.3 + sheen * 0.26) * t);
+          vec3 tip = soil * mix(vec3(1.42, 1.45, 1.22), vec3(1.85, 1.6, 1.05), dry * 0.6) + vec3(0.015, 0.03, 0.01); ${flower ? "" : "tip *= mix(vec3(0.88, 0.96, 1.04), vec3(1.12, 1.05, 0.9), ck);"}
+          if (uWindWave.w > 0.005) {
+            float sheenK = 0.42 + smoothstep(10.0, 48.0, d) * 0.2;
+            vColor = mix(soil * ${under ? "0.9" : "0.84"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 - waveTrough * 0.22 * (0.35 + 0.65 * t)) * (1.0 + (gu * 0.22 + sheen * sheenK) * t) * mix(vec3(1.0), mix(vec3(1.12, 1.18, 0.9), vec3(1.05, 1.1, 1.2), uNight * 0.7), waveCrest * 0.55 * t);
+          } else {
+            vColor = mix(soil * ${under ? "0.9" : "0.84"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + (gu * 0.3 + sheen * 0.26) * t);
+          }
           { vec3 v = normalize(vec3(w.x, g.r, w.y) - cameraPosition); float thru = max(dot(v, sunDir) * 0.6 + 0.4 * dot(normalize(v.xz + 1e-4), normalize(sunDir.xz + 1e-4)), 0.0); vColor += vColor * vec3(1.0, 0.95, 0.45) * glowCol * thru * thru * t * 0.6 * (1.0 - uNight); }
           vColor = mix(vColor, vec3(0.5, 0.43, 0.3), stalk * t * 0.62);
           ${flower ? FLOWER : ""} vShade = cloudShade(w - 0.5 * g.r); } } transformed.xz -= tile;`);

@@ -90,6 +90,25 @@ const LAND = `
     if (rock > 0.01) { vec4 s0 = stuff; vec3 b0 = bump, cl = lay(3.0, vWorld, tdx, tdy, wn, 1.2) * mix(vec3(1.0), lay(2.0, vWorld * 0.31, tdx * 0.31, tdy * 0.31, wn, 0.8), 0.75); float band = vn(vec2(vWorld.y * 0.34 + big * 2.0, 3.0)) * 0.7 + vn(vec2(vWorld.y * 1.3, 9.0)) * 0.3; cl *= mix(vec3(0.8, 0.84, 0.95), vec3(1.2, 1.06, 0.9), band); cl = mix(cl, vec3(0.5, 0.85, 0.3) * dot(cl, vec3(0.4)), smoothstep(0.45, 0.75, wn.y + fray * 0.5) * 0.55 * (1.0 - q2.y)); c = mix(c, cl, rock); stuff = mix(s0, stuff, rock); bump = mix(b0, bump, rock); }
   }
   diffuseColor.rgb *= mix(mix(vec3(1.0), c, 0.4), c, kk) * (0.9 + 0.2 * big); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.84, 0.97, 1.0), vec3(1.14, 1.05, 0.84), smoothstep(0.3, 0.7, patchy)), (1.0 - q.y) * (1.0 - q2.x) * (1.0 - q2.y));
+  if (uWindWave.w > 0.005 && dd < 560.0) {
+    float gm = clamp(1.0 - max(max(q.x, q.y), max(max(q.z, q.w), max(q2.x, q2.y))) * 1.4, 0.0, 1.0) * smoothstep(0.62, 0.86, wn.y) * (1.0 - uWhite * 0.85) * smoothstep(8.0, 34.0, dd) * (1.0 - smoothstep(260.0, 560.0, dd));
+    if (gm > 0.01) {
+      vec2 wd = uWindWave.xy; float wp = dot(vWorld.xz, wd), wq = dot(vWorld.xz, vec2(-wd.y, wd.x));
+      float wv = vn(vec2(wp * 0.014 - uWindWave.z * 0.012, wq * 0.018)) * 2.0 - 1.0;
+      float s1 = sin(wp * 0.165 - uWindWave.z * 0.165 + wv * (2.2 + uWindStyle.x * 1.8)) * 0.5 + 0.5; s1 = s1 * s1 * (3.0 - 2.0 * s1);
+      #ifdef SIMPLE
+      float crest = s1;
+      #else
+      float s2 = vn(vec2(wp * (0.085 + 0.04 * uWindStyle.x) - uWindWave.z * 0.11, wq * (0.024 + 0.022 * uWindStyle.x) + wv * 0.45));
+      float crest = smoothstep(0.28 - 0.08 * uWindStyle.x, 0.84, s1 * 0.55 + s2 * 0.55);
+      #endif
+      float amt = gm * clamp(min(uWindWave.w, 2.0) * 0.72, 0.0, 1.25);
+      vec3 cTint = mix(vec3(1.16, 1.24, 0.94), vec3(1.26, 1.32, 1.06), smoothstep(0.4, 1.2, uWindStyle.y));
+      cTint = mix(cTint, vec3(1.12, 1.18, 1.26), clamp(uNight * 0.7 + uWet * 0.25, 0.0, 0.85));
+      diffuseColor.rgb *= mix(1.0 - uWindStyle.z * 0.22 * amt, 1.0, crest) * mix(vec3(1.0), cTint, crest * amt * uWindStyle.y * 0.74);
+      bump.xz += wd * (crest - 0.45) * amt * uWindStyle.w * 0.22;
+    }
+  }
   float wet = smoothstep(0.75, 0.15, vWorld.y + (vn(vWorld.xz * 0.6 + uTime * 0.05) - 0.5) * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.56, 0.58), wet); vAux2 = max(wet * step(0.0, vWorld.y) * 0.5, uWet * 0.3 * (1.0 - q.x * 0.5)); }`;
 let nearMat, midMat, farMat, nearIx, midIx;
 const near = new Map(), mid = new Map();
