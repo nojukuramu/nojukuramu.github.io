@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* torso.mjs — is the back alive? node tools/torso.mjs [--raw speed]
+/* torso.mjs — is the back alive? node tools/torso.mjs [--root another copy]
  *
  * A body goes along at a walk, a jog, a run and flat out, and what its trunk does in a stride is written down, in the world and not in its joints: how far the hips go up and down, how far the chest tips, bends and
  * turns, how much of that is once a stride (the arms and legs) and how much twice (each footfall), how far behind the hips the chest is, how still the head is held, and whether one stride is the same as the next. A real one's numbers are beside
@@ -20,6 +20,7 @@ await p.evaluate(async () => {
     const g = 57.3; return { hz: (D[N - 1][0] - D[0][0]) / (N / 60), bob: fit(1, 2)[0] * 200, lean: fit(6, 2)[2] * g, pitch2: fit(6, 2)[0] * g * 2, pitchAt: fit(6, 2)[1], bend: fit(7, 1)[0] * g * 2, list: fit(4, 1)[0] * g * 2, turnH: fit(5, 1)[0] * g * 2, turnC: fit(8, 1)[0] * g * 2, behind: ((fit(8, 1)[1] - fit(5, 1)[1] + 2) % 1) * 360, head2: fit(9, 2)[0] * g * 2, headTurn: fit(11, 1)[0] * g * 2, vary: same(6) }; };
 });
 const f = (v, n = 1) => v.toFixed(n).padStart(5); console.log("                 strides/s  bob cm   lean   tip x2   bend    list   hips turn  chest turn  apart   head tips  head turns  strides differ");
+/* Near enough, from what is written about gait; a drawn body does a little more of everything but the head. */
 const REAL = "a real one: walk    0.9   4-5     2-4      2-3    3-6     6-9       8-10        5-8     120-160   under 2     under 4      0.2\n            run     1.4   7-10    4-10     5-8    6-10    8-12      12-18       18-30    140-170   under 3     under 5      0.2"; console.log(REAL);
-for (const [n, sp] of [["walk", 1.5], ["stroll", 2.6], ["jog", 3.8], ["run", 5.4], ["sprint", 7.4]]) { const r = await p.evaluate((s) => TR(s), sp); console.log(`  ${n.padEnd(8)}${String(sp).padEnd(4)} ${f(r.hz, 2)}  ${f(r.bob)}  ${f(r.lean)}   ${f(r.pitch2)}   ${f(r.bend)}   ${f(r.list)}     ${f(r.turnH)}      ${f(r.turnC)}    ${f(r.behind, 0)}      ${f(r.head2)}      ${f(r.headTurn)}        ${f(r.vary, 2)}`); }
-await b.close(); srv.close(); void ok; process.exit(bad ? 1 : 0);
+for (const [n, sp] of [["walk", 1.5], ["stroll", 2.6], ["jog", 3.8], ["run", 5.4], ["sprint", 7.4]]) { const r = await p.evaluate((s) => TR(s), sp); ok(r.bob > 3.5 && r.bob < 11 && r.pitch2 > 3 && r.turnC < 36 && r.head2 < 3.5 && r.headTurn < 6.5 && Math.abs(r.behind - 180) > 8, `${n.padEnd(8)}${String(sp).padEnd(4)} ${f(r.hz, 2)}  ${f(r.bob)}  ${f(r.lean)}   ${f(r.pitch2)}   ${f(r.bend)}   ${f(r.list)}     ${f(r.turnH)}      ${f(r.turnC)}    ${f(r.behind, 0)}      ${f(r.head2)}      ${f(r.headTurn)}        ${f(r.vary, 2)}`); }
+await b.close(); srv.close(); console.log(bad ? bad + " bad" : "all good"); process.exit(bad ? 1 : 0);

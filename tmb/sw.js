@@ -258,6 +258,7 @@ var SHELL = [
   "./js/anim/react.js",
   "./js/anim/stairs.js",
   "./js/anim/step.js",
+  "./js/anim/torso.js",
   "./js/archery.js",
   "./js/arms.js",
   "./js/audio.js",

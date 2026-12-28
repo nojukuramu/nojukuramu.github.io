@@ -38,7 +38,7 @@ export function gait(M, g) {
     mixTo({ armL: [-c * 0.52 * dir + 0.12, 0, -0.34], armR: [c * 0.52 * dir + 0.12, 0, 0.34], foreL: [1.72 - c * 0.12, 0, 0.42 - c * 0.2 * dir], foreR: [1.72 + c * 0.12, 0, -0.42 - c * 0.2 * dir], handL: [-0.12, 0, -0.34], handR: [-0.12, 0, 0.34] }, r * (1 - fast * 0.45));
   }
   if (m) { // the shoulders lead, the feet are planted wide and the arms hang clear of a bigger back
-    const q = m * walk, r = m * go; add(B.hips, 0, c * 0.035 * q * dir, s * 0.028 * q); add(B.spine, -0.02 * q - 0.05 * r, 0, -s * 0.015 * q); add(B.chest, 0.045 * q - 0.05 * r, c * 0.1 * q * dir + c * 0.1 * r * dir, s * 0.055 * q + s * 0.05 * r); add(B.head, 0.05 * r - 0.02 * q, -c * 0.06 * (q + r) * dir, -s * 0.03 * q);
+    const q = m * walk, r = m * go; add(B.hips, 0, c * 0.035 * q * dir, s * 0.028 * q); add(B.spine, -0.02 * q - 0.05 * r, 0, -s * 0.015 * q); add(B.chest, 0.045 * q - 0.05 * r, c * 0.1 * q * dir + c * 0.05 * r * dir, s * 0.055 * q + s * 0.05 * r); add(B.head, 0.05 * r - 0.02 * q, -c * 0.06 * (q + r) * dir, -s * 0.03 * q);
     FT.L[1] += 0.03 * q + 0.022 * r; FT.R[1] += 0.03 * q + 0.022 * r; HP[1] -= 0.012 * q + 0.016 * r; mixTo({ armL: [-c * 0.42 * dir, 0, -0.25], armR: [c * 0.42 * dir, 0, 0.25], foreL: [0.34 + max(0, -c * dir) * 0.25, 0, 0.12], foreR: [0.34 + max(0, c * dir) * 0.25, 0, -0.12] }, q * 0.6);
     mixTo({ armL: [-c * 1.05 * dir - 0.12, 0, -0.22], armR: [c * 1.05 * dir - 0.12, 0, 0.22], foreL: [1.5 + c * 0.25 * dir, 0, 0.08], foreR: [1.5 - c * 0.25 * dir, 0, -0.08] }, r * 0.7);
   }

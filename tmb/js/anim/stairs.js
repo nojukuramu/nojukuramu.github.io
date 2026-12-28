@@ -81,7 +81,7 @@ export function climb(F, A, S, want, B, dt, o) {
       { const lip = f.y0 + (clamp(floor((q.s * dir + (dir > 0 ? len * 0.62 : len * 0.12)) / f.run) + 1, 0, f.n)) * f.rise + ankle + 0.012 * leg; const m = smooth(0, 0.16, t) * (1 - smooth(0.9, 1, t)); if (q.y < lip && lip - q.y < (n + 0.6) * f.rise) q.y += (lip - q.y) * m; } // whatever is under the toes is gone over
       const off = 0.34 + 0.1 * n, to = dir < 0 ? 0.36 : 0.1; q.heel = off * (1 - smooth(0, 0.34, t)) - 0.16 * sin(PI * clamp((t - 0.2) / 0.7, 0, 1)) + to * smooth(0.72, 1, t); } }
   // for the ears, and for the run that comes after: which foot is down, and how long since
-  { const b = S.feet[1 - (S.which || 0)], t = clamp((p - S.last) / max(0.05, b.land - S.last), 0, 0.98); S.phase = ((S.which ? 0.5 : 0) + t * 0.5) % 1; }
+  { const b = S.feet[1 - (S.which || 0)], t = clamp((p - S.last) / max(0.05, b.land - S.last), 0, 0.98); S.phase = ((S.which ? 0.5 : 0) + t * 0.5) % 1; S.low = (t + 0.03) % 1; /* and since the hips were lowest */ }
 
   /* ---------------- hips ---------------- */
   const [l, m] = S.feet, reach = leg * 0.985, s = p * dir, line = f.y0 + clamp((s / f.run + 0.5), 0, f.n) * f.rise, tall = rest.y * scale; let hipY = line + tall * (o.crouch ? 0.76 : 1) - leg * (dir > 0 ? 0.035 + 0.015 * n : 0.04 + 0.02 * n);
