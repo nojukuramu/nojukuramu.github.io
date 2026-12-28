@@ -12,7 +12,7 @@
 import { cart, tower, keep, guild, fountain, waystone, well, stall, lampPost, lantern, emblem, TRADES, hangSign, mov, crate, barrel, banner, fire, column, stones, thing, flag, crenel, SHOPS, ring, STONE, onWall, blade } from "./build.js";
 import { gatesOf } from "./build.js";
 import { L } from "../surfaces.js"; import { FAC } from "../facilities.js"; import { shade, mixc } from "../mesh.js"; import { prism, makeBrush } from "./brush.js";
-import { TAU, hash2 } from "../util.js"; import { height, bridges, bridgeApron, roadLines } from "./geo.js";
+import { TAU, hash2, clamp } from "../util.js"; import { height, bridges, bridgeApron, roadLines } from "./geo.js";
 
 /* ---------------------------------------------------------------
    A street, and the houses that make it one
@@ -258,9 +258,10 @@ const shore = (S, x, y, z, b, w, sag, stone, e, H0) => { if (H0) { const l = Mat
   // The shore bridges are wider than those between neighbouring quays.
   (b.shoreWidths ||= new Map()).set(a, 2 * w + 1.4); };
 const tie = (S) => { for (const [a, b] of S.ties || []) bond(S, a, b); };
+/** The rock an island hangs by: the same near (here) and from the next valley (towns.js, sketch). */
+export const underside = (g, q, x, y, z, far) => g.on(far ? 0 : L.cliff).hang({ x, y, z, r: q.r, deep: q.r * (q.deep || 1) * 1.3, seg: far ? 11 : Math.round(clamp(q.r * 1.5, 16, 34)), rows: far ? 6 : Math.round(clamp(q.r * 0.7, 9, 16)), seed: Math.abs(Math.sin(q.x * 0.013 + q.z * 0.029)), col: 0x968b7f, teeth: far ? 3 : 6, plain: far }).on(0);
 const rockIsle = (S, q, falls) => { const D = q.deep || 1;
-  const g = S.here(q.x, q.z), c = 0x8d8378, n = 16, rs = [[0, 1], [-1.4, 1.01], [-q.r * D * 0.24, 0.86], [-q.r * D * 0.6, 0.52], [-q.r * D * 0.95, 0.24], [-q.r * D * 1.3, 0.05]], base = g.count; g.on(L.cliff);
-  g.loft(rs.slice().reverse().map(([y, k], i) => ({ x: q.x + (1 - k) * Math.sin(q.r) * 3, y: q.y + y, z: q.z + (1 - k) * Math.cos(q.r) * 3, rx: q.r * k, rz: q.r * k, c: shade(c, 0.7 + i * 0.07) })), n, { open: true }); for (let i = base; i < g.count; i++) { const y = g.p[i * 3 + 1] - q.y; if (y < -2) { const k = 1 + (hash2(Math.round(g.p[i * 3] * 2), Math.round(g.p[i * 3 + 2] * 2), 5) - 0.5) * 0.36; g.p[i * 3] = q.x + (g.p[i * 3] - q.x) * k; g.p[i * 3 + 2] = q.z + (g.p[i * 3 + 2] - q.z) * k; } }
+  const g = S.here(q.x, q.z); underside(g, q, q.x, q.y, q.z);
   // turf, and what is paved: cut to the houses where there are any (q.floor), worn through the middle where there are none
   const top = (r0, r1, col, lay) => { g.on(lay); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU, b = (i + 1) / 24 * TAU, P = (r, t) => [q.x + Math.cos(t) * r, q.y + 0.01, q.z + Math.sin(t) * r]; g.quad(P(r0, a), P(r0, b), P(r1, b), P(r1, a), col, [0, 1, 0]); } }; const fl = q.floor || [[0, q.r * 0.52, 0xb0a48e, L.cobble]]; top(fl[fl.length - 1][1], q.r * 1.005, [0.18, 0.34, 0.09], L.grass); for (const [r0, r1, col, lay] of fl) top(r0, r1, col, lay); g.on(0); for (let i = 0; i < 26; i++) { const a = i * 2.4; g.ball(q.x + Math.cos(a) * q.r * 0.985, q.y - 0.15, q.z + Math.sin(a) * q.r * 0.985, 0.9, 0.42, 0.9, 0x6fa648, 6, 0x3f7434); }
   S.solids.push(prism(gon(q, 24), "y", q.y - 3, q.y, { kind: "stone" }), prism(gon(q, 10, 0.55), "y", q.y - q.r * D * 0.7, q.y - 3, { kind: "stone" }));
@@ -375,7 +376,7 @@ export const CITY = {
     yield; S.H = on(low, H0); crowd(S, p.x, p.z, 7, 26, 30, rnd); settle(S, pads); tie(S); S.H = H0;
   },
   *bowl(S, p, rnd) {
-    yield; const gates = gatesOf(p); let back = 0, best = -1; for (let i = 0; i < 48; i++) { const a = i / 48 * TAU, d = Math.min(...gates.map((g) => Math.abs(((a - g + Math.PI * 3) % TAU) - Math.PI))); if (d > best) { best = d; back = a; } }
+    yield; const gates = gatesOf(p), back = p.back;
     yield; const c = 0xa79c8c, dx = Math.cos(back), dz = Math.sin(back), bx = p.x + dx * p.r * 0.98, bz = p.z + dz * p.r * 0.98, yaw = Math.PI * 1.5 - back;
     // the Door
     yield; S.go(bx, bz, yaw, p.y); S.box(-26, -3, -26, 26, 46, 0, c, L.ashlar, true, 1.5); S.g.on(L.ashlar).box(-17, 0, 0, -11, 40, 3.5, shade(c, 1.06), 0.4).box(11, 0, 0, 17, 40, 3.5, shade(c, 1.06), 0.4).box(-19, 38, -1, 19, 44, 4.5, shade(c, 1.1)); S.solid(-17, 0, 0, -11, 40, 3.5).solid(11, 0, 0, 17, 40, 3.5); S.g.on(L.planks).box(-10.6, 0, -0.5, 10.6, 33, 0.8, 0x4a3a30); S.g.on(0).set(0, 0.9); for (let i = 0; i < 6; i++) S.g.box(-10.6, 3 + i * 5, 0.7, 10.6, 3.7 + i * 5, 1.1, 0xb8873c); S.g.box(-0.3, 0, 0.7, 0.3, 33, 1.15, 0xb8873c); S.g.set(0.9).on(0); ring(24, (a) => S.g.box(Math.cos(a) * 6.4 - 0.45, 20 + Math.sin(a) * 6.4 - 0.45, 1.1, Math.cos(a) * 6.4 + 0.45, 20 + Math.sin(a) * 6.4 + 0.45, 1.3, 0xffa040)); S.g.set(0); for (let i = 0; i < 5; i++) S.box(-14 + i * 0.8, -1, 3.5 + i * 1.2, 14 - i * 0.8, 1.6 - i * 0.32, 4.7 + i * 1.2, shade(c, 1.05), L.ashlar, true);

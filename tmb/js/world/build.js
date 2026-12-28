@@ -43,7 +43,7 @@ class Quick extends Geo {
     const s = side; s.p.length = s.n.length = s.c.length = s.a.length = s.i.length = 0; s.uv = null; s.m = null; s.glow = this.glow; s.shine = this.shine; s.lay = this.lay; Geo.prototype[k].apply(s, A); const b = this.count, n = s.p.length / 3, lay = this.lay;
     if (s.uv && !this.uv) this.uv = new Float32Array(this.cap * 2); for (let i = 0; i < n; i++) { const j = i * 3; this.lay = s.a[j + 2]; this.v(s.p[j], s.p[j + 1], s.p[j + 2], s.n[j], s.n[j + 1], s.n[j + 2], [s.c[j], s.c[j + 1], s.c[j + 2]]); if (s.uv) { this.uv[(b + i) * 2] = s.uv[i * 2]; this.uv[(b + i) * 2 + 1] = s.uv[i * 2 + 1]; } } this.lay = lay; for (let i = 0; i < s.i.length; i += 3) this.tri(b + s.i[i], b + s.i[i + 1], b + s.i[i + 2]); return this;
   }
-  loft(...a) { return this.take("loft", a); } tube(...a) { return this.take("tube", a); } ball(...a) { return this.take("ball", a); } card(...a) { return this.take("card", a); }
+  loft(...a) { return this.take("loft", a); } tube(...a) { return this.take("tube", a); } ball(...a) { return this.take("ball", a); } card(...a) { return this.take("card", a); } hang(...a) { return this.take("hang", a); }
   /** The same shape Geo.build gives, without a copy through plain arrays. */
   build() { const g = new BufferGeometry(), n = this.count, A = (k, a, s) => g.setAttribute(k, new BufferAttribute(a.slice(0, n * s), s)); A("position", this.p, 3); A("normal", this.n, 3); A("color", this.c, 3); A("aux", this.a, 3); if (this.uv) A("luv", this.uv, 2); g.setIndex(new BufferAttribute(n < 65536 ? Uint16Array.from(this.i.subarray(0, this.ni)) : this.i.slice(0, this.ni), 1)); g.computeBoundingSphere(); return g; }
 }
