@@ -80,9 +80,11 @@ function lockLandscape() {
   try { const r = o.lock("landscape"); return r && r.then ? r : Promise.resolve(); } catch (e) { return Promise.reject(e); }
 }
 /** Can this browser fill the screen, and has it? An iPhone cannot, except from its home screen (install.js). */
-export const canFill = () => !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen), filled = () => !!fsElement();
+export const canFill = () => document.fullscreenEnabled !== false && !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen), filled = () => !!fsElement();
+/** Is it full by any road: ours, F11, or opened from a home screen that way? */
+export const covered = () => filled() || matchMedia("(display-mode: fullscreen)").matches || window.fullScreen === true;
 /** On a phone, fill the screen, if it is wanted. Call it from a tap, like the lock. */
-export function fill(always) { if (!always && (!save.settings.fillScreen || !touchDevice()) || fsElement() || matchMedia("(display-mode: fullscreen)").matches) return Promise.resolve(false); return requestFullscreen().then(() => { apply(); return true; }, () => false); }
+export function fill(always) { if (!always && (!save.settings.fillScreen || !touchDevice()) || covered()) return Promise.resolve(false); return requestFullscreen().then(() => { apply(); return true; }, () => false); }
 /** A journey starting on a phone: the whole screen, then the lock, which is honoured best inside it. */
 export const begin = () => fill().then(lock);
 export function unfill() { const f = document.exitFullscreen || document.webkitExitFullscreen; if (f && fsElement()) try { const r = f.call(document); if (r && r.catch) r.catch(() => {}); } catch (e) { /* already out */ } }

@@ -192,3 +192,18 @@ kbd { display: inline-grid; place-items: center; min-width: 1.7em; padding: .16e
 @container app (max-height: 480px) { #magic { --hand: 52px; --worn: 44px; --plain: 32px; } .grasp { gap: 6px; } .grasp .hold { grid-template-columns: 46px minmax(0, 1fr); } .grasp .hold > .it { width: 46px; height: 46px; } }
 @container app (max-height: 1100px) and (orientation: landscape) { .touching #magic { --hand: 39px; --worn: 34px; --plain: 26px; gap: 8px; margin-left: -20px; } .touching.lay-lefty #magic { margin-left: 20px; } .touching #magic .hands { gap: 8px; } .touching #magic .gears { gap: 3px; } .touching #magic .pips i { width: 8px; height: 8px; margin: -4px; } .touching #magic .pips i.at { width: 11px; height: 11px; margin: -5.5px; } .touching #magic .c { font-size: 10px; } }
 @container app (orientation: portrait) and (max-width: 720px) { #magic, .touching #magic { --hand: 46px; --worn: min(40px, 10cqw); --plain: min(28px, 7cqw); gap: 8px; } #magic .gears { gap: 4px; } .grasp .hold { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+
+/* The full screen, asked for (js/full.js): a card, large once, that draws in to the small thing at the edge, which flashes a few times, rests, and flashes again (never without end: a page always moving over the game costs it pictures). */
+#full { position: absolute; z-index: 70; left: 0; right: 0; margin-inline: auto; top: calc(14px + var(--st)); width: max-content; max-width: min(620px, calc(100% - 24px)); display: flex; align-items: center; gap: 14px; padding: 13px 18px; color: var(--ink); background: var(--paper); border-radius: 4px 14px 4px 14px; box-shadow: 0 0 0 1px #8a6c3a, 0 0 0 4px #f0cf8655, 0 12px 40px #000c; animation: fullIn .6s cubic-bezier(.2, 1.3, .4, 1) both, fullGlow 1.5s .6s ease-in-out 4; transition: transform 1.7s cubic-bezier(.6, 0, .3, 1), opacity .7s 1s; }
+.atTitle #full { margin-right: calc(14px + var(--sr)); } /* off the cover of the book, where there is room */
+#full.away { transform: translate(var(--dx, 0), var(--dy, 0)) scale(.14); opacity: 0; pointer-events: none; animation: none; }
+#full > svg { flex: none; width: 34px; height: 34px; color: var(--red); } #full b { font: 600 23px/1.1 var(--title); } #full p { font-size: 15px; line-height: 1.25; color: var(--ink2); }
+#full button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 6px; white-space: nowrap; } #full .go { background: linear-gradient(#f6d790, #d9a54a); color: #2a1a0c; font-weight: 700; box-shadow: 0 0 0 1px #8a6c3a; } #full .no { padding: 0 6px; color: var(--ink2); }
+#fullChip { position: absolute; z-index: 65; left: var(--sl); top: 47%; display: flex; align-items: center; gap: 6px; min-width: 40px; min-height: 40px; padding: 0 10px 0 9px; border-radius: 0 10px 10px 0; background: url(../assets/ui/leather.webp) 0 0 / 200px; color: var(--goldlit); font: 700 12px var(--ui); box-shadow: 0 0 0 1px #140a06, 0 0 0 2.5px #d6a854bf; animation: fullIn .5s 1.2s both; }
+#fullChip.ask { animation: fullPulse .9s ease-in-out 4; }
+#fullChip svg { width: 18px; height: 18px; } .touching #fullChip span { display: none; }
+@keyframes fullIn { from { opacity: 0; scale: .8; } }
+@keyframes fullGlow { 50% { box-shadow: 0 0 0 1px #8a6c3a, 0 0 0 9px #f0cf8677, 0 12px 40px #000c; } }
+@keyframes fullPulse { 50% { opacity: .25; } }
+@container app (max-width: 720px) { #full { flex-wrap: wrap; } #full div { flex: 1; } }
+@media (prefers-reduced-motion: reduce) { #full, #fullChip, #fullChip.ask { animation: none; } #full { transition: opacity .3s; } }

@@ -55,6 +55,8 @@ A bow is held to draw and let go to shoot. Stand still at full draw and it stead
 
 The camera comes nearer and goes further with two fingers. A tap of the eye (V, or R3) looks at whoever is in front of you; held, it locks the view between you and everybody after you, far enough back for the largest of them, until it is tapped again ([`js/camera.js`](js/camera.js)).
 
+In a full screen the browser gives up its shortcuts, Ctrl+W among them, and a notice asks for one until it is had: large, then small at the edge (F11, the pause page, or a press; Settings, Comfort stops it). In a window the page refuses what it may, and leaving with Ctrl down is asked about ([`js/full.js`](js/full.js)).
+
 Every key can be changed (Settings, Keys), a pad's buttons too, and on a phone every button and every piece of the hud can be moved, sized or hidden (all of it starts at a size taken from the height of the screen, `css/size.css`) (small, large or left-handed to start from). Whatever you are holding, the prompts are drawn for it ([`js/ui/prompts.js`](js/ui/prompts.js)).
 
 Pip teaches it ([`js/lessons.js`](js/lessons.js); [`TUTORIAL.md`](TUTORIAL.md) is the why of it). At Wick there is one thing to learn: a circle drawn on the air goes off, and the same circle can be prepared on a page; and then you choose a weapon. The rest is a favour for the inscriber in Aldermill, *What Wick Remembers*: nine lessons in the low field north of the walls, along a course in the air made of what the village remembers ([`js/memory.js`](js/memory.js)), with a last fight at the end. Each pays with the scripts and gear it was taught with, and the scripts are also sold by inscribers and dropped by foes. The list of it, how to come by your own, and any chapter again are under Paused, Pip's lessons.
@@ -189,6 +191,7 @@ node tools/flinch.mjs            # the same for beasts and monsters, and tools/m
 node tools/steel.mjs             # parries and strings of blows, against things that hit back
 node tools/bow.mjs               # every shot, what rides the arrow, and the hand on the string; --shots <folder> to look at them
 node tools/fluid.mjs              # do you shake on the screen as you run, at even frame rates and at uneven ones?
+node tools/full.mjs               # whose keys are they? the full screen notice, the shortcuts refused, a phone, an iPhone; --shots <folder>
 node tools/gate.mjs               # the launcher: nothing new, something new, no network, a download that stalls
 node tools/smooth.mjs            # does it stand still? shaders made in view (none), and the worst frame after a curtain, in the open and in a fight
 node tools/engine.mjs            # our three.js against theirs: the same pictures? how much less is asked? --ms how much faster

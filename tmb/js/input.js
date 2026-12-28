@@ -69,7 +69,7 @@ export function init() {
     if (S.mode === "scene") { if (!e.repeat && ["Space", "Enter", "Escape"].includes(e.code)) { e.preventDefault(); emit("action", "skip"); } return; }
     if (e.code === "Escape") { if (!e.repeat) { e.preventDefault(); emit("action", "menu"); } return; } if (S.mode === "play" && (e.code === "Tab" || e.code === "Space" || e.code.startsWith("Arrow") || e.ctrlKey) && !(S.ui && e.code !== "Tab")) e.preventDefault(); if (!e.repeat) press(e.code);
   });
-  addEventListener("keyup", (e) => release(e.code)); addEventListener("blur", letGo); on("ui", () => letGo());
+  addEventListener("keyup", (e) => { release(e.code); if (e.code.startsWith("Meta")) letGo(); /* a Mac never says that a key let go of under Cmd was let go of */ }); addEventListener("blur", letGo); on("ui", () => letGo());
   addEventListener("mousedown", (e) => { if (capture) { e.preventDefault(); caught("Mouse" + e.button); return; } if (S.mode === "scene") { emit("action", "skip"); return; } if (!playing()) return; if (!locked()) { if (e.target === gl && !touching) lock(); return; } if (e.button === 1) e.preventDefault(); press("Mouse" + e.button); }, true);
   addEventListener("mouseup", (e) => release("Mouse" + e.button)); addEventListener("contextmenu", (e) => { if (S.mode === "play" && !typing(e.target)) e.preventDefault(); });
   addEventListener("mousemove", (e) => { if (locked() && playing()) wheel.open ? wheelPush(e.movementX || 0, e.movementY || 0) : look(e.movementX || 0, e.movementY || 0); });
