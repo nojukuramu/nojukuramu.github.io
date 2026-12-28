@@ -20,7 +20,7 @@
  * holds points forward from it, so the sum of the x's down an arm is how far the point is raised. */
 import * as THREE from "three";
 import { climbRate } from "./anim/hold.js";
-import { B } from "./people.js"; import { flow } from "./cape.js"; import { going, swing as hairSwing } from "./hair.js"; import * as manner from "./manner.js"; import { mannerOf, HAND as REACH } from "./manner.js";
+import { B } from "./people.js"; import { flow } from "./cape.js"; import { flow as drape } from "./drape.js"; import { going, blowing, swing as hairSwing } from "./hair.js"; import * as manner from "./manner.js"; import { mannerOf, HAND as REACH } from "./manner.js";
 import { load as loadMoves, clip, sample } from "./moves.js"; import { Settle } from "./inertia.js"; import * as flesh from "./flesh.js"; import * as guard from "./guard.js"; import { string as stringOf, isShot } from "./archery.js"; import { clamp, damp, lerp, smooth, TAU } from "./util.js"; import { FEET, BLOWS } from "./combos.js"; import { STYLES, SPECIAL } from "./styles.js";
 
 const N = 22, T = new Float64Array(N * 3), HP = [0, 0, 0], FT = { L: [0, 0, 0, 0], R: [0, 0, 0, 0] };       // foot: ahead, out, up, toe
@@ -687,8 +687,8 @@ export function pose(F, st, dt) {
   const push = clamp(sp * 0.1 + Z.acc * 0.012 + (st.ground ? 0 : -(st.vy || 0) * 0.09) + (st.glide ? 0.55 : 0), -0.1, st.glide ? 1.5 : 1.25) + 0.05 + (st.wind || 0) * 0.07 * (1 + Math.sin(t * 2.1)); for (let i = 0; i < 3; i++) { const want = push * [0.85, 0.35, 0.22][i] + Math.sin(Z.flutter - i * 1.1) * (0.02 + sp * 0.006); Z.capeV[i] += ((want - Z.cape[i]) * 70 - Z.capeV[i] * 9) * Math.min(dt, 0.033); Z.cape[i] += Z.capeV[i] * Math.min(dt, 0.033); F.bones[17 + i].rotation.set(-Math.max(-0.05, Z.cape[i]) - (i === 0 ? lay * 0.85 : 0), 0, (i === 0 ? -roll * 0.8 : 0) + Z.sway * [0.5, 0.45, 0.35][i]); }
   // the cloak opened: stiff, wide, swept back, beating a little at the tips
   { const w = Z.wing = damp(Z.wing || 0, st.wings != null ? 1 : st.glide ? 0.55 : 0, 9, dt); for (let i = 0; i < 3; i++) { const b = F.bones[17 + i], q = i === 0 ? 1 + w * 2.1 : 1 + w * 0.22; b.scale.set(q, 1, 1); if (w > 0.02 && st.wings != null) b.rotation.x += ((i ? 0.06 : -0.12) + Math.sin(t * 9 - i) * 0.03 - b.rotation.x) * w; } }
-  const G_ = going(F, st, dt); if (F.cape) flow(F, st, dt, Z.wing, G_);
-  if (F.root.visible && !F.coarse && F.hairy) hairSwing(F, st, dt, G_); else { if (F.hair) F.hair.live = false; F.bones[20].rotation.set(-Z.cape[0] * 0.55 - nod * 0.75, 0, -s1 * 0.07 * walk + Z.lean + Z.sway * 0.6); F.bones[21].rotation.set(-Z.cape[1] * 0.8, 0, -s1 * 0.12 * walk + Z.sway * 0.8); }
+  const G_ = going(F, st, dt), W_ = blowing(F, st, dt); if (F.drape) drape(F, st, dt, G_, W_); if (F.cape) flow(F, st, dt, Z.wing, G_, W_);
+  if (F.root.visible && !F.coarse && F.hairy) hairSwing(F, st, dt, G_, W_); else { if (F.hair) F.hair.live = false; F.bones[20].rotation.set(-Z.cape[0] * 0.55 - nod * 0.75, 0, -s1 * 0.07 * walk + Z.lean + Z.sway * 0.6); F.bones[21].rotation.set(-Z.cape[1] * 0.8, 0, -s1 * 0.12 * walk + Z.sway * 0.8); }
   /* the face lives */
   F.blink -= dt; if (F.blink < 0) F.blink = 2 + Math.random() * 4; const mood = st.dead != null ? 1 : st.stagger > 0.3 || st.limp > 0.75 && Math.sin(t * 0.8) > 0.4 ? 4 : F.blink < 0.11 ? 1 : st.talk && Math.sin(t * 11) > 0 || man && man.gape ? 5 : st.act || st.charge > 0 || st.dash ? 3 : st.happy || st.wonder > 0.35 || P && manner.GLAD[st.pose] ? 2 : 0; if (st.feel && F.feel) F.feel(st.feel, dt, st.dead == null && F.blink < 0.11, man && man.gape ? 0.75 : st.talk ? 0.25 + 0.5 * Math.max(0, Math.sin(t * 11)) * (0.6 + 0.4 * Math.sin(t * 3.7)) : 0); else F.setMood(mood);
 }
