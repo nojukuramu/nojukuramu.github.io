@@ -54,7 +54,7 @@
  * bots, the hack worker's movement prediction and tools/validate.js all run
  * this same file. */
 
-import { trace, newTrace } from "./world/brush.js";
+import { trace, newTrace, GROUND } from "./world/brush.js";
 
 export const TICK = 1 / 64;
 
@@ -91,6 +91,8 @@ export const PM = {
   slideFriction: 0.35,    // proportional, per second: on the flat a boosted slide lasts about two seconds
   slideDrag: 1.0,         // m/s² on top, so a slide on the flat ends; on a slope of ~13° it holds ~9 m/s
   slideEnd: 3.2,
+  climbApproach: Math.cos(25 * Math.PI / 180), // horizontal approach from straight into the wall
+  climbTilt: Math.sin(12 * Math.PI / 180),     // deviation from vertical on ordinary walls
   climbSpeed: 2.35,
   climbTime: 2.4,
   climbArm: 0.55,         // a jump press makes a climb possible for this long: no press, no climb
@@ -157,10 +159,10 @@ export function newBody(x, y, z, yaw) {
     onGround: false, gnx: 0, gny: 1, gnz: 0, groundKind: "", groundTicks: -1,
     crouched: false, eye: PM.eyeStand, sprinting: false,
     sliding: false, slideCd: 0, slideNudgeCd: 0,
-    climbing: false, climbBudget: PM.climbTime, climbArm: 0,
-    mantle: null,           // climbing over a ledge: { t, dur, x0, y0, z0, x1, y1, z1, fx, fz }
+    climbing: false, climbYaw: yaw || 0, climbBudget: PM.climbTime, climbArm: 0,
+    mantle: null,           // timed pull onto a ledge, optionally pushing out around its lip
     wallSlide: false, wsnx: 0, wsnz: 0, slidT: 0,
-    wallCd: 0, lastWall: null,
+    wallCd: 0, lastWall: null, climbKickT: 0,
     jumpHeld: false, jumpBuf: 0, crouchHeld: false,
     lunge: L_IDLE, lungeT: 0, lungeCharge: 0, lungeStuck: false, lnx: 0, lny: 0, lnz: 0, lungeHeld: false, lungeCd: 0, lungePower: 0,
     lungeDir: [0, 0, 0], stuckOn: null, climbOn: null,   // the brush a lunge has hold of, and the one being climbed: giants.js moves you with it
@@ -184,6 +186,34 @@ const halfH = (p) => (p.crouched ? PM.crouchHeight : PM.standHeight) / 2;
 function sweep(W, p, x0, y0, z0, x1, y1, z1) {
   const h = halfH(p);
   return trace(W, x0, y0 + h, z0, x1, y1 + h, z1, PM.halfWidth, h, PM.halfWidth, TR);
+}
+// Horizontal capsule along local Z. Keep sideways motion and let the world
+// stop the correction if a passing animal pins the player against a wall.
+export function crowdContact(W, p, x, y, z, width, height, yaw = 0, length = 0) {
+  const radius = PM.halfWidth + width;
+  let dx = p.x - x, dz = p.z - z;
+  if (Math.abs(dx) >= radius + length || Math.abs(dz) >= radius + length ||
+      p.y >= y + height || p.y + 2 * halfH(p) <= y) return;
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  const along = Math.max(-length, Math.min(length, dx * s + dz * c));
+  dx -= along * s; dz -= along * c;
+  const d = Math.hypot(dx, dz);
+  if (d >= radius) return;
+  const nx = d > 1e-6 ? dx / d : c, nz = d > 1e-6 ? dz / d : -s;
+  const out = Math.min(radius - d, 0.2);
+  const x1 = p.x + nx * out, z1 = p.z + nz * out;
+  const hit = sweep(W, p, p.x, p.y, p.z, x1, p.y, z1);
+  // An uphill correction can hit the ground immediately. Follow its rise,
+  // sweeping again so walls and low ceilings still stop the player.
+  if (!hit.startsolid && hit.fraction < 1 && hit.ny >= PM.walkable) {
+    const rise = hit.brush !== GROUND ? -(nx * hit.nx + nz * hit.nz) * out / hit.ny
+      : W.height(x1, z1) - W.height(p.x, p.z);
+    if (rise > 0 && rise <= out * 1.03)
+      sweep(W, p, p.x, p.y, p.z, x1, p.y + rise + 0.001, z1);
+  }
+  if (!hit.startsolid) { p.x = hit.x; p.y = hit.y - halfH(p); p.z = hit.z; }
+  const inward = Math.min(0, nx * p.vx + nz * p.vz);
+  p.vx -= nx * inward; p.vz -= nz * inward;
 }
 function sweepH(W, h, x0, y0, z0, x1, y1, z1) {
   return trace(W, x0, y0 + h, z0, x1, y1 + h, z1, PM.halfWidth, h, PM.halfWidth, TR);
@@ -412,10 +442,17 @@ const wallN = [0, 0, 0];
 /* What is flat enough to stand on, and steep enough to climb. A giant has no floors and no walls, only a back and a leg, so on one both are taken more kindly. */
 const hide = (t) => !!(t.brush && t.brush.giant), even = (t) => (hide(t) ? 0.52 : PM.walkable), sheer = (t) => (hide(t) ? 0.62 : 0.35);
 function wallAhead(W, p, at) {
-  const f = forward(p.yaw);
+  const f = forward(p.climbing ? p.climbYaw : p.yaw);
   const y = p.y + (at != null ? at : p.crouched ? 0.8 : 1.1);
   trace(W, p.x, y, p.z, p.x + f[0] * (PM.halfWidth + 0.45), y, p.z + f[2] * (PM.halfWidth + 0.45), 0.15, 0.15, 0.15, TR);
-  if (TR.fraction < 1 && Math.abs(TR.ny) < sheer(TR) && -(f[0] * TR.nx + f[2] * TR.nz) > (hide(TR) ? 0.4 : 0.55)) {
+  if (TR.fraction === 1 || TR.startsolid) return null;
+  // Be strict on entry, then tolerate seams and changes of slope on a climb.
+  // Judge approach in plan so wall tilt doesn't narrow the input cone twice.
+  const into = -(f[0] * TR.nx + f[2] * TR.nz);
+  const tilt = p.climbing || hide(TR) ? sheer(TR) : PM.climbTilt;
+  const approach = p.climbing ? (hide(TR) ? 0.4 : 0.55) : PM.climbApproach * Math.hypot(TR.nx, TR.nz);
+  if (Math.abs(TR.ny) < tilt && into >= approach) {
+    p.climbYaw = Math.atan2(TR.nx, TR.nz);
     p.climbOn = TR.brush; wallN[0] = TR.nx; wallN[1] = TR.ny; wallN[2] = TR.nz;
     return wallN;
   }
@@ -450,18 +487,19 @@ function tryWallJump(W, p) {
   p.ev.push("walljump");
   return true;
 }
-/* A jump pressed while climbing: off the wall, backwards, the way Apex lets you leave a climb. */
-function climbKick(W, p) {
-  const n = wallAhead(W, p);
+// Use the grip already established, even when the chest has cleared the lip.
+function climbKick(p) {
+  const m = p.mantle;
+  const nx = m ? -m.fx : Math.sin(p.climbYaw), nz = m ? -m.fz : Math.cos(p.climbYaw);
   p.climbing = false;
-  if (!n) return false;
-  const hl = Math.hypot(n[0], n[2]) || 1, nx = n[0] / hl, nz = n[2] / hl;
+  p.climbOn = p.mantle = null;
+  // This press belongs to the kick. It must not also arm a new climb.
+  p.climbArm = p.jumpBuf = 0;
   p.vx = nx * PM.wallPush; p.vz = nz * PM.wallPush;
-  p.vy = Math.max(p.vy, PM.wallUp * 0.85 * p.jumpScale);
-  p.wallCd = PM.wallCooldown;
+  p.vy = m ? PM.wallUp * p.jumpScale : Math.max(p.vy, PM.wallUp * 0.85 * p.jumpScale);
+  p.climbKickT = p.wallCd = PM.wallCooldown;
   p.lastWall = [nx, nz, p.x * nx + p.z * nz];
   p.ev.push("walljump");
-  return true;
 }
 
 /* ---------------------------------------------------------------
@@ -478,7 +516,7 @@ function climbKick(W, p) {
  */
 const LTR = newTrace();
 function startMantle(W, p) {
-  const f = forward(p.yaw);
+  const f = forward(p.swim ? p.yaw : p.climbYaw);
   const ahead = PM.halfWidth + 0.5;
   const fx = p.x + f[0] * ahead, fz = p.z + f[2] * ahead;
   trace(W, fx, p.y + PM.ledgeReach + 0.15, fz, fx, p.y + 0.3, fz, 0.12, 0.05, 0.12, LTR);
@@ -491,17 +529,63 @@ function startMantle(W, p) {
   const crouch = !fits(W, lx, top, lz, false);
   if (crouch && !fits(W, lx, top, lz, true)) return false;
   const was = p.crouched;
-  p.climbOn = LTR.brush;
-  if (crouch && !p.crouched) { p.crouched = true; p.eye = Math.min(p.eye, PM.eyeCrouch + 0.3); }
+  p.crouched = crouch;
   // up the face, then over the edge: both must be clear
   sweep(W, p, p.x, p.y, p.z, p.x, top, p.z);
   const upOk = TR.fraction === 1 && !TR.startsolid;
   sweep(W, p, p.x, top, p.z, lx, top, lz);
   const overOk = TR.fraction === 1 && !TR.startsolid;
   if (!upOk || !overOk) { p.crouched = was; return false; }
+  p.climbOn = LTR.brush;
+  if (crouch) p.eye = Math.min(p.eye, PM.eyeCrouch + 0.3);
   const rise = top - p.y;
   // up the face, then over: a little longer the higher the ledge, never a slow crawl
   p.mantle = { t: 0, up: 0.16 + rise * 0.12, over: 0.17, x0: p.x, y0: p.y, z0: p.z, x1: lx, y1: top, z1: lz, fx: f[0], fz: f[2], rise };
+  return beginPull(p);
+}
+
+// An eave blocks the vertical sweep. Find its outside face with the whole
+// body just above contact, then check the retreat, lift and return separately.
+function roundLip(W, p) {
+  if (p.climbOn?.giant) return false;
+  sweep(W, p, p.x, p.y, p.z, p.x, p.y + 0.28, p.z);
+  if (TR.fraction === 1 || TR.startsolid || TR.ny > -0.5 || hide(TR)) return false;
+  const [fx, , fz] = forward(p.climbYaw), reach = 1.15, h = halfH(p);
+  const low = TR.y - h + 0.06, bx = p.x - fx * reach, bz = p.z - fz * reach;
+  sweep(W, p, bx, low, bz, p.x, low, p.z);
+  if (TR.startsolid || TR.fraction === 1 || -(TR.nx * fx + TR.nz * fz) < 0.65) return false;
+  const back = reach * (1 - TR.fraction) + 0.055;
+  const x = p.x - fx * back, z = p.z - fz * back;
+  sweep(W, p, p.x, p.y, p.z, x, p.y, z);
+  if (TR.startsolid || TR.fraction < 1) return false;
+
+  // Probe just inside the rim. A thin trim may have another wall behind
+  // it, so stop the return at that wall and continue climbing in one move.
+  const inset = PM.halfWidth * (Math.abs(fx) + Math.abs(fz)) + 0.11;
+  const sx = x + fx * inset, sz = z + fz * inset;
+  trace(W, sx, p.y + 3.25, sz, sx, low + h - 0.08, sz, 0.025, 0.025, 0.025, LTR);
+  const rim = !LTR.startsolid && LTR.fraction < 1 && LTR.ny >= even(LTR);
+  const top = rim ? LTR.y + 0.012 : low + 1.15;
+  sweep(W, p, x, p.y, z, x, top, z);
+  if (TR.startsolid || TR.fraction < 1) return false;
+  sweep(W, p, x, top, z, p.x + fx, top, p.z + fz);
+  if (TR.startsolid || hide(TR)) return false;
+  const lx = TR.x, lz = TR.z, caught = TR.fraction < 1 && -(fx * TR.nx + fz * TR.nz) > 0.65;
+  if ((!rim && !caught) || (TR.fraction < 1 && !caught)) return false;
+  if (caught) {
+    trace(W, lx, top + 1.1, lz, lx + fx * 0.85, top + 1.1, lz + fz * 0.85, 0.15, 0.15, 0.15, TR);
+    if (TR.fraction === 1 || TR.startsolid || Math.abs(TR.ny) >= sheer(TR)) return false;
+  } else {
+    sweep(W, p, lx, top, lz, lx, top - 0.06, lz);
+    if (TR.fraction === 1 || TR.ny < even(TR)) return false;
+  }
+  const out = 0.1 + back * 0.09, rise = top - p.y;
+  p.mantle = { t: 0, out, back, up: out + 0.15 + rise * 0.09, over: 0.12 + Math.hypot(lx - x, lz - z) * 0.07,
+    x0: p.x, y0: p.y, z0: p.z, x1: lx, y1: top, z1: lz, fx, fz, rise, caught, rim };
+  return beginPull(p);
+}
+
+function beginPull(p) {
   p.climbing = false; p.sliding = false; p.wallSlide = false; p.climbArm = 0;
   p.vx = p.vy = p.vz = 0;
   p.ev.push("mantle");
@@ -515,9 +599,15 @@ function mantleTick(W, p, dt) {
   m.t += dt;
   // straight up the face until the feet clear the top, then forward onto it: one after the other, so the
   // body never drags against the edge it is climbing over
-  const up = smooth(Math.min(1, m.t / m.up)), over = smooth(Math.max(0, Math.min(1, (m.t - m.up) / m.over)));
-  const x = m.x0 + (m.x1 - m.x0) * over, y = m.y0 + (m.y1 - m.y0) * up, z = m.z0 + (m.z1 - m.z0) * over;
+  const out = m.out || 0, back = out ? m.back * smooth(Math.min(1, m.t / out)) : 0;
+  const up = smooth(Math.max(0, Math.min(1, (m.t - out) / (m.up - out)))), over = smooth(Math.max(0, Math.min(1, (m.t - m.up) / m.over)));
+  const x = m.x0 + (m.x1 - m.x0) * over - m.fx * back * (1 - over), y = m.y0 + (m.y1 - m.y0) * up, z = m.z0 + (m.z1 - m.z0) * over - m.fz * back * (1 - over);
   const px = p.x, py = p.y, pz = p.z, h = halfH(p);
+  // A tick straddling the launch must finish moving out before rising.
+  if (out && m.t - dt < out && m.t >= out) {
+    sweep(W, p, px, py, pz, x, py, z);
+    if (!TR.startsolid) { p.x = TR.x; p.z = TR.z; }
+  }
   sweep(W, p, p.x, p.y, p.z, p.x, y, p.z);
   if (!TR.startsolid) p.y = TR.y - h;
   sweep(W, p, p.x, p.y, p.z, x, p.y, z);
@@ -526,9 +616,21 @@ function mantleTick(W, p, dt) {
   p.vx = (p.x - px) / dt; p.vy = (p.y - py) / dt; p.vz = (p.z - pz) / dt;
   if (m.t < m.up + m.over) return;
   p.mantle = null;
+  if (Math.hypot(p.x - m.x1, p.y - m.y1, p.z - m.z1) > 0.06) {
+    p.vx = p.vy = p.vz = 0;
+    categorize(W, p);
+    return;
+  }
+  if (m.caught) {
+    p.climbBudget = Math.max(0, p.climbBudget - m.up - m.over);
+    p.vx = p.vz = 0;
+    p.vy = PM.climbSpeed;
+    p.climbing = true;
+    return;
+  }
   p.vx = m.fx * 3; p.vz = m.fz * 3; p.vy = 0;
   categorize(W, p);
-  p.ev.push("ledgeup");
+  if (p.onGround) p.ev.push("ledgeup");
 }
 
 /* ---------------------------------------------------------------
@@ -807,7 +909,7 @@ function categorize(W, p) {
     if (p.vy < 0) p.vy = 0;
     p.groundTicks = 0;
     p.climbBudget = PM.climbTime;
-    p.lastWall = null;
+    p.lastWall = null; p.climbKickT = 0;
     p.climbing = false;
     p.ev.push("land");
   } else if (p.onGround) p.groundTicks++;
@@ -884,6 +986,7 @@ export function pmove(W, p, cmd, dt, o) {
   p.slideCd = Math.max(0, p.slideCd - dt);
   p.slideNudgeCd = Math.max(0, (p.slideNudgeCd || 0) - dt);
   p.wallCd = Math.max(0, p.wallCd - dt);
+  p.climbKickT = Math.max(0, p.climbKickT - dt);
   p.coastT = Math.max(0, (p.coastT || 0) - (p.onGround && !p.sliding ? dt : 0));   // in the air there is nothing to shed it on
   p.slidT = p.sliding || p.wallSlide ? PM.slideCarry : Math.max(0, (p.slidT || 0) - dt);
   p.lungeCd = Math.max(0, p.lungeCd - dt);
@@ -906,6 +1009,8 @@ export function pmove(W, p, cmd, dt, o) {
   }
   // Over a ledge: the mantle carries you, unless a rope pulls you off it
   if (p.mantle && (p.hook === H_ON || p.yank)) p.mantle = null;
+  // Jump can break the upward pull until the feet have cleared the edge.
+  if (p.mantle && p.mantle.t < p.mantle.up && p.jumpBuf === PM.jumpBuffer) climbKick(p);
   if (p.mantle) { p.yank = null; p.jumpBuf = 0; p.sprinting = false; mantleTick(W, p, dt); return; }
 
   if (W.height && swimTick(W, p, cmd, dt, o, jump, crouch)) return;
@@ -935,7 +1040,7 @@ export function pmove(W, p, cmd, dt, o) {
       p.sliding = false;
       p.jumpBuf = 0;
       p.ev.push("jump");
-    } else if (p.climbing && p.jumpBuf === PM.jumpBuffer) { climbKick(W, p); p.jumpBuf = 0; }
+    } else if (p.climbing && p.jumpBuf === PM.jumpBuffer) { climbKick(p); }
     else if (!p.climbing && p.jumpBuf === PM.jumpBuffer && !(cmd.fwd > 0.5 && wallAhead(W, p)) && tryWallJump(W, p)) p.jumpBuf = 0;
     // (facing a wall and pushing into it is the start of a climb, not a kick off it)
   }
@@ -950,14 +1055,14 @@ export function pmove(W, p, cmd, dt, o) {
     else return;
   }
   if (p.climbing) {
-    const n = wallAhead(W, p);
+    const n = wallAhead(W, p) || wallAhead(W, p, 0.55);
     if (cmd.fwd <= 0.3 || p.climbBudget <= 0 || p.onGround) {
       p.climbing = false;
       if (p.vy > 2) p.vy = 2;
-    } else if (startMantle(W, p)) return;
+    } else if (startMantle(W, p) || (n && roundLip(W, p))) return;
     else if (!n) {
       // over the top: pop up and forward onto the ledge
-      const f = forward(p.yaw);
+      const f = forward(p.climbYaw);
       p.climbing = false;
       p.vy = PM.mantle;
       p.vx = f[0] * 3.2; p.vz = f[2] * 3.2;
@@ -983,7 +1088,15 @@ export function pmove(W, p, cmd, dt, o) {
     airRide(W, p, crouch, dt);
     if (!p.climbing) {
       const w = wish(p, cmd, maxSpeed(p, o)), pvx = p.vx, pvz = p.vz;
-      if (w[2] > 0) airAccelerate(p, w[0], w[1], w[2], PM.airaccelerate, dt);
+      if (w[2] > 0) {
+        airAccelerate(p, w[0], w[1], w[2], PM.airaccelerate, dt);
+        // During push-off discard only acceleration back into the wall.
+        if (p.climbKickT > 0 && p.lastWall) {
+          const [nx, nz] = p.lastWall;
+          const inward = Math.min(0, (p.vx - pvx) * nx + (p.vz - pvz) * nz);
+          p.vx -= inward * nx; p.vz -= inward * nz;
+        }
+      }
       if (p.wings) p.vx = pvx, p.vz = pvz;
       glideTick(p, w, dt, o, jump, !!(btn & B.SPRINT), crouch);
     }

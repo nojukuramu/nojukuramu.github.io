@@ -105,7 +105,9 @@ export function dyed(o, dyes, eye) {
         /* What lies on the skull under the locks was painted at half their light, and lashes nearly black: a parting in fair hair showed a grey patch, and no lash was ever the colour it was given. Both are brought up to the light of the locks, most of the drawing in them kept. */
         if (di == 2 && vMapUv.x > 0.5 && vMapUv.x < 0.625 && vMapUv.y > 0.75 && vMapUv.y < 0.875) diffuseColor.rgb = mix(vec3(0.62), diffuseColor.rgb * 2.2, 0.35); else if (di == 4) diffuseColor.rgb = min(diffuseColor.rgb * 3.6 + 0.16, vec3(1.0));
         if (di == 9 || di == 10) { vec3 q = diffuseColor.rgb; float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b)); k = smoothstep(0.07, 0.16, (hi - lo) / (hi + 1e-4)); } diffuseColor.rgb *= mix(uDye[di], vec3(1.0), k); }`);
-    if (eye) { Object.assign(sh.uniforms, eye); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + EYE_PARS).replace("#include <map_fragment>", `#include <map_fragment>\n${EYE}`).replace("#include <alphatest_fragment>", ""); }
+    if (eye) {
+      sh.fragmentShader = "#define TMB_PORTRAIT\n" + sh.fragmentShader;
+      Object.assign(sh.uniforms, eye); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + EYE_PARS).replace("#include <map_fragment>", `#include <map_fragment>\n${EYE}`).replace("#include <alphatest_fragment>", ""); }
   };
   m.customProgramCacheKey = () => key() + "_dye" + (eye ? "_eye" : ""); return m;
 }
@@ -123,11 +125,20 @@ const EYE = `{ int ei = int(vDye + 0.5); vec2 at = vMapUv * 2048.0; float fw = m
     c = mix(c, E * 0.1 + 0.012, 0.9 * smoothstep(-0.12, -0.62, q.y + q.x * q.x * 0.35)); c *= 1.0 - (0.35 + 0.6 * uEyeK[1].x) * smoothstep(0.76 - fw, 0.95, r);
     vec2 p = q / (1.0 + uEyeK[0].y * 0.55), a = abs(p); int k = int(uEyeK[0].z + 0.5); float d = k == 0 ? length(p / vec2(0.29, 0.4)) : k == 1 ? length(p / vec2(0.36, 0.33)) : k == 2 ? a.x / (0.17 * max(1.0 - p.y * p.y / 0.4, 0.001)) + step(0.4, p.y * p.y) * 9.0 : k == 3 ? pow(a.x / 0.44, 0.62) + pow(a.y / 0.46, 0.62) : 0.0;
     if (k == 4) { vec2 h = vec2(a.x, 0.1 - p.y) * 2.9; float w = h.x * h.x + h.y * h.y - 0.55; d = 1.0 + (w * w * w - h.x * h.x * h.y * h.y * h.y) * 3.0; } float e = min(0.5, fw * 3.0) + 0.03; c = mix(uEye[3], c, smoothstep(1.0 - e, 1.0 + e, d));
+    // A reflected arc along the lower iris, broken at the pupil.
+    float arc = (1.0 - smoothstep(0.035, 0.105 + min(fw, 0.1), abs(r - 0.71))) * smoothstep(0.36, 0.68, q.y);
+    c += (0.3 + E) * arc * uEyeK[0].w * 0.75;
+    c += vec3(0.85) * uEyeK[0].w * (1.0 - smoothstep(0.055, 0.095 + min(fw, 0.1), length(q - vec2(-0.39, 0.37))));
     c = mix(c, vec3(1.25), smoothstep(1.0, 0.7, length((q - vec2(0.3, 0.5)) / vec2(0.13, 0.12))) * smoothstep(0.0, 0.3, uEyeK[0].w)); diffuseColor = vec4(c, 1.0); }
   else if (ei == 0 && at.y > 1682.0 && at.y < 1772.0 && at.x < 1770.0) { float left = step(1664.0, at.x); vec2 q = at - vec2(mix(1576.5, 1704.8, left) + 7.0, 1718.0); q = vec2(q.x * 0.83 + q.y * 0.56, q.y * 0.83 - q.x * 0.56) / vec2(9.5, 6.4) / (0.45 + uEyeK[0].w * 1.1); if (uEyeK[0].w < 0.02 || dot(q, q) > 1.0) discard; diffuseColor = vec4(1.3, 1.3, 1.3, 1.0); }
   else { if (diffuseColor.a < 0.5) discard; if (ei == 0 && at.x > 1790.0 && at.y > 1550.0 && at.y < 1656.0) diffuseColor.rgb *= uEye[6];
     if (ei == 1 && at.x > 1024.0 && at.y > 1024.0 && at.y < 1536.0) { float man = uEyeK[2].z; vec2 q = at - vec2(mix(1280.4, 1791.6, man), mix(1411.0, 1411.5, man)); float bow = q.y < 0.0 ? 1.0 + 0.35 * smoothstep(5.0, 0.0, abs(q.x)) : 0.85; vec2 l = q / vec2(mix(22.0, 25.0, man), (4.6 + 3.2 * uEyeK[2].y) / bow); float lp = smoothstep(1.0, 0.62, length(l) + l.x * l.x * 0.25), seam = smoothstep(1.6, 0.4, abs(q.y)) * smoothstep(21.0, 12.0, abs(q.x));
       diffuseColor.rgb = mix(diffuseColor.rgb, uEye[4] / max(uDye[1], vec3(0.02)) * (1.0 - 0.45 * seam), lp * uEyeK[1].y * 0.85);
+      // Painted planes of the face. The atlas follows the expression mesh.
+      vec2 cheek = (vec2(abs(q.x), q.y) - vec2(85.0, -51.0)) / vec2(51.0, 28.0);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.045, 0.83, 0.79), exp(-dot(cheek, cheek)));
+      vec2 lipShade = (q - vec2(0.0, 6.0)) / vec2(15.0, 3.8);
+      diffuseColor.rgb *= 1.0 - vec3(0.09, 0.18, 0.17) * exp(-dot(lipShade, lipShade));
       vec2 b = (vec2(abs(q.x), q.y) - vec2(92.0, -54.0)) / vec2(44.0, 30.0); diffuseColor.rgb = mix(diffuseColor.rgb, uEye[5] / max(uDye[1], vec3(0.02)), uEyeK[1].z * 0.6 * exp(-dot(b, b) * 1.6));
       if (uEyeK[1].w > 0.01) { vec2 g = q / 8.5, i = floor(g), j = vec2(eh(i), eh(i + 7.0)) * 0.6 + 0.2; float fz = exp(-pow((abs(q.x) - 58.0) / 46.0, 2.0) - pow((q.y + 56.0) / 22.0, 2.0)), on = step(1.0 - fz * uEyeK[1].w, eh(i + 3.0)); diffuseColor.rgb *= 1.0 - vec3(0.2, 0.42, 0.5) * on * smoothstep(0.24, 0.1, length(fract(g) - j)); } } } }`;
 /** The ink round a dyed figure, in a dark of its own colour: brown round skin, near-black round dark hair. */

@@ -5,6 +5,8 @@
  * there tomorrow. They stroll, sit out the rain under it, light up when you wave, and go in at night. Everybody who is
  * only passing through — and there are more of those — is crowd.js's; the birds and everything smaller are life.js's, and
  * whatever lives out in the wild is fauna.js's. The beasts here are a town's own. */
+import { contacts as wildContacts } from "./wilds.js";
+import { crowdContact, LUNGE } from "./movement.js";
 import { S, emit, on, turn as myTurn } from "./state.js"; import { makeFigure, randomLook } from "./people.js"; import { idly } from "./manner.js"; import { pose } from "./pose.js"; import { makeBeast, poseBeast } from "./beasts.js"; import { living, gone } from "./combat.js"; import { suffer } from "./magic/react.js"; import { walk } from "./foes.js"; import { weaponMesh } from "./arms.js"; import { Geo, shade } from "./mesh.js"; import { paint } from "./paint.js"; import { L } from "./surfaces.js"; import { scene, Q } from "./gfx.js"; import { puff } from "./magic/magicfx.js"; import { substance } from "./magic/substance.js"; import { giveMat, giveCoin } from "./hero.js";
 import { REALMS } from "./world/places.js"; import { height } from "./world/terrain.js"; import { up } from "./world/towns.js"; import { isNight } from "./world/sky.js"; import { mulberry, hashStr, pick, turnTo, clamp, wrapA } from "./util.js"; import * as crowd from "./crowd.js"; import * as ways from "./ways.js"; import * as life from "./life.js"; import * as THREE from "three";
 
@@ -36,6 +38,19 @@ function dropFolk(b) { if (b.ghost) return; const i = S.folk.indexOf(b); if (i >
 
 /* ---------------- beasts and birds ---------------- */
 const wild = [];
+export function contacts(W, p) {
+  if (p.dead || p.ghost || p.climbing || p.mantle || p.stepT > 0 || p.lunge === LUNGE.DASH) return;
+  for (const b of S.folk) {
+    if (b.dead || b.ghost || b.down > 0 || b.lie != null || b.in < 0.25) continue;
+    crowdContact(W, p, b.x, b.y, b.z, (b.r || 0.4) * 0.72, b.sits ? b.h * 0.68 : b.h);
+  }
+  for (const b of wild) {
+    if (!b.dead && !b.ghost && b.h > 0.5)
+      crowdContact(W, p, b.x, b.y, b.z, b.r * 0.75, b.h, b.face, b.r);
+  }
+  crowd.cartContacts(W, p);
+  wildContacts(W, p);
+}
 /* makeBeast tells tones apart by their name */
 const CAT = { l: 0.4, h: 0.26, r: 0.085, neck: 0.1, up: 0.12, head: 0.075, snout: 0.035, ear: "point", tail: 0.42, bushy: 0.025, leg: 0.022, a: 0xd89a5a, b: 0xf4e6cc, c: 0x8a5a34, eye: 0x9ad04a, toString: () => "cat" };
 function beast(kind, x, z, site, y) { const tame = !!site, f = makeBeast(kind === "cat" ? "dog" : kind, kind === "cat" ? { tone: CAT } : { scale: kind === "hen" ? 1.2 : 1 }), h = { cow: 1.4, deer: 1.4, hen: 0.5, dog: 0.7, cat: 0.35 }[kind] || 1, b = living({ x, y: (y != null ? y : height(x, z)) + 0.05, z }, { kind: "folk", team: tame ? 1 : 0, r: h * 0.35, h, hp: { cow: 90, deer: 40, hen: 8, dog: 60, cat: 40 }[kind] || 30, mass: { cow: 500, deer: 80, hen: 3, dog: 25, cat: 5 }[kind] || 30, neutral: true }); Object.assign(b, { beast: kind, fig: f, face: Math.random() * 6, home: [x, z], t: Math.random() * 5, to: null, site, tame, role: "" }); b.die = () => { if (!tame) { giveMat("hide", 1); } puff(substance({ l: 1 }), b.x, b.y + 0.5, b.z, 0.3, 1, 12); dropBeast(b); }; scene.add(f.root); wild.push(b); return b; }
@@ -47,7 +62,15 @@ function dropBeast(b) { if (b.ghost) return; const i = wild.indexOf(b); if (i >=
 const PG = {}; let pmat = null;
 function propGeo(k) { if (PG[k]) return PG[k]; const g = new Geo(); if (k === "barrel") { g.on(L.planks).loft([{ x: 0, y: 0, z: 0, rx: 0.27, rz: 0.27, c: 0x8a6038 }, { x: 0, y: 0.42, z: 0, rx: 0.34, rz: 0.34, c: 0x9a6c40 }, { x: 0, y: 0.84, z: 0, rx: 0.27, rz: 0.27, c: 0x8a6038 }], 10).on(0).set(0, 0.6); for (const h of [0.18, 0.6]) g.loft([{ x: 0, y: h, z: 0, rx: 0.325, rz: 0.325, c: 0x5a5a62 }, { x: 0, y: h + 0.07, z: 0, rx: 0.33, rz: 0.33, c: 0x5a5a62 }], 10, { open: true }); } else if (k === "crate") { g.on(L.planks).box(-0.38, 0, -0.38, 0.38, 0.76, 0.38, 0xa87f4c); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) g.box(a * 0.38 - 0.05, 0, b * 0.38 - 0.05, a * 0.38 + 0.05, 0.78, b * 0.38 + 0.05, 0x7a5834); } else if (k === "hay") g.on(L.thatch).cyl(0, 0, 0, 0.75, 1.0, 0.7, 0xe0bc5a, 12); else { g.on(L.rock).ball(0, 0.45, 0, 0.62, 0.52, 0.56, 0xa49a8e, 7, 0x6a6460, 0.2); g.flat(); } return (PG[k] = g.build()); }
 export function prop(kind, x, z, site) {
-  pmat = pmat || paint({ local: true, rim: 0.2 }); const m = new THREE.Mesh(propGeo(kind), pmat); m.castShadow = true; scene.add(m); const wood = kind !== "stone"; const b = living({ x, y: height(x, z) + 0.05, z }, { kind: "thing", team: 0, r: 0.42, h: kind === "stone" ? 0.9 : 0.85, hp: wood ? 22 : 160, mass: { barrel: 28, crate: 24, hay: 18, stone: 170 }[kind], flammable: wood, stuff: wood ? "wood" : "stone", resist: wood ? {} : { fire: 0.95, cold: 0.8, blight: 1, dark: 1, charge: 0.9 } });
+  pmat = pmat || paint({ local: true, rim: 0.2 }); const m = new THREE.Mesh(propGeo(kind), pmat); m.castShadow = true; scene.add(m); const wood = kind !== "stone";
+  // Centre each shared mesh once so rolling keeps its pivot inside its body.
+  const g = m.geometry;
+  if (!g.boundingBox) g.computeBoundingBox();
+  const { min, max } = g.boundingBox;
+  const radius = Math.max(max.x - min.x, max.z - min.z) / 2, h = max.y - min.y;
+  if (Math.abs(max.y + min.y) > 1e-5) g.translate(0, -(max.y + min.y) / 2, 0);
+  const b = living({ x, y: height(x, z) + 0.05, z }, { kind: "thing", team: 0, r: radius, h, hp: wood ? 22 : 160, mass: { barrel: 28, crate: 24, hay: 18, stone: 170 }[kind], flammable: wood, stuff: wood ? "wood" : "stone", resist: wood ? {} : { fire: 0.95, cold: 0.8, blight: 1, dark: 1, charge: 0.9 } });
+  m.position.set(x, b.y + h / 2, z);
   Object.assign(b, { prop: kind, mesh: m, site, spin: 0 }); b.gone = () => { const i = S.things.indexOf(b); if (i >= 0) S.things.splice(i, 1); gone(b); b.dead = true; scene.remove(m); }; b.die = () => { puff(substance(wood ? { e: 0.6, a: 0.4 } : { e: 1 }), b.x, b.y + 0.4, b.z, 0.4, 3, 26, 1); emit("broke", b); if (wood && Math.random() < 0.35) giveCoin(1 + Math.floor(Math.random() * 4)); else if (wood && Math.random() < 0.2) giveMat("herb", 1); b.gone(); }; S.things.push(b); return b;
 }
 
@@ -61,7 +84,7 @@ export function update(dt) {
   for (let i = S.folk.length - 1; i >= 0; i--) { const b = S.folk[i]; if (b.crowd) continue; const d = Math.hypot(b.x - px, b.z - pz); if (d > far + 45 && !b.keep) { const t = up.get(b.at.id); if (t) { t.todo.push([b.spot, t.spots.indexOf(b.spot)]); const j = t.people.indexOf(b); if (j >= 0) t.people.splice(j, 1); } dropFolk(b); continue; } soul(b, dt, d, me); }
   for (let i = wild.length - 1; i >= 0; i--) graze(wild[i], dt, px, pz, me);
   life.update(dt);
-  for (const b of S.things.slice()) { suffer(b, dt, env); if (b.dead) continue; const v = Math.hypot(b.vx, b.vz, b.vy); if (v > 0.05 || !b.ground) { const k = Math.exp(-dt * (b.ground ? 3 : 0.1)); const vx = b.vx * k, vz = b.vz * k; walk(Object.assign(b, { K: null }), [0, 0, 0], dt); b.vx = vx; b.vz = vz; b.spin += Math.hypot(vx, vz) * dt * 1.6; if (v > 9) for (const q of S.bodies) if (q !== b && !q.dead && q.kind === "foe" && Math.hypot(q.x - b.x, q.z - b.z) < q.r + b.r && Math.abs(q.y - b.y) < 1.5) { q.hurt(b.mass * v * 0.025, "blow", S.me); b.vx *= 0.3; b.vz *= 0.3; if (b.stuff === "wood") b.hurt(20, "blow", null); } } b.mesh.position.set(b.x, b.y + (b.spin ? b.r : 0), b.z); if (b.spin) { b.mesh.rotation.set(b.spin, Math.atan2(b.vx, b.vz) || 0, 0); b.mesh.position.y = b.y; } if (me && me.onGround && Math.hypot(me.x - b.x, me.z - b.z) < 0.85 && Math.abs(me.y - b.y) < 0.8) { const dx = b.x - me.x, dz = b.z - me.z, l = Math.hypot(dx, dz) || 1, p = Math.max(0, (me.vx * dx + me.vz * dz) / l); b.vx += dx / l * p * 28 / b.mass; b.vz += dz / l * p * 28 / b.mass; } }
+  for (const b of S.things.slice()) { suffer(b, dt, env); if (b.dead) continue; const v = Math.hypot(b.vx, b.vz, b.vy); if (v > 0.05 || !b.ground) { const k = Math.exp(-dt * (b.ground ? 3 : 0.1)); const vx = b.vx * k, vz = b.vz * k; walk(Object.assign(b, { K: null }), [0, 0, 0], dt); b.vx = vx; b.vz = vz; b.spin += Math.hypot(vx, vz) * dt * 1.6; if (v > 9) for (const q of S.bodies) if (q !== b && !q.dead && q.kind === "foe" && Math.hypot(q.x - b.x, q.z - b.z) < q.r + b.r && Math.abs(q.y - b.y) < 1.5) { q.hurt(b.mass * v * 0.025, "blow", S.me); b.vx *= 0.3; b.vz *= 0.3; if (b.stuff === "wood") b.hurt(20, "blow", null); } } b.mesh.position.set(b.x, b.y + b.h / 2, b.z); if (b.spin) b.mesh.rotation.set(b.spin, Math.atan2(b.vx, b.vz) || 0, 0); if (me && me.onGround && Math.hypot(me.x - b.x, me.z - b.z) < me.r + b.r && me.y < b.y + b.h && me.y + me.h > b.y) { const dx = b.x - me.x, dz = b.z - me.z, l = Math.hypot(dx, dz) || 1, p = Math.max(0, (me.vx * dx + me.vz * dz) / l); b.vx += dx / l * p * 28 / b.mass; b.vz += dz / l * p * 28 / b.mass; } }
 }
 /** People posted together turn to each other and, now and then, talk. */
 function company(b, d, dt) { if (b.spot.group == null || b.inTalk || d > 16 || Math.random() > dt * 0.12) return; const l = S.folk.filter((q) => q.at === b.at && q.spot && q.spot.group === b.spot.group && q.lie == null); if (l.length > 1) { const school = b.at.school && S.academia, T = school && b.spot.class && l.find((q) => q.spot.w >= 0); if (T && b === T) { const o = l[1 + Math.floor(Math.random() * (l.length - 1))]; crowd.converse([T, o === T ? l[0] : o], false, S.academia.lesson(b.at.school)); } else if (T) return; else crowd.converse(l.sort((x) => (x === b ? -1 : 1)).slice(0, 3), false, school ? S.academia.gossip(b.at.school) : null); } }

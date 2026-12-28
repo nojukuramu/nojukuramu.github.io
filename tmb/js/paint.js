@@ -76,6 +76,12 @@ const C = THREE.ShaderChunk;
 C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }", FILM + LOOK + "\nuniform vec4 uGradeA, uGradeB;\nvec3 CustomToneMapping( vec3 color ) { vec3 k = film(color); if (uGradeA.w > 0.001) { k = k * uGradeA.rgb + uGradeB.rgb * (1.0 - k) * (1.0 - k); float l = dot(k, vec3(0.2126, 0.7152, 0.0722)); k = clamp(mix(vec3(l), k, uGradeA.w), 0.0, 1.0); vec3 s = sqrt(k); s = mix(s, s * s * (3.0 - 2.0 * s), uGradeB.w); k = lookOf(s * s); } return k; }");
 C.lights_lambert_pars_fragment = C.lights_lambert_pars_fragment.replace("float dotNL = saturate( dot( geometryNormal, directLight.direction ) );",
   `float nl = dot( geometryNormal, directLight.direction );
+  #ifdef TMB_PORTRAIT
+  // Widen the transition across the cheek and nose while retaining the
+  // sharp cel bands on the lashes, hair and clothing.
+  bool faceSkin = abs(vDye - 1.0) < 0.5 && vMapUv.x > 0.5 && vMapUv.y > 0.5 && vMapUv.y < 0.75;
+  if (faceSkin) nl = (nl + 0.12) * 0.18;
+  #endif
   #ifdef CEL
   float dotNL = smoothstep( -0.02, 0.05, nl ) * 0.74 + smoothstep( 0.42, 0.52, nl ) * 0.2 + smoothstep( 0.8, 0.88, nl ) * 0.08;
   reflectedLight.directDiffuse += directLight.color * vec3( 0.5, 0.13, 0.12 ) * smoothstep( -0.16, 0.0, nl ) * ( 1.0 - smoothstep( 0.02, 0.13, nl ) ) * 0.5 * BRDF_Lambert( material.diffuseColor );

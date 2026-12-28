@@ -69,7 +69,29 @@ export class Site {
   }
   /** Two roof slopes as one wedge you can run up. */
   ridge(x0, x1, z0, z1, y0, y1) { const c = Math.cos(this.a), s = Math.sin(this.a), W = (x, y, z) => [this.x + x * c + z * s, this.y + y, this.z - x * s + z * c], m = (z0 + z1) / 2; this.solids.push(makeWedge([W(x0, y0, z0), W(x1, y0, z0), W(x1, y0, z1), W(x0, y0, z1), W(x0, y1, m), W(x1, y1, m)])); return this; }
-  box(x0, y0, z0, x1, y1, z1, col, layer, solid, t, skip) { this.g.on(layer || 0).box(x0, y0, z0, x1, y1, z1, col, t, skip); if (solid) this.solid(x0, y0, z0, x1, y1, z1, solid === true ? (layer === L.planks ? "wood" : "stone") : solid); return this; }
+  box(x0, y0, z0, x1, y1, z1, col, layer, solid, t, skip) {
+    this.g.on(layer || 0).box(x0, y0, z0, x1, y1, z1, col, t, skip);
+    if (!solid) return this;
+    const kind = solid === true ? (layer === L.planks ? "wood" : "stone") : solid;
+    if (!t) return this.solid(x0, y0, z0, x1, y1, z1, kind);
+    // Geo.box insets all four upper corners by t.
+    const ring = (y, d) => [[x0 + d, y, z0 + d], [x1 - d, y, z0 + d], [x1 - d, y, z1 - d], [x0 + d, y, z1 - d]];
+    return this.block([...ring(y0, 0), ...ring(y1, t)], kind);
+  }
+  block(corners, kind) {
+    const verts = corners.map(([x, y, z]) => { const [u, v] = this.world(x, z); return [u, this.y + y, v]; });
+    this.solids.push(makeBrush(verts, [[0,1,2,3], [4,5,6,7], [0,1,5,4], [1,2,6,5], [2,3,7,6], [3,0,4,7]], { kind }));
+    return this;
+  }
+  // The gable fills the walls only. The roof beyond them is two thin boards.
+  roof(x0, x1, z0, z1, y, peak, ox, oz, thick, closed) {
+    if (closed) this.ridge(x0, x1, z0, z1, y, peak);
+    const mid = (z0 + z1) / 2, edge = y - oz * (peak - y) / (mid - z0);
+    for (const z of [z0 - oz, z1 + oz]) {
+      const face = d => [[x0 - ox, edge - d, z], [x1 + ox, edge - d, z], [x1 + ox, peak - d, mid], [x0 - ox, peak - d, mid]];
+      this.block([...face(thick), ...face(0)], "wood");
+    }
+  }
   spot(role, u, v, turn, more) { const [x, z] = this.world(u, v); this.spots.push(Object.assign({ role, x, z, y: Math.abs(this.H(x, z) - this.y) > 3 ? this.y : this.H(x, z), yaw: this.a + (turn || 0) }, more)); return this; }
   lamp(u, y, v, r) { const [x, z] = this.world(u, v); this.lamps.push({ x, y: this.y + y, z, r: r || 9 }); return this; }
   smoke(u, y, v) { const [x, z] = this.world(u, v); this.smokes.push({ x, y: this.y + y, z }); return this; }
@@ -110,7 +132,7 @@ export function gable(S, x0, x1, z0, z1, y, h, over, col, layer, wall) {
   g.quad([X0, yo - t, Z1], [X1, yo - t, Z1], [X1, yo, Z1], [X0, yo, Z1], w); g.quad([X1, yo - t, Z0], [X0, yo - t, Z0], [X0, yo, Z0], [X1, yo, Z0], w);
   g.box(X0, y + h - 0.05, m - 0.13, X1, y + h + 0.12, m + 0.13, shade(col, 0.8));
   if (wall != null) { g.on(L.plaster); g.face([[x1, y, z1], [x1, y, z0], [x1, y + h, m]], wall); g.face([[x0, y, z0], [x0, y, z1], [x0, y + h, m]], wall); }
-  S.ridge(X0, X1, Z0, Z1, yo, y + h);
+  S.roof(x0, x1, z0, z1, y, y + h, over, over, t, wall != null);
 }
 /* side: a wall given by its middle, which way it faces (0: +z, 1: +x, 2: -z, 3: -x) */
 export function onWall(S, side, u, y, off, fn) { const g = S.g, m = g.m.clone(), a = side * Math.PI / 2; const keep = g.m; S.g.at(m.multiply(rot(a)).multiply(mov(u, y, off))); fn(g); S.g.at(keep); }
@@ -130,7 +152,7 @@ export function house(S, x, z, a, w, d, floors, rnd, o) {
   o = o || {}; S.go(x, z, a); const g = S.g, R = S.R, wd = R.wood2, wall = shade(R.wall, 0.86 + rnd() * 0.18), roof = mixc(shade(R.roof, 0.8 + rnd() * 0.4), 0x8a7a60, rnd() * 0.22), hw = w / 2, hd = d / 2, fh = 2.75, poor = o.poor, dark = o.dead;
   // set into the slope: the footing goes down to the lowest corner
   let low = 0; for (const [u, v] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) { const [p, q] = S.world(u, v); low = Math.min(low, S.H(p, q) - S.y); }
-  S.box(-hw - 0.12, low - 0.5, -hd - 0.12, hw + 0.12, 0.62, hd + 0.12, STONE, L.rubble);
+  S.box(-hw - 0.12, low - 0.5, -hd - 0.12, hw + 0.12, 0.62, hd + 0.12, STONE, L.rubble, true);
   let y = 0.62; const jut = floors > 1 && !poor ? 0.34 : 0;
   for (let f = 0; f < floors; f++) {
     const j = f ? jut : 0, X = hw + j, Z = hd + j, top = y + (f ? fh - 0.25 : fh - 0.5), ground = !f && o.stone; g.on(ground ? L.rubble : L.plaster).box(-X, y, -Z, X, top, Z, ground ? mixc(STONE, R.wall, 0.4) : wall, 0, "t");
@@ -143,7 +165,9 @@ export function house(S, x, z, a, w, d, floors, rnd, o) {
     if (f < floors - 1) g.on(L.planks).box(-hw - jut, top, -hd - jut, hw + jut, y, hd + jut, shade(wd, 0.9));
   }
   const J = jut, H = (hd + J) * (0.95 + rnd() * 0.3); gable(S, -hw - J, hw + J, -hd - J, hd + J, y, H, 0.42, dark ? shade(roof, 0.6) : roof, poor ? L.thatch : R.el === "e" || R.el === "a" || R.el === "d" ? L.slate : L.tiles, wall);
-  S.solid(-hw - J * 0.6, low - 0.5, -hd - J * 0.6, hw + J * 0.6, y, hd + J * 0.6, "wood");
+  const upper = 0.62 + fh - 0.5;
+  S.solid(-hw, low - 0.5, -hd, hw, J ? upper : y, hd, "wood");
+  if (J) S.solid(-hw - J, upper, -hd - J, hw + J, y, hd + J, "wood");
   if (!dark) { const lit = rnd; door(S, 0, w > 6 ? -w * 0.18 : 0, hd + 0.02, 1.05, 2.1, o.door); const n = Math.max(1, Math.floor(w / 2.3)); for (let f = 0; f < floors; f++) { const yy = 0.62 + f * (fh - 0.02) + 0.75, Z = hd + (f ? J : 0) + 0.02; for (let i = 0; i < n; i++) { const u = -w / 2 + w * (i + 0.5) / n; if (f || Math.abs(u - (w > 6 ? -w * 0.18 : 0)) > 1.1) window_(S, 0, u, yy, Z, 0.78, 1.0, lit() < 0.6); if (lit() < 0.7) window_(S, 2, u, yy, Z, 0.7, 0.9, false); } for (const side of [1, 3]) if (lit() < 0.75) window_(S, side, (lit() - 0.5) * d * 0.3, yy, hw + (f ? J : 0) + 0.02, 0.7, 0.95, false); }
     g.on(L.rubble).box(hw * 0.35, y, -hd * 0.45, hw * 0.35 + 0.8, y + H + 0.9, -hd * 0.45 + 0.7, STONE); g.box(hw * 0.35 - 0.08, y + H + 0.9, -hd * 0.45 - 0.08, hw * 0.35 + 0.88, y + H + 1.05, -hd * 0.45 + 0.78, DARK); }
   else { onWall(S, 0, 0, 0, hd + 0.03, (q) => { q.on(L.planks).box(-0.55, 0, -0.02, 0.55, 2.1, 0.03, shade(wd, 0.7)); for (let i = 0; i < 3; i++) q.box(-0.8, 0.5 + i * 0.6, 0.04, 0.8, 0.68 + i * 0.6, 0.09, shade(wd, 1.1)); }); }

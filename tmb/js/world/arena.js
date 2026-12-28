@@ -18,7 +18,7 @@ import { L } from "../surfaces.js"; import { shade } from "../mesh.js"; import {
 export const REACH = { perch: [[0.6, -0.8, 3.7]], cleft: [[0, 0, 3.7]], run: [[-3.8, 0, 2], [0, 0, 2], [3.8, 0, 2]], needle: [[0.6, 0.2, 3.4]], hump: [[0, -2.6, 3], [0, 2.6, 3]], cover: [[0, 0, 2.6]] };
 const DEEP = -2.6, makeWedge = (v) => makeBrush(v, [[0, 1, 2, 3], [0, 1, 5, 4], [3, 2, 5, 4], [0, 3, 4], [1, 2, 5]], { kind: "stone" });
 /* A block of the place's own rock: square where you touch it, chipped where you do not, and paler towards the top. */
-function rock(S, o, x0, y1, z0, x1, z1, rnd, y0) { const c = shade(o.col, 0.88 + rnd() * 0.2), b = y0 == null ? DEEP : y0; S.box(x0, b, z0, x1, y1, z1, c, o.lay, true, 0.09); if (y0 != null) return; const g = S.g, n = 1 + Math.floor(rnd() * 3);
+function rock(S, o, x0, y1, z0, x1, z1, rnd, y0) { const c = shade(o.col, 0.88 + rnd() * 0.2), b = y0 == null ? DEEP : y0; S.box(x0, b, z0, x1, y1, z1, c, o.lay, true); if (y0 != null) return; const g = S.g, n = 1 + Math.floor(rnd() * 3);
   for (let i = 0; i < n; i++) { const e = rnd() * 4 | 0, t = rnd(), u = e < 2 ? x0 + (x1 - x0) * t : e === 2 ? Math.min(x0, x1) : Math.max(x0, x1), v = e === 0 ? z0 : e === 1 ? z1 : z0 + (z1 - z0) * t, s = 0.18 + rnd() * 0.34; g.on(L.rock).ball(u, 0.03, v, s, s * 0.6, s * 0.75, shade(c, 0.8 + rnd() * 0.15), 7); } // what came off it, lying where it fell
   if (o.moss !== false && y1 > 1) for (let i = 0; i < 2; i++) { const u = x0 + (x1 - x0) * (0.15 + rnd() * 0.7), v = rnd() < 0.5 ? z0 : z1, w = 0.3 + rnd() * 0.5; g.on(L.grass).ball(u, y1 - 0.02, v, Math.min(w, Math.abs(x1 - x0) * 0.45), 0.07, 0.2, o.moss || [0.2, 0.3, 0.11], 8); } }
 const lit = (S, o, x0, y0, z0, x1, y1, z1) => S.g.on(0).set(0.8).box(x0, y0, z0, x1, y1, z1, o.glow).set(0);

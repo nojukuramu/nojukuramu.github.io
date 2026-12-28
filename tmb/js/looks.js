@@ -17,23 +17,23 @@ const D = (id, label, lo, hi, at, more) => Object.assign({ id, label, lo, hi, at
 /** [group, name, dials]. A dial: from lo to hi, and where it starts. of: names for whole numbers. */
 export const FINE = [
   ["head", "Head and neck", [D("head", "Head size", -1, 1), D("headW", "Head width", -1, 1), D("neckL", "Neck length", -1, 1), D("neckW", "Neck width", -1, 1)]],
-  ["trunk", "Trunk", [D("shoulder", "Shoulder width", -1, 1), D("chestW", "Chest width", -1, 1), D("chestD", "Chest depth", -1, 1), D("bust", "Bust size", -1, 1), D("bustUp", "Bust height", -1, 1), D("bustGap", "Bust spacing", -1, 1), D("waist", "Waist", -1, 1), D("belly", "Belly", -1, 1), D("hip", "Hip width", -1, 1), D("seat", "Seat", -1, 1), D("trunk", "Trunk length", -1, 1)]],
-  ["arms", "Arms and hands", [D("armL", "Arm length", -1, 1), D("upArm", "Upper arm", -1, 1), D("foreArm", "Forearm", -1, 1), D("hand", "Hand size", -1, 1)]],
-  ["legs", "Legs and feet", [D("legL", "Leg length", -1, 1), D("thigh", "Thigh", -1, 1), D("calf", "Calf", -1, 1), D("foot", "Foot size", -1, 1)]],
-  ["shape", "Face shape", [D("faceW", "Face width", -1, 1), D("faceL", "Face length", -1, 1), D("cheek", "Cheeks", -1, 1), D("bone", "Cheekbones", -1, 1), D("jaw", "Jaw width", -1, 1), D("chinL", "Chin length", -1, 1), D("chinW", "Chin width", -1, 1), D("chinF", "Chin forward", -1, 1)]],
-  ["nose", "Nose", [D("noseF", "Nose length", -1, 1), D("noseUp", "Nose height", -1, 1), D("noseW", "Nose width", -1, 1), D("bridge", "Bridge", -1, 1)]],
-  ["mouth", "Mouth", [D("mouthW", "Mouth width", -1, 1), D("mouthUp", "Mouth height", -1, 1), D("lipF", "Lip fullness", -1, 1), D("lip", "Lip colour strength", 0, 1)]],
+  ["trunk", "Trunk", [D("shoulder", "Shoulder width", -1, 1), D("chestW", "Chest width", -1, 1), D("chestD", "Chest depth", -1, 1), D("bust", "Bust size", -1, 1), D("bustUp", "Bust height", -1, 1), D("bustGap", "Bust spacing", -1, 1), D("bustW", "Bust width", -1, 1), D("bustFull", "Upper fullness", -1, 1), D("waist", "Waist", -1, 1), D("belly", "Belly", -1, 1), D("hip", "Hip width", -1, 1), D("seat", "Seat", -1, 1), D("trunk", "Trunk length", -1, 1)]],
+  ["arms", "Arms and hands", [D("armL", "Arm length", -1, 1), D("upArm", "Upper arm", -1, 1), D("foreArm", "Forearm", -1, 1), D("hand", "Hand size", -1, 1), D("handW", "Hand width", -1, 1)]],
+  ["legs", "Legs and feet", [D("legL", "Leg length", -1, 1), D("thigh", "Thigh", -1, 1), D("calf", "Calf", -1, 1), D("foot", "Foot size", -1, 1), D("footW", "Foot width", -1, 1)]],
+  ["shape", "Face shape", [D("faceW", "Face width", -1, 1), D("faceL", "Face length", -1, 1), D("cheek", "Cheeks", -1, 1), D("bone", "Cheekbones", -1, 1), D("jaw", "Jaw width", -1, 1), D("jawAngle", "Jaw angle", -1, 1), D("chinL", "Chin length", -1, 1), D("chinW", "Chin width", -1, 1), D("chinF", "Chin forward", -1, 1)]],
+  ["nose", "Nose", [D("noseF", "Nose length", -1, 1), D("noseUp", "Nose height", -1, 1), D("noseW", "Nose width", -1, 1), D("tipAngle", "Nose tip tilt", -1, 1), D("bridge", "Bridge", -1, 1)]],
+  ["mouth", "Mouth", [D("mouthW", "Mouth width", -1, 1), D("mouthUp", "Mouth height", -1, 1), D("smile", "Mouth corners", -1, 1), D("lipF", "Lip fullness", -1, 1), D("lip", "Lip colour strength", 0, 1)]],
   ["ears", "Ears and marks", [D("ear", "Ear size", -1, 1), D("earUp", "Pointed ears", 0, 1), D("blush", "Blush", 0, 1), D("freck", "Freckles", 0, 1)]],
   ["eyes", "Eye shape", [D("eye", "Eye size", -1, 1), D("eyeW", "Eye width", -1, 1), D("eyeH", "Eye height", -1, 1), D("eyeGap", "Eye spacing", -1, 1), D("eyeUp", "Eyes up or down", -1, 1), D("eyeTilt", "Eye tilt", -1, 1), D("lash", "Lash length", -1, 1)]],
   ["inner", "Inner eye", [D("iris", "Iris size", -1, 1), D("pupil", "Pupil size", -1, 1), D("pupilK", "Pupil shape", 0, 4, 0, { of: ["Oval", "Round", "Slit", "Star", "Heart"] }), D("innerK", "Inner ring", 0, 1), D("ring", "Dark outer ring", 0, 1, 0.5), D("glow", "Light in the iris", 0, 1, 0.6), D("glint", "Glint", 0, 1, 0.5)]],
-  ["brows", "Brows", [D("browUp", "Brow height", -1, 1), D("browTilt", "Brow tilt", -1, 1), D("browH", "Brow thickness", -1, 1), D("browW", "Brow length", -1, 1)]],
+  ["brows", "Brows", [D("browUp", "Brow height", -1, 1), D("browTilt", "Brow tilt", -1, 1), D("browH", "Brow thickness", -1, 1), D("browW", "Brow length", -1, 1), D("arch", "Brow arch", -1, 1)]],
   ["hair", "Hair", [D("hairL", "Hair length", -1, 1), D("hairV", "Hair volume", -1, 1), D("tipK", "Coloured tips", 0, 1)]]
 ];
 export const DIAL = Object.fromEntries(FINE.flatMap((g) => g[2]).map((d) => [d.id, d]));
 /** What can be any colour. The first four have palettes in people.js, and go by those until they are given one of their own. */
 export const TINTS = [["skin", "Skin"], ["hair", "Hair"], ["tip", "Hair tips"], ["eyeR", "Right eye"], ["eyeL", "Left eye"], ["inner", "Inner ring"], ["pupil", "Pupil"], ["white", "White of the eye"], ["lash", "Lashes"], ["brow", "Brows"], ["lip", "Lips"], ["blush", "Blush"]];
 const TINT = new Set(TINTS.map((t) => t[0]));
-export const BUSTY = ["bust", "bustUp", "bustGap", "seat"];
+export const BUSTY = ["bust", "bustUp", "bustGap", "bustW", "bustFull", "seat"];
 
 /* ---------------- many at once ---------------- */
 /** Broad sliders: [id, label, what it pushes, and how hard]. */
@@ -79,11 +79,29 @@ const bell = (x, s) => Math.exp(-(x * x) / (s * s)), ramp = (a, b, v) => { v = M
  * grown: 1 for a grown body, 0 for a child's. woman: whose sculpt it is, since hers has a bust to take away.
  */
 export function trunkOf(f, grown, woman) {
-  f = f || {}; const b = (f.bust || 0) * grown, up = (f.bustUp || 0) * 0.02, gap = 0.052 + (f.bustGap || 0) * 0.009, bl = f.belly || 0, st = (f.seat || 0) * grown, shift = woman && grown > 0.5 && (f.bustUp || f.bustGap) ? 1 : 0; if (!b && !bl && !st && !shift) return null;
-  const drop = Math.max(0, b), c0 = 1.258 - drop * 0.014, long = 0.1 + drop * 0.035, under = 0.062 + drop * 0.01, wide = 0.074 + drop * 0.006; const h = b > 0 ? b * 0.036 : b * (woman ? 0.024 : 0.007), hb = bl > 0 ? bl * 0.036 : bl * 0.014, hs = st > 0 ? st * 0.03 : st * 0.016; return (x, y, z, out) => {
-    const a = Math.abs(x), s = x < 0 ? -1 : 1, front = ramp(0.0, -0.06, z), rear = ramp(0.0, 0.05, z), at = (g, c) => { const dy = y - c, u = (a - g) / wide, U = Math.max(0, 1 - u * u) ** 2; if (dy > 0) { const v = Math.max(0, 1 - dy / long); return U * v * v * (3 - 2 * v) * front; } const v = dy / under; return U * Math.max(0, 1 - v * v) ** 2 * front; };
+  f = f || {};
+  const b = (f.bust || 0) * grown, bl = f.belly || 0, st = (f.seat || 0) * grown;
+  const up = (f.bustUp || 0) * 0.02 * grown, gap = 0.052 + (f.bustGap || 0) * 0.009 * grown;
+  const width = (f.bustW || 0) * grown, fullness = (f.bustFull || 0) * grown;
+  const shift = woman && (up || gap !== 0.052 || width || fullness);
+  if (!b && !bl && !st && !shift) return null;
+  const drop = Math.max(0, b), c0 = 1.258 - drop * 0.014, long = 0.1 + drop * 0.035;
+  const under = 0.062 + drop * 0.01, wide = 0.074 + drop * 0.006;
+  const h = b > 0 ? b * 0.036 : b * (woman ? 0.024 : 0.007), hb = bl > 0 ? bl * 0.036 : bl * 0.014, hs = st > 0 ? st * 0.03 : st * 0.016;
+  return (x, y, z, out) => {
+    const a = Math.abs(x), s = x < 0 ? -1 : 1, front = ramp(0.0, -0.06, z), rear = ramp(0.0, 0.05, z);
+    // Change the shoulder slope and lateral span independently of projection.
+    // Subtract the original profile on a sculpt that already has volume.
+    const at = (g, c, span, slope) => {
+      const dy = y - c, u = (a - g) / span, U = Math.max(0, 1 - u * u) ** 2;
+      if (dy > 0) return U * ramp(slope, 0, dy) * front;
+      const v = dy / under;
+      return U * Math.max(0, 1 - v * v) ** 2 * front;
+    };
     /* A drop, hung from the collarbone: a long easy slope above, the weight of it low, and round underneath to where it meets the ribs. It was the same bump up and down, which stood out like a shelf. The larger, the lower it hangs and the longer the slope */
-    let w = h * at(gap, c0 + up); if (shift) w += 0.012 * (at(gap, c0 + up) - at(0.052, c0)); let X = x + s * ramp(0, 0.045, a) * w * 0.28, Z = z - w; // out, and a little to the side
+    const profile = at(gap, c0 + up, wide * (1 + width * 0.18), long * (1 + fullness * 0.23));
+    const w = h * profile + (shift ? 0.012 * grown * (profile - at(0.052, c0, wide, long)) : 0);
+    let X = x + s * ramp(0, 0.045, a) * w * 0.28, Z = z - w; // out, and a little to the side
     Z -= hb * bell(x, 0.099) * bell(y - 1.055, 0.085) * front; X += s * hb * 0.35 * bell(y - 1.055, 0.085) * ramp(0.03, 0.09, a) * ramp(0.20, 0.14, a); Z += hs * bell(a - 0.052, 0.066) * bell(y - 0.925, 0.073) * rear; out[0] = X; out[1] = y - (b > 0 ? w * 0.38 : 0); out[2] = Z; return out;
   };
 }
@@ -133,16 +151,30 @@ export function girthOf(go, t) { if (!go) return t; const o = [0, 0, 0]; return 
 /* Where things are on each of the two sculpted faces: the eye's middle, the brow's, the tip of the nose, the mouth, the chin. */
 const AT = { F: { ex: 0.047, ey: 1.582, bx: 0.0535, by: 1.625, ny: 1.546, my: 1.521, cy: 1.488 }, M: { ex: 0.0435, ey: 1.597, bx: 0.0385, by: 1.625, ny: 1.557, my: 1.532, cy: 1.494 } };
 export const FACE_KEYS = [...OF(["shape", "nose", "mouth", "eyes", "brows"]), "ear", "earUp", "iris"];
-/** bend(p, dye, glint) moves one point of a face; null when the face is as it was sculpted. dye says what the point is of (body.js): 3 iris, 4 lash, 5 brow. */
+/** bend(p, dye, glint) moves one point of a face; the same contour is applied to every expression. dye says what the point is of (body.js): 3 iris, 4 lash, 5 brow. */
 export function faceBend(f, which) {
-  f = f || {}; if (!FACE_KEYS.some((k) => f[k])) return null; const A = AT[which], v = (k) => f[k] || 0, turn = (x, y, a) => { const c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; };
-  const sx = (1 + v("eye") * 0.17) * (1 + v("eyeW") * 0.15), sy = (1 + v("eye") * 0.17) * (1 + v("eyeH") * 0.22), tilt = v("eyeTilt") * 0.24, bt = v("browTilt") * 0.26;
+  f = f || {}; const A = AT[which], v = (k) => f[k] || 0, turn = (x, y, a) => { const c = Math.cos(a), s = Math.sin(a); return [x * c - y * s, x * s + y * c]; };
+  const sx = 1.045 * (1 + v("eye") * 0.17) * (1 + v("eyeW") * 0.15), sy = (which === "M" ? 1.075 : 0.97) * (1 + v("eye") * 0.17) * (1 + v("eyeH") * 0.22), tilt = v("eyeTilt") * 0.24, bt = v("browTilt") * 0.26;
   return (p, dye, glint) => {
     let [x, y, z] = p; const s = x < 0 ? -1 : 1; let a = Math.abs(x); const Y = y, fore = ramp(0.02, -0.055, z), brow = dye === 5, eye = dye === 3 || dye === 4 || glint;
     if (dye === 3 || glint) { const k = 1 + v("iris") * 0.2; a = A.ex + (a - A.ex) * k; y = A.ey + (y - A.ey) * k; }
-    if (brow) { let X = (a - A.bx) * (1 + v("browW") * 0.22), H = (y - A.by) * (1 + v("browH") * 0.45); [X, H] = turn(X, H, bt); a = A.bx + X; y = A.by + H + v("browUp") * 0.008; z += X * X * v("browW") * 1.5; } else {
+    if (brow) { let X = (a - A.bx) * (1 + v("browW") * 0.22), H = (y - A.by) * (1 + v("browH") * 0.45) + v("arch") * 0.005 * bell(X - 0.009, 0.015); [X, H] = turn(X, H, bt); a = A.bx + X; y = A.by + H + v("browUp") * 0.008; z += X * X * v("browW") * 1.5; } else {
       const dx = a - A.ex, dy = y - A.ey, r = Math.hypot(dx / 1.15, dy) / 0.031, w = eye ? 1 : (1 - ramp(0.75, 1.8, r)) * fore * ramp(0.004, 0.026, a) /* and not across the nose */; if (w > 0) { let [X, H] = turn(dx * (1 + (sx - 1) * w), dy * (1 + (sy - 1) * w), tilt * w); if (dye === 4) { const k = 1 + v("lash") * 0.16 * ramp(0.55, 1.1, r); X *= k; H *= k; } a = A.ex + X + v("eyeGap") * 0.006 * w; y = A.ey + H + v("eyeUp") * 0.007 * w; } }
     if (!eye) { // the skin: from the outside in
+      // Round the point of the chin into the jaw and carry the cheek plane
+      // forward under the eyes. Work in metres before the individual dials.
+      const jaw = bell(Y - A.cy - 0.018, 0.027) * fore;
+      a *= 1 + jaw * (which === "M" ? 0.115 : 0.075);
+      y += 0.005 * bell(Y - A.cy, 0.016) * fore;
+      z -= 0.0035 * fore * bell(a - 0.06, 0.025) * bell(Y - A.ey + 0.027, 0.019);
+      const ridge = fore * bell(a, 0.012);
+      z -= ridge * (0.003 * bell(Y - A.ny - 0.02, 0.022) + 0.002 * bell(Y - A.ny, 0.01));
+      // Ease the corners of the resting mouth without separating the lip seam.
+      const smile = fore * bell(Y - A.my, 0.011) * bell(a - 0.022, 0.012);
+      y += (0.0021 + v("smile") * 0.0045) * smile;
+      y += v("tipAngle") * 0.0035 * ridge * bell(Y - A.ny, 0.009);
+      y += v("jawAngle") * 0.008 * bell(a - 0.071, 0.024) * bell(Y - A.cy - 0.034, 0.027);
+      a *= 1 + 0.085 * smile;
       const side = ramp(0.045, 0.088, a); a *= 1 + v("faceW") * 0.09 * side * ramp(1.7, 1.62, Y) * ramp(1.475, 1.51, Y); a *= 1 + v("jaw") * 0.17 * bell(Y - (A.cy + 0.03), 0.026) * ramp(0.018, 0.055, a); a *= 1 + v("chinW") * 0.42 * bell(Y - (A.cy + 0.004), 0.017) * fore * (1 - ramp(0.04, 0.065, a));
       const ck = bell(a - 0.064, 0.026) * bell(Y - (A.my + 0.024), 0.024) * v("cheek"); a += ck * 0.006; z -= ck * 0.0045 * fore; const bn = bell(a - 0.078, 0.022) * bell(Y - (A.ey - 0.018), 0.014) * v("bone"); a += bn * 0.005; z -= bn * 0.003;
       const mid = 1 - ramp(0.012, 0.022, a), nose = bell(Y - A.ny, 0.0105) * mid * fore; z -= nose * v("noseF") * 0.0085; y += nose * v("noseUp") * 0.006; a *= 1 + v("noseW") * 0.5 * nose; z -= bell(Y - (A.ny + 0.03), 0.017) * (1 - ramp(0.006, 0.018, a)) * fore * v("bridge") * 0.0055;
