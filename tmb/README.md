@@ -1,5 +1,7 @@
 # The Magic Blades
 
+<img src="assets/logo.svg" alt="The Magic Blades" width="420">
+
 A third-person fantasy sandbox where magic is something you write. A ring closes the sentence, a sigil says what, the signs
 round it say how; an interpreter reads the drawing and hands plain physics to the world. It has no list of spells, only
 drawings, yours and other people's. There is a continent, twelve kilometres across, and a story lying on every part of it.
@@ -196,6 +198,7 @@ node tools/steps.mjs             # where feet go on stairs, hills and rough grou
 node tools/flinch.mjs            # the same for beasts and monsters, and tools/manners.mjs for townspeople
 node tools/steel.mjs             # parries and strings of blows, against things that hit back
 node tools/bow.mjs               # every shot, what rides the arrow, and the hand on the string; --shots <folder> to look at them
+node tools/trailer.mjs <folder>   # the trailer's shots, played and photographed in the game; --still 3 for a sheet of each, --only corrin,leap
 node tools/fluid.mjs              # do you shake on the screen as you run, at even frame rates and at uneven ones?
 node tools/full.mjs               # whose keys are they? the full screen notice, the shortcuts refused, a phone, an iPhone; --shots <folder>
 node tools/cursor.mjs             # is there a cursor on every page? each road to one walked with the pointer held, or asked for and not yet given
@@ -237,6 +240,21 @@ The picture can be drawn small and enlarged with FidelityFX Super Resolution 1 o
 
 Textures and fonts: [`assets/textures/CREDITS.md`](assets/textures/CREDITS.md). Sounds: [`assets/sounds/CREDITS.md`](assets/sounds/CREDITS.md).
 
+
+## The name and the trailer
+
+`tools/bake-logo.py` draws the mark (a Blade driven through a circle, and the six on it) and the name, whose l is a sword: [`assets/logo.svg`](assets/logo.svg) and everything in `assets/icons`.
+
+The trailer is made of the game and nothing else. [`tools/trailer/shots.js`](tools/trailer/shots.js) says where each shot stands and who does what in it, by the same buttons you press; `tools/trailer.mjs` steps the game a thirtieth of a second at a time and
+keeps every picture, and the game's own sound with it; [`edit.json`](tools/trailer/edit.json) is the cut and the words; `score.py` plays the lullaby on the notes in `assets/music`; `cards.js` draws the circle at the start and the name at the end. To make it again:
+
+```
+node tools/trailer.mjs film                          # the shots: most of an hour without a graphics card. Those already there are kept, --again makes them anew
+python3 tools/trailer/score.py film film/score.wav   # wants numpy
+node tools/trailer/cut.mjs film trailer.mp4          # wants ffmpeg
+```
+
+`trailer/` is not in the offline list: nobody should have to install a film to play a game.
 
 ## Releasing an update
 
