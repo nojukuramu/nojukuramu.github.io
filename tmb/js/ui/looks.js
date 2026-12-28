@@ -10,6 +10,10 @@ export const TABS = [["you", "You", "whole"], ["body", "Body", "whole"], ["face"
 const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h9a5 5 0 0 1 0 10H9M5 9l4-4M5 9l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const css = (c) => "#" + (c & 0xffffff).toString(16).padStart(6, "0"), sign = (v, d) => (d.of ? d.of[v] : d.lo < 0 ? (v > 0 ? "+" : "") + Math.round(v * 100) : Math.round(v * 100) + "%");
 
+const makeUp = [0x632338, 0x99304b, 0xb92f36, 0xd85362, 0xec8884, 0xf7aa92, 0xb65c45, 0x7e4039, 0x974372, 0x542349];
+const jewels = [0x211932, 0x603781, 0xdd69ac, 0xff7053, 0xffdb71, 0xabf482, 0x4adfc3, 0x4894ec, 0xbddfff, 0xfff5e5];
+const swatches = { lip: makeUp, blush: makeUp, brow: People.HAIRS, lash: People.HAIRS, eyeR: People.EYES, eyeL: People.EYES };
+
 /** b: where it goes. L: the look, turned where it lies. ui: what is remembered while the page is open. redraw(): all of the page again. */
 export function panel(b, L, ui, redraw) {
   L.f = L.f || {}; L.c = L.c || {}; const f = L.f, tab = ui.look_ || "you", seen = [], tell = () => { for (const q of seen) q(); }, open = ui.open_ = ui.open_ || {};
@@ -29,7 +33,7 @@ export function panel(b, L, ui, redraw) {
    */
   const tint = (label, keys, pal) => {
     const k0 = keys[0], now = () => People.tintOf(L, k0) & 0xffffff, put = (c) => { for (const k of keys) L.c[k] = c & 0xffffff; }, id = "rgb" + label, box = h("div", "tint"), d = h("details", "rgb"), s = h("summary", "", `<i></i><b>${label}</b><small></small>`), hex = h("input", "in hex"); d.open = !!open[id]; d.ontoggle = () => { open[id] = d.open; };
-    if (pal) { const g = h("div", "sws"); pal[0].forEach((c, i) => { const q = h("button"); q.type = "button"; q.style.setProperty("--c", css(c)); q.setAttribute("aria-label", label + " " + (i + 1)); q.onclick = () => { L[pal[1]] = i; for (const k of keys) delete L.c[k]; tell(); }; seen.push(() => { const on = L[pal[1]] === i && L.c[k0] == null; q.classList.toggle("on", on); q.setAttribute("aria-pressed", on); }); g.append(q); }); box.append(g); }
+    { const g = h("div", "sws"); (pal?.[0] || swatches[k0] || jewels).forEach((c, i) => { const q = h("button"); q.type = "button"; q.style.setProperty("--c", css(c)); q.setAttribute("aria-label", label + " " + (i + 1)); q.onclick = () => { if (pal) { L[pal[1]] = i; for (const k of keys) delete L.c[k]; } else put(c); tell(); }; seen.push(() => { const on = now() === c; q.classList.toggle("on", on); q.setAttribute("aria-pressed", on); }); g.append(q); }); box.append(g); }
     d.append(s); ["Red", "Green", "Blue"].forEach((n, i) => { const sh = 16 - i * 8, e = h("div", "set chan", `<span>${n}</span>`), r = range(0, 255, 1, (v) => put(now() & ~(255 << sh) | v << sh), label + ", " + n.toLowerCase()), o = h("output"); seen.push(() => { const c = now(), v = c >> sh & 255; if (+r.value !== v) r.value = v; o.textContent = v; r.style.setProperty("--a", css(c & ~(255 << sh))); r.style.setProperty("--z", css(c | 255 << sh)); }); e.append(r, o); d.append(e); });
     hex.type = "text"; hex.maxLength = 7; hex.spellcheck = false; hex.setAttribute("aria-label", label + ", as a number"); hex.oninput = () => { const m = /^#?([0-9a-f]{6})$/i.exec(hex.value.trim()); if (m) { put(parseInt(m[1], 16)); tell(); } }; const last = h("div", "set chan", "<span>Number</span>"), x = back("Put " + label.toLowerCase() + " back", () => { for (const k of keys) delete L.c[k]; }); last.append(hex, x); d.append(last);
     seen.push(() => { const c = css(now()); s.firstChild.style.background = c; s.querySelector("small").textContent = c; if (document.activeElement !== hex) hex.value = c; last.classList.toggle("moved", keys.some((k) => L.c[k] != null)); }); box.append(d); b.append(box);
@@ -48,4 +52,4 @@ export function panel(b, L, ui, redraw) {
   tell();
 }
 /** Somebody else altogether: a passer-by's colouring, and every dial of the body and the face a little off the middle. */
-export function surprise(L) { const r = Math.random; Object.assign(L, People.randomLook(r)); L.f = Object.assign(K.anyhow(r, K.BODY_DIALS, 0.45), K.anyhow(r, K.FACE_DIALS, 0.75)); L.c = {}; if (r() < 0.3) { L.c.eyeR = L.c.eyeL = Math.floor(r() * 0x1000000) | 0x303030; } if (r() < 0.12) L.c.eyeL = Math.floor(r() * 0x1000000) | 0x303030; if (r() < 0.25) K.set(L.f, "tipK", 0.3 + r() * 0.5); if (r() < 0.3) K.set(L.f, "freck", r()); if (r() < 0.2) K.set(L.f, "innerK", r()); return L; }
+export function surprise(L) { const r = Math.random; Object.assign(L, People.randomLook(r, true)); L.f = Object.assign(K.anyhow(r, K.BODY_DIALS, 0.45), K.anyhow(r, K.FACE_DIALS, 0.75)); L.c = {}; if (r() < 0.3) { L.c.eyeR = L.c.eyeL = Math.floor(r() * 0x1000000) | 0x303030; } if (r() < 0.12) L.c.eyeL = Math.floor(r() * 0x1000000) | 0x303030; if (r() < 0.25) K.set(L.f, "tipK", 0.3 + r() * 0.5); if (r() < 0.3) K.set(L.f, "freck", r()); if (r() < 0.2) K.set(L.f, "innerK", r()); return L; }

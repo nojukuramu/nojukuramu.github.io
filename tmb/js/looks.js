@@ -25,9 +25,9 @@ export const FINE = [
   ["mouth", "Mouth", [D("mouthW", "Mouth width", -1, 1), D("mouthUp", "Mouth height", -1, 1), D("smile", "Mouth corners", -1, 1), D("lipF", "Lip fullness", -1, 1), D("lip", "Lip colour strength", 0, 1)]],
   ["ears", "Ears and marks", [D("ear", "Ear size", -1, 1), D("earUp", "Pointed ears", 0, 1), D("blush", "Blush", 0, 1), D("freck", "Freckles", 0, 1)]],
   ["eyes", "Eye shape", [D("eye", "Eye size", -1, 1), D("eyeW", "Eye width", -1, 1), D("eyeH", "Eye height", -1, 1), D("eyeGap", "Eye spacing", -1, 1), D("eyeUp", "Eyes up or down", -1, 1), D("eyeTilt", "Eye tilt", -1, 1), D("lash", "Lash length", -1, 1)]],
-  ["inner", "Inner eye", [D("iris", "Iris size", -1, 1), D("pupil", "Pupil size", -1, 1), D("pupilK", "Pupil shape", 0, 4, 0, { of: ["Oval", "Round", "Slit", "Star", "Heart"] }), D("innerK", "Inner ring", 0, 1), D("ring", "Dark outer ring", 0, 1, 0.5), D("glow", "Light in the iris", 0, 1, 0.6), D("glint", "Glint", 0, 1, 0.5)]],
+  ["inner", "Inner eye", [D("iris", "Iris size", -1, 1), D("pupil", "Pupil size", -1, 1), D("pupilK", "Pupil shape", 0, 14, 0, { of: ["Oval", "Round", "Slit", "Star", "Heart", "Diamond", "Halo", "Cross", "Horizon", "Hexagon", "Crescent", "Bloom", "Sun", "Triangle", "Hourglass"] }), D("innerK", "Inner ring", 0, 1), D("ring", "Dark outer ring", 0, 1, 0.5), D("glow", "Light in the iris", 0, 1, 0.6), D("glint", "Glint", 0, 1, 0.5)]],
   ["brows", "Brows", [D("browUp", "Brow height", -1, 1), D("browTilt", "Brow tilt", -1, 1), D("browH", "Brow thickness", -1, 1), D("browW", "Brow length", -1, 1), D("arch", "Brow arch", -1, 1)]],
-  ["hair", "Hair", [D("hairL", "Hair length", -1, 1), D("hairV", "Hair volume", -1, 1), D("tipK", "Coloured tips", 0, 1)]]
+  ["hair", "Hair", [D("hairL", "Hair length", -1, 1), D("hairV", "Hair volume", -1, 1), D("wave", "Wave", 0, 1), D("sweep", "Side sweep", -1, 1), D("flare", "Flare", -1, 1), D("fringe", "Fringe length", -1, 1), D("tipK", "Coloured tips", 0, 1)]]
 ];
 export const DIAL = Object.fromEntries(FINE.flatMap((g) => g[2]).map((d) => [d.id, d]));
 /** What can be any colour. The first four have palettes in people.js, and go by those until they are given one of their own. */
@@ -58,6 +58,30 @@ export const val = (f, k) => (f && Number.isFinite(f[k]) ? f[k] : DIAL[k].at);
 /** Whole bodies and whole faces: a list each, on top of nothing. */
 export const SHAPES = [["As sculpted", {}], ["Slender", { waist: -0.5, shoulder: -0.3, chestW: -0.3, upArm: -0.5, foreArm: -0.4, thigh: -0.5, calf: -0.4, neckW: -0.4, legL: 0.3, hip: -0.2 }], ["Athletic", { shoulder: 0.4, chestD: 0.3, waist: -0.4, upArm: 0.35, foreArm: 0.3, thigh: 0.35, calf: 0.4, seat: 0.3, legL: 0.2, belly: -0.4 }], ["Curvy", { bust: 0.6, waist: -0.5, hip: 0.6, seat: 0.6, thigh: 0.4 }], ["Broad", { shoulder: 0.9, chestW: 0.7, chestD: 0.8, neckW: 0.8, upArm: 0.9, foreArm: 0.7, thigh: 0.4, calf: 0.4, hand: 0.3, waist: 0.1 }], ["Soft", { belly: 0.8, waist: 0.7, hip: 0.4, thigh: 0.4, upArm: 0.4, cheek: 0.6, bust: 0.3 }], ["Long-legged", { legL: 1, trunk: -0.6, head: -0.4, neckL: 0.4, calf: -0.2, armL: 0.2 }], ["Stout", { legL: -0.7, armL: -0.3, trunk: 0.3, shoulder: 0.5, belly: 0.5, upArm: 0.7, foreArm: 0.8, hand: 0.6, foot: 0.4, neckL: -0.6, neckW: 0.7 }]];
 export const FACES = [["As sculpted", {}], ["Soft", { cheek: 0.5, jaw: -0.2, chinL: -0.3, eye: 0.3, eyeTilt: -0.3, browTilt: -0.3, noseF: -0.3 }], ["Sharp", { cheek: -0.6, bone: 0.6, jaw: -0.4, chinL: 0.5, chinW: -0.6, eyeTilt: 0.6, eyeH: -0.3, browTilt: 0.5, noseF: 0.3 }], ["Heart", { faceW: 0.3, bone: 0.4, jaw: -0.7, chinW: -0.7, chinL: 0.2, eye: 0.3 }], ["Square", { jaw: 0.9, chinW: 0.8, faceW: 0.3, chinF: 0.3, browH: 0.5, cheek: -0.2 }], ["Round", { cheek: 0.9, faceL: -0.6, chinL: -0.6, faceW: 0.4, eye: 0.3, iris: 0.3 }], ["Long", { faceL: 0.9, chinL: 0.3, faceW: -0.4, noseF: 0.3, cheek: -0.4, eyeH: -0.2 }], ["Keen", { eyeH: -0.5, eyeW: 0.5, eyeTilt: 0.8, iris: -0.3, browTilt: 0.6, browUp: -0.4, chinW: -0.4, bone: 0.4 }], ["Elfin", { earUp: 0.8, ear: 0.3, chinW: -0.6, bone: 0.5, eyeTilt: 0.5, eye: 0.2, faceL: 0.2, noseW: -0.4 }]];
+SHAPES.push(
+  ["Fencer", { shoulder: .32, armL: .55, legL: .5, waist: -.42 }],
+  ["Smith", { foreArm: .88, hand: .55, shoulder: .65, neckW: .45 }],
+  ["Dancer", { neckL: .6, calf: .38, waist: -.52, legL: .65 }],
+  ["Sentinel", { trunk: .42, chestD: .72, neckW: .62, head: -.28 }],
+  ["Sprinter", { thigh: .78, calf: .63, trunk: -.25, armL: .22 }],
+  ["Scholar", { head: .48, shoulder: -.42, trunk: .44, handW: -.3 }],
+  ["Archer", { shoulder: .6, upArm: .48, armL: .68, chestW: .3 }],
+  ["Delver", { legL: -.65, handW: .6, footW: .5, belly: .35 }],
+  ["Willow", { neckL: .7, trunk: .55, hip: -.4, armL: .52, shoulder: -.48 }],
+  ["Mariner", { neckL: -.4, chestW: .58, waist: .55, foreArm: .65, calf: .4 }]
+);
+FACES.push(
+  ["Fox", { eyeTilt: .78, cheek: -.36, chinW: -.68, earUp: .48 }],
+  ["Moon", { faceW: .64, cheek: .82, eyeTilt: -.32, mouthW: -.3 }],
+  ["Regal", { bridge: .68, noseF: .45, browUp: .46, chinF: .54 }],
+  ["Imp", { earUp: 1, noseUp: .54, smile: .8, eyeGap: .38 }],
+  ["Sage", { faceL: .56, browH: .68, noseF: .56, eyeH: -.38 }],
+  ["Doll", { eye: .86, lipF: .6, chinL: -.5, noseF: -.42 }],
+  ["Hawk", { noseF: .78, tipAngle: -.52, eyeTilt: .42, browTilt: .7 }],
+  ["Merry", { cheek: .62, smile: .92, mouthW: .6, eyeH: -.22 }],
+  ["Stoic", { jaw: .8, chinW: .56, browUp: -.48, mouthUp: -.3 }],
+  ["Dreamer", { eyeTilt: -.58, lash: .74, arch: .58, lipF: .34, chinW: -.4 }]
+);
 const OF = (names) => new Set(FINE.filter((g) => names.includes(g[0])).flatMap((g) => g[2].map((d) => d.id)));
 /** Which dials a body, a face and a head of hair have to themselves. */
 export const BODY_DIALS = OF(["head", "trunk", "arms", "legs"]), FACE_DIALS = OF(["shape", "nose", "mouth", "ears", "eyes", "brows"]);
@@ -186,7 +210,39 @@ export function faceBend(f, which) {
   };
 }
 /** Hair, about the head's own joint: longer or shorter from the ears down, fuller or flatter all round. */
-export function hairBend(f) { const l = f && f.hairL || 0, v = f && f.hairV || 0; if (!l && !v) return null; return (p) => { const r = 1 + v * 0.13; p[0] *= r; p[2] = 0.01 + (p[2] - 0.01) * r; if (p[1] > 0.1) p[1] = 0.1 + (p[1] - 0.1) * (1 + v * 0.16); else if (p[1] < 0.03) p[1] = 0.03 + (p[1] - 0.03) * (1 + l * (l > 0 ? 0.75 : 0.5)); return p; }; }
+// Appended after Bare in save order. Each cut starts from a weighted sculpt.
+export const CUTS = [
+  { name: "Pixie", base: 5, length: -.8, fringe: -.8, sweep: .85 },
+  { name: "Bell bob", base: 2, flare: 1, length: .48, volume: .4 },
+  { name: "Sea foam", base: 0, wave: .85, volume: .9, length: .8 },
+  { name: "Mermaid", base: 3, wave: 1, length: .6, flare: .52 },
+  { name: "Ribbon tails", base: 6, wave: .82, length: .42, flare: .8 },
+  { name: "Windblown", base: 4, sweep: -1, wave: .5, drift: -.13 },
+  { name: "Razor bob", base: 2, slope: .65, sweep: -.9, fringe: .38 },
+  { name: "High crest", base: 1, crest: .09, fringe: -.6 },
+  { name: "Cloud bob", base: 2, wave: .9, volume: 1, length: -.45, flare: -.65 },
+  { name: "Silk veil", base: 3, length: .95, flare: -.55, fringe: .62 },
+  { name: "Kite tails", base: 6, length: -.85, flare: 1.25, fringe: -.45 },
+  { name: "Swan curl", base: 4, length: -.4, drift: .11, wave: 1, sweep: .72 }
+];
+export function hairBend(f = {}, style) {
+  const cut = CUTS[style - 8] || {}, add = (key, dial = key) => (cut[key] || 0) + (f?.[dial] || 0);
+  const l = Math.max(-1.3, Math.min(1.4, add("length", "hairL"))), v = Math.max(-1, Math.min(1.6, add("volume", "hairV"))), wave = add("wave"), sweep = add("sweep"), fringe = add("fringe"), flare = add("flare");
+  if (!l && !v && !wave && !sweep && !fringe && !flare && !cut.crest && !cut.slope && !cut.drift) return null;
+  const unit = x => Math.max(0, Math.min(1, x));
+  return p => {
+    const [x,y,z] = p, fall = unit((.12-y)/.17), end = unit((.065-y)/.3);
+    const front = unit((-z-.045)/.065) * unit((.2-y)/.1) * unit((y+.02)/.09);
+    const r = 1 + v*.13 + flare*.36*fall*fall;
+    const curl = wave*.014*fall, phase = 48*y + 16*x;
+    p[0] = x*r + sweep*.043*front + (cut.drift || 0)*end + curl*Math.sin(phase);
+    p[2] = .01 + (z-.01)*(1 + v*.13) + curl*Math.cos(phase);
+    p[1] += Math.max(0,y-.1)*v*.16 + Math.min(0,y-.03)*l*(l>0 ? .75 : .5)
+      - fringe*.028*front + (cut.slope || 0)*x*fall
+      + (cut.crest || 0)*unit((y-.12)/.1)*Math.exp(-x*x*260);
+    return p;
+  };
+}
 /** Move every point of a list by bend, and turn its normals to suit: how a surface leans after is asked of the bend itself, a hair to each side. */
 export function bendAll(P, N, from, to, bend) {
   const e = 4e-4, a = [0, 0, 0], q = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (let i = from; i < to; i++) {
