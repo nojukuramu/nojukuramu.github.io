@@ -143,7 +143,7 @@ export const PM = {
   stepShed: 2.6,          // and that is shed a share at a time, per second, down to the pace you are asking for: carried, and not stopped
   stepStop: 5.5,          // the same with nothing asked for: feet dug in, and still a skid of a metre and more
   stepCoast: 1.2,         // the longest it can take
-  glideFall: 2.3, glideRun: 11, glideTurn: 7
+  wingCrashSpeed: 8, glideFall: 2.3, glideRun: 11, glideTurn: 7
 };
 
 const L_IDLE = 0, L_CHARGE = 1, L_DASH = 2;
@@ -155,7 +155,7 @@ export const HOOK = { IDLE: H_IDLE, FLY: H_FLY, ON: H_ON };
 export function newBody(x, y, z, yaw) {
   return {
     x: x || 0, y: y || 0, z: z || 0, vx: 0, vy: 0, vz: 0,
-    yaw: yaw || 0, look: yaw || 0, pitch: 0, swim: false, gliding: false, wings: false,
+    yaw: yaw || 0, look: yaw || 0, pitch: 0, swim: false, gliding: false, wings: false, wingRecovery: 0, wingLocked: false,
     onGround: false, gnx: 0, gny: 1, gnz: 0, groundKind: "", groundTicks: -1,
     crouched: false, eye: PM.eyeStand, sprinting: false,
     sliding: false, slideCd: 0, slideNudgeCd: 0,
@@ -240,7 +240,7 @@ function clipVel(p, nx, ny, nz, over) {
    TryPlayerMove: move, and where blocked, slide along what blocked you
    --------------------------------------------------------------- */
 const planes = new Float64Array(15);
-function slideMove(W, p, dt) {
+function slideMove(W, p, dt, flight) {
   let np = 0, tl = dt;
   const px = p.vx, py = p.vy, pz = p.vz;               // primal velocity
   let ox = p.vx, oy = p.vy, oz = p.vz;                  // original velocity
@@ -252,6 +252,18 @@ function slideMove(W, p, dt) {
     if (TR.allsolid) { p.vx = p.vy = p.vz = 0; return 3; }
     if (TR.fraction > 0) { p.x = TR.x; p.y = TR.y - h; p.z = TR.z; ox = p.vx; oy = p.vy; oz = p.vz; np = 0; }
     if (TR.fraction === 1) break;
+    if (flight) {
+      // Only velocity into this face counts. A corner may clip several faces in one tick.
+      const speed = -(p.vx * TR.nx + p.vy * TR.ny + p.vz * TR.nz);
+      flight.impact = Math.max(flight.impact, speed);
+      if (TR.ny < even(TR) && speed > 0) {
+        const bounce = Math.min(4, speed * 0.2);
+        flight.x += TR.nx * bounce;
+        flight.y += Math.min(0, TR.ny) * bounce;
+        flight.z += TR.nz * bounce;
+        flight.wall = true;
+      }
+    }
     if (TR.ny > even(TR)) blocked |= 1;
     if (TR.ny === 0) blocked |= 2;
     tl -= tl * TR.fraction;
@@ -903,7 +915,13 @@ function categorize(W, p) {
     } else p.onGround = false;
   }
   if (p.onGround && !was) {
-    if (p.wings) p.ev.push("wingsend");
+    if (p.wings) {
+      // A downward ground snap can land just before the next flight sweep.
+      const speed = -(p.vx * p.gnx + p.vy * p.gny + p.vz * p.gnz);
+      if (speed > PM.wingCrashSpeed) { p.crash = speed; p.ev.push("crash"); }
+      else p.ev.push("wingsend");
+    }
+    p.wingRecovery = 0; p.wingLocked = false;
     p.gliding = p.wings = false;
     p.landSpeed = -p.vy;
     if (p.vy < 0) p.vy = 0;
@@ -941,12 +959,26 @@ function swimTick(W, p, cmd, dt, o, jump, crouch) {
   return true;
 }
 /* The sail: the fall is held to a drift, and what you lose in height you get in distance. */
+function flyMove(W, p, dt) {
+  const hit = { impact: 0, x: 0, y: 0, z: 0, wall: false };
+  slideMove(W, p, dt, hit);
+  const crash = hit.impact > PM.wingCrashSpeed;
+  // Skim along a glancing hit. Fold on a stall, even below damaging speed.
+  if (!crash && !(hit.wall && hspeed(p) < 3)) return;
+  p.vx += hit.x; p.vy += hit.y; p.vz += hit.z;
+  p.wings = p.gliding = false;
+  p.wingRecovery = crash ? 0.32 : 0.16;
+  p.wingLocked = true;
+  if (crash) { p.crash = hit.impact; p.ev.push("crash"); }
+  else p.ev.push("wingsend");
+}
 function glideTick(p, w, dt, o, jump, sprint, crouch) {
+  if (p.wingRecovery > 0) return;
   if (p.wings) { if (crouch || !(o.glide > 1) || p.hook === H_ON) { p.wings = false; p.gliding = false; p.ev.push("wingsend"); } else { wingTick(p, dt); return; } }
-  const can = o.glide && jump && p.vy < -1.2 && !p.wallSlide && p.lunge === L_IDLE && p.hook !== H_ON;
+  const can = !crouch && o.glide && jump && p.vy < -1.2 && !p.wallSlide && p.lunge === L_IDLE && p.hook !== H_ON;
   if (can && !p.gliding) { p.gliding = true; p.ev.push("glide"); } else if (!can && p.gliding && (!jump || p.vy > 0)) p.gliding = false;
   if (!p.gliding) return;
-  if (o.glide > 1 && sprint) { p.wings = true; const l = lookDir(p.look, 0), s = Math.max(9, hspeed(p)); p.vx = l[0] * s; p.vz = l[2] * s; p.ev.push("wings"); return; }
+  if (o.glide > 1 && sprint && !p.wingLocked) { p.climbArm = p.jumpBuf = 0; p.wings = true; const l = lookDir(p.look, 0), s = Math.max(9, hspeed(p)); p.vx = l[0] * s; p.vz = l[2] * s; p.ev.push("wings"); return; }
   if (p.vy < -PM.glideFall) p.vy += (-PM.glideFall - p.vy) * Math.min(1, dt * 7);
   if (w[2] > 0) { const k = Math.min(1, dt * PM.glideTurn * 0.22); p.vx += (w[0] * PM.glideRun - p.vx) * k; p.vz += (w[1] * PM.glideRun - p.vz) * k; }
 }
@@ -977,7 +1009,9 @@ export function pmove(W, p, cmd, dt, o) {
   p.pitch = isFinite(cmd.pitch) ? Math.max(-1.55, Math.min(1.55, cmd.pitch)) : p.pitch;
   const jump = !!(btn & B.JUMP);
   // a fresh press: a jump, and the only thing that can start a climb
-  if (jump && !p.jumpHeld) { p.jumpBuf = PM.jumpBuffer; p.climbArm = PM.climbArm; }
+  p.wingRecovery = Math.max(0, p.wingRecovery - dt);
+  if (!jump || !(btn & B.SPRINT) || p.onGround) p.wingLocked = false;
+  if (jump && !p.jumpHeld && !p.wings) { p.jumpBuf = PM.jumpBuffer; p.climbArm = PM.climbArm; }
   else p.climbArm = Math.max(0, p.climbArm - dt);
   p.jumpHeld = jump;
   const crouch = !!(btn & B.CROUCH);
@@ -1088,7 +1122,7 @@ export function pmove(W, p, cmd, dt, o) {
     airRide(W, p, crouch, dt);
     if (!p.climbing) {
       const w = wish(p, cmd, maxSpeed(p, o)), pvx = p.vx, pvz = p.vz;
-      if (w[2] > 0) {
+      if (w[2] > 0 && p.wingRecovery <= 0) {
         airAccelerate(p, w[0], w[1], w[2], PM.airaccelerate, dt);
         // During push-off discard only acceleration back into the wall.
         if (p.climbKickT > 0 && p.lastWall) {
@@ -1100,10 +1134,8 @@ export function pmove(W, p, cmd, dt, o) {
       if (p.wings) p.vx = pvx, p.vz = pvz;
       glideTick(p, w, dt, o, jump, !!(btn & B.SPRINT), crouch);
     }
-    const fast = p.wings ? Math.hypot(p.vx, p.vy, p.vz) : 0;
-    slideMove(W, p, dt);
-    // flown into something: what you lost all at once is what it cost
-    if (p.wings) { const lost = fast - Math.hypot(p.vx, p.vy, p.vz); if (lost > 8) { p.crash = lost; p.wings = p.gliding = false; p.ev.push("crash"); } }
+    if (p.wings) flyMove(W, p, dt);
+    else slideMove(W, p, dt);
   }
 
   const wasGround = p.onGround;
