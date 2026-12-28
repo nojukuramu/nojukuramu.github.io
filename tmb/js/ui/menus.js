@@ -49,6 +49,44 @@ const DRINK = { life: "#c8503f", mana: "#3f7fc8", slow: "#3fa08a", iron: "#8a847
 const wares = (k) => { const g = T.GOODS[k], from = placeById[g.from], d = h("div", "card", `<div class="face"><span class="pic">${icon("cart")}</span><div><h3>${esc(g.name)}</h3><div class="dim"><b class="rar">${(hero().goods || {})[k] || 0} carried</b> made in ${esc(from.name)}</div></div></div><p class="lore">${esc(g.line)}</p><div class="told"><p>${esc(Tales.GOOD[k])}</p><p>The farther from ${esc(from.name)} you sell it, the more it is worth.</p></div>`); d.style.setProperty("--c", "#b98a35"); return d; };
 /* A circle that is drawn on you, or on something you wear. */
 const MODS = { melee: "Physical damage", crit: "Criticals", armour: "Physical defence", launch: "Launch", maxStam: "Stamina", in: "Magic kept in", out: "Magic damage", speed: "Speed", bow: "Arrows", haste: "Attack speed", maxHp: "Health", maxMana: "Mana", manaRegen: "Mana returning", castTime: "Casting time", quiet: "Quiet", wardC: "Kept from cold", wardF: "Kept from fire", mend: "Mending", bears: "Strain carried" };
+function wardrobe(panel, eq) {
+  const slots = I.FINERY_SLOTS.filter(s => eq[s]);
+  panel.append(h("h3", "", "Wardrobe"));
+  if (!slots.length) {
+    panel.append(h("p", "dim", "Put on clothing or armour to style it."));
+    return;
+  }
+  const scope = h("div", "seg"), choices = h("div", "finery");
+  if (!slots.includes(ui.piece)) ui.piece = "";
+  const items = (ui.piece ? [ui.piece] : slots).map(s => eq[s]);
+  for (const slot of ["", ...slots]) {
+    const q = btn(I.SLOT_NAME[slot] || "All worn", () => { ui.piece = slot; draw(); });
+    q.className = ui.piece === slot ? "on" : "";
+    q.setAttribute("aria-pressed", ui.piece === slot);
+    scope.append(q);
+  }
+  const apply = key => {
+    for (const item of items) {
+      if (key) item.finery = key;
+      else delete item.finery;
+    }
+    H.refresh(true);
+    emit("gear");
+    draw();
+  };
+  for (const f of I.FINERY) {
+    const on = items.every(item => item.finery === f.key);
+    const q = btn(f.name, () => apply(f.key), on ? "on" : "soft");
+    q.setAttribute("aria-pressed", on);
+    const chip = h("i");
+    chip.style.background = `linear-gradient(125deg, ${css(f.cloth)} 48%, ${css(f.trim)} 49% 65%, ${css(f.jewel)} 66%)`;
+    q.prepend(chip);
+    choices.append(q);
+  }
+  panel.append(scope, h("p", "dim finery-note", "Choose a look to wear it. Stats stay the same. Your own dyes and brushwork show on top."), choices,
+    btns(btn("Original look", () => apply(null), "soft", !items.some(i => i.finery))));
+}
+
 function card(i, vs) { if (I.isPaper(i)) return paper(i); const b = I.BASE[i.k], d = h("div"), t = I.temperOf(i), cmp = (a, c) => (vs && vs !== i ? ` <span class="${a >= c ? "good" : "bad"}">${a >= c ? "+" : ""}${Math.round(a - c)}</span>` : ""); let f = ""; if (b.dmg) f += `<span>Strikes for</span><b>${Math.round(I.damageOf(i))}${cmp(I.damageOf(i), vs ? I.damageOf(vs) : 0)}</b>`; if (I.WIELD[i.k]) { const W = I.cutOf(i).on(I.WIELD[i.k]); f += `<span>Attack speed</span><b>${I.paceOf(i.k, W).toFixed(2)} a second, ${I.paceName(i.k, W)}</b>`; } if (MAKE[i.k] && b.slot !== "second") { const v = hero().eq.weapon === i && S.me ? (S.me.virt || []).find((q) => q.slot === "weapon") : null, e = edge(i.k, v, I.cutOf(i)), n = (x, d) => Math.round(x * 100) + (d > 0.01 ? ` <span class="good">+${Math.round(d * 100)}</span>` : ""); f += `<span>Sharp</span><b>${n(e.sharp, e.dSharp)}</b><span>Heavy</span><b>${n(e.blunt, e.dBlunt)}</b>`; } if (b.arm) f += `<span>Physical defence</span><b>${Math.round(I.armourOf(i))}${cmp(I.armourOf(i), vs ? I.armourOf(vs) : 0)}</b><span>Magic defence</span><b>${Math.round(I.mdefOf(i))}${cmp(I.mdefOf(i), vs ? I.mdefOf(vs) : 0)}</b>`; for (const k in t) f += `<span>${I.TEMPER[k].name}</span><b style="color:${I.TEMPER[k].color};filter:brightness(.72)">+${t[k].toFixed(1)}</b>`; const M_ = I.modsOf(i); for (const k in M_) { const was = vs && vs !== i ? I.modsOf(vs)[k] : 0; void was; f += `<span>${MODS[k]}</span><b class="good">${M_[k] < 0 ? "−" : "+"}${k === "bears" ? Math.round(M_[k] * 10) / 10 : Math.round(Math.abs(M_[k]) * 1000) / 10 + "%"}</b>`; } f += `<span>Holds a page of strain</span><b>${I.holds(i)}</b><span>Weight</span><b>${b.w}</b>`; d.className = "card"; d.dataset.r = i.r; d.style.setProperty("--c", I.RARITY[i.r][1]); d.innerHTML = `<div class="face"><div><h3>${esc(I.nameOf(i))}</h3><div class="dim"><b class="rar">${I.RARITY[i.r][0]}</b> ${b.name.toLowerCase()}</div>${vs && vs !== i ? `<small class="dim">Beside your ${esc(I.nameOf(vs))}</small>` : ""}</div></div><div class="facts">${f}</div><p class="lore">${esc(i.el && I.BLADES[i.el] ? I.BLADES[i.el][3] : b.line || "")}</p>`; const f0 = d.querySelector(".face"); f0.prepend(thumb(i)); const more = [(i.gr || i.ln) && [icon("hammer"), [i.gr && I.GRIND[i.gr][0], i.ln && I.DRAWN[i.ln][0]].filter(Boolean).join(", "), [i.gr && I.GRIND[i.gr][1], i.ln && I.DRAWN[i.ln][1]].filter(Boolean).join(". ") + "."], i.qn && [icon("drop"), I.QUENCH[i.qn][0], I.QUENCH[i.qn][1] + "."], i.set && setLine(i), i.sock && [icon("gem"), I.MATS[i.sock][0], C.sockLine(i)], i.ink && [icon("inkpot"), I.INKS[i.ink][0], "Holds " + I.INKS[i.ink][1] + " more."], i.sail && [icon("cloak"), "A sail", "It opens into wings, and drifting tires you less."], !i.sail && i.glide && [icon("feather"), "Light", "Drifting tires you " + Math.round((1 - i.glide) * 100) + "% less."]].filter(Boolean); if (more.length) d.append(h("ul", "has", more.map(([ic, t, l]) => `<li>${ic}<span><b>${t}.</b> ${l}</span></li>`).join(""))); const M0 = makerOf(i); if (M0 && !M0.yours) d.insertAdjacentHTML("beforeend", `<p class="dim"><b>${M0.known ? "Made by " + esc(M0.name) + (M0.at ? ", " + esc(M0.at) : "") : "Maker unknown. The mark is " + esc(M0.mark)}.</b> ${esc(M0.line)}</p>`); if (i.by) d.insertAdjacentHTML("beforeend", `<p class="dim">Made by ${esc(i.by)}${i.of ? ", of " + I.MATS[i.of][0].toLowerCase() : ""}.</p>`); if (i.page) { const r = h("div", "row", `<div><b>${esc(i.page.name || "Inscribed")}</b><small>${esc(compile(i.page).text)}</small></div>`); r.prepend(pic(i.page)); d.append(r); } d.append(told(i)); return d; }
 const setLine = (i) => { const s = I.SETS[i.set], n = I.setsOn(hero().eq)[i.set] || 0; return [icon("core"), s.name + (n ? `, ${n} worn` : ""), `Two: ${s.two[0]} Four: ${s.four[0]}`]; };
 /* A square with a material in it. o: { n: how many to say, on, dim, go } */
@@ -264,7 +302,16 @@ const SCREENS = {
       const c = h("div", "grid"); c.dataset.at = "bag"; let items = he.bag.filter(KINDS[ui.kind][1]); items = SORT[ui.sort][1] ? items.sort(SORT[ui.sort][1]) : items.reverse(); for (const i of items) c.append(put("bag:" + i.id, i, "", "Carried")); if (!items.length) c.append(h("p", "dim", "Nothing yet.")); else for (let n = items.length; n < 12; n++) { const e = h("span", "it no"); c.append(e); } l.append(c);
       const marks = H.GEAR.map((q, n) => [q, n, H.refOn(q)]).filter((q) => q[2]); if (marks.length) { l.append(h("div", "sift", `<b>Equipment cast</b>${iBtn("gear")}`)); for (const [, n, ref] of marks) { const p = H.plan(ref); if (!p) continue; const own = p.c.when && p.c.when !== "touch" && p.c.when !== "pulse", e = row({ t: esc(p.page.name), s: "On " + esc(p.on) + (own ? ", and goes off by itself" : ""), p: own ? "" : `<kbd>${esc(codeName(save.settings.binds["m" + (n + 1)][0]))}</kbd>` }); e.prepend(pic(p.page)); l.append(e); } }
       shift(l); const w = ui.sel, i = w && w.includes(":") ? H.at(w) : null; if (ui.msg) r.append(h("p", "bad", esc(ui.msg)));
-      if (i) {
+      const dressing = w === "wardrobe";
+      r.append(btn(dressing ? "Back to gear" : "Wardrobe", () => {
+        ui.sel = dressing ? null : "wardrobe";
+        ui.msg = "";
+        ui.piece = "";
+        draw();
+        rolls().forEach(e => e.scrollTop = 0);
+      }, "soft"));
+      if (dressing) wardrobe(r, he.eq);
+      else if (i) {
         const slot = I.BASE[i.k].slot, worn = w.startsWith("eq:") && w !== "eq:second", hand = ["weapon", "second", "hand"].includes(slot), vs = worn || w === "eq:second" ? null : slot === "hand" ? null : slot === "second" ? he.eq.second && !I.isPaper(he.eq.second) ? he.eq.second : null : he.eq[slot], send = (to) => () => { ui.msg = H.move(w, to); if (!ui.msg) ui.sel = H.placeOf(i); draw(); };
         const C_ = card(i, vs), put_ = (e) => C_.querySelector(".face").after(e); r.append(C_); const act = []; /* what can be done with it goes under its name, not under its life story */ if (!hand && !worn) act.push(btn("Wear", send("eq:" + slot))); if (worn) act.push(btn("Take off", send("bag"), "soft")); if (i.k === "script") act.push(btn(i.src ? "Look closer" : "Open and redraw", () => { close(); emit("openForge", { item: i }); }, hand && w.startsWith("bag") ? "soft" : "")); if (i.k === "canvas") act.push(btn("Draw on it", () => { close(); emit("openForge", { canvas: i.t }); }));
         if (hand) { const s = h("div", "sends"); s.append(h("span", "", "Put it")); if (w !== "eq:second") s.append(btn("Off hand", send("eq:second"), "soft")); if (w !== "hot:0") s.append(btn("Main hand", send("hot:0"), "soft")); if (i.k === "script") for (const q of [he.eq.second, he.hot[0]]) if (room(q) && !w.startsWith("in:" + q.id)) { const n = freeIn(q); s.append(btn(q.k === "wand" ? "Wand" : "Staff", send(`in:${q.id}:${n}`), "", n < 0)); } if (!w.startsWith("bag")) s.append(btn("Bag", send("bag"), "soft")); put_(s); }

@@ -372,6 +372,47 @@ function hair(g, look, tucked, near) {
   }
 }
 
+// Ornaments sit at the temples, outside the hair. The tips follow the head bone.
+function coronet(g, H, near) {
+  const tr = H.b, gem = H.gem, n = near ? 7 : 5;
+  for (const s of [-1, 1]) {
+    const point = (x, y, z) => [s*x, 1.69+y, z];
+    const blade = (x, y, z, w, bend, colour) => {
+      g.on(GILT_L).set(.06,.65).tube([
+        { p: point(.108,0,-.068), r: .009, c: tr },
+        { p: point(.108+(x-.108)*.53+bend,y*.52,(z-.068)*.5), r: w, f: .52, c: colour },
+        { p: point(x,y,z), r: .001, c: tr }
+      ], n);
+    };
+    switch (H.crown) {
+      case "wings":
+        for (let i=0;i<4;i++) blade(.183+i*.013,.156-i*.034,.05+i*.022,.019,.004,i%2 ? tr : H.a);
+        break;
+      case "fins":
+        for (let i=0;i<5;i++) blade(.156+.046*Math.sin(i*.73),.11-i*.038,.056,.017,0,i%2 ? H.a : gem);
+        break;
+      case "antlers":
+        blade(.16,.205,.055,.014,.026,tr);
+        blade(.223,.141,.022,.011,.005,tr);
+        blade(.112,.153,.018,.01,.028,tr);
+        break;
+      case "horns":
+        blade(.137,.196,.015,.034,.065,H.a);
+        blade(.212,.099,.046,.016,.012,tr);
+        break;
+      case "spire":
+        for (let i=0;i<3;i++) blade(.112+i*.04,.165-i*.042,-.05+i*.022,.022,0,i===1 ? gem : tr);
+        break;
+      case "bloom":
+        for (let i=0;i<7;i++) {
+          const a = TAU*i/7;
+          g.on(0).set(.08,.3).ball(...point(.122+.033*Math.cos(a),.012+.033*Math.sin(a),-.083),.021,.022,.014,i%2 ? tr : H.a,n);
+        }
+        break;
+    }
+    g.on(0).set(.36,.7).ball(...point(.122,.01,-.099),.018,.022,.012,gem,n);
+  }
+}
 function helm(g, H, near) {
   const m = H.style === "plate" || H.style === "mail", t = H.t | 0, tr = t >= 3 ? mixc(H.b, GOLD, 0.5) : H.b, R = near ? 12 : 10, S = near ? 28 : 22; g.set(H.glow || 0, m ? 0.5 : 0.04).on(m ? METAL_L : HIDE_L); const sc = steel(H.a), cf = (v, a) => sc(Math.cos(a), Math.sin(a));
   if (m) {
@@ -393,6 +434,7 @@ function helm(g, H, near) {
   } else {
     g.on(GILT_L).set(H.glow || 0.06, 0.7); const p = [], n = near ? 28 : 12; for (let i = 0; i <= n; i++) { const a = i / n * TAU, fr = Math.max(0, -Math.sin(a)); p.push({ p: [Math.cos(a) * 0.121, 1.7 - fr * 0.012, Math.sin(a) * 0.132 - 0.003], r: 0.0058, c: tr }); } g.tube(p, 6, { up: [0, 1, 0] }); for (const s of near ? [-2, -1, 0, 1, 2] : [0]) { const a = FRONT + s * 0.3, h = (0.05 + t * 0.007) * (1 - Math.abs(s) * 0.3); g.tube([{ p: [Math.cos(a) * 0.121, 1.692, Math.sin(a) * 0.134], r: 0.009, c: tr, f: 0.5 }, { p: [Math.cos(a) * 0.125, 1.692 + h * 0.5, Math.sin(a) * 0.138], r: 0.0065, c: tr, f: 0.5 }, { p: [Math.cos(a) * 0.128, 1.692 + h, Math.sin(a) * 0.14], r: 0.0008, c: mixc(tr, 0xffffff, 0.4) }], 5); } g.on(0).set(0.55, 0.9).ball(0, 1.692, -0.143, 0.012, 0.016, 0.009, H.gem || 0x8fd8ff, near ? 9 : 6); if (t >= 2 && near) for (const s of [-1, 1]) g.set(0.1, 0.6).tube([{ p: [s * 0.12, 1.69, 0.0], r: 0.004, c: tr }, { p: [s * 0.125, 1.63, 0.004], r: 0.0025, c: tr }], 4).set(0.4, 0.8).ball(s * 0.125, 1.615, 0.004, 0.007, 0.013, 0.007, H.gem || 0x8fd8ff, 6);
   }
+  if (H.crown) coronet(g, H, near);
   g.set(0);
 }
 function cloak(g, K, SX, near) {
