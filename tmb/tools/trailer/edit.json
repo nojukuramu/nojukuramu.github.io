@@ -1,6 +1,7 @@
 {
   "fps": 30, "size": [1920, 816], "logo": 112.5, "length": 121,
   "note": "[shot, seconds into it, how long, how loud its own sound is, what is written over it, what under that]. A shot's length in shots.js is what is taken; here is what is used. Everything falls on a half second: the music is 120 to the minute.",
+  "crop": { "page": 1.5 }, "onPaper": ["page"],
   "fade": { "titan": [["in", 0, 0.12, "white"]], "caernod": [["out", 1.75, 0.45]], "wyrm": [["out", 2.4, 0.1]], "gone": [["in", 0.05, 0.5]], "scar": [["in", 0, 0.15, "white"]], "swords": [["out", 3.7, 0.75]] },
   "cut": [
     ["ink", 0, 6, 0],
