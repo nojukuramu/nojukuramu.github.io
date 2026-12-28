@@ -8,12 +8,12 @@
     ["titan", 0.3, 3, 1, "One continent"], ["run", 0, 3, 0.8, "A story on every hill"],
     ["corrin", 0.3, 2.5, 0.7, "Corrin", "The Hill of Ovens"], ["merrow", 0.5, 2, 0.7, "Merrow", "The City That Floats, Mostly"], ["vantry", 0.3, 2.5, 0.7, "Vantry", "The City With Nothing Under It"], ["dunmark", 0.5, 2, 0.7, "Dunmark", "The City Inside the Mountain"], ["solenne", 0.3, 2.5, 0.7, "Solenne", "The White City"], ["mirehold", 0.5, 2, 0.7, "Mirehold", "The Town Under the Dead Trees"],
     ["caernod", 0.3, 2.5, 0.8, "Caer Nod", "It is up there somewhere"],
-    ["leap", 0, 4, 1, "Go anywhere"], ["wings", 0.3, 2.5, 1], ["train", 0.5, 3, 0.9, "Ride the roof"],
+    ["leap", 0, 4, 0.5, "Go anywhere"], ["wings", 0.3, 2.5, 0.28], ["train", 0.5, 3, 0.9, "Ride the roof"],
     ["page", 0.6, 3, 1, "Draw your own magic"], ["tide", 0.3, 2, 1, "If you can write it, it happens"], ["frost", 0, 1.5, 1], ["lava", 0.2, 1.5, 1, "Fire and earth melt"], ["thunder", 0.5, 1.5, 1, "Fire and air are lightning"], ["wall", 0, 1.5, 1, "Stone, with a door in it"], ["meteor", 0.5, 2.5, 1], ["hole", 0, 2, 1],
     ["sky0", 0, 0.5, 0.6, "Fourteen kinds of weather"], ["sky1", 0, 0.5, 0.8, "="], ["sky2", 0, 0.5, 0.6, "="], ["sky3", 0, 0.5, 0.6, "="], ["you0", 0, 0.5, 0.5, "Be anybody"], ["you1", 0, 0.5, 0.5, "="], ["you2", 0, 0.5, 0.5, "="], ["you3", 0, 0.5, 0.5, "="],
-    ["street", 0.5, 2, 1], ["dog", 0, 2.5, 1, "Every dog can be stroked"], ["friend", 0.3, 2.5, 0.8, "Bring a friend"],
+    ["street", 0.3, 2, 1], ["dog", 0, 2.5, 1, "Every dog can be stroked"], ["friend", 0.3, 2.5, 0.8, "Bring a friend"],
     ["sword", 0, 2.5, 1, "Every weapon its own way"], ["glaive", 0, 2, 1], ["bow", 0.2, 2, 1], ["ilse2", 0.4, 3, 1], ["beast0", 0, 0.5, 0.8], ["beast1", 0, 0.5, 0.8], ["beast2", 0, 0.5, 0.8], ["beast3", 0, 0.5, 0.8], ["beast4", 0, 0.5, 0.8], ["beast5", 0, 0.5, 0.8], ["giant", 0.6, 3, 1, "Nothing is too big to fight"], ["wyrm", 1.4, 2.5, 1],
-    ["gone", 0, 3.5, 1, "When mana runs out of a thing, it goes hollow"], ["looking", 0, 3, 1, "And it goes looking"],
+    ["gone", 0, 3.5, 0.6, "When mana runs out of a thing, it goes hollow"], ["looking", 0, 3, 0.7, "And it goes looking"],
     ["scar", 0.2, 3.5, 1, "Then the sky came open"], ["six", 0, 4, 1], ["rings", 0, 3.5, 1], ["lifted", 0, 2.5, 1], ["swords", 0, 4.5, 1],
     ["logo", 0, 8.5, 0]
   ]

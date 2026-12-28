@@ -65,7 +65,7 @@ def crash(at, v, big=False): hit("bigdrum", at, 1.1 * v); hit("timp2", at, .8 * 
 for m in (26, 38): note("bass", m + 12, .2, 5.4, .55); note("cello", 50, 2.0, 3.8, .3)
 for s, m in ((.3, 62), (2.0, 65), (3.4, 69), (3.75, 72), (4.1, 74), (4.45, 76), (4.8, 81)): note("harp", m, s, 1.8, .9, .6); note("glock", m + 12, s + .02, 1.6, .5, .7)
 for i in range(6): note("piano", (50, 57, 62, 57, 65, 64)[i], .3 + i * .9, 1.4, .35, .6)
-into("swell", 6.0, .5); crash(6.0, .45); pad(DM, 6.0, 2.4, .7); note("bass", 38, 6, 2.3, .7); arp(DM, 6, .6, step=.125, n=16)
+into("swell", 6.0, .5); crash(6.0, .45); hit("timp2", 7.35, .7); hit("swbig2", 7.3, .5, .7, d="sounds"); pad(DM, 6.0, 2.4, .7); note("bass", 38, 6, 2.3, .7); arp(DM, 6, .6, step=.125, n=16)
 crash(8.5, .8); pad(BB, 8.5, 1.9, .9); low(BB, 8.5, 1.9, .8); pad(A, 10.5, 1.45, 1.0); low(A, 10.5, 1.45, .8); tune([(74, 1), (76, 1), (77, 1), (76, 4)], 8.5, "horn", .7, -12); [hit("timp1", 10.5 + i * .125, .2 + i * .035) for i in range(12)]; into("timproll", 11.95, .6); into("swell", 12.0, .6)
 # two: the country, and the tune with everybody
 b0 = 12.0
@@ -114,11 +114,13 @@ for i in range(7): hit("bigdrum", 94.5 + i * .5, .9); hit("timp1", 94.75 + i * .
 SIX = 98 + 1.72; note("bass", 45, 98, 1.6, .7); pad(A, 98, 1.6, .8); into("swell", SIX, .8); [hit("timp1", 98 + i * .108, .1 + i * .035) for i in range(16)]
 crash(SIX, 1.35, True); hit("tubular", SIX, .7, .75, wet=.9); note("organ", 38, SIX, 2.2, 1.0); note("organ", 50, SIX, 2.2, .8); pad(DM, SIX, 2.2, 1.0); note("bass", 38, SIX, 2.2, 1.0); arp(DM, SIX + .4, .8, step=.125, n=14)
 # a page on the sky: a note higher for each ring, and the bows under it
-END = 108 + 2.35 # when the last of them lands: seen in the shot, not chosen
+END = AT["swords"] + 3.47 # when the last of them lands: seen in the shot, not chosen
 for i in range(4): at = 102 + i * 2; ch = [DM, BB, GM, A][i]; drive(ch, at, .55 + .15 * i, 4); low(ch, at, 1.95, .7 + .08 * i); pad(ch, at, 1.95, .65 + .12 * i); note("organ", ch[0] - 12, at, 1.95, .6 + .15 * i)
-for i in range(16): hit("bigdrum", 102 + i * .5, .35 + i * .045)
+for i in range(18): hit("bigdrum", 102 + i * .5, .35 + i * .045)
+for i in range(11): note("spic", 45 + (7 if i % 2 else 0), 110 + i * .125, .15, 1.15, .25); note("vspic", (69, 73, 76, 81)[i % 4], 110 + i * .125, .12, .9 + i * .03, .3) # and held there, a bar longer than anybody expects
+pad(A, 110, 1.35, 1.15); low(A, 110, 1.35, 1.0); note("organ", 45, 110, 1.35, 1.1); note("horn", 57, 110, 1.35, 1.1)
 for s, m in ((102, 69), (102.7, 74), (103.3, 77), (103.95, 81), (104.55, 84), (105.05, 86)): note("glock", m, s, 2, 1.0, .7); note("harp", m - 12, s, 2, 1.0, .6); hit("chimes", s, .12)
-tune(TUNE, 104, "horn", 1.0, -12); tune(LAST, 106, "horn", 1.1, -12); tune(LAST, 106, "violins", 1.0, 12); into("timproll", END - .35, .9); into("swell", END, .9); [hit("timp2", END - 1 + i * .0625, .2 + i * .03) for i in range(10)]
+tune(TUNE, 104, "horn", 1.0, -12); tune(LAST, 106, "horn", 1.1, -12); tune(LAST, 106, "violins", 1.0, 12); into("timproll", END - .06, .9); into("swell", END, .9); [hit("timp2", END - 1 + i * .0625, .2 + i * .03) for i in range(10)]
 crash(END, 1.7, True); hit("gong", END, .9, .6, wet=.9); note("bass", 38, END, 2.0, 1.0); note("organ", 38, END, 1.8, 1.0)
 # five: the name
 L = E["logo"]; D = (50, 54, 57)
@@ -145,6 +147,7 @@ def loud(x, w): e = np.convolve((x ** 2).sum(1), np.ones(w) / w, "same"); return
 print("music %.3f, its own %.3f" % (np.sqrt((music[:int(LEN * SR)] ** 2).mean()), np.sqrt((own[:int(LEN * SR)] ** 2).mean())))
 music *= .16 / np.sqrt((music[:int(LEN * SR)] ** 2).mean()); lvl = loud(own, 4800); own *= float(os.environ.get("OWN", "1.5"))
 music *= (1 / (1 + 2.2 * np.clip(lvl * 1.5 - .03, 0, .5)))[:, None]                                                                                # the music gives a little to a blow
+T = np.arange(N) / SR; music *= np.interp(T, [0, 88.3, 89.2, 93.2, 94.4, LEN], [1, 1, .5, .5, 1, 1])[:, None]                                       # quiet, so that what comes after it is not
 mix = music + own; n = int(LEN * SR); mix = mix[:n]; f = int(1.6 * SR); mix[-f:] *= np.linspace(1, 0, f)[:, None] ** 1.3
 e = np.maximum(np.abs(mix).max(1), 1e-6); w = 960; pk = np.array([e[i:i + w].max() for i in range(0, n, w)]); pk = np.maximum.reduce([pk, np.roll(pk, 1), np.roll(pk, -1)]); g = np.minimum(1, .8 / pk); s = np.interp(np.arange(n), np.arange(len(g)) * w + w / 2, np.convolve(np.pad(g, 4, mode="edge"), np.ones(9) / 9, "valid")); mix = np.tanh(mix * s[:, None] * 1.12) * .95
 import wave
