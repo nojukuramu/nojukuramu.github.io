@@ -111,12 +111,50 @@ const SCREENS = {
     const b = leaf("Pip's lessons", { info: "lessons" }), [l, r] = cols(b, true), solo = S.net.role === "solo"; l.append(h("h3", "", "Again")); for (const c of Ls.CHAPTERS) { if (c.id === "own") continue; const had = Ls.done(c.id); l.append(row({ t: c.name, s: had || c.home ? c.line + Ls.bestOf(c.id) : "The inscriber in Aldermill is asking about it", icon: icon(had ? "star" : "pip"), go: solo && (had || c.home) ? () => { close(); if (!Ls.again(c.id)) emit("say", "Not just now."); } : undefined })); } if (!solo) l.append(h("p", "dim", "When you are by yourself."));
     r.append(h("h3", "", "What you have been lent")); const f = hero().flags, q = Ls.LENT.filter(([k]) => f["lent_" + k]); for (const [, name, at, how, got] of q) { const have = got(); r.append(row({ t: esc(name), s: have ? "You have your own" : esc(how), icon: icon(have ? "star" : "gem"), p: have || at < 2 ? undefined : "level " + at })); } if (!q.length) r.append(h("p", "dim", "Nothing yet."));
   },
-  pause() { const b = leaf("Paused", { cls: "small" }); const L = [["Back to the road", "sword", close], ["Bag and gear", "bag", () => go("bag")], ["Grimoire", "book", () => open("book")], ["Map", "map", () => go("map")], ["Journal", "scroll", () => go("journal")], ["How you look", "body", () => open("create", "edit")], ...(Ls.chapter() && hero().flags.taught ? [["Leave the lesson", "pip", () => { close(); emit("skipLessons"); }]] : hero().flags.taught ? [["Pip's lessons", "pip", () => go("lessons")]] : []), ["Play with a friend", "friends", () => go("coop")], ["Controls", "sword", () => { go("settings"); ui.tab = "k"; draw(); }], ["Settings", "gear", () => go("settings")], ...(Inst.isPhone() ? [["Layout", "hand", () => { close(); emit("editTouch"); }]] : []), ...(canFill() && (filled() || !covered()) ? [[filled() ? "Leave full screen" : "Full screen", "expand", () => { Full.toggle(); close(); }]] : []), ["Save and leave", "back", () => { close(); api.quit(); }]]; for (const [t, i, f] of L) b.append(row({ t, icon: icon(i), go: f })); if (H.hero && !H.hero.flags.taught) b.append(row({ t: "Skip Pip's lessons", s: "You will be given a fireball, and can ask again", icon: icon("pip"), go: () => { close(); emit("skipLessons"); } })); },
+  pause() { const b = leaf("Paused", { cls: "small" }); const L = [["Back to the road", "sword", close], ["Bag and gear", "bag", () => go("bag")], ["Grimoire", "book", () => open("book")], ["Map", "map", () => go("map")], ["Journal", "scroll", () => go("journal")], ["How you look", "body", () => open("create", "edit")], ...(Ls.chapter() && hero().flags.taught ? [["Leave the lesson", "pip", () => { close(); emit("skipLessons"); }]] : hero().flags.taught ? [["Pip's lessons", "pip", () => go("lessons")]] : []), ["Play with a friend", "friends", () => go("coop")], ["Controls", "sword", () => { go("settings"); ui.tab = "c"; draw(); }], ["Settings", "gear", () => go("settings")], ...(Inst.isPhone() ? [["Layout", "hand", () => { close(); emit("editTouch"); }]] : []), ...(canFill() && (filled() || !covered()) ? [[filled() ? "Leave full screen" : "Full screen", "expand", () => { Full.toggle(); close(); }]] : []), ["Save and leave", "back", () => { close(); api.quit(); }]]; for (const [t, i, f] of L) b.append(row({ t, icon: icon(i), go: f })); if (H.hero && !H.hero.flags.taught) b.append(row({ t: "Skip Pip's lessons", s: "You will be given a fireball, and can ask again", icon: icon("pip"), go: () => { close(); emit("skipLessons"); } })); },
   settings() {
-    const b = leaf("Settings", { tabs: [["g", "Graphics"], ["c", "Controls"], ["k", "Keys"], ["s", "Sound"], ["p", "Comfort"]], nomoney: true }), s = save.settings, keep = () => saveSettings(), flag = (t, k, sub, fn, more) => { const r = h("div", "set", `<span>${t}${more ? " " + iBtn(more) : ""}${sub ? `<br><small class="dim">${sub}</small>` : ""}</span>`), q = h("button", "sw" + (s[k] ? " on" : "")); q.setAttribute("aria-label", t); q.onclick = () => { s[k] = !s[k]; keep(); if (fn) fn(); emit("settings", k); draw(); }; r.append(q); b.append(r); }, sl = (t, k, a, z, st, f) => b.append(slider(t, a, z, st, s[k], (v) => { s[k] = v; keep(); emit("settings", k); }, f));
+    const b = leaf("Settings", { cls: "settings", tabs: [["q", "Quick"], ["g", "Graphics"], ["c", "Controls"], ["s", "Sound"], ["p", "Comfort"], ["k", "Keys"]], nomoney: true }), s = save.settings, keep = () => saveSettings(), flag = (t, k, sub, fn, more) => { const r = h("div", "set", `<span>${t}${more ? " " + iBtn(more) : ""}${sub ? `<br><small class="dim">${sub}</small>` : ""}</span>`), q = h("button", "sw" + (s[k] ? " on" : "")); q.setAttribute("aria-label", t); q.onclick = () => { s[k] = !s[k]; keep(); if (fn) fn(); emit("settings", k); draw(); }; r.append(q); section.append(r); }, sl = (t, k, a, z, st, f) => section.append(slider(t, a, z, st, s[k], (v) => { s[k] = v; keep(); emit("settings", k); }, f));
     const hot = device() === "touch" || document.body.classList.contains("touching");
-    if (hot && (ui.tab === "c" || ui.tab === "k")) {
-      b.append(h("h3", "", "Touch presets"));
+    const pc = v => Math.round(v * 100) + "%";
+    let section;
+    function group(title, wide = false) {
+      section = h("section", wide ? "fullRow" : "");
+      section.append(h("h3", "", title));
+      b.append(section);
+    }
+    function quality() {
+      group("Graphics quality", true);
+      const seg = h("div", "seg");
+      gfx.PRESETS.concat("Custom").forEach((n, i) => {
+        const q = h("button", s.preset === i ? "on" : "", n);
+        if (s.preset === i) q.dataset.first = "";
+        q.setAttribute("aria-pressed", String(s.preset === i));
+        q.onclick = () => {
+          s.preset = i;
+          if (i < gfx.PRESETS.length) s.gfx = gfx.presetOf(i);
+          keep();
+          gfx.apply();
+          draw();
+        };
+        seg.append(q);
+      });
+      const r = h("div", "set");
+      r.append(seg);
+      r.insertAdjacentHTML("beforeend", iBtn("graphics"));
+      section.append(r);
+    }
+    function volume() { sl("Master volume", "master", 0, 1, 0.05, pc); sl("Music", "music", 0, 1, 0.05, pc); }
+    function sensitivity() {
+      if (hot) sl("Touch look speed", "touchSens", 0.3, 3, 0.05);
+      if (!hot || ui.tab === "c") sl("Look speed", "sens", 0.2, 3, 0.05);
+    }
+    function camera() {
+      sl("Field of view", "fov", 45, 80, 1, v => v + "°");
+      sl("Camera distance", "dist", 0.55, 2, 0.05);
+      sl("Camera shake", "shake", 0, 1.5, 0.1, pc);
+    }
+    function touchLayout() {
+      group("Touch presets", true);
       const seg = h("div", "seg picks");
       for (const [k, n] of LAYOUTS) {
         const q = h("button", s.lay === k ? "on" : "", n);
@@ -124,22 +162,90 @@ const SCREENS = {
         q.onclick = () => { choose(k); ui.note = ""; draw(); };
         seg.append(q);
       }
-      b.append(seg);
+      section.append(seg);
       const hint = LAYOUTS.find(([k]) => k === s.lay)?.[2];
-      if (hint) b.append(h("p", "dim", hint));
-      if (S.mode === "play") b.append(btns(btn("Move, size and hide things", () => { close(); emit("editTouch"); })));
-      else b.append(h("p", "dim", "Start a journey to move them."));
+      if (hint) section.append(h("p", "dim", hint));
+      if (S.mode === "play") section.append(btns(btn("Move, size and hide things", () => { close(); emit("editTouch"); })));
+      else section.append(h("p", "dim", "Start a journey to move them."));
     }
-    if (ui.tab === "g") { const seg = h("div", "seg"); gfx.PRESETS.concat("Custom").forEach((n, i) => { const q = h("button", s.preset === i ? "on" : "", n); q.onclick = () => { s.preset = i; if (i < 5) s.gfx = gfx.presetOf(i); keep(); gfx.apply(); draw(); }; seg.append(q); }); const r = h("div", "set"); r.append(seg); r.insertAdjacentHTML("beforeend", iBtn("graphics")); b.append(r); const set = (id, v) => { s.gfx[id] = v; s.preset = 5; keep(); gfx.apply(); }; for (const d of gfx.DIALS) { const v = gfx.Q[d.id]; if (d.kind === "range") b.append(slider(d.label, d.min, d.max, d.step, v, (n) => set(d.id, n), (n) => Math.round(n * 100) + "%")); else if (d.kind === "flag") { const e = h("div", "set", `<span>${d.label}</span>`), q = h("button", "sw" + (v ? " on" : "")); q.setAttribute("aria-label", d.label); q.onclick = () => { set(d.id, v ? 0 : 1); draw(); }; e.append(q); b.append(e); } else { const e = h("label", "set", `<span>${d.label}</span>`), q = h("select"); for (const [val, l] of d.opts) { const o = h("option", "", l); o.value = val; o.selected = +val === +v; q.append(o); } q.onchange = () => { set(d.id, +q.value); draw(); }; e.append(q); b.append(e); } } flag("Ragdoll", "ragdoll", "The fallen fall as they would", null, "ragdoll"); flag("Show frame rate", "showFps"); }
-    else if (ui.tab === "c") { sl("Look speed", "sens", 0.2, 3, 0.05); flag("Invert up and down", "invertY"); flag("Always sprint", "autoSprint"); b.append(btns(btn("Change the keys", () => { ui.tab = "k"; draw(); }, "soft"))); }
+    if (ui.tab === "q") {
+      b.classList.add("quick");
+      quality();
+      group("Sound");
+      volume();
+      group("Controls");
+      sensitivity();
+      flag("Always sprint", "autoSprint");
+      group("Camera");
+      camera();
+      group("Display");
+      sl("HUD size", "hudSize", 0.6, 1.4, 0.05, pc);
+      flag("Show frame rate", "showFps");
+    } else if (ui.tab === "g") {
+      quality();
+      const set = (id, v) => {
+        s.gfx[id] = v;
+        s.preset = gfx.PRESETS.length;
+        keep();
+        gfx.apply();
+        for (const [i, button] of b.querySelectorAll(".seg button").entries()) {
+          button.classList.toggle("on", i === s.preset);
+          button.setAttribute("aria-pressed", String(i === s.preset));
+        }
+      };
+      function dials(title, ...ids) {
+        group(title);
+        for (const id of ids) {
+          const d = gfx.DIALS.find(option => option.id === id);
+          const v = gfx.Q[d.id]; if (d.kind === "range") section.append(slider(d.label, d.min, d.max, d.step, v, (n) => set(d.id, n), (n) => Math.round(n * 100) + "%")); else if (d.kind === "flag") { const e = h("div", "set", `<span>${d.label}</span>`), q = h("button", "sw" + (v ? " on" : "")); q.setAttribute("aria-label", d.label); q.onclick = () => { set(d.id, v ? 0 : 1); draw(); }; e.append(q); section.append(e); } else { const e = h("label", "set", `<span>${d.label}</span>`), q = h("select"); for (const [val, l] of d.opts) { const o = h("option", "", l); o.value = val; o.selected = +val === +v; q.append(o); } q.onchange = () => { set(d.id, +q.value); draw(); }; e.append(q); section.append(e); }
+        }
+      }
+      dials("Performance", "fps", "scale", "view", "shadow");
+      flag("Show frame rate", "showFps");
+      dials("Image quality", "aa", "fsr", "upby", "sharp", "tex");
+      dials("Frame pacing", "steady", "vsync");
+      dials("Characters", "self", "folk", "ink");
+      flag("Ragdoll", "ragdoll", "The fallen fall as they would", null, "ragdoll");
+      dials("Environment", "detail", "grass", "water", "clouds", "life", "air");
+      dials("Lighting and effects", "post", "shafts", "nook", "lamps", "motes");
+      dials("Art style", "grade", "brush", "edges");
+      dials("Materials", "paint", "relief", "pbr");
+    } else if (ui.tab === "c") {
+      if (hot) touchLayout();
+      group("Aiming");
+      sensitivity();
+      flag("Invert up and down", "invertY");
+      group("Movement");
+      flag("Always sprint", "autoSprint");
+      section.append(btns(btn("Change the keys", () => { ui.tab = "k"; draw(); for (const e of rolls()) e.scrollTop = 0; }, "soft")));
+    }
     else if (ui.tab === "k") {
       const pads = padHere();
       b.append(h("p", "dim", ui.note || (hot ? "For a keyboard or a pad, if you plug one in:" : "Press a box, then the key, the mouse button or the wheel. Backspace clears it, Escape leaves it.")));
       const t = h("div", "binds" + (pads ? " pads" : "")); for (const [n, l] of GROUPS) { { const e = h("h3", "", n + (n === "Fighting" ? " " + iBtn("blows") + iBtn("bow") + iBtn("steel") + iBtn("giants") : "")); t.append(e); } for (const id of l) { const a = ACTIONS.find((q) => q.id === id), r = h("div", "bind", `<span>${a.label}</span>`); for (const i of [0, 1]) { const c = s.binds[id][i], q = btn(c ? codeName(c) : i ? "+" : "None", () => capture(q, id, i), "soft" + (c ? "" : " none")); q.setAttribute("aria-label", `${a.label}, ${i ? "second key" : "key"}: ${c ? codeName(c) : "none"}`); r.append(q); } if (pads) { const p = padOf(s.pad, id), q = btn(p == null ? "+" : PADNAME[p], () => padCapture(q, id), "soft pad" + (p == null ? " none" : "")); q.setAttribute("aria-label", a.label + ", on the pad"); r.append(q); } t.append(r); } } b.append(t);
       b.append(btns(btn(ui.sure ? "Press again to put them all back" : "Put them all back", () => { if (!ui.sure) { ui.sure = 1; draw(); return; } ui.sure = 0; s.binds = defaultBinds(); s.pad = defaultPad(); keep(); emit("settings", "binds"); ui.note = "Every key is where it was at the start."; draw(); }, "soft")));
     }
-    else if (ui.tab === "s") { const pc = (v) => Math.round(v * 100) + "%"; sl("Everything", "master", 0, 1, 0.05, pc); sl("Music", "music", 0, 1, 0.05, pc); sl("Effects", "sfx", 0, 1, 0.05, pc); sl("Voices", "voice", 0, 1, 0.05, pc); }
-    else { sl("Field of view", "fov", 45, 80, 1, (v) => v + "°"); sl("Camera distance", "dist", 0.55, 2, 0.05, (v) => v.toFixed(2)); sl("Camera shake", "shake", 0, 1.5, 0.1, (v) => Math.round(v * 100) + "%"); sl("Size of the hud", "hudSize", 0.6, 1.4, 0.05, (v) => Math.round(v * 100) + "%"); flag("Signs over the roofs", "seals", "A seal above every inn, smith and shop"); flag("Larger writing", "bigText", "", () => document.body.classList.toggle("big", s.bigText)); if (canFill() || Inst.isPhone()) flag("Remind me of full screen", "askFull", "The small button at the edge", null, "full"); b.append(h("h3", "", "Touch")); sl("Touch look speed", "touchSens", 0.3, 3, 0.05); if (canFill()) flag("Fill the screen", "fillScreen", "From the first tap"); if (Inst.offered()) b.append(btns(btn("Install", (q) => { const r = Inst.install(); if (r !== "asked") b.append(h("p", "dim", esc(r))), q.disabled = true; }, "soft"))); flag("Play sideways", "forceLandscape", "However the phone is held"); b.append(btns(btn("Layout of the buttons and the hud", () => { ui.tab = "k"; draw(); }, "soft"))); }
+    else if (ui.tab === "s") {
+      group("Volume");
+      volume();
+      group("Game audio");
+      sl("Effects", "sfx", 0, 1, 0.05, pc);
+      sl("Voices", "voice", 0, 1, 0.05, pc);
+    } else {
+      group("Camera");
+      camera();
+      group("HUD and text");
+      sl("HUD size", "hudSize", 0.6, 1.4, 0.05, pc);
+      flag("Larger writing", "bigText", "", () => document.body.classList.toggle("big", s.bigText));
+      flag("Signs over the roofs", "seals", "A seal above every inn, smith and shop");
+      if (canFill() || Inst.isPhone() || hot || Inst.offered()) {
+        group("Screen", true);
+        if (canFill()) flag("Fill the screen", "fillScreen", "From the first tap");
+        if (hot || Inst.isPhone()) flag("Play sideways", "forceLandscape", "However the phone is held");
+        if (canFill() || Inst.isPhone()) flag("Remind me of full screen", "askFull", "The small button at the edge", null, "full");
+        if (Inst.offered()) section.append(btns(btn("Install", (q) => { const r = Inst.install(); if (r !== "asked") section.append(h("p", "dim", esc(r))), q.disabled = true; }, "soft")));
+      }
+    }
   },
   bag() {
     const he = hero(), st = H.stats, b = leaf("Bag", { tabs: [["g", "Gear"], ["t", "Stats" + (he.free ? ` (${he.free})` : "")], ["p", "Pouch"]], info: ui.tab === "t" ? "tempers" : ui.tab === "p" ? "stuff" : "wings" });

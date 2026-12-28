@@ -20,6 +20,19 @@ const TYPES = { ".js": "text/javascript", ".html": "text/html", ".css": "text/cs
   const half = await ev(async () => { const { S, H } = TMB, P = await import("./js/puzzles.js"), N = await import("./js/knots.js"), Z = await import("./js/riddles.js"); let s = null; for (let i = -20; i < 20 && !s; i++) for (let j = -20; j < 20 && !s; j++) { const q = N.knotAt(i, j); if (q && q.k === "gaze") s = q; } S.noWild = S.noDens = true; H.moveTo(s.x + 6, s.z + 6, 0); let u = null; for (let i = 0; i < 90 && !(u = P.debug.up.get(s.id)); i++) { for (let k = 0; k < 4; k++) { S.blind = true; TMB.step(0.03); } await new Promise((r) => setTimeout(r, 2)); } if (!u) return null; P.debug.answer(u, u.parts[0], Z.touch(u.r, 0)); H.keep(); return { id: s.id, s: u.r.s.join() }; }); ok(half, "a riddle stands where the map says");
   await p.reload(); await p.waitForFunction("window.TMB && !document.getElementById('loading')", null, { timeout: 45000 }).catch(() => {}); const back = await ev(async (id) => { const { readSlot } = await import("./js/save.js"), H = await import("./js/hero.js"); for (const i of [0, 1, 2]) { const d = readSlot(i); if (d && d.knots && d.knots[id]) return H.revive(d).knots[id].slice(1).join(); } return "nothing"; }, half && half.id); ok(half && back === half.s, "and is as you left it after the page is shut: " + back);
   } if (part(2)) {
+  const settings = await ev(() => {
+    TMB.menus.open("settings");
+    const active = () => document.querySelector(".settings .tabs .on").textContent;
+    const quick = active() === "Quick" && !!document.querySelector(".settings .quick input");
+    const tab = name => [...document.querySelectorAll(".settings .tabs button")].find(b => b.textContent === name).click();
+    tab("Graphics");
+    const labels = [...document.querySelectorAll(".settings .set > span")].map(e => e.textContent);
+    const missing = TMB.gfx.DIALS.filter(d => labels.filter(l => l === d.label).length !== 1).map(d => d.id);
+    TMB.menus.close();
+    return { quick, missing };
+  });
+  ok(settings.quick, "Settings opens on Quick");
+  ok(!settings.missing.length, "each graphics option has one place in Graphics " + settings.missing);
   for (const m of ["bag", "map", "journal", "pause", "settings", "coop"]) { await ev((m) => TMB.menus.open(m), m); await steps(2); ok(await ev(() => TMB.menus.isOpen()), m + " opens"); await p.waitForTimeout(250); await shot("menu-" + m); await ev(() => TMB.menus.close()); } await ev(() => TMB.forge.open({})); await steps(2); await p.waitForTimeout(300); await shot("grimoire"); ok(await ev(() => TMB.forge.isOpen()), "the grimoire opens"); await ev(() => TMB.forge.close());
   await ev(() => TMB.travel({ id: "corrin", x: -780, z: 1212, y: 0 }, 0, "stone")); await p.waitForFunction("!TMB.S.busy", null, { timeout: 30000 }).catch(() => {}); for (let i = 0; i < 6; i++) await steps(8, 0.05); ok(await ev(() => TMB.S.folk.length > 3), "Corrin has people in it: " + await ev(() => TMB.S.folk.length)); await shot("corrin"); const talk = await ev(() => { const b = TMB.S.folk.find((q) => q.role === "clerk") || TMB.S.folk[0]; TMB.menus.open("talk", b); return b.role; }); await p.waitForTimeout(250); await shot("talk-" + talk); await ev(() => TMB.menus.close());
   { // what a town has: found from the map, shown the way to, hung over its roof, and put away when you get there
