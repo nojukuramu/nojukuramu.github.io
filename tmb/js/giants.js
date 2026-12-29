@@ -46,7 +46,7 @@ export function under(me) { const k = me.lungeStuck ? me.stuckOn : me.mantle || 
 /** Whose back you are on. */
 export const mount = (me) => { const k = me && under(me); return k ? k.giant : null; };
 
-let since = -9, on_ = 0, shiver = 0, last = null, vel = [0, 0, 0], told = false; const list = [];
+let whose = null, since = -9, on_ = 0, shiver = 0, last = null, vel = [0, 0, 0], told = false; const list = [];
 export function update(dt, me) {
   if (!W || S.mode !== "play") return; list.length = 0;
   for (const b of S.foes) {
@@ -54,7 +54,7 @@ export function update(dt, me) {
     for (const k of g.k) { k.was.copy(k.m); if (k.part.round) k.m.makeRotationY(b.face).setPosition(f.root.position); else k.m.multiplyMatrices(f.bones[k.part.bone].matrixWorld, k.part.m); if (k.fresh || Math.hypot(k.m.elements[12] - k.was.elements[12], k.m.elements[14] - k.was.elements[14]) > 6) { k.was.copy(k.m); k.fresh = false; } set(k); list.push(k); }
   }
   for (const [b, g] of up) if (g.t !== S.time) up.delete(b); W.mounts = list.length ? list : null;
-  const held = under(me) || foot(me);
+  const held = under(me) || foot(me); S.mounted = held && !me.dead ? held.giant : null;
   if (held && list.includes(held) && dt > 0) ride(held, me, dt); else { if (last && !me.onGround && !me.dead && S.time - since > 0.15) { thrown(me); last = null; } else if (last && S.time - since > 0.15) last = null; on_ = Math.max(0, on_ - dt * 0.5); shiver = 0; }
   if (!me.dead) for (const k of list) if (k !== held) out(k, me, held && held.giant === k.giant);
   for (const b of up.keys()) b.was_ = b.face;
@@ -77,7 +77,7 @@ function ride(k, me, dt) {
 function thrown(me) { const s = Math.hypot(...vel), k = s > 11 ? 11 / s : 1; me.vx += vel[0] * k; me.vy += Math.max(0, vel[1] * k); me.vz += vel[2] * k; vel = [0, 0, 0]; }
 /* It has had enough of you. A shiver first, long enough to take hold in. */
 function buck(b, me, dt) {
-  const calm = b.asleep || b.still || b.st.frozen > 0 || b.st.stun > 0 || b.st.root > 3; on_ += calm ? 0 : dt; if (!told) { told = true; emit("say", "It is solid. Climb it. Hold a lunge when it shivers."); }
+  const calm = b.asleep || b.still || b.st.frozen > 0 || b.st.stun > 0 || b.st.root > 3; if (b !== whose) { whose = b; on_ = shiver = 0; } /* what one of them has put up with is nothing to the next */ on_ += calm ? 0 : dt; if (!told) { told = true; emit("say", "It is solid. Climb it. Hold a lunge when it shivers."); }
   if (on_ > 5.5 && !shiver) { shiver = 0.95; emit("howl", b); emit("shake", 0.25); }
   if (shiver > 0) { b.shiver = shiver; shiver -= dt; if (shiver <= 0) { shiver = 0; on_ = me.lungeStuck ? 1.5 : 0; b.shiver = 0; emit("shake", 0.5); if (!me.lungeStuck) { const x = me.x - b.x, z = me.z - b.z, l = Math.hypot(x, z) || 1; me.climbing = false; me.mantle = null; me.shove(x / l * 8, 8.5, z / l * 8); last = null; vel = [0, 0, 0]; emit("bucked", b); } else emit("heldOn", b); } }
 }
@@ -91,5 +91,5 @@ const T = { fraction: 1 }; function out(k, me, same) {
   if (at < 0 || best > -0.004) return; const go = Math.min(same ? 0.12 : 0.5, -best + 0.004), x = P[at * 4], n = P[at * 4 + 1], z = P[at * 4 + 2], m = W.mounts; W.mounts = null; W.trace(me.x, y + 0.05, me.z, me.x + x * go, y + 0.05 + n * go, me.z + z * go, w * 0.95, h * 0.95, w * 0.95, T); W.mounts = m; if (T.startsolid) return; me.x = T.x; me.y = Math.max(me.y, T.y - h - 0.05); me.z = T.z; const v = me.vx * x + me.vz * z; if (v < 0) { me.vx -= v * x; me.vz -= v * z; }
 }
 
-export function clear() { up.clear(); list.length = 0; if (W) W.mounts = null; last = null; on_ = shiver = 0; }
+export function clear() { up.clear(); list.length = 0; if (W) W.mounts = null; last = whose = null; on_ = shiver = 0; }
 on("slain", (b) => { up.delete(b); if (last && last.giant === b) last = null; });

@@ -59,7 +59,8 @@ export const ACT = {
   roar(b, T, dt, c) { hold(b, dt, 3); if (once(b, c)) { emit("howl", b); emit("shake", 0.6); shakeAt(b.x, b.y, b.z, 0.8); people(b, 14, (q) => { const l = dist(b, q) || 1; if (q.shove) q.shove((q.x - b.x) / l * 7, 2.5, (q.z - b.z) / l * 7); }); } c.end = c.w + 0.5; return [0, 0, 0]; }
 };
 const dust = (b, n) => { const y = height(b.x, b.z); for (let i = 0; i < n; i++) { const a = R() * TAU, r = b.r * R() * 1.2; mote(b.x + Math.cos(a) * r, y + 0.2, b.z + Math.sin(a) * r, Math.cos(a) * 2, 2 + R() * 4, Math.sin(a) * 2, 0.9, 0.35, 1.1, 9, R() < 0.4 ? 2 : 3, 0x7a6248, 0x4a3a2c, 0.8, true); } };
-export const mouth = (b) => { const s = b.fig.scale, d = b.foe === "gnawer" ? 4.6 : b.fig.model === "drake" ? 1.6 * s : 2.0 * s; return [b.x - Math.sin(b.face) * d, b.y + (b.foe === "gnawer" ? 3.4 : (b.fig.model === "drake" ? 1.85 : 2.1) * s), b.z - Math.cos(b.face) * d]; };
+/* where its head is, if it has been drawn: fire that came out of the middle of its chest was the first thing anybody saw */
+export const mouth = (b) => { const q = b.foe !== "gnawer" && b.fig.carry && b.fig.bones[7], e = q && b.fig.root.visible && q.matrixWorld.elements; if (e && Math.hypot(e[12] - b.x, e[14] - b.z) < 5 * b.fig.scale && Math.abs(e[13] - b.y) < 5 * b.fig.scale) { const l = 0.45 * b.fig.scale; return [e[12] - e[8] * l / b.fig.scale, e[13] - e[9] * l / b.fig.scale, e[14] - e[10] * l / b.fig.scale]; } const s = b.fig.scale, d = b.foe === "gnawer" ? 4.6 : b.fig.model === "drake" ? 1.6 * s : 2.0 * s; return [b.x - Math.sin(b.face) * d, b.y + (b.foe === "gnawer" ? 3.4 : (b.fig.model === "drake" ? 1.85 : 2.1) * s), b.z - Math.cos(b.face) * d]; };
 const sees = (b, q, m) => { F.W().trace(m[0], m[1], m[2], q.x, q.y + 1.1, q.z, 0.05, 0.05, 0.05, TR); return TR.fraction > 0.9; };
 
 /* ---------------- how a blow is taken ---------------- */
