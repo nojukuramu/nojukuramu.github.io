@@ -1,654 +1,120 @@
-/* vfx.js — stylized particle effect presets built on particles.js, aligned with The Magic Blades'
- * mana physics (MAGIC.md / substance.js).
+/* vfx.js — what a substance looks like when it is let go: worked out, not looked up.
  *
- * Magic circles are NEVER faked as particle sprites: every circle in the world is compiled from real
- * alchemical sigils and grammar signs and rendered by magic/magicfx.js (showCircle / drawPage).
- * This module provides pure physical & elemental particle effects — flames, volumetric lit smoke/dust,
- * ice/stone/lava 3D shards, lightning arcs, dark gravity wisps, liquid splashes, foliage/petals,
- * melee slash/parry impacts, and mana-gathering inflows that accompany real circles. */
+ * It began as twelve effects with names, and a list of ifs to choose one: a storm was a lightning strike, and lava was a fireball. MAGIC.md says there is no such list. So here is only what each *fact* about a substance (substance.js)
+ * does to the air and the ground, and anything there is a word for, and anything there is not, is as much of each as it has:
+ *   heat      glows by its temperature, dull red to white, and leaves its own smoke        charge   jumps, and is gone before you have seen it
+ *   wet       is thrown, falls, and breaks where it lands     frozen   breaks to points; the cold off it sinks       boiled, fog   goes up; hangs
+ *   rigid     falls like stones, and raises dust              molten   the same, glowing in its cracks until it cools
+ *   push      is not seen: what it moves is                   pull, gravity   everything near goes to the middle     lift   the dust goes up and does not come down
+ *   mend      rises, thin and warm                            growth   leaves          wither, blight   flakes, going grey      null   it all simply stops
+ * How fast it flies is how light it is (law 2: a throw buys energy, and stone leaves slower than fire). Rain, and water, get at what is hot.
+ *
+ * No circle is ever drawn with these. A circle is a sentence and magicfx.js draws it from the page. */
+import * as P from "./particles.js"; import { S } from "./state.js"; import { Q } from "./gfx.js"; import { clamp, smooth } from "./util.js"; import { height } from "./world/terrain.js"; import * as THREE from "three";
+const C = new THREE.Color(), rgb = (c, k) => { C.set(c); const o = [C.r, C.g, C.b]; if (k != null) { const l = (o[0] + o[1] + o[2]) / 3; for (let i = 0; i < 3; i++) o[i] = l + (o[i] - l) * k; } return o; }; // k: how much of its colour it keeps. The names on the map are painted bright; a cloud of the stuff is not
 
-import * as P from "./particles.js";
-import { S } from "./state.js";
-
-/* ---------------- shared sub-emitters ---------------- */
-const SUB_MICRO_SPARK = {
-  count: [2, 4], shape: "spark", mode: "stretched", life: [0.15, 0.28],
-  size: [0.026, 0.052], speed: [1.6, 4.2], gravity: 11, drag: 1.8, stretch: 0.28,
-  colorOverLife: [[0, 0xfff0b8], [0.45, 0xff8c24], [1, 0xc82806]],
-  emissiveOverLife: [[0, 1.3], [1, 0.15]],
-  alphaOverLife: [[0, 0.95], [0.6, 0.75], [1, 0]],
-  blend: 1, coreBoost: 0.65
+/* ---------------- what things are made of when they fly ---------------- */
+const puffy = { shape: "smoke", erosion: [[0, 0.12], [0.5, 0.42], [1, 1]], blend: 0, lit: 1, core: 0, soft: 0.6, distort: 0.22 };
+const L = {
+  // heat
+  flame: { shape: "flame", life: [0.3, 0.62], zone: { in: "ball", r: 0.3 }, speed: [0.5, 2.4], up: [0.6, 1.8], gravity: -3.2, drag: 2.2, wind: 0.5, curl: 3.4, rot: [-0.35, 0.35], spin: [-0.7, 0.7], size: [0.32, 0.66], grow: [[0, 0.4], [0.3, 1], [1, 0.7]], color: [[0, [1, 1, 1]], [0.25, [0.95, 0.6, 0.5]], [0.55, [0.55, 0.16, 0.12]], [1, [0.08, 0.03, 0.03]]], emissive: [[0, 1.7], [0.25, 0.35], [1, 0]], alpha: [[0, 0], [0.12, 0.8], [0.6, 0.6], [1, 0]], erosion: [[0, 0.4], [0.5, 0.62], [1, 1]], blend: [[0, 0.45], [0.4, 0.2], [1, 0]], distort: 0.8, core: 0.35, soft: 0.3 },
+  soot: Object.assign({}, puffy, { at: 0.05, life: [1.1, 2.1], zone: { in: "ball", r: 0.35 }, speed: [0.6, 2.2], up: [0.5, 1.5], gravity: -1.1, drag: 1.9, wind: 0.9, curl: 1.6, spin: [-0.5, 0.5], size: [0.5, 0.95], grow: [[0, 0.4], [0.3, 1.1], [1, 2.3]], color: [[0, 0x4a3026], [0.2, 0x2c2624], [1, 0x4a4848]], emissive: [[0, 0.5], [0.15, 0]], alpha: [[0, 0], [0.12, 0.62], [0.5, 0.4], [1, 0]] }),
+  ember: { shape: "spark", mode: "stretched", life: [0.6, 1.8], zone: { in: "half", r: 0.3 }, speed: [2.5, 9], up: [0.5, 3], gravity: 1.6, drag: 1.6, wind: 0.8, curl: 8, curlFreq: 1.3, stretch: 0.26, size: [0.017, 0.042], grow: [[0, 1], [0.8, 0.8], [1, 0]], color: [[0, 0xffe0b0], [0.3, 0xff9a3a], [1, 0xa82808]], emissive: [[0, 2.4], [1, 0.5]], alpha: [[0, 1], [0.7, 0.9], [1, 0]], blend: 1, soft: 0.05 },
+  glare: { shape: "soft", life: 0.16, few: true, speed: 0, zone: null, size: 1.5, grow: [[0, 0.6], [0.2, 1], [1, 0.8]], emissive: [[0, 1], [1, 0]], alpha: [[0, 0.75], [0.3, 0.4], [1, 0]], blend: 1, core: 0.4, soft: 0.5 },
+  slag: { mesh: true, life: [1.3, 2.4], zone: { in: "half", r: 0.3 }, speed: [2, 5.5], up: [1.5, 4], gravity: 17, drag: 0.15, spin: 9, size: [0.06, 0.2], color: [[0, 0x5a2a18], [1, 0x1c1614]], emissive: [[0, 1.6], [0.5, 0.7], [1, 0]], alpha: [[0, 1], [0.85, 1], [1, 0]], grow: [[0, 1], [0.85, 1], [1, 0.2]], bounce: 0.18 },
+  // water
+  drop: { shape: "drop", mode: "stretched", life: [0.6, 1.3], zone: { in: "cone", angle: 50, r: 0.3 }, speed: [2, 6.4], scatter: 0.5, gravity: 13, drag: 0.35, stretch: 0.2, size: [0.028, 0.095], color: [[0, 0xe6f0f2], [1, 0xa4bec8]], alpha: [[0, 0.75], [0.8, 0.6], [1, 0]], blend: 0.15, lit: 0.9, core: 0.5, soft: 0.05, bounce: 0 },
+  spray: Object.assign({}, puffy, { life: [0.45, 0.95], zone: { in: "half", r: 0.4 }, speed: [1.2, 3.6], up: [0.6, 2], gravity: 5, drag: 1.8, wind: 0.5, size: [0.3, 0.6], grow: [[0, 0.4], [0.3, 1], [1, 1.7]], color: [[0, 0xe2ecee], [1, 0xb4c6cc]], alpha: [[0, 0], [0.1, 0.42], [0.5, 0.2], [1, 0]] }),
+  ripple: { shape: "wave", mode: "oriented", few: true, life: [0.9, 1.3], speed: 0, normal: [0, 1, 0], size: 1.2, grow: [[0, 0.15], [0.4, 0.8], [1, 1.5]], color: 0xc8dade, alpha: [[0, 0.5], [0.4, 0.28], [1, 0]], erosion: [[0, 0.1], [1, 0.8]], blend: 0.3, lit: 0.5, core: 0 },
+  // cold
+  splinter: { mesh: true, clear: 1, life: [1.2, 2.3], zone: { in: "cone", angle: 62, r: 0.35 }, speed: [2.4, 7.4], gravity: 13, drag: 0.4, spin: 7, size: [0.04, 0.15], long: 3.8, color: [[0, 0xa8d2e2], [1, 0x86b4c8]], alpha: [[0, 1], [0.8, 0.9], [1, 0]], grow: [[0, 0.6], [0.05, 1], [0.85, 1], [1, 0.3]], bounce: 0.28, lands: null },
+  rime: { shape: "grit", life: [0.8, 1.9], zone: { in: "ball", r: 0.6 }, speed: [0.6, 3], gravity: 1.1, drag: 2, wind: 0.6, curl: 1.6, spin: [-3, 3], size: [0.008, 0.024], color: 0xe4f2f6, emissive: [[0, 1.4], [0.3, 0.1], [0.55, 1.6], [0.62, 0.1], [1, 0.5]], alpha: [[0, 0], [0.1, 0.95], [0.8, 0.7], [1, 0]], blend: 0.35, lit: 0.5, soft: 0.05 },
+  chill: Object.assign({}, puffy, { at: 0.03, life: [1.3, 2.6], zone: { in: "ring", r: 0.6, inner: 0.15 }, speed: [0.9, 2.6], gravity: 0.9, drag: 2.1, wind: 0.5, curl: 0.8, spin: [-0.3, 0.3], size: [0.5, 0.95], grow: [[0, 0.4], [0.3, 1.1], [1, 2.1]], color: [[0, 0xdbe7ea], [1, 0xaec2ca]], alpha: [[0, 0], [0.12, 0.36], [0.6, 0.2], [1, 0]] }),
+  // what hangs and what goes up
+  steam: Object.assign({}, puffy, { life: [0.9, 1.9], zone: { in: "ball", r: 0.4 }, speed: [0.8, 2.4], up: [0.8, 2], gravity: -1.6, drag: 1.7, wind: 1, curl: 1.7, spin: [-0.5, 0.5], size: [0.45, 0.9], grow: [[0, 0.4], [0.3, 1.1], [1, 2.5]], color: [[0, 0xf0f2f2], [1, 0xc6ced0]], alpha: [[0, 0], [0.12, 0.45], [0.5, 0.25], [1, 0]] }),
+  haze: Object.assign({}, puffy, { life: [1.6, 3], zone: { in: "ball", r: 0.7 }, speed: [0.3, 1.3], gravity: 0, drag: 1.6, wind: 1, curl: 0.7, spin: [-0.25, 0.25], size: [0.7, 1.3], grow: [[0, 0.6], [1, 1.8]], color: 0xd0d8da, alpha: [[0, 0], [0.2, 0.3], [0.6, 0.2], [1, 0]] }),
+  // stone
+  rock: { mesh: true, life: [1.5, 2.8], zone: { in: "half", r: 0.4 }, speed: [1.6, 5], up: [1.6, 4.4], gravity: 18, drag: 0.08, spin: 8, size: [0.06, 0.26], color: 0xffffff, alpha: [[0, 1], [0.88, 1], [1, 0]], grow: [[0, 1], [0.88, 1], [1, 0.3]], bounce: 0.2, lands: null },
+  grit: { shape: "grit", life: [0.7, 1.4], zone: { in: "half", r: 0.35 }, speed: [2, 7], up: [0.6, 2.4], gravity: 15, drag: 0.7, spin: [-9, 9], size: [0.012, 0.038], alpha: [[0, 1], [0.8, 0.9], [1, 0]], blend: 0, lit: 1, core: 0, soft: 0.03, bounce: 0.2 },
+  dust: Object.assign({}, puffy, { shape: "dust", life: [1.2, 2.5], zone: { in: "ring", r: 0.6, inner: 0.1 }, speed: [1.2, 3.6], up: [0.2, 0.9], gravity: -0.12, drag: 2.3, wind: 0.7, curl: 1.1, spin: [-0.4, 0.4], size: [0.45, 0.9], grow: [[0, 0.4], [0.25, 1.1], [1, 2.2]], alpha: [[0, 0], [0.1, 0.5], [0.5, 0.3], [1, 0]] }),
+  // what jumps
+  arc: { shape: "arc", mode: "vertical", rate: 1, secs: 0.42, life: [0.05, 0.12], zone: { in: "ball", r: 0.7 }, speed: 0, size: [0.28, 0.8], stretch: 2, rot: [0, 0], color: [[0, 0xe8e6ff], [1, 0x8f8cf0]], emissive: [[0, 2.6], [1, 0.4]], alpha: [[0, 1], [0.4, 0.7], [1, 0]], erosion: [[0, 0], [1, 0.6]], blend: 1, core: 1, soft: 0.05 },
+  jump: { shape: "spark", mode: "stretched", rate: 1, secs: 0.35, life: [0.14, 0.42], zone: { in: "ball", r: 0.2 }, speed: [5, 16], scatter: 1.5, gravity: 7, drag: 2.6, curl: 34, curlFreq: 2.6, stretch: 0.3, size: [0.011, 0.026], color: [[0, 0xf2f0ff], [1, 0x7a72e0]], emissive: [[0, 3], [1, 0.5]], alpha: [[0, 1], [1, 0]], blend: 1, soft: 0.05 },
+  // air: only what it carries is seen
+  streak: { shape: "spark", mode: "stretched", life: [0.16, 0.36], zone: { in: "ball", r: 0.35 }, speed: [8, 18], drag: 3.4, stretch: 0.55, size: [0.024, 0.055], color: 0xe6eeee, alpha: [[0, 0], [0.2, 0.45], [1, 0]], blend: 0.5, soft: 0.1 },
+  front: { shape: "wave", mode: "oriented", few: true, life: 0.34, speed: 0, size: 1.6, grow: [[0, 0.15], [0.3, 0.8], [1, 1.35]], alpha: [[0, 0.4], [0.35, 0.2], [1, 0]], erosion: [[0, 0.15], [1, 0.95]], blend: 0.35, lit: 0.4, core: 0 },
+  // absence
+  inward: { shape: "spark", mode: "stretched", life: [0.4, 0.9], zone: { in: "ball", r: 2.4, shell: true }, speed: 0.1, drag: 0.3, draw: 19, swirl: 10, gone: 0.25, stretch: 0.5, size: [0.012, 0.03], color: [[0, 0x8078a8], [1, 0xd8d0ff]], emissive: [[0, 0], [1, 1.6]], alpha: [[0, 0], [0.4, 0.6], [1, 0.95]], blend: 0.6, soft: 0.05 },
+  hollow: Object.assign({}, puffy, { life: [0.6, 1.3], zone: { in: "ball", r: 0.9 }, speed: 0.1, drag: 0.8, draw: 5, swirl: 5, gone: 0.05, spin: [-1.2, 1.2], size: [0.45, 0.95], grow: [[0, 1.1], [1, 0.3]], color: 0x0a0810, alpha: [[0, 0], [0.25, 0.85], [0.8, 0.7], [1, 0]], lit: 0.06, soft: 0.3 }),
+  float: { mesh: true, life: [1.6, 3], zone: { in: "ring", r: 0.9, inner: 0.2, along: true }, speed: [0.8, 2.6], gravity: -1.4, drag: 0.7, spin: 2, size: [0.04, 0.16], color: 0x8a8278, alpha: [[0, 0], [0.1, 1], [0.8, 1], [1, 0]], bounce: 0.1 },
+  // order, and its undoing
+  rise: { shape: "spark", mode: "stretched", life: [0.8, 1.9], zone: { in: "column", r: 0.9, h: 1.2 }, speed: [0.6, 2.8], gravity: -1.2, drag: 0.9, curl: 1.4, stretch: 0.6, size: [0.018, 0.042], color: [[0, 0xfff6e0], [1, 0xe8cf98]], emissive: [[0, 1.5], [1, 0.4]], alpha: [[0, 0], [0.15, 0.9], [0.7, 0.6], [1, 0]], blend: 1, soft: 0.05 },
+  leaf: { shape: "leaf", life: [1.5, 3], zone: { in: "ring", r: 0.8, inner: 0.1 }, speed: [0.8, 2.6], up: [1, 2.6], gravity: 1.7, drag: 1.7, wind: 1, curl: 3.4, spin: [-3, 3], size: [0.06, 0.13], color: [[0, 0x7f9a52], [1, 0x4a5c34]], alpha: [[0, 0], [0.06, 1], [0.85, 1], [1, 0]], blend: 0, lit: 1, core: 0, erosion: 0, soft: 0.05 },
+  flake: { shape: "ash", life: [1.3, 3], zone: { in: "ball", r: 0.6 }, speed: [0.5, 2.2], up: [0.2, 1.2], gravity: 0.5, drag: 1.7, wind: 1, curl: 2.6, spin: [-2.4, 2.4], size: [0.016, 0.05], color: [[0, 0x4a4648], [1, 0x2c2a2c]], alpha: [[0, 0], [0.1, 0.95], [0.7, 0.8], [1, 0]], erosion: [[0, 0], [0.6, 0.2], [1, 0.9]], blend: 0, lit: 0.8, core: 0, soft: 0.05 },
+  still: { shape: "ash", life: [0.9, 1.7], zone: { in: "ball", r: 1 }, speed: [0.2, 1.2], drag: 7, size: [0.016, 0.055], color: [[0, 0xe8eaee], [1, 0x8a8f9a]], alpha: [[0, 0], [0.08, 0.9], [0.6, 0.7], [1, 0]], erosion: [[0, 0], [0.5, 0.1], [1, 1]], blend: 0.2, lit: 0.6, core: 0, soft: 0.05 },
+  thread: { shape: "thread", life: [0.4, 0.9], zone: { in: "ball", r: 0.5 }, speed: [0.6, 2.4], drag: 1.6, curl: 3, spin: [-1.4, 1.4], size: [0.18, 0.46], alpha: [[0, 0], [0.2, 0.6], [1, 0]], erosion: [[0, 0.05], [1, 0.8]], blend: 0.8, core: 0.5, soft: 0.1 },
+  // the first instant of anything that has light in it: a handful of long strokes, thrown out and gone
+  lash: { shape: "spark", mode: "stretched", life: [0.1, 0.26], zone: { in: "ball", r: 0.25 }, speed: [9, 24], drag: 4.5, stretch: 0.6, size: [0.03, 0.075], emissive: [[0, 2.2], [1, 0.2]], alpha: [[0, 0.95], [0.5, 0.6], [1, 0]], blend: 1, soft: 0.05 },
+  // steel
+  spit: { shape: "spark", mode: "stretched", life: [0.22, 0.75], zone: { in: "cone", angle: 38, r: 0.03 }, speed: [4, 15], scatter: 0.6, gravity: 13, drag: 1.6, stretch: 0.3, size: [0.012, 0.032], color: [[0, 0xfff0d0], [0.35, 0xffb050], [1, 0xb03808]], emissive: [[0, 3], [0.6, 1.2], [1, 0.3]], alpha: [[0, 1], [0.7, 0.9], [1, 0]], blend: 1, soft: 0.03, bounce: 0.4 },
+  edge: { shape: "cut", few: true, turned: true, life: 0.13, speed: 0, size: 0.8, grow: [[0, 0.5], [0.25, 1], [1, 1.08]], color: 0xeef2f4, emissive: [[0, 0.8], [1, 0]], alpha: [[0, 0.9], [0.35, 0.6], [1, 0]], erosion: [[0, 0], [1, 0.8]], blend: 0.8, core: 0.6, soft: 0.02 },
+  glint: { shape: "glint", few: true, life: 0.12, speed: 0, rot: [-0.12, 0.12], size: 0.7, grow: [[0, 0.5], [0.2, 1], [1, 0.4]], color: 0xfff2dc, emissive: [[0, 1.8], [1, 0]], alpha: [[0, 0.9], [1, 0]], blend: 1, core: 0.8, soft: 0.02 },
+  fleck: { shape: "grit", life: [0.3, 0.7], zone: { in: "cone", angle: 46, r: 0.05 }, speed: [1.6, 5], gravity: 11, drag: 1.2, spin: [-8, 8], size: [0.012, 0.03], alpha: [[0, 0.9], [0.8, 0.7], [1, 0]], blend: 0, lit: 0.9, core: 0, soft: 0.03 }
 };
+L.rock.lands = { shape: "dust", count: [1, 2], life: [0.6, 1.1], speed: [0.3, 0.9], gravity: -0.1, drag: 2.4, wind: 0.5, size: [0.16, 0.32], grow: [[0, 0.5], [1, 2]], alpha: [[0, 0], [0.1, 0.34], [1, 0]], erosion: [[0, 0.1], [1, 1]], blend: 0, lit: 1, core: 0 };
+L.splinter.lands = { shape: "smoke", count: 1, life: [0.4, 0.8], speed: [0.2, 0.6], gravity: 0.3, drag: 2.4, size: [0.1, 0.22], grow: [[0, 0.5], [1, 2]], color: 0xdbe7ea, own: true, alpha: [[0, 0], [0.1, 0.26], [1, 0]], erosion: [[0, 0.1], [1, 1]], blend: 0, lit: 1, core: 0 };
+for (const k in L) if (!L[k].rate) L[k].burst = 1; // how many is said where it is used: a look is one row of the table, however much of it there is
+const some = (list, k, n, tint, x) => { if (n > 0.4) list.push([L[k], n, tint, x]); };
 
-const SUB_SMOKE_PUFF = {
-  count: [2, 3], shape: "smoke", mode: "billboard", life: [0.65, 1.15],
-  size: [0.28, 0.52], speed: [0.35, 1.0], gravity: -0.85, drag: 2.1, wind: 0.5, curl: 0.9,
-  sizeOverLife: [[0, 0.45], [0.35, 1.0], [1, 1.75]],
-  colorOverLife: [[0, 0x524642], [0.5, 0x3c383e], [1, 0x34323a]],
-  alphaOverLife: [[0, 0.65], [0.45, 0.48], [1, 0]],
-  erosionOverLife: [[0, 0.05], [0.55, 0.3], [1, 0.92]],
-  blend: 0, lit: 1.0, distort: 0.22, softRange: 0.3
-};
-
-const SUB_ICE_MIST = {
-  count: [2, 3], shape: "smoke", mode: "billboard", life: [0.55, 0.95],
-  size: [0.28, 0.55], speed: [0.5, 1.6], gravity: 0.25, drag: 2.5, curl: 1.0,
-  sizeOverLife: [[0, 0.45], [0.3, 1.05], [1, 1.8]],
-  colorOverLife: [[0, 0xc8f2ff], [0.55, 0x72c6f2], [1, 0x488cc8]],
-  alphaOverLife: [[0, 0.62], [0.5, 0.4], [1, 0]],
-  erosionOverLife: [[0, 0.06], [0.6, 0.35], [1, 0.92]],
-  blendOverLife: [[0, 0.18], [1, 0]], lit: 0.9, distort: 0.22, softRange: 0.28
-};
-
-const SUB_WATER_RIPPLE = {
-  count: 1, shape: "ring", mode: "oriented", life: [0.48, 0.78],
-  size: [0.24, 0.38], speed: 0, gravity: 0, drag: 0, normal: [0, 1, 0],
-  sizeOverLife: [[0, 0.25], [0.35, 1.2], [1, 2.4]],
-  colorOverLife: [[0, 0xd8f8ff], [0.5, 0x5cc4f2], [1, 0x2474c2]],
-  alphaOverLife: [[0, 0.8], [0.5, 0.45], [1, 0]],
-  erosionOverLife: [[0, 0.05], [1, 0.72]],
-  blend: 0.42, emissive: 0.22, lit: 0.35
-};
-
-const SUB_DUST_KICK = {
-  count: [2, 4], shape: "plume", mode: "billboard", life: [0.6, 1.05],
-  size: [0.34, 0.6], speed: [0.7, 1.8], gravity: -0.3, drag: 2.2, wind: 0.45,
-  sizeOverLife: [[0, 0.5], [0.35, 1.15], [1, 1.8]],
-  colorOverLife: [[0, 0xc4ae8a], [0.6, 0x9c8666], [1, 0x7e6d56]],
-  alphaOverLife: [[0, 0.72], [0.45, 0.5], [1, 0]],
-  erosionOverLife: [[0, 0.05], [1, 0.9]],
-  blend: 0, lit: 1.0, softRange: 0.3
-};
-
-/* ---------------- preset effect library ---------------- */
-export const PRESETS = {
-  /* 1. Layered hearth bonfire: UV-eroding flame tongues, deep crimson tips, curling embers, volumetric lit smoke */
-  campfire: {
-    loop: true, prewarm: 2.0,
-    emitters: [
-      { // Soft warm hearth core glow
-        shape: "soft", mode: "billboard", rate: 6, life: [0.45, 0.75],
-        zone: { type: "disc", radius: 0.16 }, speed: [0.15, 0.45], gravity: -0.5, drag: 1.2,
-        size: [0.65, 0.95], sizeOverLife: [[0, 0.65], [0.3, 1.0], [1, 0.7]],
-        colorOverLife: [[0, 0xffb848], [0.5, 0xe84c0c], [1, 0x8a1604]],
-        emissiveOverLife: [[0, 0.65], [0.5, 0.35], [1, 0.05]],
-        alphaOverLife: [[0, 0], [0.22, 0.28], [0.75, 0.18], [1, 0]],
-        blend: 0.8, softRange: 0.2
-      },
-      { // Volumetric directional-lit billowing woodsmoke rising off the flame tips
-        shape: "smoke", mode: "billboard", rate: 9, life: [2.0, 3.3],
-        zone: { type: "disc", radius: 0.24 }, vel: [0, 1.65, 0], speed: [0.25, 0.65], spread: 0.32,
-        gravity: -0.45, drag: 0.65, wind: 1.05, curl: 1.65, curlFreq: 0.72, spin: [-0.65, 0.65],
-        size: [0.38, 0.64], sizeOverLife: [[0, 0.36], [0.24, 0.94], [0.65, 1.48], [1, 2.2]],
-        colorOverLife: [[0, 0x76645a], [0.28, 0x726e76], [0.72, 0x888692], [1, 0xa2a0ac]],
-        alphaOverLife: [[0, 0], [0.18, 0.42], [0.64, 0.28], [1, 0]],
-        erosionOverLife: [[0, 0.04], [0.55, 0.26], [1, 0.94]],
-        blend: 0, lit: 1.0, distort: 0.28, coreBoost: 0.0, softRange: 0.32
-      },
-      { // Painterly anime flame tongues — rich crimson-orange exterior, golden heart, organic UV scroll & erosion
-        shape: "flame", mode: "billboard", rate: 24, life: [0.5, 0.85],
-        zone: { type: "disc", radius: 0.28 }, speed: [1.0, 2.1], spread: 0.3,
-        gravity: -2.0, drag: 0.95, wind: 0.45, curl: 1.8, curlFreq: 1.35,
-        rot: [-0.22, 0.22], spin: [-0.4, 0.4],
-        size: [0.44, 0.76], sizeOverLife: [[0, 0.42], [0.18, 1.08], [0.65, 0.8], [1, 0.26]],
-        colorOverLife: [[0, 0xffe48a], [0.22, 0xff8c20], [0.52, 0xd82e08], [0.82, 0x6e0e08], [1, 0x261012]],
-        emissiveOverLife: [[0, 1.05], [0.35, 0.62], [0.72, 0.18], [1, 0]],
-        blendOverLife: [[0, 0.68], [0.48, 0.38], [0.8, 0.0], [1, 0.0]],
-        alphaOverLife: [[0, 0], [0.12, 0.92], [0.68, 0.78], [1, 0]],
-        erosionOverLife: [[0, 0.03], [0.38, 0.16], [0.76, 0.56], [1, 0.96]],
-        distort: 0.72, edgeGlow: 0.75, coreBoost: 0.65, softRange: 0.22
-      },
-      { // Rising swirling sparks & embers carried by 3D curl noise + wind
-        shape: "spark", mode: "stretched", rate: 18, life: [1.0, 2.2],
-        zone: { type: "disc", radius: 0.32 }, speed: [1.4, 3.2], spread: 0.85,
-        gravity: -1.05, drag: 0.72, wind: 0.85, curl: 4.8, curlFreq: 1.35, stretch: 0.26,
-        size: [0.03, 0.062], sizeOverLife: [[0, 0.5], [0.15, 1.1], [0.8, 0.78], [1, 0]],
-        colorOverLife: [[0, 0xfff0b0], [0.35, 0xff8c22], [0.8, 0xd82806], [1, 0x6a1004]],
-        emissiveOverLife: [[0, 1.45], [0.5, 0.9], [1, 0.15]],
-        alphaOverLife: [[0, 0], [0.08, 0.98], [0.75, 0.88], [1, 0]],
-        blend: 1, coreBoost: 0.75
-      }
-    ]
-  },
-
-  /* 2. Fire / Lava detonation (3-beat: flash & shockwave -> fire-to-smoke billow -> bouncing lava chunks & sparks) */
-  fireball_burst: {
-    emitters: [
-      { // Beat 1: Crisp incandescent impact starburst
-        shape: "flare", mode: "billboard", burst: 1, life: 0.2, speed: 0,
-        size: 1.9, sizeOverLife: [[0, 0.25], [0.22, 1.2], [1, 0.3]],
-        colorOverLife: [[0, 0xfff6d8], [0.4, 0xffaa38], [1, 0xd83208]],
-        emissiveOverLife: [[0, 1.65], [0.4, 0.9], [1, 0.1]],
-        alphaOverLife: [[0, 0.92], [0.45, 0.72], [1, 0]],
-        spin: 2.2, blend: 1, coreBoost: 0.8, softRange: 0.18
-      },
-      { // Beat 1: Expanding ground-aligned fiery shockwave ring (saturated orange-crimson rim)
-        shape: "ring", mode: "oriented", burst: 1, life: 0.44, speed: 0, normal: [0, 1, 0],
-        size: 2.4, sizeOverLife: [[0, 0.18], [0.25, 0.92], [1, 1.55]],
-        colorOverLife: [[0, 0xffd078], [0.35, 0xff5a12], [1, 0x8e1806]],
-        emissiveOverLife: [[0, 1.05], [0.45, 0.45], [1, 0]],
-        alphaOverLife: [[0, 0.82], [0.45, 0.56], [1, 0]],
-        erosionOverLife: [[0, 0.04], [0.5, 0.26], [1, 0.94]],
-        spin: 1.1, blend: 0.62, distort: 0.32, edgeGlow: 0.65, coreBoost: 0.55
-      },
-      { // Beat 2: Thick volumetric ground smoke crown (sunlit top, cool anime shade underside)
-        shape: "plume", mode: "billboard", bursts: [{ at: 0.04, count: 22 }], life: [1.45, 2.35],
-        zone: { type: "ring", radius: 0.65, radial: true }, speed: [2.2, 4.8], vel: [0, [0.5, 1.6], 0],
-        gravity: -0.7, drag: 2.1, wind: 0.75, curl: 1.9, spin: [-0.9, 0.9],
-        size: [0.82, 1.42], sizeOverLife: [[0, 0.42], [0.24, 1.15], [1, 2.05]],
-        colorOverLife: [[0, 0x624638], [0.26, 0x3b353c], [1, 0x323038]],
-        alphaOverLife: [[0, 0], [0.12, 0.78], [0.62, 0.58], [1, 0]],
-        erosionOverLife: [[0, 0.04], [0.55, 0.26], [1, 0.94]],
-        blend: 0, lit: 1.0, distort: 0.24, coreBoost: 0.0, softRange: 0.35
-      },
-      { // Beat 2: Billowing stylized fireballs cooling via blendOverLife from bright flame into dark charcoal smoke
-        shape: "flame", mode: "billboard", bursts: [{ at: 0.01, count: 28 }], life: [0.95, 1.65],
-        zone: { type: "hemisphere", radius: 0.42 }, speed: [2.4, 5.6], spread: 1.1,
-        gravity: -2.2, drag: 2.5, wind: 0.55, curl: 3.2, curlFreq: 0.9, spin: [-1.3, 1.3],
-        size: [0.76, 1.32], sizeOverLife: [[0, 0.35], [0.18, 1.15], [0.55, 1.38], [1, 1.95]],
-        colorOverLife: [[0, 0xffe288], [0.18, 0xff6e18], [0.42, 0xb82208], [0.64, 0x382828], [1, 0x2e2c34]],
-        emissiveOverLife: [[0, 1.25], [0.28, 0.58], [0.5, 0.08], [1, 0]],
-        blendOverLife: [[0, 0.72], [0.34, 0.38], [0.56, 0.0], [1, 0.0]],
-        alphaOverLife: [[0, 0.95], [0.35, 0.88], [0.7, 0.62], [1, 0]],
-        erosionOverLife: [[0, 0.03], [0.4, 0.2], [0.78, 0.56], [1, 0.96]],
-        lit: 0.95, distort: 0.58, edgeGlow: 0.65, coreBoost: 0.55, softRange: 0.32
-      },
-      { // Beat 3: High-velocity stretched sparks arcing & bouncing off terrain into micro-sparks
-        shape: "spark", mode: "stretched", bursts: [{ at: 0.02, count: 44 }], life: [0.65, 1.35],
-        zone: { type: "hemisphere", radius: 0.3 }, speed: [5.5, 13.0], vel: [0, [2.0, 5.2], 0],
-        gravity: 16, drag: 0.85, curl: 2.2, stretch: 0.28,
-        size: [0.04, 0.082], sizeOverLife: [[0, 1.15], [0.65, 0.82], [1, 0]],
-        colorOverLife: [[0, 0xfff4c8], [0.25, 0xffaa38], [0.65, 0xe8380a], [1, 0x721204]],
-        emissiveOverLife: [[0, 1.5], [0.5, 0.95], [1, 0.15]],
-        alphaOverLife: [[0, 1], [0.75, 0.88], [1, 0]],
-        blend: 1, coreBoost: 0.75,
-        collide: { bounce: 0.52, friction: 0.74 }, onCollide: SUB_MICRO_SPARK
-      },
-      { // Beat 3: 3D cel-shaded volcanic basalt & glowing molten magma chunks tumbling & bouncing into smoke
-        mesh: true, bursts: [{ at: 0.02, count: 16 }], life: [1.15, 1.95],
-        zone: { type: "hemisphere", radius: 0.35 }, speed: [4.0, 9.0], vel: [0, [3.0, 6.2], 0],
-        gravity: 17, drag: 0.25, spin: [5, 14], metallic: 0.25,
-        size: [0.15, 0.28], aspect: [[0.7, 1.25], [0.6, 1.2], [0.7, 1.25]],
-        sizeOverLife: [[0, 0.6], [0.12, 1.08], [0.82, 1.0], [1, 0]],
-        colorOverLife: [[0, 0xd84612], [0.35, 0x782010], [0.75, 0x382826], [1, 0x261e1e]],
-        emissiveOverLife: [[0, 0.85], [0.42, 0.3], [0.8, 0.04], [1, 0]],
-        alphaOverLife: [[0, 1], [0.82, 1], [1, 0]],
-        collide: { bounce: 0.4, friction: 0.65 }, onCollide: SUB_SMOKE_PUFF
-      }
-    ]
-  },
-
-  /* 3. Ice / Rime nova (Water + inverted Fire): glacial Voronoi ring, 3D cel-lit sapphire ice shards & cold mist */
-  frost_nova: {
-    emitters: [
-      { // Crisp icy flash
-        shape: "star", mode: "billboard", burst: 1, life: 0.24, speed: 0,
-        size: 1.9, sizeOverLife: [[0, 0.2], [0.22, 1.15], [1, 0.2]],
-        colorOverLife: [[0, 0xe8fbff], [0.4, 0x6cd2ff], [1, 0x2270cc]],
-        emissiveOverLife: [[0, 1.4], [0.5, 0.65], [1, 0]],
-        alphaOverLife: [[0, 0.9], [0.5, 0.72], [1, 0]],
-        spin: 1.5, blend: 1, coreBoost: 0.7
-      },
-      { // Ground-projected glacial Voronoi frost rings (saturated ice-blue, crisp white inner edge)
-        shape: "ring", mode: "oriented", bursts: [{ at: 0, count: 1 }, { at: 0.08, count: 1 }],
-        life: [0.62, 0.82], speed: 0, normal: [0, 1, 0],
-        size: [2.4, 3.1], sizeOverLife: [[0, 0.14], [0.24, 0.92], [1, 1.42]],
-        colorOverLife: [[0, 0xc4f2ff], [0.4, 0x42acec], [1, 0x1856a8]],
-        emissiveOverLife: [[0, 0.72], [0.5, 0.28], [1, 0]],
-        alphaOverLife: [[0, 0.8], [0.58, 0.52], [1, 0]],
-        erosionOverLife: [[0, 0.05], [0.55, 0.3], [1, 0.94]],
-        spin: [-0.7, 0.7], blend: 0.48, distort: 0.22, edgeGlow: 0.55, coreBoost: 0.55
-      },
-      { // 3D faceted cel-shaded glacial ice crystals erupting outward & shattering into cold mist on bounce
-        mesh: true, bursts: [{ at: 0.02, count: 26 }], life: [1.0, 1.8],
-        zone: { type: "cone", angle: 58, radius: 0.45 }, speed: [4.4, 9.8],
-        gravity: 15, drag: 0.35, spin: [5, 14], metallic: 0.92,
-        size: [0.15, 0.34], aspect: [[0.42, 0.72], [1.25, 2.25], [0.42, 0.72]],
-        sizeOverLife: [[0, 0.35], [0.12, 1.15], [0.78, 0.96], [1, 0]],
-        colorOverLife: [[0, 0x90e0ff], [0.42, 0x3b9ae0], [1, 0x1d5ca8]],
-        emissiveOverLife: [[0, 0.26], [0.45, 0.08], [1, 0]],
-        alphaOverLife: [[0, 0.96], [0.8, 0.92], [1, 0]],
-        collide: { bounce: 0.42, friction: 0.65 }, onCollide: SUB_ICE_MIST
-      },
-      { // Swirling low directional-lit freezing mist ring
-        shape: "smoke", mode: "billboard", bursts: [{ at: 0.04, count: 24 }], life: [1.15, 1.95],
-        zone: { type: "ring", radius: 0.68, radial: true }, speed: [2.2, 4.8], vel: [0, [0.18, 0.75], 0],
-        gravity: 0.35, drag: 2.2, wind: 0.6, curl: 1.8, spin: [-0.9, 0.9],
-        size: [0.76, 1.32], sizeOverLife: [[0, 0.42], [0.28, 1.12], [1, 1.95]],
-        colorOverLife: [[0, 0xd4f6ff], [0.5, 0x7ac8f4], [1, 0x4888c4]],
-        alphaOverLife: [[0, 0], [0.14, 0.66], [0.65, 0.44], [1, 0]],
-        erosionOverLife: [[0, 0.05], [0.55, 0.3], [1, 0.94]],
-        blendOverLife: [[0, 0.16], [0.55, 0.04], [1, 0]], lit: 0.92, distort: 0.26, coreBoost: 0.0, softRange: 0.32
-      },
-      { // Glittering floating diamond dust stars
-        shape: "star", mode: "billboard", bursts: [{ at: 0.05, count: 36 }], life: [0.85, 1.75],
-        zone: { type: "sphere", radius: 1.8 }, speed: [0.5, 2.1],
-        gravity: 0.32, drag: 1.8, curl: 2.4, spin: [-2.4, 2.4],
-        size: [0.08, 0.2], sizeOverLife: [[0, 0], [0.15, 1.2], [0.5, 0.5], [0.75, 1.05], [1, 0]],
-        colorOverLife: [[0, 0xe8fbff], [0.5, 0x72d4ff], [1, 0x2a7ce0]],
-        emissiveOverLife: [[0, 1.3], [0.5, 0.85], [1, 0.2]],
-        alphaOverLife: [[0, 0], [0.12, 0.95], [0.8, 0.82], [1, 0]],
-        blend: 1, coreBoost: 0.75
-      }
-    ]
-  },
-
-  /* 4. Lightning strike (Fire = Air balanced charge): towering forked bolts, violet shockwaves, bouncing sparks */
-  storm_strike: {
-    emitters: [
-      { // Vertical branching lightning discharges (3 rapid staggered re-strikes with crisp forks)
-        shape: "bolt", mode: "vertical", bursts: [{ at: 0, count: 2 }, { at: 0.07, count: 2 }, { at: 0.14, count: 2 }],
-        life: [0.11, 0.19], zone: { type: "disc", radius: 0.72 }, vel: [0, 2.5, 0], speed: 0,
-        size: [0.58, 0.96], stretch: 3.1,
-        sizeOverLife: [[0, 0.9], [0.35, 1.12], [1, 0.68]],
-        colorOverLife: [[0, 0xd8ceff], [0.35, 0x7a58ff], [1, 0x3618bc]],
-        emissiveOverLife: [[0, 1.15], [0.5, 0.7], [1, 0.12]],
-        alphaOverLife: [[0, 0.9], [0.45, 0.78], [1, 0]],
-        erosionOverLife: [[0, 0.02], [0.6, 0.24], [1, 0.9]],
-        blend: 0.92, distort: 0.35, edgeGlow: 0.6, coreBoost: 0.65, softRange: 0.2
-      },
-      { // Crisp cross-star discharge flash
-        shape: "flare", mode: "billboard", bursts: [{ at: 0, count: 1 }, { at: 0.08, count: 1 }],
-        life: 0.17, speed: 0, size: 2.0,
-        sizeOverLife: [[0, 0.35], [0.2, 1.2], [1, 0.2]],
-        colorOverLife: [[0, 0xeee8ff], [0.5, 0x8c70ff], [1, 0x4224cc]],
-        emissiveOverLife: [[0, 1.7], [1, 0.2]],
-        alphaOverLife: [[0, 0.92], [0.4, 0.72], [1, 0]],
-        blend: 1, coreBoost: 0.85
-      },
-      { // Twin ground-aligned ionized shockwave rings (saturated royal violet outer ring)
-        shape: "ring", mode: "oriented", bursts: [{ at: 0, count: 1 }, { at: 0.09, count: 1 }],
-        life: 0.42, speed: 0, normal: [0, 1, 0],
-        size: [2.2, 2.9], sizeOverLife: [[0, 0.15], [0.25, 0.9], [1, 1.6]],
-        colorOverLife: [[0, 0xd8ceff], [0.38, 0x7654f8], [1, 0x2e149c]],
-        emissiveOverLife: [[0, 1.1], [0.5, 0.48], [1, 0.05]],
-        alphaOverLife: [[0, 0.85], [0.5, 0.56], [1, 0]],
-        erosionOverLife: [[0, 0.04], [0.6, 0.35], [1, 0.94]],
-        blend: 0.68, distort: 0.36, edgeGlow: 0.65, coreBoost: 0.6
-      },
-      { // Frantic crackling high-curl electric sparks bouncing wildly off the terrain
-        shape: "spark", mode: "stretched", bursts: [{ at: 0.01, count: 48 }, { at: 0.1, count: 26 }],
-        life: [0.38, 0.88], zone: { type: "cylinder", radius: 0.45, height: 3.3 },
-        speed: [5.5, 13.8], spread: 3.0, gravity: 13, drag: 1.4, curl: 11.5, curlFreq: 2.2, stretch: 0.34,
-        size: [0.036, 0.076], sizeOverLife: [[0, 1.15], [0.6, 0.78], [1, 0]],
-        colorOverLife: [[0, 0xf2ecff], [0.3, 0x9882ff], [0.7, 0x5634e8], [1, 0x261088]],
-        emissiveOverLife: [[0, 1.6], [0.5, 1.0], [1, 0.2]],
-        alphaOverLife: [[0, 1], [0.75, 0.88], [1, 0]],
-        blend: 1, coreBoost: 0.8,
-        collide: { bounce: 0.62, friction: 0.75 }, onCollide: SUB_MICRO_SPARK
-      },
-      { // Scorched dark ozone smoke puff at impact base
-        shape: "plume", mode: "billboard", bursts: [{ at: 0.04, count: 14 }], life: [1.0, 1.65],
-        zone: { type: "disc", radius: 0.65 }, speed: [1.3, 3.0], vel: [0, 1.0, 0],
-        gravity: -0.5, drag: 2.0, curl: 1.5, spin: [-1, 1],
-        size: [0.72, 1.18], sizeOverLife: [[0, 0.45], [0.32, 1.12], [1, 1.88]],
-        colorOverLife: [[0, 0x3b344e], [0.5, 0x2b2838], [1, 0x24222c]],
-        alphaOverLife: [[0, 0], [0.14, 0.72], [0.65, 0.48], [1, 0]],
-        erosionOverLife: [[0, 0.05], [1, 0.92]],
-        blend: 0, lit: 0.9, coreBoost: 0.0, softRange: 0.32
-      }
-    ]
-  },
-
-  /* 5. Gravity / Dark singularity (Dark + Earth = "The Quiet", MAGIC.md — pure abyssal ink & vortex, NO fake circle!) */
-  void_singularity: {
-    loop: true, prewarm: 1.6,
-    emitters: [
-      { // Pitch-black abyssal ink core (pure alpha-blended darkness that truly swallows daylight!)
-        shape: "smoke", mode: "billboard", rate: 22, life: [0.85, 1.35],
-        zone: { type: "sphere", radius: 0.55 }, speed: [0.1, 0.35], drag: 1.4, curl: 2.0, spin: [-2.6, 2.6],
-        vortex: { strength: 9.0, pull: 6.2, ax: 0, ay: 1, az: 0 },
-        size: [0.78, 1.25], sizeOverLife: [[0, 0.5], [0.35, 1.08], [1, 0.38]],
-        colorOverLife: [[0, 0x0c041a], [0.45, 0x05020c], [1, 0x16082c]],
-        alphaOverLife: [[0, 0], [0.18, 0.96], [0.72, 0.86], [1, 0]],
-        erosionOverLife: [[0, 0.04], [0.55, 0.22], [1, 0.92]],
-        blend: 0, lit: 0.05, distort: 0.55, edgeGlow: 0.0, coreBoost: 0.0, softRange: 0.25
-      },
-      { // Orbiting deep-violet calligraphic wisps spiraling tightly around the dark core
-        shape: "wisp", mode: "billboard", rate: 22, life: [0.75, 1.25],
-        zone: { type: "ring", radius: 1.45, innerRadius: 0.82, thickness: true, tangent: true },
-        speed: [2.2, 3.6], drag: 0.85, curl: 2.2, spin: [3.2, 6.0],
-        vortex: { strength: 10.5, pull: 6.0, ax: 0, ay: 1, az: 0 },
-        size: [0.5, 0.88], sizeOverLife: [[0, 0.28], [0.28, 1.12], [0.75, 0.85], [1, 0.18]],
-        colorOverLife: [[0, 0xd892ff], [0.35, 0x8426e8], [0.75, 0x3b108c], [1, 0x140530]],
-        emissiveOverLife: [[0, 1.05], [0.45, 0.65], [1, 0.1]],
-        alphaOverLife: [[0, 0], [0.18, 0.84], [0.75, 0.68], [1, 0]],
-        erosionOverLife: [[0, 0.04], [0.6, 0.28], [1, 0.94]],
-        blend: 0.78, distort: 0.45, edgeGlow: 0.6, coreBoost: 0.45
-      },
-      { // Stretched starlight & dust needles violently drawn inward from the outer pull shell
-        shape: "spark", mode: "stretched", rate: 36, life: [0.55, 0.95],
-        zone: { type: "sphere", radius: 3.2, shell: true }, speed: 0.2, drag: 0.5, stretch: 0.34,
-        vortex: { strength: 5.8, pull: 0, ax: 0, ay: 1, az: 0 },
-        attract: { strength: 22, killRadius: 0.28 },
-        size: [0.036, 0.072], sizeOverLife: [[0, 0.3], [0.25, 1.1], [0.85, 0.85], [1, 0]],
-        colorOverLife: [[0, 0x6c42e8], [0.5, 0xc280ff], [1, 0xf2dcff]],
-        emissiveOverLife: [[0, 0.75], [0.6, 1.25], [1, 1.65]],
-        alphaOverLife: [[0, 0], [0.2, 0.92], [0.85, 0.95], [1, 0]],
-        blend: 1, coreBoost: 0.7
-      }
-    ]
-  },
-
-  /* 6. Light / Mending & Growth bloom (Light + Growth, MAGIC.md — helical gold motes, sunlit petals & leaves, NO fake circle!) */
-  sanctuary_bloom: {
-    loop: true, prewarm: 1.4,
-    emitters: [
-      { // Rising golden helical spark stream (ring + upward buoyancy + vortex swirl)
-        shape: "spark", mode: "stretched", rate: 30, life: [1.1, 1.9],
-        zone: { type: "ring", radius: 1.5, innerRadius: 0.55, thickness: true },
-        vel: [0, [1.5, 2.8], 0], speed: 0.3, drag: 0.55, curl: 1.6, stretch: 0.24,
-        vortex: { strength: 6.0, pull: 1.3, ax: 0, ay: 1, az: 0 },
-        size: [0.04, 0.078], sizeOverLife: [[0, 0.3], [0.2, 1.1], [0.8, 0.78], [1, 0]],
-        colorOverLife: [[0, 0xfff4c2], [0.35, 0xffc848], [0.8, 0xe8921c], [1, 0xffd068]],
-        emissiveOverLife: [[0, 1.2], [0.5, 0.75], [1, 0.15]],
-        alphaOverLife: [[0, 0], [0.12, 0.92], [0.78, 0.78], [1, 0]],
-        blend: 1, coreBoost: 0.7
-      },
-      { // Twinkling anime 4-point warm gold & mint-light stars
-        shape: "star", mode: "billboard", rate: 16, life: [0.95, 1.7],
-        zone: { type: "cylinder", radius: 1.85, height: 2.6 }, speed: [0.2, 0.6],
-        gravity: -0.45, drag: 1.1, curl: 1.2, spin: [-1.8, 1.8],
-        size: [0.13, 0.28], sizeOverLife: [[0, 0], [0.18, 1.2], [0.5, 0.5], [0.76, 1.05], [1, 0]],
-        colorOverLife: [[0, 0xfff8d8], [0.4, 0xffd668], [1, 0x72e6a4]],
-        emissiveOverLife: [[0, 1.25], [0.5, 0.75], [1, 0.15]],
-        alphaOverLife: [[0, 0], [0.15, 0.95], [0.8, 0.85], [1, 0]],
-        blend: 1, coreBoost: 0.75
-      },
-      { // Fluttering sunlit blossom petals spiraling gently upward in curl noise & wind
-        shape: "petal", mode: "billboard", rate: 16, life: [2.0, 3.2],
-        zone: { type: "cylinder", radius: 1.85, height: 0.9 },
-        vel: [0, [0.9, 1.6], 0], speed: [0.2, 0.6], drag: 1.0, wind: 0.85, curl: 2.8, curlFreq: 0.9,
-        vortex: { strength: 3.4, pull: -0.4, ax: 0, ay: 1, az: 0 },
-        spin: [-3.5, 3.5], size: [0.13, 0.23],
-        sizeOverLife: [[0, 0.35], [0.15, 1.05], [0.85, 0.95], [1, 0]],
-        colorOverLife: [[0, 0xffd2e2], [0.5, 0xf896ba], [1, 0xffe0a8]],
-        emissiveOverLife: [[0, 0.25], [0.5, 0.15], [1, 0.05]],
-        alphaOverLife: [[0, 0], [0.12, 0.96], [0.82, 0.92], [1, 0]],
-        blend: 0.1, lit: 0.85, coreBoost: 0.2
-      },
-      { // Sunlit emerald growth leaves riding the warm updraft
-        shape: "leaf", mode: "billboard", rate: 10, life: [2.1, 3.3],
-        zone: { type: "cylinder", radius: 1.95, height: 0.7 },
-        vel: [0, [0.85, 1.45], 0], speed: [0.2, 0.55], drag: 1.05, wind: 0.95, curl: 2.6, curlFreq: 0.85,
-        vortex: { strength: 3.0, pull: -0.35, ax: 0, ay: 1, az: 0 },
-        spin: [-3.0, 3.0], size: [0.14, 0.24],
-        sizeOverLife: [[0, 0.35], [0.15, 1.05], [0.85, 0.95], [1, 0]],
-        colorOverLife: [[0, 0xa8e868], [0.5, 0x52b84a], [1, 0x2e8238]],
-        emissiveOverLife: [[0, 0.15], [1, 0]],
-        alphaOverLife: [[0, 0], [0.12, 0.96], [0.82, 0.92], [1, 0]],
-        blend: 0.04, lit: 0.92, coreBoost: 0.15
-      },
-      { // Delicate golden mist shaft (kept subtle so the character standing inside remains crisp!)
-        shape: "soft", mode: "vertical", rate: 4, life: [1.1, 1.6],
-        zone: { type: "disc", radius: 0.75 }, vel: [0, 1.0, 0], speed: 0, stretch: 2.3,
-        size: [0.75, 1.05], sizeOverLife: [[0, 0.6], [0.4, 1.0], [1, 1.2]],
-        colorOverLife: [[0, 0xffd872], [0.6, 0xf2b038], [1, 0x72d89c]],
-        emissiveOverLife: [[0, 0.45], [1, 0.08]],
-        alphaOverLife: [[0, 0], [0.25, 0.14], [0.75, 0.1], [1, 0]],
-        blend: 1, softRange: 0.35
-      }
-    ]
-  },
-
-  /* 7. Anime blade slash & steel impact */
-  blade_slash: {
-    emitters: [
-      { // Oriented sweeping anime crescent arc with rapid noise erosion
-        shape: "slash", mode: "oriented", burst: 1, life: 0.28, speed: 0, normal: [0.18, 0.95, 0.24],
-        size: 1.65, sizeOverLife: [[0, 0.7], [0.22, 1.1], [1, 1.28]],
-        colorOverLife: [[0, 0xeef8ff], [0.3, 0x6cc4ff], [0.72, 0x2472e0], [1, 0x10348c]],
-        emissiveOverLife: [[0, 1.35], [0.4, 0.75], [1, 0.1]],
-        alphaOverLife: [[0, 0.96], [0.48, 0.85], [1, 0]],
-        erosionOverLife: [[0, 0.03], [0.38, 0.18], [0.78, 0.65], [1, 0.96]],
-        rot: -0.9, spin: 7.2, blend: 0.78, distort: 0.38, edgeGlow: 0.9, coreBoost: 0.75
-      },
-      { // Crisp cross-glint at hit point
-        shape: "star", mode: "billboard", burst: 1, life: 0.19, speed: 0,
-        size: 1.25, sizeOverLife: [[0, 0.35], [0.22, 1.2], [1, 0.15]],
-        colorOverLife: [[0, 0xfff8de], [0.45, 0xffca58], [1, 0xe86214]],
-        emissiveOverLife: [[0, 1.55], [1, 0.15]],
-        alphaOverLife: [[0, 0.95], [0.45, 0.8], [1, 0]],
-        spin: 2.2, blend: 1, coreBoost: 0.8
-      },
-      { // Velocity-stretched steel sparks bouncing off ground
-        shape: "spark", mode: "stretched", burst: 30, life: [0.35, 0.75],
-        zone: { type: "cone", angle: 55, radius: 0.15 }, speed: [5.5, 12.2],
-        gravity: 16, drag: 1.1, curl: 1.6, stretch: 0.3,
-        size: [0.032, 0.068], sizeOverLife: [[0, 1.15], [0.65, 0.8], [1, 0]],
-        colorOverLife: [[0, 0xfff4cc], [0.3, 0xffbc48], [0.75, 0xe8480c], [1, 0x821804]],
-        emissiveOverLife: [[0, 1.5], [0.5, 0.9], [1, 0.15]],
-        alphaOverLife: [[0, 1], [0.7, 0.85], [1, 0]],
-        blend: 1, coreBoost: 0.75,
-        collide: { bounce: 0.55, friction: 0.72 }, onCollide: SUB_MICRO_SPARK
-      }
-    ]
-  },
-
-  /* 8. Perfect parry shockwave & spark fountain (proportioned cleanly to human blade scale) */
-  parry_clash: {
-    emitters: [
-      { // Tight golden starburst flash
-        shape: "flare", mode: "billboard", burst: 1, life: 0.2, speed: 0,
-        size: 1.4, sizeOverLife: [[0, 0.3], [0.22, 1.2], [1, 0.2]],
-        colorOverLife: [[0, 0xfff6d4], [0.4, 0xffbe42], [1, 0xe05810]],
-        emissiveOverLife: [[0, 1.6], [1, 0.15]],
-        alphaOverLife: [[0, 0.95], [0.45, 0.78], [1, 0]],
-        spin: 2.8, blend: 1, coreBoost: 0.85
-      },
-      { // Crisp twin shockwave rings perpendicular to strike axis
-        shape: "ring", mode: "oriented", bursts: [{ at: 0, count: 1 }, { at: 0.05, count: 1 }],
-        life: 0.34, speed: 0, size: [1.0, 1.35],
-        sizeOverLife: [[0, 0.2], [0.25, 0.95], [1, 1.38]],
-        colorOverLife: [[0, 0xffe8a0], [0.4, 0xff9424], [1, 0xb83608]],
-        emissiveOverLife: [[0, 1.05], [1, 0.1]],
-        alphaOverLife: [[0, 0.85], [0.5, 0.55], [1, 0]],
-        erosionOverLife: [[0, 0.04], [1, 0.86]],
-        blend: 0.72, edgeGlow: 0.65, coreBoost: 0.55
-      },
-      { // High-energy bouncing steel spark fountain
-        shape: "spark", mode: "stretched", burst: 42, life: [0.48, 0.98],
-        zone: { type: "sphere", radius: 0.14 }, speed: [5.5, 13.0], vel: [0, 2.2, 0],
-        gravity: 16, drag: 1.0, curl: 1.8, stretch: 0.3,
-        size: [0.036, 0.072], sizeOverLife: [[0, 1.18], [0.65, 0.82], [1, 0]],
-        colorOverLife: [[0, 0xfff6cc], [0.25, 0xffc64c], [0.7, 0xe8500e], [1, 0x801804]],
-        emissiveOverLife: [[0, 1.55], [0.5, 0.95], [1, 0.15]],
-        alphaOverLife: [[0, 1], [0.75, 0.88], [1, 0]],
-        blend: 1, coreBoost: 0.8,
-        collide: { bounce: 0.56, friction: 0.72 }, onCollide: SUB_MICRO_SPARK
-      }
-    ]
-  },
-
-  /* 9. Earth / Stone shatter impact: billowing sunlit dust crown + 3D cel-lit tumbling stone boulders */
-  earth_shatter: {
-    emitters: [
-      { // Radial ground dust shockwave ring
-        shape: "ring", mode: "oriented", burst: 1, life: 0.48, speed: 0, normal: [0, 1, 0],
-        size: 2.8, sizeOverLife: [[0, 0.2], [0.28, 0.95], [1, 1.5]],
-        colorOverLife: [[0, 0xe6d0a4], [0.5, 0xb0946a], [1, 0x7c684c]],
-        alphaOverLife: [[0, 0.82], [0.45, 0.52], [1, 0]],
-        erosionOverLife: [[0, 0.06], [1, 0.9]],
-        blend: 0.1, lit: 0.95, distort: 0.28, coreBoost: 0.0
-      },
-      { // Volumetric sunlit ground-impact dust crown
-        shape: "plume", mode: "billboard", burst: 26, life: [1.15, 2.0],
-        zone: { type: "ring", radius: 0.62, radial: true }, speed: [2.5, 5.4], vel: [0, [0.45, 1.5], 0],
-        gravity: -0.32, drag: 2.3, wind: 0.65, curl: 1.6, spin: [-1.1, 1.1],
-        size: [0.64, 1.1], sizeOverLife: [[0, 0.42], [0.22, 1.12], [1, 1.88]],
-        colorOverLife: [[0, 0xd4be96], [0.45, 0xa8906c], [1, 0x806e56]],
-        alphaOverLife: [[0, 0], [0.12, 0.72], [0.62, 0.5], [1, 0]],
-        erosionOverLife: [[0, 0.04], [0.55, 0.28], [1, 0.94]],
-        blend: 0, lit: 1.0, distort: 0.22, coreBoost: 0.0, softRange: 0.32
-      },
-      { // 3D faceted cel-lit stone boulders tumbling & bouncing into dust sub-emitters
-        mesh: true, burst: 24, life: [1.25, 2.15],
-        zone: { type: "hemisphere", radius: 0.5 }, speed: [3.6, 8.6], vel: [0, [3.0, 6.6], 0],
-        gravity: 18, drag: 0.2, spin: [5, 14], metallic: 0.12,
-        size: [0.14, 0.28], aspect: [[0.7, 1.3], [0.6, 1.2], [0.7, 1.3]],
-        sizeOverLife: [[0, 0.8], [0.1, 1.08], [0.82, 1.0], [1, 0]],
-        colorOverLife: [[0, 0xa89274], [0.5, 0x7c684e], [1, 0x5c4c3a]],
-        alphaOverLife: [[0, 1], [0.82, 1], [1, 0]],
-        collide: { bounce: 0.34, friction: 0.62 }, onCollide: SUB_DUST_KICK
-      }
-    ]
-  },
-
-  /* 10. Dynamic water splash: liquid droplets colliding to spawn concentric ripples + glistening mist */
-  water_splash: {
-    emitters: [
-      { // Expanding concentric water surface rings
-        shape: "ring", mode: "oriented", bursts: [{ at: 0, count: 1 }, { at: 0.14, count: 1 }],
-        life: [0.72, 1.0], speed: 0, normal: [0, 1, 0],
-        size: [2.0, 2.7], sizeOverLife: [[0, 0.2], [0.3, 0.92], [1, 1.6]],
-        colorOverLife: [[0, 0xd8f8ff], [0.45, 0x56c2f4], [1, 0x1e6ec0]],
-        emissiveOverLife: [[0, 0.35], [1, 0]],
-        alphaOverLife: [[0, 0.84], [0.55, 0.5], [1, 0]],
-        erosionOverLife: [[0, 0.04], [1, 0.88]],
-        blend: 0.42, lit: 0.45, coreBoost: 0.35
-      },
-      { // Upward fountain of glossy liquid droplets spawning ripples on impact
-        shape: "drop", mode: "stretched", burst: 46, life: [0.75, 1.35],
-        zone: { type: "cone", angle: 46, radius: 0.48 }, speed: [4.2, 8.6],
-        gravity: 14.5, drag: 0.42, stretch: 0.12,
-        size: [0.068, 0.132], sizeOverLife: [[0, 0.85], [0.25, 1.1], [0.85, 0.84], [1, 0]],
-        colorOverLife: [[0, 0xd4f6ff], [0.45, 0x42aaf0], [1, 0x1a64b8]],
-        emissiveOverLife: [[0, 0.08], [1, 0]],
-        alphaOverLife: [[0, 0.94], [0.8, 0.86], [1, 0]],
-        blend: 0.0, lit: 0.88, coreBoost: 0.34,
-        collide: { bounce: 0.15, die: true }, onCollide: SUB_WATER_RIPPLE
-      },
-      { // Delicate spray & foam bubbles
-        shape: "orb", mode: "billboard", bursts: [{ at: 0.03, count: 18 }], life: [0.65, 1.25],
-        zone: { type: "hemisphere", radius: 0.7 }, speed: [1.4, 3.2], vel: [0, 1.2, 0],
-        gravity: 2.2, drag: 2.0, curl: 1.5,
-        size: [0.075, 0.16], sizeOverLife: [[0, 0.4], [0.3, 1.05], [1, 1.25]],
-        colorOverLife: [[0, 0xe4faff], [0.5, 0x76d0f8], [1, 0x2e82ce]],
-        alphaOverLife: [[0, 0], [0.18, 0.46], [0.7, 0.3], [1, 0]],
-        blend: 0.12, lit: 0.78, coreBoost: 0.32, softRange: 0.25
-      }
-    ]
-  },
-
-  /* 11. Mana gathering inflow — pure swirling particle streams meant to accompany magicfx.js's real showCircle() */
-  mana_gather: {
-    loop: true, prewarm: 0.8, axis: [0, 0, 1],
-    emitters: [
-      { // Inward-spiraling mana threads pulled toward the real circle's focal center
-        shape: "spark", mode: "stretched", rate: 34, life: [0.45, 0.78],
-        zone: { type: "sphere", radius: 2.2, shell: true }, speed: 0.3, drag: 0.6, stretch: 0.3,
-        vortex: { strength: 7.2, pull: 0, ax: 0, ay: 0, az: 1 },
-        attract: { strength: 20, killRadius: 0.18 },
-        size: [0.034, 0.068], sizeOverLife: [[0, 0.3], [0.25, 1.1], [0.85, 0.85], [1, 0]],
-        colorOverLife: [[0, 0x70a4ff], [0.5, 0xb8e2ff], [1, 0xffffff]],
-        emissiveOverLife: [[0, 0.8], [0.6, 1.2], [1, 1.6]],
-        alphaOverLife: [[0, 0], [0.2, 0.92], [0.85, 0.95], [1, 0]],
-        blend: 1, coreBoost: 0.75
-      },
-      { // Subtle orbiting calligraphic wisps around the circle rim
-        shape: "wisp", mode: "billboard", rate: 16, life: [0.65, 1.05],
-        zone: { type: "ring", radius: 1.2, innerRadius: 0.85, thickness: true, tangent: true },
-        speed: [1.6, 2.6], drag: 0.9, curl: 1.5, spin: [2.4, 4.8],
-        vortex: { strength: 7.5, pull: 2.5, ax: 0, ay: 0, az: 1 },
-        size: [0.34, 0.62], sizeOverLife: [[0, 0.25], [0.25, 1.05], [0.75, 0.85], [1, 0.15]],
-        colorOverLife: [[0, 0xd8f4ff], [0.45, 0x5cb4ff], [1, 0x2654c8]],
-        emissiveOverLife: [[0, 0.95], [0.5, 0.55], [1, 0.1]],
-        alphaOverLife: [[0, 0], [0.18, 0.72], [0.75, 0.55], [1, 0]],
-        erosionOverLife: [[0, 0.05], [0.55, 0.3], [1, 0.95]],
-        blend: 0.78, distort: 0.38, edgeGlow: 0.55, coreBoost: 0.5
-      }
-    ]
-  },
-
-  /* 12. Growth / Wind flurry (Light + Water = Growth, MAGIC.md): emerald leaves, sunlit blossoms & golden pollen */
-  growth_bloom: {
-    loop: true, prewarm: 1.4,
-    emitters: [
-      { // Swirling sunlit emerald leaves carried by vortex + world wind
-        shape: "leaf", mode: "billboard", rate: 22, life: [1.8, 3.0],
-        zone: { type: "ring", radius: 1.6, innerRadius: 0.4, thickness: true, tangent: true },
-        vel: [0, [0.9, 1.8], 0], speed: [0.6, 1.4], drag: 1.0, wind: 1.1, curl: 2.8, curlFreq: 0.85,
-        vortex: { strength: 4.5, pull: -0.2, ax: 0, ay: 1, az: 0 },
-        spin: [-3.8, 3.8], size: [0.14, 0.26],
-        sizeOverLife: [[0, 0.35], [0.15, 1.1], [0.85, 0.95], [1, 0]],
-        colorOverLife: [[0, 0xb8f070], [0.45, 0x4ec24c], [1, 0x267a34]],
-        emissiveOverLife: [[0, 0.18], [1, 0]],
-        alphaOverLife: [[0, 0], [0.12, 0.96], [0.84, 0.92], [1, 0]],
-        blend: 0.04, lit: 0.92, coreBoost: 0.18
-      },
-      { // Pink & cream sunlit blossom petals
-        shape: "petal", mode: "billboard", rate: 16, life: [1.9, 3.1],
-        zone: { type: "cylinder", radius: 1.65, height: 1.0 },
-        vel: [0, [0.7, 1.5], 0], speed: [0.3, 0.8], drag: 1.05, wind: 1.0, curl: 3.0, curlFreq: 0.9,
-        vortex: { strength: 3.6, pull: -0.3, ax: 0, ay: 1, az: 0 },
-        spin: [-4.0, 4.0], size: [0.12, 0.22],
-        sizeOverLife: [[0, 0.35], [0.15, 1.05], [0.85, 0.95], [1, 0]],
-        colorOverLife: [[0, 0xffd8e8], [0.5, 0xf894bc], [1, 0xfff0c0]],
-        emissiveOverLife: [[0, 0.22], [1, 0.04]],
-        alphaOverLife: [[0, 0], [0.12, 0.96], [0.84, 0.9], [1, 0]],
-        blend: 0.08, lit: 0.88, coreBoost: 0.18
-      },
-      { // Warm golden pollen glints
-        shape: "star", mode: "billboard", rate: 14, life: [1.0, 1.9],
-        zone: { type: "cylinder", radius: 1.8, height: 2.2 }, speed: [0.2, 0.6],
-        gravity: -0.35, drag: 1.2, wind: 0.6, curl: 2.2, spin: [-2.0, 2.0],
-        size: [0.08, 0.18], sizeOverLife: [[0, 0], [0.2, 1.15], [0.6, 0.6], [0.8, 1.0], [1, 0]],
-        colorOverLife: [[0, 0xfff6c4], [0.5, 0xd8f884], [1, 0x62dc8a]],
-        emissiveOverLife: [[0, 1.15], [0.5, 0.7], [1, 0.1]],
-        alphaOverLife: [[0, 0], [0.15, 0.95], [0.8, 0.85], [1, 0]],
-        blend: 1, coreBoost: 0.7
-      }
-    ]
-  }
-};
-
-export const PRESET_NAMES = Object.keys(PRESETS);
-
-/** Play a named preset from PRESETS at (x, y, z) with optional overrides { scale, tint, ax, ay, az, loop, prewarm, anchor }. */
-export function play(name, x, y, z, opts) {
-  const spec = typeof name === "string" ? PRESETS[name] : name;
-  if (!spec) return null;
-  return P.play(spec, Object.assign({ x, y, z }, opts));
+/** What colour that heat is. Smiths go by it. */
+export const heatOf = (T) => { const t = clamp((T - 450) / 1100, 0, 1); return [1, 0.08 + 0.36 * smooth(0, 1.05, t), 0.012 + 0.3 * smooth(0.6, 1.25, t)]; };
+/** Everything a substance does when it is let go, as [look, how many, what colour, where from]. k: how much of it there is. */
+export function facts(s, k, wetAir) {
+  const o = [], own = rgb(s.a, 0.55), dirt = rgb(s.b, 0.75), hot = s.heat * (s.boiled ? 0.25 : 1), fire = s.molten ? hot * 0.35 : hot, black = s.blackfire > 0.25, air = clamp(1 - s.dens * 0.5, 0.2, 1);
+  if (s.glow > 0.15 || s.pull > 0.3) some(o, "lash", (7 + 16 * Math.min(1, s.glow + s.pull * 0.5)) * k, black ? [0.55, 0.2, 0.8] : hot > 0.1 ? heatOf(s.T + 250) : s.charge > 0.2 ? [0.62, 0.6, 1] : own);
+  if (hot > 0.04) { const h = black ? [0.24, 0.05, 0.42] : heatOf(s.T); if (!s.boiled) some(o, "flame", 34 * fire * k * (1 - 0.6 * wetAir), h); some(o, "ember", 70 * hot * k, h); some(o, "soot", 14 * Math.min(0.7, hot) * k * (1 - 0.5 * s.mend), black ? [0.3, 0.2, 0.4] : null); some(o, "glare", 1, h); if (wetAir > 0.1) some(o, "steam", 10 * hot * wetAir * k); }
+  if (s.molten) some(o, "slag", 16 * k * s.dens * 0.6, null);
+  if (s.frozen || s.cold > 0.2) { const c = Math.max(s.cold, s.frozen ? 0.6 : 0); some(o, "splinter", (s.frozen ? 24 : 7) * k, null); some(o, "rime", 38 * c * k, null); some(o, "chill", 10 * c * k, null); }
+  if (s.wet > 0.05) { some(o, "drop", 90 * s.wet * k * (1 - s.mud * 0.5), s.mud > 0.3 ? dirt : null); some(o, "spray", 9 * s.wet * k, s.mud > 0.3 ? dirt : null); }
+  if (s.steam + s.fog > 0.1) { some(o, "steam", 14 * s.steam * k, null); some(o, "haze", 9 * s.fog * k, null); } if (s.dust > 0.2) some(o, "dust", 14 * s.dust * k, dirt);
+  if (s.rigid > 0.12 && !s.frozen && !s.molten && !s.bare) { const glass = s.crystal > 0.3; some(o, glass ? "splinter" : "rock", 22 * s.rigid * k, glass ? own : dirt); some(o, "grit", 30 * s.rigid * k, dirt); some(o, "dust", 10 * s.rigid * k, rgb(s.a, 0.6)); }
+  if (s.charge > 0.05) { some(o, "arc", 46 * s.charge * k, null); some(o, "jump", 260 * s.charge * k, null); some(o, "glare", 1, [0.6, 0.6, 1]); }
+  if (s.push > 0.1) { some(o, "streak", 54 * s.push * k, null); some(o, "dust", 5 * s.push * k, [0.6, 0.56, 0.48], "ground"); }
+  if (s.pull > 0.15) { some(o, "inward", 60 * s.pull * k, null); some(o, "hollow", 14 * s.pull * k, null); } if (s.repel > 0.2) { some(o, "streak", 30 * s.repel * k, own); some(o, "rise", 16 * s.repel * k, own); }
+  if (s.lift > 0.2) { some(o, "float", 26 * s.lift * k, null, "ground"); some(o, "dust", 4 * s.lift * k, [0.6, 0.56, 0.5], "ground"); }
+  if (s.mend > 0.15) some(o, "rise", 44 * s.mend * k, null); if (s.growth > 0.2) some(o, "leaf", 22 * s.growth * k, null);
+  if (s.wither + s.blight > 0.15) { some(o, "flake", 34 * (s.wither + s.blight) * k, null); some(o, "haze", 4 * s.blight * k, rgb(0x6a7040)); } if (s.nul > 0.2) some(o, "still", 50 * s.nul * k, null); if (s.bare) { some(o, "thread", 10 * k, own); some(o, "rise", 18 * k, own); }
+  return { list: o, swift: air };
 }
-
-/** Play an elemental burst tuned directly to any computed substance from magic/substance.js. */
-export function substanceBurst(s, x, y, z, r, q) {
-  if (!s) return null;
-  const sc = Math.max(0.55, Math.min(2.4, (r || 1.2) * 0.58 + (q || 10) * 0.012));
-  if (s.charge > 0.35) return play("storm_strike", x, y, z, { scale: sc });
-  if (s.frozen || s.cold > 0.35) return play("frost_nova", x, y, z, { scale: sc });
-  if (s.pull > 0.35 || s.blackfire > 0.3) return play("void_singularity", x, y, z, { scale: sc, loop: false, prewarm: 0 });
-  if (s.heat > 0.18 || s.molten) return play("fireball_burst", x, y, z, { scale: sc });
-  if (s.rigid > 0.32) return play("earth_shatter", x, y, z, { scale: sc });
-  if (s.wet > 0.35 && !s.boiled) return play("water_splash", x, y, z, { scale: sc });
-  if (s.growth > 0.35) return play("growth_bloom", x, y, z, { scale: sc * 0.9, loop: false, prewarm: 0 });
-  if (s.mend > 0.3 || s.crystal > 0.3) return play("sanctuary_bloom", x, y, z, { scale: sc * 0.85, loop: false, prewarm: 0 });
-  return play("blade_slash", x, y, z, { scale: sc, tint: s.a });
+/* Several tints and one place: an effect for each tint. The looks are shared, so it is only a little more book-keeping. */
+function lay(list, x, y, z, o) { for (const [d, n, tint, from] of list) { const g = from === "ground" ? height(x, z) + 0.05 : y; if (from === "ground" && y - g > 2.5) continue; P.play([d], Object.assign({ x, y: g, z, tint, n: d.few ? 1 : n }, o)); } }
+/** Let go all at once: at (x, y, z), as wide as r, q of it. o: { n: how much of the look, up, floor } */
+export function matter(s, x, y, z, r, q, o) { if (!s) return; o = o || {}; const g = height(x, z), under = y < -0.3 && g < y, rain = under ? 1 : clamp(S.weather && S.weather.rain || 0, 0, 1) * 0.6, k = (o.n == null ? 1 : o.n) * clamp(0.45 + (q || 10) / 34, 0.45, 1.9), f = facts(s, k, rain), scale = clamp((r || 1.2) * 0.8, 0.4, 3); lay(f.list, x, y, z, { scale, floor: o.floor }); if (y - g < r * 1.2 + 0.4 && !under && (s.rigid > 0.2 || s.push > 0.3 || s.heat > 0.2 || s.wet > 0.3)) P.play([L.front], { x, y: Math.max(g, 0) + 0.12, z, scale: scale * 1.3, tint: s.wet > 0.4 ? rgb(0xc4d4d8) : rgb(s.rigid > 0.2 ? s.b : 0xb4a890, 0.6) }); }
+/** A stream of it, for as long as this is asked: a breath, a jet. (dx, dy, dz) at sp metres a second, over dt. */
+export function jet(s, x, y, z, dx, dy, dz, sp, wide, dt, k) {
+  const w = P.worth(x + dx * 5, y + dy * 5, z + dz * 5) * Math.min(1.2, Q.motes || 1), h = s.blackfire > 0.25 ? [0.24, 0.05, 0.42] : heatOf(Math.max(s.T, 500)), put = (d, n, tint, slow, grow) => { for (let c = n * w * dt; c > 0; c--) if (c >= 1 || Math.random() < c) { const v = sp * slow * (0.75 + Math.random() * 0.45), a = (Math.random() - 0.5) * wide, b = (Math.random() - 0.5) * wide, e = (Math.random() - 0.5) * wide, u = Math.random() * dt; P.one(d, { x: x + dx * v * u, y: y + dy * v * u, z: z + dz * v * u, vx: (dx + a) * v, vy: (dy + b) * v, vz: (dz + e) * v, tint, scale: k * grow }); } };
+  if (s.heat > 0.05) { put(L.gush, 150, h, 1, 1); put(L.ember, 60, h, 1.1, 1); put(L.soot, 14, null, 0.7, 1); } else if (s.frozen || s.cold > 0.2) { put(L.chill, 50, null, 1, 0.8); put(L.rime, 110, null, 1.1, 1); put(L.splinter, 16, null, 1, 0.8); } else if (s.charge > 0.3) { put(L.jump, 130, null, 1, 1.2); put(L.arc, 26, null, 0.8, 1); } else if (s.rigid > 0.3 || s.dust > 0.3) { put(L.dust, 40, rgb(s.b, 0.7), 1, 0.9); put(L.grit, 80, rgb(s.b, 0.7), 1.1, 1); } else if (s.pull > 0.3 || s.wither > 0.3) { put(L.flake, 70, null, 1, 1.2); put(L.soot, 26, [0.25, 0.2, 0.32], 0.9, 0.9); } else if (s.wet > 0.3) { put(L.drop, 120, null, 1, 1.2); put(L.spray, 34, null, 0.95, 0.8); } else { put(L.streak, 60, null, 1, 1.4); put(L.rise, 50, rgb(s.a, 0.5), 0.8, 1); }
 }
+L.gush = Object.assign({}, L.flame, { life: [0.35, 0.75], zone: { in: "ball", r: 0.12 }, speed: [0, 0.5], up: 0, gravity: -2.4, drag: 1.1, size: [0.3, 0.6], grow: [[0, 0.35], [0.4, 1.3], [1, 2.4]] });
+/** One tongue of fire, for whoever is burning something by hand (opening.js, magicfx.js). */
+export const flame = (x, y, z, vx, vy, vz, k, T) => { P.one(L.flame, { x, y, z, vx, vy, vz, scale: k * 1.5, tint: heatOf(T || 1100) }); if (Math.random() < 0.5) P.one(L.ember, { x, y, z, vx, vy, vz, scale: 1, tint: heatOf(T || 1100) }); if (Math.random() < 0.09) P.one(L.soot, { x, y: y + k, z, vx: vx * 0.5, vy: vy * 0.5, vz: vz * 0.5, scale: k * 1.4 }); };
 
-/** Play a sharp directional impact (clash, spell hit, weapon strike) tinted to a substance or colour. */
-export function impact(x, y, z, col, scale, ax, ay, az) {
-  return play("blade_slash", x, y, z, { scale: scale || 0.75, tint: col || 0xffe098, ax: ax || 0, ay: ay != null ? ay : 1, az: az || 0 });
+/* ---------------- one hard thing against another ---------------- */
+/** A blow that lands. e: { sharp, blunt } of what did it; (dx, dy, dz): the way it was going; stuff: what was struck; how: the slope of the cut on the screen, or none, for what has no edge. */
+export function hit(x, y, z, e, dx, dy, dz, stuff, k, how) {
+  const o = { x, y, z, ax: dx, ay: dy + 0.25, az: dz, scale: 1 }, hard = stuff === "stone" || stuff === "steel"; if (how != null && e.sharp > 0.4) P.play([L.edge], { x, y, z, rot: how, scale: 0.8 + k * 0.6 });
+  if (hard) P.play([L.spit], Object.assign({ n: 9 + 12 * e.sharp * k }, o)); const c = { stone: [0.4, 0.36, 0.3], steel: null, wood: [0.36, 0.24, 0.13], hollow: [0.07, 0.06, 0.09], ice: [0.6, 0.72, 0.78] }[stuff]; P.play([L.fleck], Object.assign({ n: (6 + 10 * k) * (hard ? 1 : 0.8), tint: c || [0.3, 0.22, 0.18] }, o)); if (e.blunt > 0.5 || stuff === "stone") P.play([L.dust], Object.assign({}, o, { n: 2 + 3 * e.blunt, tint: c || [0.42, 0.37, 0.31], scale: 0.4 }));
 }
-
-/* ---------------- live campfire emitter syncing ---------------- */
-const campFx = new Map();
-export function syncCamps() {
-  const list = S.camps || [], cam = S.cam, keep = new Set();
-  for (let i = 0; i < list.length; i++) {
-    const t = list[i], d = Math.hypot(t.x - cam.x, t.z - cam.z);
-    if (d > 75) continue;
-    const key = t.x.toFixed(1) + "," + t.z.toFixed(1);
-    keep.add(key);
-    if (!campFx.has(key)) campFx.set(key, play("campfire", t.x, t.y + 0.14, t.z, { scale: 0.78, prewarm: 0 }));
-  }
-  for (const [k, fx] of campFx) if (!keep.has(k)) { fx.stop(); campFx.delete(k); }
+/** Steel on steel. a, b: the two edges. n: the way it came from. v: how hard it was to stop (steel.js, brunt). Two edges grate, and it is sparks; two weights knock, and it is the air that is struck. */
+export function clash(x, y, z, a, b, nx, nz, v, perfect) {
+  const keen = clamp(Math.sqrt(a.sharp * b.sharp) + 0.15, 0.1, 1.1), heavy = clamp(a.blunt + b.blunt, 0.2, 2.2), k = clamp(0.6 + v * 0.11, 0.6, 1.8), side = Math.random() < 0.5 ? 1 : -1, o = { x, y, z };
+  P.play([L.spit], Object.assign({ ax: nz * side, ay: 0.5, az: -nx * side, n: 52 * keen * k * (perfect ? 1.4 : 1) }, o)); P.play([L.spit], Object.assign({ ax: -nz * side, ay: 0.15, az: nx * side, n: 18 * keen * k }, o)); P.play([L.glint], Object.assign({ scale: (perfect ? 1.7 : 0.9) * (0.7 + keen * 0.4) }, o)); if (heavy > 0.9 || v > 4) P.play([L.front], Object.assign({ ax: nx, ay: 0.05, az: nz, scale: 0.35 + heavy * 0.22 * k, tint: [0.75, 0.72, 0.66] }, o));
 }
+/** Boots being driven over the ground. v: metres a second. */
+export function skid(x, y, z, vx, vz, v, tint) { P.play([L.dust], { x, y: y + 0.06, z, vx: vx * 0.3, vz: vz * 0.3, n: 1 + v * 0.35, scale: 0.34 + v * 0.02, tint }); P.play([L.grit], { x, y: y + 0.04, z, vx: vx * 0.4, vz: vz * 0.4, n: v * 0.9, scale: 0.5, tint }); }
 
-export function clear() {
-  for (const fx of campFx.values()) fx.kill();
-  campFx.clear();
-  P.clear();
-}
-
-export { P as engine };
+/* ---------------- fires that are always there ---------------- */
+const HEARTH = [Object.assign({}, L.flame, { burst: 0, rate: 30, life: [0.35, 0.7], zone: { in: "ring", r: 0.26, inner: 0, along: true }, speed: [0.5, 1.5], up: 0, gravity: -2.4, size: [0.36, 0.66], color: [[0, 0xffa850], [0.3, 0xf06a1c], [0.7, 0x9a300c], [1, 0x30100a]], emissive: [[0, 2.6], [0.4, 1.1], [1, 0]], blend: [[0, 0.7], [0.6, 0.4], [1, 0]] }), Object.assign({}, L.ember, { burst: 0, rate: 5, speed: [0.5, 1.6], gravity: -0.9, zone: { in: "ring", r: 0.25, inner: 0, along: true } }), Object.assign({}, L.soot, { burst: 0, rate: 2.6, at: 0, life: [2.4, 4], zone: { in: "ring", r: 0.12, inner: 0, along: true }, speed: [0.7, 1.1], up: 0.4, gravity: -0.35, drag: 0.5, size: [0.3, 0.5], grow: [[0, 0.4], [0.3, 1.2], [1, 3.4]], color: [[0, 0x4a4440], [1, 0x7a7876]], emissive: 0, alpha: [[0, 0], [0.2, 0.26], [0.6, 0.15], [1, 0]] })];
+const fires = new Map(), FAR = 110; /** S.camps, kept alight for as far as anybody can see them. */
+export function syncCamps() { const c = S.cam; for (const t of S.camps || []) { const d = Math.hypot(t.x - c.x, t.z - c.z); let f = fires.get(t); if (d > FAR || t.x == null) continue; if (!f) fires.set(t, (f = P.play(HEARTH, { x: t.x, y: t.y + 0.12, z: t.z, loop: true }))); f.n = d > 40 ? 1.6 : 1; f.scale = d > 40 ? 1.5 : 1; /* far off, fewer and larger: a light on a hill is still a light */ f.seen = S.time; } for (const [t, f] of fires) if (f.seen !== S.time) { f.stop(); fires.delete(t); } }
+export function clear() { for (const f of fires.values()) f.stop(); fires.clear(); P.clear(); } export { L as LOOKS, P as engine };

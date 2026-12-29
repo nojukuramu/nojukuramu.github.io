@@ -1,143 +1,23 @@
-/* particles.js — modular real-time 3D particle system for special effects.
+/* particles.js — what flies about, when something happens: sparks, smoke, flame, splinters, stones.
  *
- * Designed after modern game VFX engines (Niagara / Shuriken / three.quarks) and tuned to The Magic Blades'
- * painted anime pipeline:
- *   - Multi-emitter Effects: a single effect layers timed emitters (bursts, rate/s, rate/distance, prewarm,
- *     world or anchored transforms) plus birth/death/collision sub-emitters.
- *   - Lifetime Curves: pre-baked LUTs for non-linear size, multi-stop HDR color, opacity, emissive bloom,
- *     additive-to-alpha blend transition, and noise-driven alpha erosion.
- *   - Forces & Collisions: gravity/buoyancy, drag, live world wind & gusts (paint.js), 3D divergence-free
- *     curl turbulence, vortex swirl, point attractors/repulsors, and real terrain/water bounce collisions.
- *   - Stylized Rendering: one draw call for all sprites via InstancedBufferGeometry with premultiplied
- *     dual-blend (One, OneMinusSrcAlpha) and O(N) back-to-front radix sort so incandescent fire, lit smoke,
- *     dark void ink and sparks composite cleanly together. Backed by a procedural 16-shape painterly atlas
- *     (heightfield + hot core + volumetric normal map), seamless 4-channel VFX noise (fBm, wispy tendrils,
- *     Voronoi, flow warp), directional cel/sun + backlit rim lighting, and heightmap soft-particle fade.
- *   - 3D Mesh Pool: instanced cel-lit faceted shards/debris with full 3D tumbling and ground bounce.
+ * magicfx.js has motes: a great many, each going where it was thrown and nowhere else, worked out by the graphics card and costing nothing. These are for what is near and matters. They are walked a step at a time, so they can bounce, be
+ * drawn into a hole, be turned about by the wind and go out as they cool. vfx.js says what of; nothing here knows what fire is.
  *
- * Compared with earlier particle clouds in this repo (magic_sandbox/js/fx.js, 3dtd/js/fx.js, magicfx.js),
- * which used fire-and-forget points or analytical-only billboards, this system runs zero-GC Structure-of-Arrays
- * simulation on typed arrays so particles can curve, swirl, collide, shatter, and layer like real VFX. */
+ * What it costs is decided before anything is lit (Settings, Spell particles):
+ *   memory   one row of numbers to each, no more rows than that setting may use, and no objects made while it runs. A look (its colours and sizes over its life) is written once into a small table the card reads, and not sent
+ *            again for every spark in every picture: fifty-two bytes go over for each, and it was ninety-six. The two drawings are let go of here once the card has them, and are a quarter the size on a phone.
+ *   paint    smoke across the whole screen costs a phone more than a thousand sparks. What everything covers is added up each picture (`cover`), and past what the setting allows, the big soft ones stop being born.
+ *   distance fewer of them the further off, fewer still behind you, none at all where nobody could see.
+ * First written with cel bands, stars and petals. The light on them is now the light everything else here stands in: stone is rough, ice is clear and dark with a bright edge, and a flame is mostly its own smoke. */
+import * as THREE from "three"; import { S } from "./state.js"; import { scene, camera, renderer, Q, PHONE, breath } from "./gfx.js"; import { U, AIR, airUniforms, windWaveAt } from "./paint.js"; import { height, TEX } from "./world/terrain.js"; import { TAU, clamp } from "./util.js";
 
-import * as THREE from "three";
-import { S } from "./state.js";
-import { scene, camera, Q, breath } from "./gfx.js";
-import { U, AIR, airUniforms, windWaveAt } from "./paint.js";
-import { height, TEX } from "./world/terrain.js";
-import { TAU, clamp } from "./util.js";
+export const SHAPES = { soft: 0, spark: 1, flame: 2, smoke: 3, glint: 4, wave: 5, cut: 6, grit: 7, ash: 8, drop: 9, thread: 10, leaf: 11, arc: 12, dust: 13 }; export const MODES = { billboard: 0, stretched: 1, oriented: 2, vertical: 3 };
+const R = Math.random, J = (k) => (R() * 2 - 1) * k, any = (v, d) => (v == null ? d : Array.isArray(v) ? v[0] + R() * (v[1] - v[0]) : v);
+/* How many there may be, and how many screens' worth of paint, by Settings: Few, Some, All, More. */
+export const LEVELS = [[0.25, 420, 50, 1.6], [0.5, 950, 110, 3], [1, 2000, 240, 6], [1.6, 3600, 420, 10]];
+const level = () => { let l = LEVELS[0]; for (const q of LEVELS) if ((Q.motes || 0.25) >= q[0] - 0.01) l = q; const k = PHONE ? 0.7 : 1; return [Math.round(l[1] * k), Math.round(l[2] * k), l[3] * k]; };
 
-/* ---------------- shape & mode tables ---------------- */
-export const SHAPES = {
-  soft: 0, spark: 1, flame: 2, smoke: 3,
-  star: 4, ring: 5, slash: 6, shard: 7,
-  petal: 8, drop: 9, wisp: 10, leaf: 11,
-  bolt: 12, plume: 13, flare: 14, orb: 15
-};
-export const MODES = { billboard: 0, stretched: 1, oriented: 2, vertical: 3 };
-
-const MAX_SPRITES = 5500;
-const MAX_MESH = 640;
-const LUT_N = 17;
-const BUCKETS = 256;
-
-const R = () => Math.random();
-const J = (k) => (Math.random() * 2 - 1) * k;
-const range = (v, def) => {
-  const x = v == null ? def : v;
-  return Array.isArray(x) ? x[0] + Math.random() * (x[1] - x[0]) : x;
-};
-
-/* ---------------- curve & gradient LUT baking ---------------- */
-const TMP_COL = new THREE.Color();
-function hexToLin(c) {
-  if (Array.isArray(c)) return c;
-  TMP_COL.set(c);
-  return [TMP_COL.r, TMP_COL.g, TMP_COL.b];
-}
-
-function bakeScalar(spec, def) {
-  const out = new Float32Array(LUT_N);
-  if (spec == null) { out.fill(def); return out; }
-  if (typeof spec === "number") { out.fill(spec); return out; }
-  if (typeof spec === "function") {
-    for (let i = 0; i < LUT_N; i++) out[i] = spec(i / (LUT_N - 1));
-    return out;
-  }
-  // [[t, v], ...] or [v0, v1, ...]
-  const pts = Array.isArray(spec[0]) ? spec : spec.map((v, i) => [spec.length > 1 ? i / (spec.length - 1) : 0, v]);
-  for (let i = 0; i < LUT_N; i++) {
-    const t = i / (LUT_N - 1);
-    if (t <= pts[0][0]) { out[i] = pts[0][1]; continue; }
-    const last = pts[pts.length - 1];
-    if (t >= last[0]) { out[i] = last[1]; continue; }
-    let j = 0;
-    while (j < pts.length - 2 && pts[j + 1][0] < t) j++;
-    const a = pts[j], b = pts[j + 1], f = (t - a[0]) / Math.max(1e-5, b[0] - a[0]);
-    out[i] = a[1] + (b[1] - a[1]) * f;
-  }
-  return out;
-}
-
-function bakeColor(spec, def) {
-  const cr = new Float32Array(LUT_N), cg = new Float32Array(LUT_N), cb = new Float32Array(LUT_N);
-  if (spec == null) {
-    const c = hexToLin(def == null ? 0xffffff : def);
-    cr.fill(c[0]); cg.fill(c[1]); cb.fill(c[2]);
-    return { r: cr, g: cg, b: cb };
-  }
-  if (!Array.isArray(spec) || (typeof spec[0] === "number" && spec.length === 3 && spec[0] <= 1 && spec[1] <= 1 && spec[2] <= 1)) {
-    const c = hexToLin(spec);
-    cr.fill(c[0]); cg.fill(c[1]); cb.fill(c[2]);
-    return { r: cr, g: cg, b: cb };
-  }
-  const pts = Array.isArray(spec[0]) && spec[0].length === 2
-    ? spec.map(([t, c]) => [t, hexToLin(c)])
-    : spec.map((c, i) => [spec.length > 1 ? i / (spec.length - 1) : 0, hexToLin(c)]);
-  for (let i = 0; i < LUT_N; i++) {
-    const t = i / (LUT_N - 1);
-    if (t <= pts[0][0]) { cr[i] = pts[0][1][0]; cg[i] = pts[0][1][1]; cb[i] = pts[0][1][2]; continue; }
-    const last = pts[pts.length - 1];
-    if (t >= last[0]) { cr[i] = last[1][0]; cg[i] = last[1][1]; cb[i] = last[1][2]; continue; }
-    let j = 0;
-    while (j < pts.length - 2 && pts[j + 1][0] < t) j++;
-    const a = pts[j], b = pts[j + 1], f = (t - a[0]) / Math.max(1e-5, b[0] - a[0]);
-    cr[i] = a[1][0] + (b[1][0] - a[1][0]) * f;
-    cg[i] = a[1][1] + (b[1][1] - a[1][1]) * f;
-    cb[i] = a[1][2] + (b[1][2] - a[1][2]) * f;
-  }
-  return { r: cr, g: cg, b: cb };
-}
-
-function sampleLUT(lut, u) {
-  const f = clamp(u, 0, 1) * (LUT_N - 1), i = Math.min(LUT_N - 2, f | 0), t = f - i;
-  return lut[i] + (lut[i + 1] - lut[i]) * t;
-}
-
-/* ---------------- fast 3D divergence-free curl noise ---------------- */
-/* Analytic curl of a smooth 3-component trigonometric vector potential Psi(x,y,z,t):
- *   curl(Psi) = (dPsi_z/dy - dPsi_y/dz, dPsi_x/dz - dPsi_z/dx, dPsi_y/dx - dPsi_x/dy)
- * Exactly divergence-free (div = 0) everywhere, fast enough for thousands of particles on mobile,
- * and layered across two irrational frequencies so trajectories never repeat. */
-const CURL_OUT = [0, 0, 0];
-function curl3(x, y, z, t) {
-  const a1 = x * 1.13 + t * 0.71, b1 = y * 1.27 - t * 0.53, c1 = z * 1.07 + t * 0.61;
-  const a2 = x * 2.31 - t * 1.17 + 1.7, b2 = y * 2.11 + t * 0.97 + 3.1, c2 = z * 2.43 - t * 0.89 + 5.3;
-  // Psi_x = sin(b1)*cos(c1) + 0.5*sin(b2+c2)
-  // Psi_y = sin(c1)*cos(a1) + 0.5*sin(c2+a2)
-  // Psi_z = sin(a1)*cos(b1) + 0.5*sin(a2+b2)
-  const dPz_dy = -1.27 * Math.sin(a1) * Math.sin(b1) + 1.055 * Math.cos(a2 + b2);
-  const dPy_dz = 1.07 * Math.cos(c1) * Math.cos(a1) + 1.215 * Math.cos(c2 + a2);
-  const dPx_dz = -1.07 * Math.sin(b1) * Math.sin(c1) + 1.215 * Math.cos(b2 + c2);
-  const dPz_dx = 1.13 * Math.cos(a1) * Math.cos(b1) + 1.155 * Math.cos(a2 + b2);
-  const dPy_dx = -1.13 * Math.sin(c1) * Math.sin(a1) + 1.155 * Math.cos(c2 + a2);
-  const dPx_dy = 1.27 * Math.cos(b1) * Math.cos(c1) + 1.055 * Math.cos(b2 + c2);
-  CURL_OUT[0] = (dPz_dy - dPy_dz) * 0.42;
-  CURL_OUT[1] = (dPx_dz - dPz_dx) * 0.42;
-  CURL_OUT[2] = (dPy_dx - dPx_dy) * 0.42;
-  return CURL_OUT;
-}
-
-/* ---------------- procedural seamless noise & 4x4 stylized VFX atlas ---------------- */
+/* ---------------- noise ---------------- */
 function hash2i(ix, iy, seed) {
   let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
   n = Math.imul(n ^ (n >>> 13), 1274126177);
@@ -167,294 +47,78 @@ function tileVoronoi(u, v, cells, seed) {
   return clamp(1 - best * 1.15, 0, 1);
 }
 
-let noiseTex = null, atlasTex = null;
-function buildNoiseTex() {
-  if (noiseTex) return noiseTex;
-  const N = 256, d = new Uint8Array(N * N * 4);
-  for (let y = 0; y < N; y++) {
-    const v = y / N;
-    for (let x = 0; x < N; x++) {
-      const u = x / N, k = (y * N + x) * 4;
-      const cloud = tileFbm(u, v, 6, 11);
-      // R: billowing cloud fBm; G: stretched wispy ridges for anime flames/energy; B: Voronoi crystal/foam; A: low-freq flow
-      const w1 = Math.abs(tileNoise(u * 1.0, v * 0.5, 8, 29) * 2 - 1);
-      const w2 = Math.abs(tileNoise(u * 1.0 + 0.25, v * 0.5, 16, 53) * 2 - 1);
-      const wisp = clamp(1 - (w1 * 0.65 + w2 * 0.35), 0, 1);
-      const vor = tileVoronoi(u, v, 8, 71);
-      const flow = tileFbm(u, v, 4, 109);
-      d[k] = Math.round(clamp(cloud, 0, 1) * 255);
-      d[k + 1] = Math.round(wisp * wisp * 255);
-      d[k + 2] = Math.round(vor * 255);
-      d[k + 3] = Math.round(clamp(flow, 0, 1) * 255);
-    }
-  }
-  noiseTex = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);
-  noiseTex.wrapS = noiseTex.wrapT = THREE.RepeatWrapping;
-  noiseTex.minFilter = noiseTex.magFilter = THREE.LinearFilter;
-  noiseTex.needsUpdate = true;
-  return noiseTex;
+/* A field with no sources in it, so that what is carried by it is stirred and never gathers. */
+const CURL_OUT = [0, 0, 0];
+function curl3(x, y, z, t) {
+  const a1 = x * 1.13 + t * 0.71, b1 = y * 1.27 - t * 0.53, c1 = z * 1.07 + t * 0.61;
+  const a2 = x * 2.31 - t * 1.17 + 1.7, b2 = y * 2.11 + t * 0.97 + 3.1, c2 = z * 2.43 - t * 0.89 + 5.3;
+  // Psi_x = sin(b1)*cos(c1) + 0.5*sin(b2+c2)
+  // Psi_y = sin(c1)*cos(a1) + 0.5*sin(c2+a2)
+  // Psi_z = sin(a1)*cos(b1) + 0.5*sin(a2+b2)
+  const dPz_dy = -1.27 * Math.sin(a1) * Math.sin(b1) + 1.055 * Math.cos(a2 + b2);
+  const dPy_dz = 1.07 * Math.cos(c1) * Math.cos(a1) + 1.215 * Math.cos(c2 + a2);
+  const dPx_dz = -1.07 * Math.sin(b1) * Math.sin(c1) + 1.215 * Math.cos(b2 + c2);
+  const dPz_dx = 1.13 * Math.cos(a1) * Math.cos(b1) + 1.155 * Math.cos(a2 + b2);
+  const dPy_dx = -1.13 * Math.sin(c1) * Math.sin(a1) + 1.155 * Math.cos(c2 + a2);
+  const dPx_dy = 1.27 * Math.cos(b1) * Math.cos(c1) + 1.055 * Math.cos(b2 + c2);
+  CURL_OUT[0] = (dPz_dy - dPy_dz) * 0.42;
+  CURL_OUT[1] = (dPx_dz - dPz_dx) * 0.42;
+  CURL_OUT[2] = (dPy_dx - dPx_dy) * 0.42;
+  return CURL_OUT;
 }
 
-const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const segDist = (px, py, ax, ay, bx, by) => {
-  const ux = bx - ax, uy = by - ay, l2 = ux * ux + uy * uy || 1;
-  const t = clamp(((px - ax) * ux + (py - ay) * uy) / l2, 0, 1);
-  return Math.hypot(px - ax - ux * t, py - ay - uy * t);
-};
 
-/* 4x4 atlas of 128x128 painterly VFX tiles (512x512 RGBA):
- *   R = shape / erosion heightfield (0 at tile border, smooth interior gradient for noise dissolve)
- *   G = inner hot core / specular highlight / vein detail
- *   B = volumetric surface normal X (0.5 = flat)
- *   A = volumetric surface normal Y (0.5 = flat)
- * Normals are derived from each tile's heightfield gradient blended with spherical puff curvature
- * so smoke, plumes, crystals and petals catch sun light and cool anime shadow naturally. */
-function buildAtlasTex() {
-  if (atlasTex) return atlasTex;
-  const T = 128, G = 4, W = T * G, data = new Uint8Array(W * W * 4);
-  const H = new Float32Array(T * T), C = new Float32Array(T * T);
-  const SMOKE_LOBES = [[0, 0.04, 0.56], [-0.34, -0.06, 0.42], [0.35, -0.03, 0.40], [-0.22, 0.30, 0.36], [0.24, 0.28, 0.35], [0.02, -0.30, 0.38], [-0.04, 0.38, 0.30]];
-  const PLUME_LOBES = [[0, -0.08, 0.58], [-0.40, -0.20, 0.40], [0.40, -0.18, 0.42], [-0.26, 0.16, 0.38], [0.24, 0.20, 0.36], [0.0, 0.34, 0.34], [-0.52, -0.28, 0.26], [0.50, -0.26, 0.28]];
-  const SHARD_V = [[0, 0.86], [0.46, 0.32], [0.58, -0.26], [0.16, -0.82], [-0.36, -0.68], [-0.58, -0.08], [-0.38, 0.50]];
-  const BOLT_P = [[0, -0.88], [0.10, -0.52], [-0.14, -0.20], [0.16, 0.10], [-0.08, 0.42], [0.06, 0.72], [0.0, 0.90]];
-  const BOLT_B = [[[-0.14, -0.20], [-0.42, 0.08]], [[0.16, 0.10], [0.46, 0.36]], [[-0.08, 0.42], [-0.32, 0.68]]];
+/* ---------------- a look, written down once ---------------- */
+const KEYS = 16, WIDE = KEYS * 2 + 2, ROWS = 64; let table = null, rows = 0; const looks = new WeakMap(), C = new THREE.Color(), lin = (c) => (Array.isArray(c) ? c : (C.set(c), [C.r, C.g, C.b]));
+const along = (spec, d, u) => { if (spec == null) return d; if (typeof spec === "number") return spec; let i = 0; while (i < spec.length - 2 && spec[i + 1][0] < u) i++; const a = spec[i], b = spec[i + 1] || a, f = clamp((u - a[0]) / Math.max(1e-5, b[0] - a[0]), 0, 1); return a[1] + (b[1] - a[1]) * f; };
+function look(d) {
+  let p = looks.get(d); if (p) return p; if (rows >= ROWS) throw new Error("particles: more looks than the table has rows"); if (!table) { table = new THREE.DataTexture(new Float32Array(WIDE * ROWS * 4), WIDE, ROWS, THREE.RGBAFormat, THREE.FloatType); }
+  const row = rows++, T = table.image.data, at = (x) => (row * WIDE + x) * 4, col = (Array.isArray(d.color) && Array.isArray(d.color[0]) ? d.color : [[0, d.color == null ? 0xffffff : d.color], [1, d.color == null ? 0xffffff : d.color]]).map(([t, c]) => [t, lin(c)]);
+  for (let i = 0; i < KEYS; i++) { const u = i / (KEYS - 1), hot = 1 + along(d.emissive, 0, u); let k = 0; while (k < col.length - 2 && col[k + 1][0] < u) k++; const a = col[k], b = col[k + 1] || a, f = clamp((u - a[0]) / Math.max(1e-5, b[0] - a[0]), 0, 1); T.set([0, 1, 2].map((c) => (a[1][c] + (b[1][c] - a[1][c]) * f) * (d.mesh ? 1 : hot)).concat(along(d.erosion, d.mode === "stretched" || !d.lit ? 0 : 0.1, u)), at(i)); T.set([along(d.grow, 1, u), along(d.alpha, 1, u), along(d.blend, 1, u), d.mesh ? hot - 1 : 0], at(KEYS + i)); }
+  T.set([SHAPES[d.shape] || 0, MODES[d.mode] || 0, d.distort || 0, d.glow || 0], at(KEYS * 2)); T.set([d.lit == null ? 0 : d.lit, d.soft == null ? 0.4 : d.soft, d.core == null ? 0.3 : d.core, d.clear || 0], at(KEYS * 2 + 1)); table.needsUpdate = true;
+  p = { d, row, mesh: !!d.mesh, mode: MODES[d.mode] || 0, grav: d.gravity || 0, drag: d.drag == null ? 0.6 : d.drag, wind: d.wind || 0, curl: d.curl || 0, freq: d.curlFreq || 1.1, big: !d.mesh && (Array.isArray(d.size) ? d.size[1] : d.size || 0) > 0.3 }; looks.set(d, p); return p;
+}
 
-  const polyDist = (x, y, vs) => {
-    let inside = false, d = 9;
-    for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
-      const a = vs[j], b = vs[i];
-      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1] + 1e-6) + a[0]) inside = !inside;
-      d = Math.min(d, segDist(x, y, a[0], a[1], b[0], b[1]));
-    }
-    return inside ? d : -d;
-  };
-
-  for (let tile = 0; tile < 16; tile++) {
-    const tx = tile % G, ty = (tile / G) | 0;
-    H.fill(0); C.fill(0);
-    for (let py = 0; py < T; py++) {
-      // Leave 3px safety padding on every tile border to eliminate bilinear seam bleed
-      const y = ((py + 0.5) / T * 2 - 1) * 1.07;
-      for (let px = 0; px < T; px++) {
-        const x = ((px + 0.5) / T * 2 - 1) * 1.07, idx = py * T + px;
-        const r = Math.hypot(x, y), ang = Math.atan2(y, x);
-        const border = sstep(1.0, 0.88, Math.max(Math.abs(x), Math.abs(y)));
-        let h = 0, core = 0;
-        if (border > 0) {
-          switch (tile) {
-            case 0: // soft
-              h = Math.pow(clamp(1 - r, 0, 1), 1.85);
-              core = Math.pow(clamp(1 - r * 1.45, 0, 1), 2.2);
-              break;
-            case 1: { // spark — needle-tapered ember streak
-              const nx = x * (2.6 + Math.max(0, y) * 1.8), ny = y * 1.05;
-              const d = Math.hypot(nx, ny);
-              h = Math.pow(clamp(1 - d, 0, 1), 1.35);
-              core = Math.pow(clamp(1 - Math.hypot(x * 4.2, y * 1.4), 0, 1), 1.5);
-              break;
-            }
-            case 2: { // flame — painterly anime flame tongue with curling tip & side licks
-              const bend = Math.sin((y + 0.6) * 3.1) * 0.14 * sstep(-0.3, 0.8, y);
-              const u = (x - bend) / (0.62 * Math.pow(clamp(1.06 - (y + 0.85) * 0.52, 0.12, 1.25), 0.78));
-              const v = (y + 0.14) / 0.84;
-              const main = clamp(1 - Math.hypot(u, v * 0.96), 0, 1);
-              const lickL = clamp(1 - Math.hypot((x + 0.34 - y * 0.12) / 0.25, (y + 0.08) / 0.52), 0, 1) * 0.72;
-              const lickR = clamp(1 - Math.hypot((x - 0.32 + y * 0.10) / 0.23, (y - 0.02) / 0.48), 0, 1) * 0.68;
-              const n = tileFbm((x + 1) * 0.5, (y + 1) * 0.5, 4, 19) * 0.18;
-              h = sstep(0.06, 0.92, Math.max(main, lickL, lickR) - n * sstep(0.2, 0.9, (y + 1) * 0.5));
-              core = Math.pow(clamp(1 - Math.hypot((x - bend * 0.5) * 2.1, (y + 0.28) * 1.65), 0, 1), 1.7);
-              break;
-            }
-            case 3: { // smoke — billowy clustered anime cumulus
-              let m = 0;
-              for (const [lx, ly, lr] of SMOKE_LOBES) {
-                const d = clamp(1 - Math.hypot(x - lx, y - ly) / lr, 0, 1);
-                m = Math.max(m, d * d * (3 - 2 * d));
-              }
-              const n = tileFbm((x + 1) * 0.5, (y + 1) * 0.5, 5, 37);
-              h = clamp(m * (0.76 + 0.34 * n), 0, 1);
-              core = sstep(0.35, 0.95, h) * 0.45;
-              break;
-            }
-            case 4: { // star — 4-point crisp anime glint
-              const ax = Math.abs(x), ay = Math.abs(y);
-              const cross = Math.max(
-                clamp(1 - ax * (6.5 + 14 * ay), 0, 1) * clamp(1 - ay * 1.05, 0, 1),
-                clamp(1 - ay * (6.5 + 14 * ax), 0, 1) * clamp(1 - ax * 1.05, 0, 1)
-              );
-              const d1 = Math.abs(x + y) * 0.707, d2 = Math.abs(x - y) * 0.707;
-              const diag = Math.max(
-                clamp(1 - d1 * (10 + 18 * d2), 0, 1) * clamp(1 - d2 * 2.0, 0, 1),
-                clamp(1 - d2 * (10 + 18 * d1), 0, 1) * clamp(1 - d1 * 2.0, 0, 1)
-              ) * 0.55;
-              const hub = Math.pow(clamp(1 - r * 2.4, 0, 1), 2.0);
-              h = clamp(Math.max(cross, diag, hub), 0, 1);
-              core = clamp(hub * 1.2 + cross * 0.7, 0, 1);
-              break;
-            }
-            case 5: { // ring — stylized shockwave ring with organic thickness & wake
-              const n = tileFbm((Math.cos(ang) + 1) * 0.5, (Math.sin(ang) + 1) * 0.5, 4, 59);
-              const rad = 0.78 + (n - 0.5) * 0.06;
-              const dr = r - rad;
-              const outer = sstep(0.11, 0.0, dr);
-              const inner = sstep(-0.34, 0.0, dr);
-              const rim = sstep(0.09, 0.0, Math.abs(dr));
-              h = clamp(outer * inner * (0.75 + 0.35 * n), 0, 1);
-              core = rim * (0.8 + 0.25 * n);
-              break;
-            }
-            case 6: { // slash — tapered crescent anime sword arc
-              // Sweeps across top/right arc (ang from -1.45 to +1.45)
-              const span = clamp(1 - Math.abs(ang) / 1.55, 0, 1);
-              const taper = Math.pow(Math.sin(span * Math.PI * 0.5), 0.75);
-              const rad = 0.76;
-              const dr = r - rad;
-              const thick = 0.07 + 0.34 * taper;
-              const outer = sstep(0.055 * taper + 0.015, -0.01, dr);
-              const inner = sstep(-thick, 0.0, dr);
-              const streak = 0.72 + 0.28 * Math.sin(r * 34 + ang * 4);
-              h = clamp(outer * inner * taper * streak, 0, 1);
-              core = sstep(0.055, 0.0, Math.abs(dr + 0.015)) * taper;
-              break;
-            }
-            case 7: { // shard — angular faceted crystal fragment
-              const sd = polyDist(x, y, SHARD_V);
-              h = sstep(-0.02, 0.14, sd) * (0.55 + 0.45 * clamp(sd * 2.2, 0, 1));
-              core = sstep(-0.01, 0.05, sd) * sstep(0.32, 0.0, Math.abs(x * 0.85 - y * 0.35 - 0.06));
-              break;
-            }
-            case 8: { // petal — graceful notched blossom petal
-              const w = 0.44 * Math.sin(clamp((y + 0.82) / 1.64, 0, 1) * Math.PI);
-              const notch = y > 0.45 ? Math.exp(-x * x * 45) * 0.18 * (y - 0.45) : 0;
-              const edge = w - Math.abs(x) - notch;
-              const ends = sstep(-0.84, -0.68, y) * sstep(0.84 - notch, 0.66 - notch, y);
-              h = sstep(-0.04, 0.14, edge) * ends * (0.6 + 0.4 * clamp(1 - Math.abs(x) / (w + 0.05), 0, 1));
-              core = sstep(0.14, 0.0, Math.abs(x)) * ends * 0.55;
-              break;
-            }
-            case 9: { // drop — glossy liquid droplet
-              const ux = x / (0.58 * Math.pow(clamp(1.05 - (y + 0.85) * 0.48, 0.14, 1.15), 0.85));
-              const d = Math.hypot(ux, (y + 0.10) / 0.82);
-              h = sstep(1.0, 0.15, d);
-              core = sstep(0.28, 0.02, Math.hypot(x + 0.18, y + 0.02)) * 0.95 + sstep(0.96, 0.72, d) * sstep(0.55, 0.92, d) * 0.4;
-              break;
-            }
-            case 10: { // wisp — calligraphic S-curve brush flourish
-              let d = 9, along = 0;
-              for (let i = 0; i < 16; i++) {
-                const t0 = i / 16, t1 = (i + 1) / 16;
-                const a0 = t0 * 4.4 - 2.2, a1 = t1 * 4.4 - 2.2;
-                const r0 = 0.25 + 0.56 * t0, r1 = 0.25 + 0.56 * t1;
-                const sd = segDist(x, y, Math.cos(a0) * r0, Math.sin(a0) * r0, Math.cos(a1) * r1, Math.sin(a1) * r1);
-                if (sd < d) { d = sd; along = (t0 + t1) * 0.5; }
-              }
-              const wid = 0.22 * Math.sin(along * Math.PI);
-              h = sstep(wid + 0.06, 0.0, d) * Math.sin(along * Math.PI);
-              core = sstep(wid * 0.45 + 0.02, 0.0, d) * Math.sin(along * Math.PI);
-              break;
-            }
-            case 11: { // leaf — curved veined foliage blade (wind gusts, growth magic)
-              const curve = Math.sin((y + 0.85) * 1.65) * 0.14;
-              const lx = x - curve;
-              const span = clamp((y + 0.86) / 1.72, 0, 1);
-              const w = 0.42 * Math.sin(Math.pow(span, 0.78) * Math.PI);
-              const edge = w - Math.abs(lx);
-              const ends = sstep(-0.88, -0.72, y) * sstep(0.88, 0.68, y);
-              const vein = sstep(0.055, 0.008, Math.abs(lx)) * ends;
-              const rib = sstep(0.04, 0.0, Math.abs(Math.sin((y - Math.abs(lx) * 1.4) * 11))) * 0.28 * ends;
-              h = sstep(-0.03, 0.12, edge) * ends * (0.72 + 0.28 * clamp(1 - Math.abs(lx) / (w + 0.05), 0, 1));
-              core = clamp((vein * 0.65 + rib) * sstep(-0.01, 0.06, edge), 0, 1);
-              break;
-            }
-            case 12: { // bolt — jagged forked lightning arc
-              let d = 9;
-              for (let i = 0; i < BOLT_P.length - 1; i++) d = Math.min(d, segDist(x, y, BOLT_P[i][0], BOLT_P[i][1], BOLT_P[i + 1][0], BOLT_P[i + 1][1]));
-              let bd = 9;
-              for (const [a, b] of BOLT_B) bd = Math.min(bd, segDist(x, y, a[0], a[1], b[0], b[1]));
-              const mainB = sstep(0.16, 0.015, d);
-              const subB = sstep(0.09, 0.01, bd) * 0.75;
-              h = clamp(Math.max(mainB, subB), 0, 1);
-              core = clamp(Math.max(sstep(0.055, 0.0, d), sstep(0.032, 0.0, bd) * 0.8), 0, 1);
-              break;
-            }
-            case 13: { // plume — broad billowing ground dust cloud
-              let m = 0;
-              for (const [lx, ly, lr] of PLUME_LOBES) {
-                const d = clamp(1 - Math.hypot(x - lx, y - ly) / lr, 0, 1);
-                m = Math.max(m, d * d * (3 - 2 * d));
-              }
-              const n = tileFbm((x + 1) * 0.5, (y + 1) * 0.5, 6, 83);
-              h = clamp(m * (0.78 + 0.30 * n) * sstep(-0.78, -0.35, y), 0, 1);
-              core = sstep(0.4, 0.95, h) * 0.35;
-              break;
-            }
-            case 14: { // flare — radiant 8-ray impact starburst
-              const s4 = Math.pow(Math.abs(Math.cos(ang * 2)), 14);
-              const s8 = Math.pow(Math.abs(Math.cos((ang + Math.PI / 4) * 2)), 18) * 0.68;
-              const rays = Math.max(s4, s8) * Math.pow(clamp(1 - r, 0, 1), 0.75);
-              const hub = Math.pow(clamp(1 - r * 2.1, 0, 1), 1.8);
-              h = clamp(Math.max(rays, hub), 0, 1);
-              core = clamp(hub * 1.2 + rays * 0.65, 0, 1);
-              break;
-            }
-            case 15: { // orb — Fresnel rimmed mana bubble
-              const inside = sstep(0.95, 0.80, r);
-              const rim = Math.pow(clamp(r / 0.92, 0, 1), 2.4) * inside;
-              const spec = sstep(0.24, 0.02, Math.hypot(x + 0.30, y - 0.32));
-              h = clamp((0.28 + 0.72 * rim) * inside, 0, 1);
-              core = clamp(rim * 0.8 + spec, 0, 1);
-              break;
-            }
-          }
-        }
-        H[idx] = h * border;
-        C[idx] = core * border;
-      }
-    }
-    // Derive smooth volumetric normals (nx, ny) from heightfield gradient + spherical puff bias
-    const puffBias = (tile === 3 || tile === 13 || tile === 0 || tile === 9 || tile === 15) ? 0.55 : 0.25;
-    for (let py = 0; py < T; py++) {
-      const ym = Math.max(0, py - 2), yp = Math.min(T - 1, py + 2);
-      const y = (py + 0.5) / T * 2 - 1;
-      for (let px = 0; px < T; px++) {
-        const xm = Math.max(0, px - 2), xp = Math.min(T - 1, px + 2);
-        const x = (px + 0.5) / T * 2 - 1, idx = py * T + px;
-        const gx = (H[py * T + xm] - H[py * T + xp]) * 2.2;
-        const gy = (H[ym * T + px] - H[yp * T + px]) * 2.2;
-        let nx = gx + x * puffBias, ny = gy + y * puffBias;
-        const nz = 1.0, inv = 1 / Math.hypot(nx, ny, nz);
-        nx *= inv; ny *= inv;
-        const ox = tx * T + px, oy = ty * T + py, k = (oy * W + ox) * 4;
-        data[k] = Math.round(clamp(H[idx], 0, 1) * 255);
-        data[k + 1] = Math.round(clamp(C[idx], 0, 1) * 255);
-        data[k + 2] = Math.round(clamp(nx * 0.5 + 0.5, 0, 1) * 255);
-        data[k + 3] = Math.round(clamp(ny * 0.5 + 0.5, 0, 1) * 255);
-      }
-    }
-  }
-  atlasTex = new THREE.DataTexture(data, W, W, THREE.RGBAFormat);
-  atlasTex.minFilter = atlasTex.magFilter = THREE.LinearFilter;
-  atlasTex.needsUpdate = true;
-  return atlasTex;
+/* ---------------- two drawings, made here ---------------- */
+let noiseTex = null, atlasTex = null; const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, seg = (px, py, ax, ay, bx, by) => { const ux = bx - ax, uy = by - ay, t = clamp(((px - ax) * ux + (py - ay) * uy) / (ux * ux + uy * uy || 1), 0, 1); return Math.hypot(px - ax - ux * t, py - ay - uy * t); };
+/* The card has it: what it was drawn from is let go. If the card forgets (it may, on a phone), it is drawn again. */
+const drawn = (d, n, wrap) => { const t = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.onUpdate = () => { t.image = { data: null, width: n, height: n }; t.onUpdate = null; }; return t; };
+/** r: cloud, g: threads, b: cells, a: slow drift. */
+function noise() { const N = PHONE ? 128 : 192, d = new Uint8Array(N * N * 4); for (let y = 0, k = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N, v = y / N, a = Math.abs(tileNoise(u, v * 0.5, 8, 29) * 2 - 1), b = Math.abs(tileNoise(u + 0.25, v * 0.5, 16, 53) * 2 - 1), w = clamp(1 - (a * 0.65 + b * 0.35), 0, 1); d[k++] = tileFbm(u, v, 6, 11) * 255; d[k++] = w * w * 255; d[k++] = tileVoronoi(u, v, 8, 71) * 255; d[k++] = tileFbm(u, v, 4, 109) * 255; } return drawn(d, N, true); }
+const FORK = [[0, -0.9], [0.09, -0.56], [-0.1, -0.24], [0.12, 0.06], [-0.05, 0.4], [0.05, 0.7], [0, 0.92]], TWIG = [[-0.1, -0.24, -0.34, 0.04], [0.12, 0.06, 0.38, 0.32], [-0.05, 0.4, -0.26, 0.64]];
+/* Torn, and not billowed: noise pushed about by noise, thinned towards the edge of it, so that no two sides of a cloud are alike and none of them is round. */
+const cloud = (x, y, n0, n1, seed) => { const u = (x + 1) / 2, v = (y + 1) / 2, a = tileFbm(u, v, 3, seed) - 0.5, b = tileFbm(u, v, 3, seed + 9) - 0.5, U = u + a * 0.42, V = v + b * 0.42, f = tileFbm(U, V, n0, seed + 2) * 0.72 + tileFbm(U, V, n1, seed + 5) * 0.2 + Math.abs(tileNoise(U, V, n0, seed + 7) * 2 - 1) * 0.1, r = Math.hypot(x + a * 0.9, y + b * 0.9); return clamp((f * 1.75 - 0.14) * sstep(0.98, 0.1, r), 0, 1); };
+/* Each: how much of it there is here, and how much of that is its bright middle. x across, y up, -1 to 1. */
+const DRAW = [
+  (x, y, r) => [clamp(1 - r, 0, 1) ** 1.9, clamp(1 - r * 1.5, 0, 1) ** 2.4],
+  (x, y) => [clamp(1 - Math.hypot(x * (3.4 + Math.max(0, y) * 2.4), y * 1.04), 0, 1) ** 1.3, clamp(1 - Math.hypot(x * 5.5, y * 1.4), 0, 1) ** 1.6],
+  (x, y) => { const u = (x + 1) / 2, v = (y + 1) / 2, sway = (tileNoise(u * 0.5, v, 4, 7) - 0.5) * 0.5 * sstep(-0.5, 0.9, y), X = x - sway, w = 0.6 * clamp(1.05 - (y + 0.85) * 0.5, 0.1, 1.2) ** 0.8, body = clamp(1 - Math.hypot(X / w, (y + 0.16) / 0.86), 0, 1), t = Math.abs(tileNoise(u * 1.6 + sway, v * 0.55, 8, 19) * 2 - 1); return [sstep(0.04, 0.85, body - t * 0.34 * sstep(-0.7, 0.6, y)), clamp(1 - Math.hypot(X * 2.6, (y + 0.4) * 1.7), 0, 1) ** 1.6]; },
+  (x, y) => [cloud(x, y, 5, 14, 37), 0],
+  (x, y, r) => { const l = clamp(1 - Math.abs(y) * (16 + 60 * Math.abs(x)), 0, 1) * clamp(1 - Math.abs(x), 0, 1) ** 1.6, h = clamp(1 - r * 5, 0, 1) ** 1.5; return [Math.max(l, h), Math.max(h, l * 0.6)]; },
+  (x, y, r, a) => { const n = tileFbm((Math.cos(a) + 1) / 2, (Math.sin(a) + 1) / 2, 5, 59), d = r - 0.8 - (n - 0.5) * 0.07; return [sstep(0.05, 0, d) * sstep(-0.22, 0, d) ** 2 * (0.35 + n * 0.8), sstep(0.025, 0, Math.abs(d)) * n]; },
+  (x, y) => { const w = 0.05 * (1 - x * x) ** 1.4, d = Math.abs(y - 0.1 * (1 - x * x) + 0.05); return [sstep(w * 2.4 + 0.012, 0, d) * (1 - x * x) ** 0.8, sstep(w + 0.004, 0, d)]; },
+  (x, y, r, a) => { const e = 0.62 + (tileNoise((a / TAU + 0.5), 0.3, 7, 13) - 0.5) * 0.5; return [sstep(e, e - 0.18, r) * 0.9, 0]; },
+  (x, y, r, a) => { const e = 0.6 + (tileNoise((a / TAU + 0.5), 0.7, 11, 23) - 0.5) * 0.75; return [sstep(e, e - 0.12, Math.hypot(x, y * 1.5)) * (0.7 + 0.3 * tileFbm((x + 1) / 2, (y + 1) / 2, 9, 3)), 0]; },
+  (x, y) => { const d = Math.hypot(x / (0.56 * clamp(1.05 - (y + 0.85) * 0.5, 0.12, 1.15) ** 0.85), (y + 0.1) / 0.82); return [sstep(1, 0.3, d), sstep(0.2, 0.02, Math.hypot(x + 0.16, y + 0.08)) + sstep(0.96, 0.8, d) * sstep(0.62, 0.92, d) * 0.4]; },
+  (x, y) => { let d = 9, l = 0; for (let i = 0; i < 12; i++) { const t = i / 12, q = t + 1 / 12, c = (v) => [Math.sin(v * 4.2) * 0.34 * (0.4 + v), v * 1.76 - 0.88], a = c(t), b = c(q), s = seg(x, y, a[0], a[1], b[0], b[1]); if (s < d) { d = s; l = t; } } const w = Math.sin(clamp(l, 0.02, 0.98) * Math.PI); return [sstep(0.075 * w + 0.02, 0, d) * w, sstep(0.028, 0, d) * w]; },
+  (x, y) => { const X = x - Math.sin((y + 0.85) * 1.65) * 0.14, w = 0.36 * Math.sin(clamp((y + 0.86) / 1.72, 0, 1) ** 0.78 * Math.PI), e = sstep(-0.88, -0.72, y) * sstep(0.88, 0.68, y); return [sstep(-0.02, 0.1, w - Math.abs(X)) * e * (0.8 + 0.2 * sstep(0.02, 0.1, Math.abs(X))), 0]; },
+  (x, y) => { let d = 9, b = 9; for (let i = 0; i < 6; i++) d = Math.min(d, seg(x, y, ...FORK[i], ...FORK[i + 1])); for (const t of TWIG) b = Math.min(b, seg(x, y, ...t)); return [Math.max(sstep(0.042, 0.004, d), sstep(0.026, 0.002, b) * 0.6), Math.max(sstep(0.02, 0, d), sstep(0.012, 0, b) * 0.6)]; },
+  (x, y) => [cloud(x * 0.92, y * 1.15 + 0.1, 7, 18, 83) * sstep(-0.86, -0.4, y), 0]
+];
+function atlas() {
+  const T = PHONE || (Q.motes || 0) < 0.4 ? 64 : 128, W = T * 4, out = new Uint8Array(W * W * 4), H = new Float32Array(T * T), K = new Float32Array(T * T);
+  DRAW.forEach((f, tile) => { for (let j = 0, i = 0; j < T; j++) for (let q = 0; q < T; q++, i++) { const x = ((q + 0.5) / T * 2 - 1) * 1.07, y = ((j + 0.5) / T * 2 - 1) * 1.07, edge = sstep(1, 0.88, Math.max(Math.abs(x), Math.abs(y))), v = edge > 0 ? f(x, y, Math.hypot(x, y), Math.atan2(y, x)) : [0, 0]; H[i] = v[0] * edge; K[i] = v[1] * edge; }
+    const round = [0, 3, 9, 13].includes(tile) ? 0.55 : 0.25; for (let j = 0, i = 0; j < T; j++) for (let q = 0; q < T; q++, i++) { const g = (H[j * T + Math.max(0, q - 2)] - H[j * T + Math.min(T - 1, q + 2)]) * 2.2 + ((q + 0.5) / T * 2 - 1) * round, h = (H[Math.max(0, j - 2) * T + q] - H[Math.min(T - 1, j + 2) * T + q]) * 2.2 + ((j + 0.5) / T * 2 - 1) * round, l = Math.hypot(g, h, 1), k = (((tile >> 2) * T + j) * W + (tile & 3) * T + q) * 4; out[k] = clamp(H[i], 0, 1) * 255; out[k + 1] = clamp(K[i], 0, 1) * 255; out[k + 2] = (g / l * 0.5 + 0.5) * 255; out[k + 3] = (h / l * 0.5 + 0.5) * 255; } });
+  return drawn(out, W);
 }
 
 /* ---------------- shaders ---------------- */
-const GROUND_GLSL = `uniform highp sampler2D uGround; uniform vec4 clip0;
-float floorAt(vec2 w, float other) {
-  if (w.x < clip0.x || w.y < clip0.y || w.x > clip0.z || w.y > clip0.w) return other;
-  return texelFetch(uGround, ivec2(floor(w * 0.5 + 0.5)) & ${TEX - 1}, 0).r;
-}`;
-
-const SPRITE_VS = `
-attribute vec4 aPos, aAxis, aCol, aStyle, aFx, aMeta;
-varying vec2 vUv;
-varying vec4 vCol, vStyle, vFx, vMeta;
-varying vec3 vWorld, vRay;
-varying float vDepth;
+const LOOK_GLSL = `uniform highp sampler2D uLook; vec4 lookAt(float row, float u, int from) { float f = clamp(u, 0.0, 1.0) * ${KEYS - 1}.0; int i = int(min(f, ${KEYS - 2}.0)); return mix(texelFetch(uLook, ivec2(from + i, int(row)), 0), texelFetch(uLook, ivec2(from + i + 1, int(row)), 0), f - float(i)); }`;
+const SPRITE_VS = `attribute vec4 aPos, aAxis, aLife, aTint; ${LOOK_GLSL}
+varying vec2 vUv; varying vec4 vCol, vStyle, vFx, vMeta; varying vec3 vWorld, vRay; varying float vDepth;
 void main() {
-  vec3 center = aPos.xyz;
-  float sz = aPos.w;
-  float rot = aStyle.x, mode = aStyle.z;
+  float row = floor(aTint.w * 255.0 + 0.5); vec4 L0 = lookAt(row, aLife.y, 0), L1 = lookAt(row, aLife.y, ${KEYS}), K0 = texelFetch(uLook, ivec2(${KEYS * 2}, int(row)), 0), K1 = texelFetch(uLook, ivec2(${KEYS * 2 + 1}, int(row)), 0);
+  vec3 center = aPos.xyz; float sz = aPos.w * L1.x, rot = aLife.x, mode = K0.y;
   vec2 q = position.xy; // -1..1
   vec3 worldPos;
   if (mode > 1.5 && mode < 2.5) {
@@ -498,898 +162,119 @@ void main() {
   vec4 mvPos = viewMatrix * vec4(worldPos, 1.0);
   gl_Position = projectionMatrix * mvPos;
   vUv = position.xy * 0.5 + 0.5;
-  vCol = aCol;
-  vStyle = aStyle;
-  vFx = aFx;
-  vMeta = aMeta;
-  vWorld = worldPos;
-  vRay = worldPos - cameraPosition;
-  vDepth = max(0.0, -mvPos.z);
+  vCol = vec4(L0.rgb * aTint.rgb * aTint.rgb, aLife.w * L1.y); vStyle = vec4(rot, K0.x, mode, L1.z); vFx = vec4(L0.a, K0.z, K0.w, K1.x); vMeta = vec4(aLife.y, aLife.z, K1.y, K1.z); vWorld = worldPos; vRay = worldPos - cameraPosition; vDepth = max(0.0, -mvPos.z);
 }`;
-
-const SPRITE_FS = `
-uniform highp sampler2D uAtlas, uVfxNoise;
-uniform vec3 sunCol, shadeCol;
-uniform float uTime, uNight, uHdr;
-varying vec2 vUv;
-varying vec4 vCol, vStyle, vFx, vMeta;
-varying vec3 vWorld, vRay;
-varying float vDepth;
-${AIR}
-${GROUND_GLSL}
+const SPRITE_FS = `uniform highp sampler2D uAtlas, uVfxNoise, uGround; uniform vec4 clip0; uniform vec3 sunCol, shadeCol; uniform float uTime, uNight, uHdr;
+varying vec2 vUv; varying vec4 vCol, vStyle, vFx, vMeta; varying vec3 vWorld, vRay; varying float vDepth; ${AIR}
 void main() {
-  float tile = floor(vStyle.y + 0.5);
-  float tx = mod(tile, 4.0), ty = floor(tile * 0.25);
-  float age = vMeta.x, seed = vMeta.y, softR = vMeta.z, coreB = vMeta.w;
-  float erosion = vFx.x, distort = vFx.y, edgeGlow = vFx.z, lit = vFx.w;
-  float blend = clamp(vStyle.w, 0.0, 1.0);
-
-  // Seamless scrolling UV distortion (flames lick upward; wisps & magic drift organically)
-  vec2 nUv = vUv * 1.35 + vec2(seed * 0.37, -uTime * (0.55 + distort * 1.6) - age * 0.6 + seed * 0.71);
-  vec4 ns = texture2D(uVfxNoise, nUv);
-  vec2 uv = vUv;
-  if (distort > 0.001) {
-    vec2 flow = (vec2(ns.a, ns.r) * 2.0 - 1.0) * distort * 0.18 * (0.35 + age * 0.85);
-    // Keep distortion tame near the tile edges so it never crosses into a neighbour tile
-    float edgeMask = 1.0 - smoothstep(0.62, 0.98, max(abs(vUv.x * 2.0 - 1.0), abs(vUv.y * 2.0 - 1.0)));
-    uv = clamp(uv + flow * edgeMask, vec2(0.015), vec2(0.985));
-  }
-  vec2 atlasUv = (vec2(tx, ty) + uv) * 0.25;
-  vec4 sp = texture2D(uAtlas, atlasUv);
-
-  // Stylized noise-driven alpha erosion (keeps volumetric clouds full at low erosion, ragged wisps at high erosion)
-  float shape = sp.r;
-  float core = sp.g;
-  // Choose noise channel by tile family: wispy tendrils for fire/bolt/slash, Voronoi for ring/shard, cloud fBm for smoke/plume
-  float nVal = (tile > 1.5 && tile < 2.5 || tile > 5.5 && tile < 6.5 || tile > 11.5 && tile < 12.5)
-    ? mix(ns.g, ns.r, 0.35)
-    : (tile > 4.5 && tile < 5.5 || tile > 6.5 && tile < 7.5)
-      ? mix(ns.b, ns.r, 0.45)
-      : ns.r;
-  float er = clamp(erosion, 0.0, 1.0);
-  float field = shape - nVal * (0.14 + er * 0.62);
-  float cut = er * 0.72 - 0.06;
-  float softness = mix(0.30, 0.09, clamp(edgeGlow * 0.65 + er * 0.45, 0.0, 1.0));
-  float a = smoothstep(cut, cut + softness, field);
-  // Glowing burn rim strictly along the eroding edge (only when edgeGlow > 0)
-  float rimBurn = smoothstep(cut + softness * 2.0, cut + softness * 0.45, field)
-                * smoothstep(cut, cut + softness * 0.55, field)
-                * edgeGlow * (0.18 + er * 0.85);
-
-  a *= vCol.a;
-  // Soft particle fade: gentle terrain/water heightmap fade + camera near fade (skipped for oriented planes)
-  if (vStyle.z < 1.5 || vStyle.z > 2.5) {
-    float gY = floorAt(vWorld.xz, -9999.0);
-    if (gY > -9000.0 && softR > 0.001) {
-      float surf = max(gY, 0.0);
-      a *= smoothstep(-softR * 0.15, softR * 0.55, vWorld.y - surf);
-    }
-    a *= smoothstep(0.25, 1.1, vDepth);
-  } else {
-    a *= smoothstep(0.2, 0.7, vDepth);
-  }
-  if (a < 0.005) discard;
-
-  vec3 c = vCol.rgb;
-  // Directional volumetric cel-painterly lighting for smoke, plumes, dust, petals, leaves, ice
-  if (lit > 0.01) {
-    vec2 n2 = sp.ba * 2.0 - 1.0;
-    float rot = vStyle.x, cr = cos(rot), sr = sin(rot);
-    vec2 rn = vec2(n2.x * cr - n2.y * sr, n2.x * sr + n2.y * cr);
-    vec3 rightW = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-    vec3 upW = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-    vec3 fwdW = -normalize(vRay);
-    vec3 nW = normalize(rightW * rn.x + upW * rn.y + fwdW * sqrt(max(0.05, 1.0 - dot(rn, rn))));
-    float nl = dot(nW, sunDir);
-    // Painterly stepped cel shading + cool sky shade + forward-scattered sun silver-lining
-    float band = smoothstep(-0.30, 0.18, nl) * 0.70 + smoothstep(0.30, 0.76, nl) * 0.30;
-    float back = pow(max(dot(normalize(vRay), sunDir), 0.0), 4.0) * (1.0 - shape * 0.65) * (1.0 - uNight * 0.85);
-    vec3 direct = sunCol * (0.20 + 0.88 * band) * (1.0 - uNight * 0.65);
-    vec3 ambient = shadeCol * mix(0.58, 0.30, uNight) * (0.68 + 0.32 * (nW.y * 0.5 + 0.5));
-    vec3 litCol = c * (direct + ambient) + glowCol * back * 0.42;
-    c = mix(c, litCol, lit * (1.0 - blend * 0.85));
-  }
-
-  // Hue-preserving hot core & glowing erosion rim (keeps rich outer color while blooming cleanly at center)
-  float cPeak = max(0.001, max(c.r, max(c.g, c.b)));
-  vec3 hueDir = c / cPeak;
-  vec3 rimCol = mix(hueDir, vec3(1.0, 0.90, 0.68), 0.28) * min(cPeak, 1.65);
-  vec3 coreCol = mix(hueDir, vec3(1.0, 0.96, 0.86), 0.48) * min(cPeak, 1.85);
-  c += coreCol * (core * core * coreB * 0.72) + rimCol * (rimBurn * 0.42);
-
-  // Soft HDR shoulder so dense additive stacks trigger crisp bloom without clipping hue to flat white
-  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  if (luma > 1.55) {
-    float target = 1.55 + (luma - 1.55) / (1.0 + (luma - 1.55) * 0.58);
-    c *= target / luma;
-  }
-
-  // Gentle rolloff when post-processing bloom is off (Potato/Low) so additive sprites keep hue
-  float hdrScale = mix(mix(1.0, 0.68, blend), 1.0, uHdr);
-  c *= hdrScale;
-
-  // Atmospheric perspective on non-additive dust/smoke; glowing sparks stay vivid
-  c = mix(air(c, vRay), c, blend * 0.92);
-  gl_FragColor = vec4(c, 1.0);
+  float tile = floor(vStyle.y + 0.5), age = vMeta.x, seed = vMeta.y, er = clamp(vFx.x, 0.0, 1.0), blend = clamp(vStyle.w, 0.0, 1.0), lit = vFx.w; if (vCol.a < 0.004) discard;
+  vec2 at = vUv * 0.8 + vec2(seed * 0.37, seed * 0.71 - uTime * (0.12 + vFx.y * 0.9)); vec4 n1 = texture2D(uVfxNoise, at), n2 = texture2D(uVfxNoise, at * 2.7 + 0.31); vec2 uv = vUv;
+  if (vFx.y > 0.001) uv = clamp(uv + (vec2(n1.a, n1.r) * 2.0 - 1.0) * vFx.y * 0.2 * (0.35 + age) * (1.0 - smoothstep(0.62, 0.98, max(abs(vUv.x * 2.0 - 1.0), abs(vUv.y * 2.0 - 1.0)))), vec2(0.015), vec2(0.985));
+  vec4 sp = texture2D(uAtlas, (vec2(mod(tile, 4.0), floor(tile * 0.25)) + uv) * 0.25);
+  // it thins the way smoke does, from the edges and in holes, and has no outline
+  float grain = tile > 1.5 && tile < 2.5 || tile > 11.5 && tile < 12.5 ? mix(n1.g, n2.g, 0.4) : mix(n1.r, n2.r, 0.45), field = sp.r - grain * (0.02 + er * 0.82), a = smoothstep(er * 0.55 - 0.05, er * 0.55 + mix(0.5, 0.24, er), field) * vCol.a;
+  if (vStyle.z < 1.5 || vStyle.z > 2.5) { if (vMeta.z > 0.001 && all(greaterThan(vWorld.xz, clip0.xy)) && all(lessThan(vWorld.xz, clip0.zw))) { float g = texelFetch(uGround, ivec2(floor(vWorld.xz * 0.5 + 0.5)) & ${TEX - 1}, 0).r; if (vWorld.y > -0.3) g = max(g, 0.0); /* under the water it is the bed that is the floor */ if (vWorld.y > g - 1.5) a *= smoothstep(-vMeta.z * 0.2, vMeta.z, vWorld.y - g); } a *= smoothstep(0.3, 1.6, vDepth); } else a *= smoothstep(0.2, 0.8, vDepth);
+  if (a < 0.004) discard; vec3 c = vCol.rgb;
+  if (lit > 0.01) { vec2 q = sp.ba * 2.0 - 1.0 + (vec2(n2.r, n2.a) - 0.5) * 0.7; float k = cos(vStyle.x), s = sin(vStyle.x); q = vec2(q.x * k - q.y * s, q.x * s + q.y * k); vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]), v = normalize(vRay), n = normalize(r * q.x + u * q.y - v * sqrt(max(0.05, 1.0 - dot(q, q)))); float wrap = clamp(dot(n, sunDir) * 0.6 + 0.4, 0.0, 1.0), thru = pow(max(dot(v, sunDir), 0.0), 5.0) * (1.0 - sp.r * 0.7); // light goes a little way in, and out the other side where it is thin
+    c = mix(c, c * (sunCol * wrap * wrap * (0.95 - 0.7 * uNight) + shadeCol * mix(0.5, 0.26, uNight) * (0.75 + 0.25 * n.y)) + glowCol * c * thru * 0.9 * (1.0 - uNight), lit * (1.0 - blend * 0.85)); }
+  float peak = max(0.001, max(c.r, max(c.g, c.b))); c += mix(c / peak, vec3(1.0), 0.35) * min(peak, 1.8) * sp.g * sp.g * vMeta.w; float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); if (l > 1.5) c *= (1.5 + (l - 1.5) / (1.0 + (l - 1.5) * 0.6)) / l; c *= mix(mix(1.0, 0.68, blend), 1.0, uHdr); c = mix(air(c, vRay), c, blend * 0.9); gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  // Premultiplied dual-blend: blend=1 -> pure additive (a_out=0), blend=0 -> opaque alpha (a_out=a)
-  gl_FragColor = vec4(gl_FragColor.rgb * a, clamp(a, 0.0, 1.0) * (1.0 - blend));
+  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - blend)); // one way of laying it on for all of them: at 1 it is added to what is behind, at 0 it covers it
 }`;
-
-const MESH_VS = `
-attribute vec4 mPos, mScale, mQuat, mCol;
-varying vec3 vN, vRay;
-varying vec4 vCol, vScale;
-vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
-void main() {
-  vec3 s = vec3(mPos.w, mScale.x, mScale.y);
-  vec3 lp = qrot(mQuat, position * s);
-  vec3 wp = mPos.xyz + lp;
-  vN = normalize(qrot(mQuat, normal));
-  vRay = wp - cameraPosition;
-  vCol = mCol;
-  vScale = mScale;
-  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-}`;
-
-const MESH_FS = `
-uniform vec3 sunCol, shadeCol;
-uniform float uNight;
-varying vec3 vN, vRay;
-varying vec4 vCol, vScale;
-${AIR}
-void main() {
-  vec3 n = normalize(vN), v = normalize(-vRay);
-  float nl = dot(n, sunDir);
-  // Crisp stepped anime cel lighting so every crystal / stone facet reads sharply
-  float cel = smoothstep(-0.08, 0.10, nl) * 0.72 + smoothstep(0.42, 0.60, nl) * 0.28;
-  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-  vec3 h = normalize(sunDir + v);
-  float spec = pow(max(dot(n, h), 0.0), 36.0) * (0.22 + vScale.w * 0.85);
-  vec3 lit = vCol.rgb * (sunCol * (0.14 + 0.86 * cel) * (1.0 - uNight * 0.65) + shadeCol * mix(0.46, 0.24, uNight));
-  lit += glowCol * rim * (0.26 + vScale.w * 0.34) * (1.0 - uNight * 0.5);
-  lit += sunCol * spec * (1.0 - uNight * 0.7);
-  lit += vCol.rgb * (vScale.z * 0.75); // Controlled emissive glow for molten basalt / mana crystals
-  float luma = dot(lit, vec3(0.2126, 0.7152, 0.0722));
-  if (luma > 1.65) {
-    float target = 1.65 + (luma - 1.65) / (1.0 + (luma - 1.65) * 0.65);
-    lit *= target / luma;
-  }
-  vec3 c = air(lit, vRay);
-  float a = vCol.a;
-  if (a < 0.01) discard;
-  gl_FragColor = vec4(c, a);
+/* Splinters and stones. All from one ball of twenty faces, each pulled about by its own number, so that no two are one stone; the faces are flat because that is how a thing breaks. */
+const MESH_VS = `attribute vec4 aPos, aTurn, aSize, aTint; ${LOOK_GLSL} varying vec3 vRay, vLocal; varying vec4 vCol; varying vec3 vKind; vec3 spin(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+void main() { float row = floor(aTint.w * 255.0 + 0.5), seed = aSize.w; vec4 L0 = lookAt(row, aPos.w, 0), L1 = lookAt(row, aPos.w, ${KEYS}); float clear = texelFetch(uLook, ivec2(${KEYS * 2 + 1}, int(row)), 0).w; vec3 p = position, h = fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6))) + seed * 7.13) * 43758.5453) - 0.5; p += h * mix(0.42, 0.2, clear); p.xz *= mix(1.0, 1.0 - 0.82 * smoothstep(-0.25, 0.55, p.y), clear); // ice breaks to a point
+  vec3 w = aPos.xyz + spin(aTurn, p * aSize.xyz * L1.x); vLocal = p * 3.0 + seed; vRay = w - cameraPosition; vCol = vec4(L0.rgb * aTint.rgb * aTint.rgb, L1.y); vKind = vec3(clear, L1.w, seed); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`;
+const MESH_FS = `uniform vec3 sunCol, shadeCol; uniform float uNight; uniform highp sampler2D uVfxNoise; varying vec3 vRay, vLocal, vKind; varying vec4 vCol; ${AIR}
+void main() { vec3 n = normalize(cross(dFdx(vRay), dFdy(vRay))), v = normalize(-vRay); if (dot(n, v) < 0.0) n = -n; vec4 g = texture2D(uVfxNoise, vLocal.xy * 0.33 + vLocal.z * 0.19), f = texture2D(uVfxNoise, vLocal.yz * 0.9 + vLocal.x * 0.4); float nl = max(dot(n, sunDir), 0.0), day = 1.0 - uNight * 0.7, rim = pow(1.0 - max(dot(n, v), 0.0), 3.0); vec3 sky = mix(shadeCol, fogColor, clamp(reflect(-v, n).y * 0.5 + 0.5, 0.0, 1.0)); float a = vCol.a;
+  vec3 rock = vCol.rgb * (0.55 + 0.75 * g.r * f.r * 2.0) * (sunCol * nl * day + shadeCol * mix(0.45, 0.22, uNight) * (0.7 + 0.3 * n.y)), ice = vCol.rgb * (0.16 + 0.3 * nl * day + 0.35 * smoothstep(0.55, 0.9, f.g)) * (sunCol * 0.5 + shadeCol) + sky * (0.06 + 0.75 * rim) * day + sunCol * pow(max(dot(reflect(-sunDir, n), v), 0.0), 90.0) * 2.4 * day; // dark and clear, a crack in it here and there, the sky on its edges, and now and then the sun
+  vec3 c = mix(rock, ice, vKind.x) + vCol.rgb * vKind.y * mix(smoothstep(0.42, 0.7, g.g + f.g * 0.4), 1.0, vKind.x * 0.4) * 2.2; /* what is still molten shows in the cracks */ a *= mix(1.0, 0.5 + 0.5 * rim + 0.25 * nl, vKind.x); if (a < 0.01) discard; gl_FragColor = vec4(air(c, vRay), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  gl_FragColor = vec4(gl_FragColor.rgb * a, a);
-}`;
+  gl_FragColor = vec4(gl_FragColor.rgb * a, a); }`;
 
-/* ---------------- profile compiler ---------------- */
-const profiles = new WeakMap();
-function compileProfile(def) {
-  let p = profiles.get(def);
-  if (p) return p;
-  const shape = typeof def.shape === "string" ? (SHAPES[def.shape] ?? 0) : (def.shape || 0);
-  const mode = typeof def.mode === "string" ? (MODES[def.mode] ?? 0) : (def.mode || 0);
-  const col = bakeColor(def.colorOverLife || def.color, 0xffffff);
-  p = {
-    mesh: !!def.mesh,
-    shape, mode,
-    sizeLUT: bakeScalar(def.sizeOverLife, 1),
-    alphaLUT: bakeScalar(def.alphaOverLife ?? [[0, 0], [0.12, 1], [0.75, 0.85], [1, 0]], 1),
-    emissiveLUT: bakeScalar(def.emissiveOverLife ?? def.emissive, 0),
-    blendLUT: bakeScalar(def.blendOverLife ?? (def.blend != null ? def.blend : 1), 1),
-    erosionLUT: bakeScalar(def.erosionOverLife ?? def.erosion, 0),
-    colR: col.r, colG: col.g, colB: col.b,
-    distort: def.distort || 0,
-    edgeGlow: def.edgeGlow || 0,
-    lit: def.lit != null ? def.lit : (def.blend === 0 ? 0.85 : 0),
-    softRange: def.softRange != null ? def.softRange : 0.45,
-    coreBoost: def.coreBoost != null ? def.coreBoost : 0.35,
-    metallic: def.metallic || 0,
-    vortex: def.vortex || null,
-    attract: def.attract || null,
-    collide: def.collide || null,
-    onDeath: def.onDeath || null,
-    onCollide: def.onCollide || null
-  };
-  profiles.set(def, p);
-  return p;
+/* ---------------- the rows ----------------
+ * One long run of numbers, N to a sprite; whoever goes out gives their place to the last. Splinters have a run of their own, for they have to be turned over in three ways. */
+const X = 0, VX = 3, OX = 6, AGE = 9, LIFE = 10, SIZE = 11, ALPHA = 12, STR = 13, ROT = 14, SPIN = 15, SEED = 16, FLOOR = 17, N = 18, QX = 6, WX = 14, SX = 17, MN = 21;
+let D = null, P = null, tint = null, M = null, MP = null, mtint = null, n = 0, m = 0, cap = 0, mcap = 0, paint = 1, cover = 0, tick = 0, sp = null, sh = null, G = null, MG = null, order = null, key = null, ready = false; const CNT = new Int32Array(256);
+const inst = (g, name, size, count, byte) => { const a = new THREE.InstancedBufferAttribute(byte ? new Uint8Array(count * size) : new Float32Array(count * size), size, !!byte); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
+/** Room for as many as the setting allows, and not one more. Asked again when the setting is changed; what is in the air then is let go. */
+function room() {
+  const [a, b, c] = level(); paint = c; if (a === cap && b === mcap) return; cap = a; mcap = b; n = m = 0; D = new Float32Array(cap * N); P = new Array(cap).fill(null); tint = new Uint8Array(cap * 3); M = new Float32Array(mcap * MN); MP = new Array(mcap).fill(null); mtint = new Uint8Array(mcap * 3); order = new Uint16Array(cap); key = new Uint8Array(cap);
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); G = { pos: inst(g, "aPos", 4, cap), axis: inst(g, "aAxis", 4, cap), life: inst(g, "aLife", 4, cap), tint: inst(g, "aTint", 4, cap, true) };
+  const h = new THREE.InstancedBufferGeometry(), ball = new THREE.IcosahedronGeometry(0.5, 0); h.setAttribute("position", ball.attributes.position); MG = { pos: inst(h, "aPos", 4, mcap), turn: inst(h, "aTurn", 4, mcap), size: inst(h, "aSize", 4, mcap), tint: inst(h, "aTint", 4, mcap, true) }; for (const [o, q] of [[sp, g], [sh, h]]) { q.instanceCount = 0; q.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7); o.geometry.dispose(); o.geometry = q; o.visible = false; }
 }
-
-/* ---------------- SoA pools ---------------- */
-let spMesh = null, mshMesh = null, spMat = null, mshMat = null, ready = false;
-let spN = 0, mshN = 0;
-
-// Sprite SoA
-const S_px = new Float32Array(MAX_SPRITES), S_py = new Float32Array(MAX_SPRITES), S_pz = new Float32Array(MAX_SPRITES);
-const S_vx = new Float32Array(MAX_SPRITES), S_vy = new Float32Array(MAX_SPRITES), S_vz = new Float32Array(MAX_SPRITES);
-const S_nx = new Float32Array(MAX_SPRITES), S_ny = new Float32Array(MAX_SPRITES), S_nz = new Float32Array(MAX_SPRITES);
-const S_ox = new Float32Array(MAX_SPRITES), S_oy = new Float32Array(MAX_SPRITES), S_oz = new Float32Array(MAX_SPRITES); // origin for vortex/attractor
-const S_age = new Float32Array(MAX_SPRITES), S_life = new Float32Array(MAX_SPRITES);
-const S_sz = new Float32Array(MAX_SPRITES), S_al = new Float32Array(MAX_SPRITES), S_str = new Float32Array(MAX_SPRITES);
-const S_rot = new Float32Array(MAX_SPRITES), S_spin = new Float32Array(MAX_SPRITES);
-const S_grav = new Float32Array(MAX_SPRITES), S_drag = new Float32Array(MAX_SPRITES), S_wind = new Float32Array(MAX_SPRITES);
-const S_curl = new Float32Array(MAX_SPRITES), S_cfreq = new Float32Array(MAX_SPRITES);
-const S_tr = new Float32Array(MAX_SPRITES), S_tg = new Float32Array(MAX_SPRITES), S_tb = new Float32Array(MAX_SPRITES);
-const S_seed = new Float32Array(MAX_SPRITES), S_depth = new Uint8Array(MAX_SPRITES);
-const S_prof = new Array(MAX_SPRITES);
-// GPU instance buffers (sprites)
-let GA = null;
-// Radix sort workspace
-const Z_VAL = new Float32Array(MAX_SPRITES), B_KEY = new Uint8Array(MAX_SPRITES);
-const B_CNT = new Int32Array(BUCKETS), B_OFF = new Int32Array(BUCKETS), ORDER = new Int32Array(MAX_SPRITES);
-
-// 3D Mesh Shard SoA
-const M_px = new Float32Array(MAX_MESH), M_py = new Float32Array(MAX_MESH), M_pz = new Float32Array(MAX_MESH);
-const M_vx = new Float32Array(MAX_MESH), M_vy = new Float32Array(MAX_MESH), M_vz = new Float32Array(MAX_MESH);
-const M_qx = new Float32Array(MAX_MESH), M_qy = new Float32Array(MAX_MESH), M_qz = new Float32Array(MAX_MESH), M_qw = new Float32Array(MAX_MESH);
-const M_wx = new Float32Array(MAX_MESH), M_wy = new Float32Array(MAX_MESH), M_wz = new Float32Array(MAX_MESH);
-const M_sx = new Float32Array(MAX_MESH), M_sy = new Float32Array(MAX_MESH), M_sz = new Float32Array(MAX_MESH);
-const M_age = new Float32Array(MAX_MESH), M_life = new Float32Array(MAX_MESH);
-const M_grav = new Float32Array(MAX_MESH), M_drag = new Float32Array(MAX_MESH), M_al = new Float32Array(MAX_MESH);
-const M_tr = new Float32Array(MAX_MESH), M_tg = new Float32Array(MAX_MESH), M_tb = new Float32Array(MAX_MESH);
-const M_depth = new Uint8Array(MAX_MESH), M_prof = new Array(MAX_MESH);
-let MG = null;
-
-function swapSprite(i, j) {
-  S_px[i] = S_px[j]; S_py[i] = S_py[j]; S_pz[i] = S_pz[j];
-  S_vx[i] = S_vx[j]; S_vy[i] = S_vy[j]; S_vz[i] = S_vz[j];
-  S_nx[i] = S_nx[j]; S_ny[i] = S_ny[j]; S_nz[i] = S_nz[j];
-  S_ox[i] = S_ox[j]; S_oy[i] = S_oy[j]; S_oz[i] = S_oz[j];
-  S_age[i] = S_age[j]; S_life[i] = S_life[j];
-  S_sz[i] = S_sz[j]; S_al[i] = S_al[j]; S_str[i] = S_str[j];
-  S_rot[i] = S_rot[j]; S_spin[i] = S_spin[j];
-  S_grav[i] = S_grav[j]; S_drag[i] = S_drag[j]; S_wind[i] = S_wind[j];
-  S_curl[i] = S_curl[j]; S_cfreq[i] = S_cfreq[j];
-  S_tr[i] = S_tr[j]; S_tg[i] = S_tg[j]; S_tb[i] = S_tb[j];
-  S_seed[i] = S_seed[j]; S_depth[i] = S_depth[j]; S_prof[i] = S_prof[j];
-}
-
-function swapMesh(i, j) {
-  M_px[i] = M_px[j]; M_py[i] = M_py[j]; M_pz[i] = M_pz[j];
-  M_vx[i] = M_vx[j]; M_vy[i] = M_vy[j]; M_vz[i] = M_vz[j];
-  M_qx[i] = M_qx[j]; M_qy[i] = M_qy[j]; M_qz[i] = M_qz[j]; M_qw[i] = M_qw[j];
-  M_wx[i] = M_wx[j]; M_wy[i] = M_wy[j]; M_wz[i] = M_wz[j];
-  M_sx[i] = M_sx[j]; M_sy[i] = M_sy[j]; M_sz[i] = M_sz[j];
-  M_age[i] = M_age[j]; M_life[i] = M_life[j];
-  M_grav[i] = M_grav[j]; M_drag[i] = M_drag[j]; M_al[i] = M_al[j];
-  M_tr[i] = M_tr[j]; M_tg[i] = M_tg[j]; M_tb[i] = M_tb[j];
-  M_depth[i] = M_depth[j]; M_prof[i] = M_prof[j];
-}
-
-/* ---------------- initialization ---------------- */
 export function init() {
-  if (ready) return;
-  ready = true;
-  const atlas = buildAtlasTex(), noise = buildNoiseTex();
-  // Sprite instanced quad mesh
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-  g.setIndex([0, 1, 2, 0, 2, 3]);
-  GA = {};
-  for (const k of ["aPos", "aAxis", "aCol", "aStyle", "aFx", "aMeta"]) {
-    const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SPRITES * 4), 4);
-    a.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute(k, a);
-    GA[k] = a;
-  }
-  g.instanceCount = 0;
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
-  spMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: Object.assign(airUniforms(), {
-      uAtlas: { value: atlas }, uVfxNoise: { value: noise },
-      uGround: U.ground, clip0: U.clip0, uHdr: { value: 1 }
-    }),
-    vertexShader: SPRITE_VS, fragmentShader: SPRITE_FS
-  });
-  spMesh = new THREE.Mesh(g, spMat);
-  spMesh.frustumCulled = false;
-  spMesh.renderOrder = 12;
-  spMesh.visible = false;
-  scene.add(spMesh);
-
-  // 3D faceted crystal/debris instanced mesh
-  const base = new THREE.IcosahedronGeometry(0.5, 0);
-  const pos = base.attributes.position;
-  // Slightly sharpen into a tapered crystal/rock shard silhouette & recompute crisp flat normals
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const pinch = y > 0 ? 0.85 : 0.95;
-    pos.setXYZ(i, x * pinch, y * 1.28, z * pinch);
-  }
-  base.computeVertexNormals();
-  const mg = new THREE.InstancedBufferGeometry();
-  mg.setAttribute("position", base.attributes.position);
-  mg.setAttribute("normal", base.attributes.normal);
-  MG = {};
-  for (const k of ["mPos", "mScale", "mQuat", "mCol"]) {
-    const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX_MESH * 4), 4);
-    a.setUsage(THREE.DynamicDrawUsage);
-    mg.setAttribute(k, a);
-    MG[k] = a;
-  }
-  mg.instanceCount = 0;
-  mg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
-  mshMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: true, side: THREE.FrontSide,
-    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    uniforms: airUniforms(), vertexShader: MESH_VS, fragmentShader: MESH_FS
-  });
-  mshMesh = new THREE.Mesh(mg, mshMat);
-  mshMesh.frustumCulled = false;
-  mshMesh.renderOrder = 10;
-  mshMesh.visible = false;
-  scene.add(mshMesh);
+  if (ready) return; ready = true; atlasTex = atlas(); noiseTex = noise(); if (!table) { table = new THREE.DataTexture(new Float32Array(WIDE * ROWS * 4), WIDE, ROWS, THREE.RGBAFormat, THREE.FloatType); table.needsUpdate = true; } const both = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }, look_ = { value: table }, noise_ = { value: noiseTex };
+  sp = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial(Object.assign({ depthWrite: false, side: THREE.DoubleSide, uniforms: Object.assign(airUniforms(), { uAtlas: { value: atlasTex }, uVfxNoise: noise_, uLook: look_, uGround: U.ground, clip0: U.clip0, uHdr: { value: 1 } }), vertexShader: SPRITE_VS, fragmentShader: SPRITE_FS }, both))); sh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial(Object.assign({ depthWrite: true, uniforms: Object.assign(airUniforms(), { uLook: look_, uVfxNoise: noise_ }), vertexShader: MESH_VS, fragmentShader: MESH_FS }, both))); sp.renderOrder = 12; sh.renderOrder = 10; for (const o of [sh, sp]) { o.frustumCulled = false; o.visible = false; scene.add(o); } room();
+  renderer.domElement.addEventListener("webglcontextrestored", () => { atlasTex.dispose(); noiseTex.dispose(); sp.material.uniforms.uAtlas.value = atlasTex = atlas(); noise_.value = noiseTex = noise(); table.needsUpdate = true; });
 }
+/** For wardrobe.js, to have them ready behind the curtain. */
+export function materials() { init(); return [sp.material, sh.material]; }
 
-/** Materials to warm behind the curtain in wardrobe.js so the first burst never hitches. */
-export function materials() {
-  init();
-  return [spMat, mshMat];
+/* ---------------- one is born ---------------- */
+const O = [0, 0, 0], W = [0, 1, 0]; let ux = 1, uy = 0, uz = 0, vx_ = 0, vy_ = 0, vz_ = 1; const frame = (x, y, z) => { const rx = Math.abs(y) < 0.92 ? 0 : 1, ry = 1 - rx; ux = ry * z; uy = -rx * z; uz = rx * y - ry * x; const l = Math.hypot(ux, uy, uz) || 1; ux /= l; uy /= l; uz /= l; vx_ = y * uz - z * uy; vy_ = z * ux - x * uz; vz_ = x * uy - y * ux; };
+/** Where, and which way: from a ball, half of one, a cone, a ring lying across the way it points, a column, or a line. */
+function place(z, e) {
+  const k = e.scale, r = (z && z.r || 0) * k, sort = z ? z.in : "ball", ax = e.ax, ay = e.ay, az = e.az; let dx, dy, dz, a = R() * TAU;
+  if (sort === "cone") { frame(ax, ay, az); const c = Math.cos((z.angle || 28) * 0.01745), u = c + (1 - c) * R(), s = Math.sqrt(Math.max(0, 1 - u * u)), p = Math.cos(a), q = Math.sin(a), b = r * Math.sqrt(R()), X_ = ux * p + vx_ * q, Y_ = uy * p + vy_ * q, Z_ = uz * p + vz_ * q; W[0] = ax * u + X_ * s; W[1] = ay * u + Y_ * s; W[2] = az * u + Z_ * s; O[0] = X_ * b; O[1] = Y_ * b; O[2] = Z_ * b; }
+  else if (sort === "ring") { frame(ax, ay, az); const i = (z.inner == null ? z.r : z.inner) * k, d = i + (r - i) * Math.sqrt(R()), p = Math.cos(a), q = Math.sin(a); W[0] = ux * p + vx_ * q; W[1] = uy * p + vy_ * q; W[2] = uz * p + vz_ * q; for (let c = 0; c < 3; c++) O[c] = W[c] * d; if (z.round) { W[0] = vx_ * p - ux * q; W[1] = vy_ * p - uy * q; W[2] = vz_ * p - uz * q; } else if (z.along) { W[0] = ax; W[1] = ay; W[2] = az; } }
+  else if (sort === "column") { const d = r * Math.sqrt(R()); O[0] = Math.cos(a) * d; O[2] = Math.sin(a) * d; O[1] = (z.h || 2) * k * R(); W[0] = 0; W[1] = 1; W[2] = 0; }
+  else { dy = sort === "half" ? R() : R() * 2 - 1; const s = Math.sqrt(Math.max(0, 1 - dy * dy)); dx = s * Math.cos(a); dz = s * Math.sin(a); const d = z && z.shell ? r : r * Math.cbrt(R()); W[0] = dx; W[1] = dy; W[2] = dz; O[0] = dx * d; O[1] = dy * d; O[2] = dz * d; }
 }
-
-/* ---------------- spawn shape sampling ---------------- */
-const POS_OUT = [0, 0, 0], DIR_OUT = [0, 1, 0];
-function sampleZone(z, em) {
-  const type = (z && z.type) || "point";
-  const r = (z && z.radius != null ? z.radius : 0) * em.scale;
-  const ax = z && z.axis ? z.axis[0] : em.ax, ay = z && z.axis ? z.axis[1] : em.ay, az = z && z.axis ? z.axis[2] : em.az;
-  let ox = 0, oy = 0, oz = 0, dx = 0, dy = 1, dz = 0;
-  if (type === "sphere" || type === "hemisphere") {
-    const a = R() * TAU;
-    const cy = type === "hemisphere" ? R() : R() * 2 - 1;
-    const sy = Math.sqrt(Math.max(0, 1 - cy * cy));
-    dx = sy * Math.cos(a); dy = cy; dz = sy * Math.sin(a);
-    const d = z.shell ? r : r * Math.cbrt(R());
-    ox = dx * d; oy = dy * d; oz = dz * d;
-  } else if (type === "cone") {
-    const half = ((z.angle != null ? z.angle : 28) * Math.PI) / 180;
-    const a = R() * TAU, u = Math.cos(half) + (1 - Math.cos(half)) * R(), s = Math.sqrt(Math.max(0, 1 - u * u));
-    // Local cone along emitter axis
-    let rx = Math.abs(ay) < 0.92 ? 0 : 1, ry = Math.abs(ay) < 0.92 ? 1 : 0, rz = 0;
-    let ux = ry * az - rz * ay, uy = rz * ax - rx * az, uz = rx * ay - ry * ax;
-    const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
-    const vx = ay * uz - az * uy, vy = az * ux - ax * uz, vz = ax * uy - ay * ux;
-    const c = Math.cos(a), sn = Math.sin(a);
-    dx = ax * u + (ux * c + vx * sn) * s;
-    dy = ay * u + (uy * c + vy * sn) * s;
-    dz = az * u + (uz * c + vz * sn) * s;
-    const br = r * Math.sqrt(R()), h = (z.height || 0) * em.scale * R();
-    ox = (ux * c + vx * sn) * br + ax * h;
-    oy = (uy * c + vy * sn) * br + ay * h;
-    oz = (uz * c + vz * sn) * br + az * h;
-  } else if (type === "ring" || type === "disc") {
-    const a = R() * TAU;
-    const inner = (z.innerRadius || 0) * em.scale;
-    const d = type === "ring" ? inner + (r - inner) * (z.thickness ? R() : 1) : Math.sqrt(inner * inner + R() * (r * r - inner * inner));
-    let rx = Math.abs(ay) < 0.92 ? 0 : 1, ry = Math.abs(ay) < 0.92 ? 1 : 0, rz = 0;
-    let ux = ry * az - rz * ay, uy = rz * ax - rx * az, uz = rx * ay - ry * ax;
-    const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
-    const vx = ay * uz - az * uy, vy = az * ux - ax * uz, vz = ax * uy - ay * ux;
-    const c = Math.cos(a), sn = Math.sin(a);
-    const rxv = ux * c + vx * sn, ryv = uy * c + vy * sn, rzv = uz * c + vz * sn;
-    ox = rxv * d; oy = ryv * d; oz = rzv * d;
-    if (z.radial) { dx = rxv; dy = ryv; dz = rzv; }
-    else if (z.tangent) { dx = -ux * sn + vx * c; dy = -uy * sn + vy * c; dz = -uz * sn + vz * c; }
-    else { dx = ax; dy = ay; dz = az; }
-  } else if (type === "cylinder") {
-    const a = R() * TAU, d = z.shell ? r : r * Math.sqrt(R()), h = ((z.height || 2) * em.scale) * R();
-    ox = Math.cos(a) * d; oy = h; oz = Math.sin(a) * d;
-    if (z.radial) { dx = Math.cos(a); dy = 0.2; dz = Math.sin(a); }
-    else { dx = 0; dy = 1; dz = 0; }
-  } else if (type === "box") {
-    const s = z.size || [1, 1, 1];
-    ox = J(s[0] * 0.5) * em.scale; oy = J(s[1] * 0.5) * em.scale; oz = J(s[2] * 0.5) * em.scale;
-    dx = em.ax; dy = em.ay; dz = em.az;
-  } else if (type === "line") {
-    const a = em.lineA || z.a || [0, 0, 0], b = em.lineB || z.b || [0, 1, 0], t = R();
-    ox = a[0] + (b[0] - a[0]) * t; oy = a[1] + (b[1] - a[1]) * t; oz = a[2] + (b[2] - a[2]) * t;
-    dx = em.ax; dy = em.ay; dz = em.az;
-  } else {
-    const a = R() * TAU, cy = R() * 2 - 1, sy = Math.sqrt(Math.max(0, 1 - cy * cy));
-    dx = sy * Math.cos(a); dy = cy; dz = sy * Math.sin(a);
-  }
-  POS_OUT[0] = em.x + ox; POS_OUT[1] = em.y + oy; POS_OUT[2] = em.z + oz;
-  DIR_OUT[0] = dx; DIR_OUT[1] = dy; DIR_OUT[2] = dz;
+const floorOf = (x, z, y) => { const g = height(x, z); return y > -0.3 ? Math.max(g, 0) : g; };
+function birth(p, e) {
+  const d = p.d, k = e.scale; if (p.mesh ? m >= mcap : n >= cap) return; if (p.big && cover > paint && R() > paint / cover * 0.6) return; place(d.zone, e); const s = any(d.speed, 1) * Math.sqrt(k), sc = (d.scatter || 0) * Math.sqrt(k), up = any(d.up, 0) * Math.sqrt(k), x = e.x + O[0], y = e.y + O[1], z = e.z + O[2], vx = W[0] * s + J(sc) + (e.vx || 0), vy = W[1] * s + J(sc) + up + (e.vy || 0), vz = W[2] * s + J(sc) + (e.vz || 0), size = any(d.size, 0.3) * k, life = Math.max(0.03, any(d.life, 0.8)), fl = d.bounce != null ? (e.floor != null ? e.floor : floorOf(x, z, y)) : -1e9, t = e.tint;
+  if (p.mesh) { const i = m++, o = i * MN, a = R(), b = R() * TAU, c = R() * TAU, q = Math.sqrt(1 - a), w = Math.sqrt(a), f = any(d.spin, 6), l = d.long || 1; M.set([x, y, z, vx, vy, vz, q * Math.sin(b), q * Math.cos(b), w * Math.sin(c), w * Math.cos(c), 0, life, fl, R() * 50, J(f), J(f), J(f), size * (0.7 + R() * 0.6), size * l * (0.7 + R() * 0.6), size * (0.7 + R() * 0.6), 0], o); MP[i] = p; for (let j = 0; j < 3; j++) mtint[i * 3 + j] = Math.sqrt(t ? t[j] : 1) * 255; return; }
+  const i = n++, o = i * N; D[o] = x; D[o + 1] = y; D[o + 2] = z; if (p.mode === 2) { const q = d.normal; D[o + VX] = q ? q[0] : e.ax; D[o + VX + 1] = q ? q[1] : e.ay; D[o + VX + 2] = q ? q[2] : e.az; } else { D[o + VX] = vx; D[o + VX + 1] = vy; D[o + VX + 2] = vz; } D[o + OX] = e.x; D[o + OX + 1] = e.y; D[o + OX + 2] = e.z; D[o + AGE] = 0; D[o + LIFE] = life; D[o + SIZE] = size; D[o + ALPHA] = any(d.fade, 1) * (e.alpha == null ? 1 : e.alpha); D[o + STR] = d.stretch == null ? (p.mode === 1 ? 0.25 : 1) : d.stretch; D[o + ROT] = e.rot != null && d.turned ? e.rot : any(d.rot, p.mode === 3 ? 0 : R() * TAU); D[o + SPIN] = any(d.spin, 0); D[o + SEED] = R() * 100; D[o + FLOOR] = fl; P[i] = p; for (let j = 0; j < 3; j++) tint[i * 3 + j] = Math.sqrt(t ? Math.min(1, t[j]) : 1) * 255;
 }
+const drop = (i) => { const j = --n; if (i !== j) { D.copyWithin(i * N, j * N, j * N + N); P[i] = P[j]; tint.copyWithin(i * 3, j * 3, j * 3 + 3); } P[j] = null; }, lose = (i) => { const j = --m; if (i !== j) { M.copyWithin(i * MN, j * MN, j * MN + MN); MP[i] = MP[j]; mtint.copyWithin(i * 3, j * 3, j * 3 + 3); } MP[j] = null; };
+/* Something coming of something: a splinter's breath of frost where it lands. Once, and never of itself. */
+const SUB = { x: 0, y: 0, z: 0, ax: 0, ay: 1, az: 0, scale: 1, tint: null, floor: null }, TI = [1, 1, 1]; function after(d, x, y, z, T, i) { if (!d) return; const p = look(d); SUB.x = x; SUB.y = y; SUB.z = z; for (let j = 0; j < 3; j++) TI[j] = (T[i * 3 + j] / 255) ** 2; SUB.tint = d.own ? null : TI; for (let c = Math.round(any(d.count, 2) * Math.min(1, Q.motes || 1)); c > 0; c--) birth(p, SUB); }
 
-/* ---------------- particle birth ---------------- */
-const MAX_SUB_DEPTH = 2;
-const budgetSprites = () => Math.max(300, Math.min(MAX_SPRITES, Math.floor(MAX_SPRITES * clamp(Q.motes || 1, 0.25, 1.4) * breath())));
-const budgetMeshes = () => Math.max(40, Math.min(MAX_MESH, Math.floor(MAX_MESH * clamp(Q.motes || 1, 0.25, 1.4) * breath())));
-
-function birthParticle(def, prof, em, subDepth, overridePos, overrideVel) {
-  const sc = em.scale;
-  let px, py, pz, dx, dy, dz;
-  if (overridePos) {
-    px = overridePos[0]; py = overridePos[1]; pz = overridePos[2];
-    const a = R() * TAU, cy = R() * 2 - 1, sy = Math.sqrt(Math.max(0, 1 - cy * cy));
-    dx = sy * Math.cos(a); dy = Math.abs(cy) * 0.7 + 0.3; dz = sy * Math.sin(a);
-  } else {
-    sampleZone(def.zone, em);
-    px = POS_OUT[0]; py = POS_OUT[1]; pz = POS_OUT[2];
-    dx = DIR_OUT[0]; dy = DIR_OUT[1]; dz = DIR_OUT[2];
-  }
-  const sp = range(def.speed, 1) * sc;
-  const spread = def.spread || 0;
-  let vx = dx * sp + (def.vel ? range(def.vel[0], 0) * sc : 0) + (spread ? J(spread) * sc : 0);
-  let vy = dy * sp + (def.vel ? range(def.vel[1], 0) * sc : 0) + (spread ? J(spread) * sc : 0);
-  let vz = dz * sp + (def.vel ? range(def.vel[2], 0) * sc : 0) + (spread ? J(spread) * sc : 0);
-  if (def.inherit && em.vx != null) {
-    vx += em.vx * def.inherit; vy += em.vy * def.inherit; vz += em.vz * def.inherit;
-  }
-  if (overrideVel && def.inherit) {
-    vx += overrideVel[0] * def.inherit; vy += overrideVel[1] * def.inherit; vz += overrideVel[2] * def.inherit;
-  }
-  const life = Math.max(0.03, range(def.life, 0.8));
-  const tr = em.tint ? em.tint[0] : 1, tg = em.tint ? em.tint[1] : 1, tb = em.tint ? em.tint[2] : 1;
-
-  if (prof.mesh) {
-    if (mshN >= budgetMeshes()) return;
-    const i = mshN++;
-    M_px[i] = px; M_py[i] = py; M_pz[i] = pz;
-    M_vx[i] = vx; M_vy[i] = vy; M_vz[i] = vz;
-    // Uniform random unit quaternion
-    const u1 = R(), u2 = R() * TAU, u3 = R() * TAU, s1 = Math.sqrt(1 - u1), s2 = Math.sqrt(u1);
-    M_qx[i] = s1 * Math.sin(u2); M_qy[i] = s1 * Math.cos(u2); M_qz[i] = s2 * Math.sin(u3); M_qw[i] = s2 * Math.cos(u3);
-    const spin = range(def.spin, 5);
-    M_wx[i] = J(spin); M_wy[i] = J(spin); M_wz[i] = J(spin);
-    const sz = range(def.size, 0.16) * sc;
-    const asp = def.aspect || [1, 1, 1];
-    M_sx[i] = sz * range(asp[0], 1); M_sy[i] = sz * range(asp[1], 1); M_sz[i] = sz * range(asp[2], 1);
-    M_age[i] = 0; M_life[i] = life;
-    M_grav[i] = def.gravity != null ? def.gravity : 14;
-    M_drag[i] = def.drag != null ? def.drag : 0.4;
-    M_al[i] = range(def.alpha, 1);
-    M_tr[i] = tr; M_tg[i] = tg; M_tb[i] = tb;
-    M_depth[i] = subDepth; M_prof[i] = prof;
-    return;
-  }
-
-  if (spN >= budgetSprites()) return;
-  const i = spN++;
-  S_px[i] = px; S_py[i] = py; S_pz[i] = pz;
-  S_vx[i] = vx; S_vy[i] = vy; S_vz[i] = vz;
-  // Oriented plane normal defaults to emitter axis (e.g. [0,1,0] for ground rings)
-  const nn = def.normal || [em.ax, em.ay, em.az];
-  S_nx[i] = nn[0]; S_ny[i] = nn[1]; S_nz[i] = nn[2];
-  S_ox[i] = em.x; S_oy[i] = em.y; S_oz[i] = em.z;
-  S_age[i] = 0; S_life[i] = life;
-  S_sz[i] = range(def.size, 0.35) * sc;
-  S_al[i] = range(def.alpha, 1);
-  S_str[i] = range(def.stretch != null ? def.stretch : (prof.mode === 1 ? 0.25 : 1), 1);
-  S_rot[i] = range(def.rot, prof.mode === 2 ? 0 : [0, TAU]);
-  S_spin[i] = range(def.spin, 0);
-  S_grav[i] = def.gravity != null ? def.gravity : 0;
-  S_drag[i] = def.drag != null ? def.drag : 0.6;
-  S_wind[i] = def.wind != null ? def.wind : 0;
-  S_curl[i] = range(def.curl, 0) * sc;
-  S_cfreq[i] = def.curlFreq != null ? def.curlFreq : 1.1;
-  S_tr[i] = tr; S_tg[i] = tg; S_tb[i] = tb;
-  S_seed[i] = R() * 100;
-  S_depth[i] = subDepth;
-  S_prof[i] = prof;
+/* ---------------- things that go on being born ---------------- */
+const live = []; class Effect {
+  constructor(list, o) { Object.assign(this, { x: 0, y: 0, z: 0, ax: 0, ay: 1, az: 0, scale: 1, n: 1, tint: null, floor: null, alpha: 1, rot: null, vx: 0, vy: 0, vz: 0, loop: false, over: false, t: 0 }, o); if (o.tint) this.tint = lin(o.tint); this.list = list; this.acc = new Float32Array(list.length); this.done = new Uint8Array(list.length); }
+  move(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } stop() { this.over = true; return this; } kill() { return this.stop(); }
 }
+/** How many of what it would be: fewer far off, fewer behind you, none past sight. */
+export function worth(x, y, z) { const dx = x - S.cam.x, dy = y - S.cam.y, dz = z - S.cam.z, d = Math.hypot(dx, dy, dz); if (d > 130) return 0; const e = camera.matrixWorld.elements, ahead = -(dx * e[8] + dy * e[9] + dz * e[10]); return Math.min(1, 24 / Math.max(d, 1)) * (ahead < -3 ? 0.25 : 1); }
+/** list: looks, each with a burst (all at once, after `at` seconds) or a rate (so many a second). o: where, which way (ax, ay, az), scale, n (how much of it), tint, loop. Gives back something that can be moved and stopped. */
+export function play(list, o) { if (!ready) init(); const e = new Effect(list, o || {}); if (!e.loop && !(worth(e.x, e.y, e.z) > 0.02)) return e; live.push(e); step(e, 0); return e; }
+/** One, now. */
+export function one(d, o) { if (ready) birth(look(d), Object.assign(SUB, { ax: 0, ay: 1, az: 0, scale: 1, tint: null, floor: null, alpha: 1, vx: 0, vy: 0, vz: 0 }, o)); SUB.vx = SUB.vy = SUB.vz = 0; SUB.ax = SUB.az = 0; SUB.ay = 1; SUB.scale = 1; SUB.floor = null; }
+function step(e, dt) {
+  if (e.over) return false; e.t += dt; const k = worth(e.x, e.y, e.z) * e.n * Math.min(1.3, Q.motes || 1) * breath(); let more = e.loop; for (let i = 0; i < e.list.length; i++) { const d = e.list[i], p = look(d); if (d.burst) { if (e.done[i]) continue; if (e.t < (d.at || 0)) { more = true; continue; } e.done[i] = 1; const c = d.few ? d.burst : d.burst * k; for (let q = Math.floor(c) + (R() < c % 1 ? 1 : 0); q > 0; q--) birth(p, e); } if (d.rate && (e.loop || e.t < (d.secs || 0.5))) { more = true; e.acc[i] += d.rate * k * dt; while (e.acc[i] >= 1) { e.acc[i]--; birth(p, e); } } } return more;
+}
+export function clear() { live.length = 0; n = m = 0; cover = 0; if (sp) { sp.visible = sh.visible = false; } if (P) { P.fill(null); MP.fill(null); } }
+/** What it has in hand, for tools/particles.mjs: how many, how many bytes here and on the card, and how much of the screen is painted over. */
+export const stats = () => { const T = atlasTex ? atlasTex.image.width : 0, K = noiseTex ? noiseTex.image.width : 0; return { sprites: n, meshes: m, effects: live.length, cap, mcap, cover, paint, looks: rows, bytes: { here: ready ? cap * (N * 4 + 8 + 3 + 3 + 52) + mcap * (MN * 4 + 8 + 3 + 52) + WIDE * ROWS * 16 : 0, card: ready ? cap * 52 + mcap * 52 + WIDE * ROWS * 16 + T * T * 4 + K * K * 4 : 0 } }; };
 
-/* ---------------- active effects & emitters ---------------- */
-const effects = [];
-
-function spawnSub(subDef, x, y, z, vx, vy, vz, subDepth) {
-  if (!subDef || subDepth >= MAX_SUB_DEPTH) return;
-  const list = Array.isArray(subDef) ? subDef : [subDef];
-  for (const d of list) {
-    const prof = compileProfile(d);
-    const n = Math.max(1, Math.round(range(d.count, 4) * clamp(Q.motes || 1, 0.35, 1.2)));
-    const fakeEm = { x, y, z, ax: 0, ay: 1, az: 0, scale: d.scale || 1, tint: null, vx: 0, vy: 0, vz: 0 };
-    const pos = [x, y, z], vel = [vx, vy, vz];
-    for (let k = 0; k < n; k++) birthParticle(d, prof, fakeEm, subDepth + 1, pos, vel);
+/* ---------------- a step of all of them ---------------- */
+function walk(dt, now) {
+  const w = U.wind.value; tick++; for (let i = 0; i < n;) {
+    const o = i * N, p = P[i], d = p.d; if ((D[o + AGE] += dt) >= D[o + LIFE]) { if (d.dies) after(d.dies, D[o], D[o + 1], D[o + 2], tint, i); drop(i); continue; } D[o + ROT] += D[o + SPIN] * dt; if (p.mode === 2) { i++; continue; } let x = D[o], y = D[o + 1], z = D[o + 2], vx = D[o + VX], vy = D[o + VX + 1] - p.grav * dt, vz = D[o + VX + 2];
+    if (p.wind) { const g = windWaveAt(x, z), k = w.z * p.wind * (1 + g.gust * 1.4 + g.crest * 0.9) * dt * 2.2; vx += w.x * k; vz += w.y * k; } if (p.curl) { const c = curl3(x * p.freq, y * p.freq, z * p.freq, now + D[o + SEED] * 0.13), k = p.curl * dt; vx += c[0] * k; vy += c[1] * k; vz += c[2] * k; }
+    if (d.draw) { const rx = D[o + OX] - x, ry = D[o + OX + 1] - y, rz = D[o + OX + 2] - z, l = Math.hypot(rx, ry, rz) + 0.05; if (l < (d.gone || 0.2) && d.draw > 0) { drop(i); continue; } const f = d.draw * dt / (0.4 + l * 0.45) / l, t = (d.swirl || 0) * dt / l; vx += rx * f + rz * t; vy += ry * f; vz += rz * f - rx * t; }
+    if (p.drag) { const k = Math.exp(-p.drag * dt); vx *= k; vy *= k; vz *= k; } x += vx * dt; y += vy * dt; z += vz * dt;
+    if (d.bounce != null) { if (((i + tick) & 7) === 0 && D[o + FLOOR] > -1e8 && !d.flat) D[o + FLOOR] = Math.max(D[o + FLOOR] - 0.6, floorOf(x, z, y)); const g = D[o + FLOOR] + 0.03; if (y < g && vy < 0) { if (d.lands && vy < -1.4) after(d.lands, x, g, z, tint, i); if (!d.bounce) { drop(i); continue; } y = g; vy *= -d.bounce; vx *= 0.7; vz *= 0.7; if (vy < 0.3) { vy = 0; vx *= 0.8; vz *= 0.8; } } }
+    D[o] = x; D[o + 1] = y; D[o + 2] = z; D[o + VX] = vx; D[o + VX + 1] = vy; D[o + VX + 2] = vz; i++;
+  }
+  for (let i = 0; i < m;) {
+    const o = i * MN, p = MP[i], d = p.d; if ((M[o + 10] += dt) >= M[o + 11]) { lose(i); continue; } let vy = M[o + 4] - p.grav * dt; const k = Math.exp(-p.drag * dt); vy *= k; M[o + 3] *= k; M[o + 5] *= k; const x = (M[o] += M[o + 3] * dt), z = (M[o + 2] += M[o + 5] * dt); let y = M[o + 1] + vy * dt; if (((i + tick) & 3) === 0) M[o + 12] = Math.max(M[o + 12] - 0.4, floorOf(x, z, y)); const g = M[o + 12] + M[o + SX] * 0.3;
+    if (y < g && vy < 0) { y = g; if (d.lands && vy < -1.8) after(d.lands, x, g, z, mtint, i); vy = -vy * (d.bounce || 0.3); M[o + 3] *= 0.6; M[o + 5] *= 0.6; const s = vy < 0.4 ? 0.3 : 0.65; if (vy < 0.4) vy = 0; M[o + WX] *= s; M[o + WX + 1] *= s; M[o + WX + 2] *= s; } M[o + 1] = y; M[o + 4] = vy;
+    const a = M[o + WX] * 0.5 * dt, b = M[o + WX + 1] * 0.5 * dt, c = M[o + WX + 2] * 0.5 * dt, qx = M[o + QX], qy = M[o + QX + 1], qz = M[o + QX + 2], qw = M[o + QX + 3], X_ = qx + a * qw + b * qz - c * qy, Y_ = qy - a * qz + b * qw + c * qx, Z_ = qz + a * qy - b * qx + c * qw, W_ = qw - a * qx - b * qy - c * qz, l = 1 / (Math.hypot(X_, Y_, Z_, W_) || 1); M[o + QX] = X_ * l; M[o + QX + 1] = Y_ * l; M[o + QX + 2] = Z_ * l; M[o + QX + 3] = W_ * l; i++;
   }
 }
-
-/**
- * Play a multi-emitter effect (array of emitter specs, or { emitters, duration, loop }).
- * opts: { x, y, z, ax, ay, az, scale, tint, anchor, loop, prewarm, lineA, lineB }
- * Returns a live handle with .move(), .orient(), .line(), .scale(), .tint(), .stop(), .kill().
- */
-export function play(spec, opts) {
-  init();
-  opts = opts || {};
-  const list = Array.isArray(spec) ? spec : (spec.emitters || [spec]);
-  const defAxis = spec.axis || [0, 1, 0];
-  const topLoop = opts.loop != null ? !!opts.loop : !!spec.loop;
-  const fx = {
-    x: opts.x || 0, y: opts.y || 0, z: opts.z || 0,
-    px: opts.x || 0, py: opts.y || 0, pz: opts.z || 0,
-    vx: 0, vy: 0, vz: 0,
-    ax: opts.ax != null ? opts.ax : defAxis[0], ay: opts.ay != null ? opts.ay : defAxis[1], az: opts.az != null ? opts.az : defAxis[2],
-    scale: opts.scale != null ? opts.scale : 1,
-    tint: opts.tint ? hexToLin(opts.tint) : null,
-    anchor: opts.anchor || null,
-    lineA: opts.lineA || null, lineB: opts.lineB || null,
-    loop: topLoop,
-    stopping: false, alive: true, age: 0,
-    emitters: list.map((def) => {
-      const emLoop = def.loop != null ? !!def.loop : topLoop;
-      const bursts = (def.bursts || (def.burst ? [{ at: 0, count: def.burst }] : [])).map((b) => ({
-        at: b.at || 0, count: b.count || 10, cycles: b.cycles || 1, interval: b.interval || 0.2, done: 0
-      }));
-      let maxBurst = 0;
-      for (const b of bursts) maxBurst = Math.max(maxBurst, b.at + (b.cycles - 1) * b.interval);
-      return {
-        def, prof: compileProfile(def),
-        delay: def.delay || 0,
-        duration: def.duration != null ? def.duration : (def.rate || def.rateOverDistance ? (emLoop ? 1e9 : Math.max(spec.duration || 1.1, maxBurst + 0.05)) : Math.max(0.05, maxBurst + 0.05)),
-        loop: emLoop,
-        t: 0, acc: 0, distAcc: 0,
-        bursts
-      };
-    }),
-    move(x, y, z) { this.x = x; this.y = y; this.z = z; return this; },
-    orient(ax, ay, az) { const l = Math.hypot(ax, ay, az) || 1; this.ax = ax / l; this.ay = ay / l; this.az = az / l; return this; },
-    line(a, b) { this.lineA = a; this.lineB = b; return this; },
-    setScale(s) { this.scale = s; return this; },
-    setTint(c) { this.tint = c ? hexToLin(c) : null; return this; },
-    stop() { this.stopping = true; this.loop = false; return this; },
-    kill() { this.stopping = true; this.alive = false; return this; }
-  };
-  effects.push(fx);
-  // Prewarm continuous effects (e.g. campfires, auras, wells) so they look full on frame 1
-  const warm = opts.prewarm != null ? opts.prewarm : (spec.prewarm || 0);
-  if (warm > 0) {
-    const steps = Math.min(45, Math.ceil(warm / 0.05)), dt = warm / steps;
-    for (let i = 0; i < steps; i++) {
-      stepEffect(fx, dt, 0);
-      stepParticles(dt, S.time - warm + i * dt, false);
-    }
+const sent = (A, k) => { for (const q in A) { const a = A[q]; a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; } };
+/* The furthest first, by a count and not a sort: 256 depths are as many as anybody can tell apart in smoke. */
+function send() {
+  sp.visible = n > 0; sh.visible = m > 0; cover = 0; if (n) {
+    const e = camera.matrixWorld.elements, fx = -e[8], fy = -e[9], fz = -e[10], c0 = e[12] * fx + e[13] * fy + e[14] * fz; let lo = 1e9, hi = -1e9; for (let i = 0; i < n; i++) { const o = i * N, z = D[o] * fx + D[o + 1] * fy + D[o + 2] * fz - c0; D[o + LIFE] === 0 || (z < lo && (lo = z), z > hi && (hi = z)); } const inv = hi > lo ? 255 / (hi - lo) : 0; CNT.fill(0);
+    for (let i = 0; i < n; i++) { const o = i * N, z = D[o] * fx + D[o + 1] * fy + D[o + 2] * fz - c0, b = 255 - (((z - lo) * inv) | 0); key[i] = b; CNT[b]++; if (P[i].big && z > 0.5) { const s = D[o + SIZE] * 1.3 / z; cover += Math.min(1.5, s * s * 2); } } let sum = 0; for (let b = 0; b < 256; b++) { const c = CNT[b]; CNT[b] = sum; sum += c; } for (let i = 0; i < n; i++) order[CNT[key[i]]++] = i;
+    const A = G.pos.array, B = G.axis.array, L = G.life.array, T = G.tint.array; for (let q = 0; q < n; q++) { const i = order[q], o = i * N, k = q * 4; A[k] = D[o]; A[k + 1] = D[o + 1]; A[k + 2] = D[o + 2]; A[k + 3] = D[o + SIZE]; B[k] = D[o + VX]; B[k + 1] = D[o + VX + 1]; B[k + 2] = D[o + VX + 2]; B[k + 3] = D[o + STR]; L[k] = D[o + ROT]; L[k + 1] = D[o + AGE] / D[o + LIFE]; L[k + 2] = D[o + SEED]; L[k + 3] = D[o + ALPHA]; T[k] = tint[i * 3]; T[k + 1] = tint[i * 3 + 1]; T[k + 2] = tint[i * 3 + 2]; T[k + 3] = P[i].row; } sp.geometry.instanceCount = n; sp.material.uniforms.uHdr.value = Q.post ? 1 : 0; sent(G, n);
   }
-  return fx;
+  if (m) { const A = MG.pos.array, B = MG.turn.array, L = MG.size.array, T = MG.tint.array; for (let i = 0; i < m; i++) { const o = i * MN, k = i * 4; A[k] = M[o]; A[k + 1] = M[o + 1]; A[k + 2] = M[o + 2]; A[k + 3] = M[o + 10] / M[o + 11]; for (let c = 0; c < 4; c++) B[k + c] = M[o + QX + c]; L[k] = M[o + SX]; L[k + 1] = M[o + SX + 1]; L[k + 2] = M[o + SX + 2]; L[k + 3] = M[o + 13]; T[k] = mtint[i * 3]; T[k + 1] = mtint[i * 3 + 1]; T[k + 2] = mtint[i * 3 + 2]; T[k + 3] = MP[i].row; } sh.geometry.instanceCount = m; sent(MG, m); }
 }
-
-/** Emit a single bespoke sprite or 3D shard immediately (convenience API for quick one-offs). */
-export function emitOne(def, opts) {
-  init();
-  opts = opts || {};
-  const prof = compileProfile(def);
-  const em = {
-    x: opts.x || 0, y: opts.y || 0, z: opts.z || 0,
-    ax: opts.ax != null ? opts.ax : 0, ay: opts.ay != null ? opts.ay : 1, az: opts.az != null ? opts.az : 0,
-    scale: opts.scale != null ? opts.scale : 1,
-    tint: opts.tint ? hexToLin(opts.tint) : null,
-    vx: 0, vy: 0, vz: 0
-  };
-  birthParticle(def, prof, em, 0);
-}
-
-export function clear() {
-  effects.length = 0;
-  spN = 0; mshN = 0;
-  if (spMesh) { spMesh.visible = false; spMesh.geometry.instanceCount = 0; }
-  if (mshMesh) { mshMesh.visible = false; mshMesh.geometry.instanceCount = 0; }
-}
-
-export function stats() {
-  return { sprites: spN, meshes: mshN, effects: effects.length };
-}
-
-/* ---------------- simulation step ---------------- */
-function stepEffect(fx, dt, distMoved) {
-  if (fx.stopping) return false;
-  let anyActive = false;
-  const qScale = clamp(Q.motes || 1, 0.25, 1.5) * breath();
-  for (const em of fx.emitters) {
-    em.t += dt;
-    if (em.t < em.delay) { anyActive = true; continue; }
-    let localT = em.t - em.delay;
-    const d = em.def;
-    if (localT > em.duration) {
-      if (em.loop) {
-        em.t = em.delay + (localT % em.duration);
-        localT = em.t - em.delay;
-        for (const b of em.bursts) b.done = 0;
-      } else {
-        // Flush any remaining scheduled bursts that fell inside duration before retiring
-        for (const b of em.bursts) {
-          while (b.done < b.cycles && b.at + b.done * b.interval <= em.duration) {
-            const cnt = Math.max(1, Math.round(range(b.count, 10) * qScale));
-            for (let k = 0; k < cnt; k++) birthParticle(d, em.prof, fx, 0);
-            b.done++;
-          }
-        }
-        continue;
-      }
-    }
-    anyActive = true;
-    // Scheduled bursts
-    for (const b of em.bursts) {
-      while (b.done < b.cycles && localT >= b.at + b.done * b.interval) {
-        const cnt = Math.max(1, Math.round(range(b.count, 10) * qScale));
-        for (let k = 0; k < cnt; k++) birthParticle(d, em.prof, fx, 0);
-        b.done++;
-      }
-    }
-    // Rate over time
-    if (d.rate > 0) {
-      em.acc += d.rate * qScale * dt;
-      const n = Math.floor(em.acc);
-      em.acc -= n;
-      for (let k = 0; k < n; k++) birthParticle(d, em.prof, fx, 0);
-    }
-    // Rate over distance (smooth trails on fast-moving anchors)
-    if (d.rateOverDistance > 0 && distMoved > 1e-4) {
-      em.distAcc += d.rateOverDistance * qScale * distMoved;
-      const n = Math.floor(em.distAcc);
-      em.distAcc -= n;
-      for (let k = 0; k < n; k++) {
-        const f = (k + R()) / Math.max(1, n);
-        const saveX = fx.x, saveY = fx.y, saveZ = fx.z;
-        fx.x = fx.px + (saveX - fx.px) * f;
-        fx.y = fx.py + (saveY - fx.py) * f;
-        fx.z = fx.pz + (saveZ - fx.pz) * f;
-        birthParticle(d, em.prof, fx, 0);
-        fx.x = saveX; fx.y = saveY; fx.z = saveZ;
-      }
-    }
-  }
-  return anyActive;
-}
-
-function stepParticles(dt, now, allowSub) {
-  const wind = U.wind.value;
-  // 1. Sprite pool physics
-  let i = 0;
-  while (i < spN) {
-    const age = S_age[i] + dt;
-    if (age >= S_life[i]) {
-      const prof = S_prof[i];
-      if (allowSub && prof.onDeath) spawnSub(prof.onDeath, S_px[i], S_py[i], S_pz[i], S_vx[i], S_vy[i], S_vz[i], S_depth[i]);
-      const j = --spN;
-      if (i !== j) swapSprite(i, j);
-      continue;
-    }
-    S_age[i] = age;
-    const prof = S_prof[i];
-    let vx = S_vx[i], vy = S_vy[i], vz = S_vz[i];
-    let px = S_px[i], py = S_py[i], pz = S_pz[i];
-
-    // Gravity / buoyancy
-    vy -= S_grav[i] * dt;
-    // Live world wind & travelling gust waves
-    const wk = S_wind[i];
-    if (wk > 0.001) {
-      const g = windWaveAt(px, pz);
-      const boost = 1 + g.gust * 1.4 + g.crest * 0.9;
-      vx += wind.x * wind.z * wk * boost * dt * 2.2;
-      vz += wind.y * wind.z * wk * boost * dt * 2.2;
-    }
-    // 3D divergence-free curl turbulence
-    const ck = S_curl[i];
-    if (ck > 0.001) {
-      const cf = S_cfreq[i], c = curl3(px * cf, py * cf, pz * cf, now + S_seed[i] * 0.13);
-      vx += c[0] * ck * dt; vy += c[1] * ck * dt; vz += c[2] * ck * dt;
-    }
-    // Vortex swirl around emitter origin
-    const vox = prof.vortex;
-    if (vox) {
-      const rx = px - S_ox[i], ry = py - S_oy[i], rz = pz - S_oz[i];
-      const ax = vox.ax || 0, ay = vox.ay != null ? vox.ay : 1, az = vox.az || 0;
-      const dot = rx * ax + ry * ay + rz * az;
-      const px0 = rx - ax * dot, py0 = ry - ay * dot, pz0 = rz - az * dot;
-      const rl = Math.hypot(px0, py0, pz0) + 0.08;
-      // Tangent = axis x radial
-      const tx = (ay * pz0 - az * py0) / rl, ty = (az * px0 - ax * pz0) / rl, tz = (ax * py0 - ay * px0) / rl;
-      const st = vox.strength || 6, pull = vox.pull || 0;
-      vx += (tx * st - (px0 / rl) * pull) * dt;
-      vy += (ty * st - (py0 / rl) * pull) * dt;
-      vz += (tz * st - (pz0 / rl) * pull) * dt;
-    }
-    // Point attractor / repulsor
-    const att = prof.attract;
-    if (att) {
-      const dx = (att.x != null ? att.x : S_ox[i]) - px;
-      const dy = (att.y != null ? att.y : S_oy[i]) - py;
-      const dz = (att.z != null ? att.z : S_oz[i]) - pz;
-      const d = Math.hypot(dx, dy, dz) + 0.05;
-      if (att.killRadius && d < att.killRadius) {
-        const j = --spN; if (i !== j) swapSprite(i, j); continue;
-      }
-      const fall = att.radius ? Math.max(0, 1 - d / att.radius) : 1 / (0.4 + d * 0.45);
-      const f = att.strength * fall * dt / d;
-      vx += dx * f; vy += dy * f; vz += dz * f;
-    }
-    // Frame-rate independent air drag
-    const dr = S_drag[i];
-    if (dr > 0.001) { const k = Math.exp(-dr * dt); vx *= k; vy *= k; vz *= k; }
-    px += vx * dt; py += vy * dt; pz += vz * dt;
-    S_rot[i] += S_spin[i] * dt;
-
-    // Terrain & water surface collision
-    const col = prof.collide;
-    if (col) {
-      const gY = Math.max(height(px, pz), 0) + (col.offset || 0.04);
-      if (py < gY && vy < 0) {
-        py = gY;
-        const impact = -vy;
-        if (allowSub && prof.onCollide && impact > 1.2) {
-          spawnSub(prof.onCollide, px, gY + 0.03, pz, vx, Math.abs(vy) * 0.4, vz, S_depth[i]);
-        }
-        if (col.die) {
-          const j = --spN; if (i !== j) swapSprite(i, j); continue;
-        }
-        const bounce = col.bounce != null ? col.bounce : 0.42;
-        const fric = col.friction != null ? col.friction : 0.72;
-        vy = Math.abs(vy) * bounce;
-        vx *= fric; vz *= fric;
-        if (vy < 0.25) { vy = 0; vx *= 0.85; vz *= 0.85; }
-      }
-    }
-    S_px[i] = px; S_py[i] = py; S_pz[i] = pz;
-    S_vx[i] = vx; S_vy[i] = vy; S_vz[i] = vz;
-    i++;
-  }
-
-  // 2. 3D Mesh Shard pool physics
-  i = 0;
-  while (i < mshN) {
-    const age = M_age[i] + dt;
-    if (age >= M_life[i]) {
-      const prof = M_prof[i];
-      if (allowSub && prof.onDeath) spawnSub(prof.onDeath, M_px[i], M_py[i], M_pz[i], M_vx[i], M_vy[i], M_vz[i], M_depth[i]);
-      const j = --mshN; if (i !== j) swapMesh(i, j); continue;
-    }
-    M_age[i] = age;
-    const prof = M_prof[i];
-    let vx = M_vx[i], vy = M_vy[i] - M_grav[i] * dt, vz = M_vz[i];
-    const dr = M_drag[i];
-    if (dr > 0.001) { const k = Math.exp(-dr * dt); vx *= k; vy *= k; vz *= k; }
-    let px = M_px[i] + vx * dt, py = M_py[i] + vy * dt, pz = M_pz[i] + vz * dt;
-    // Integrate quaternion angular velocity: q' = normalize(q + 0.5*dt*(w*q))
-    const wx = M_wx[i] * 0.5 * dt, wy = M_wy[i] * 0.5 * dt, wz = M_wz[i] * 0.5 * dt;
-    let qx = M_qx[i], qy = M_qy[i], qz = M_qz[i], qw = M_qw[i];
-    const nqx = qx + wx * qw + wy * qz - wz * qy;
-    const nqy = qy - wx * qz + wy * qw + wz * qx;
-    const nqz = qz + wx * qy - wy * qx + wz * qw;
-    const nqw = qw - wx * qx - wy * qy - wz * qz;
-    const ql = 1 / (Math.hypot(nqx, nqy, nqz, nqw) || 1);
-    M_qx[i] = nqx * ql; M_qy[i] = nqy * ql; M_qz[i] = nqz * ql; M_qw[i] = nqw * ql;
-
-    const col = prof.collide;
-    if (col) {
-      const gY = Math.max(height(px, pz), 0) + (col.offset || 0.06);
-      if (py < gY && vy < 0) {
-        py = gY;
-        if (allowSub && prof.onCollide && -vy > 1.6) {
-          spawnSub(prof.onCollide, px, gY + 0.04, pz, vx, -vy * 0.35, vz, M_depth[i]);
-        }
-        if (col.die) { const j = --mshN; if (i !== j) swapMesh(i, j); continue; }
-        vy = -vy * (col.bounce != null ? col.bounce : 0.36);
-        const fr = col.friction != null ? col.friction : 0.62;
-        vx *= fr; vz *= fr; M_wx[i] *= 0.65; M_wy[i] *= 0.65; M_wz[i] *= 0.65;
-        if (vy < 0.35) { vy = 0; M_wx[i] *= 0.4; M_wy[i] *= 0.4; M_wz[i] *= 0.4; }
-      }
-    }
-    M_px[i] = px; M_py[i] = py; M_pz[i] = pz;
-    M_vx[i] = vx; M_vy[i] = vy; M_vz[i] = vz;
-    i++;
-  }
-}
-
-/* ---------------- GPU upload with O(N) back-to-front radix sort ---------------- */
-function upload() {
-  // 1. Sprites
-  if (spMesh) {
-    spMat.uniforms.uHdr.value = Q.post ? 1 : 0;
-    const n = spN;
-    spMesh.visible = n > 0;
-    if (n > 0) {
-      // Camera forward vector in world space for view-depth sorting
-      const ce = camera.matrixWorld.elements;
-      const cx = ce[12], cy = ce[13], cz = ce[14];
-      const fx = -ce[8], fy = -ce[9], fz = -ce[10];
-      let zMin = 1e9, zMax = -1e9;
-      for (let i = 0; i < n; i++) {
-        const z = (S_px[i] - cx) * fx + (S_py[i] - cy) * fy + (S_pz[i] - cz) * fz;
-        Z_VAL[i] = z;
-        if (z < zMin) zMin = z;
-        if (z > zMax) zMax = z;
-      }
-      const invSpan = zMax > zMin + 1e-4 ? 255 / (zMax - zMin) : 0;
-      B_CNT.fill(0);
-      // Reverse key so farthest (highest z) gets bucket 0 (drawn first -> back-to-front)
-      for (let i = 0; i < n; i++) {
-        const b = 255 - clamp(((Z_VAL[i] - zMin) * invSpan) | 0, 0, 255);
-        B_KEY[i] = b;
-        B_CNT[b]++;
-      }
-      let sum = 0;
-      for (let b = 0; b < BUCKETS; b++) { B_OFF[b] = sum; sum += B_CNT[b]; }
-      for (let i = 0; i < n; i++) ORDER[B_OFF[B_KEY[i]]++] = i;
-
-      const aPos = GA.aPos.array, aAxis = GA.aAxis.array, aCol = GA.aCol.array;
-      const aStyle = GA.aStyle.array, aFx = GA.aFx.array, aMeta = GA.aMeta.array;
-      for (let dst = 0; dst < n; dst++) {
-        const i = ORDER[dst], k = dst * 4, p = S_prof[i], u = S_age[i] / S_life[i];
-        const sz = S_sz[i] * sampleLUT(p.sizeLUT, u);
-        const al = S_al[i] * sampleLUT(p.alphaLUT, u);
-        const em = 1 + sampleLUT(p.emissiveLUT, u);
-        const bl = sampleLUT(p.blendLUT, u);
-        const er = sampleLUT(p.erosionLUT, u);
-        const r = sampleLUT(p.colR, u) * S_tr[i] * em;
-        const g = sampleLUT(p.colG, u) * S_tg[i] * em;
-        const b = sampleLUT(p.colB, u) * S_tb[i] * em;
-        aPos[k] = S_px[i]; aPos[k + 1] = S_py[i]; aPos[k + 2] = S_pz[i]; aPos[k + 3] = sz;
-        if (p.mode === 2) {
-          aAxis[k] = S_nx[i]; aAxis[k + 1] = S_ny[i]; aAxis[k + 2] = S_nz[i]; aAxis[k + 3] = S_str[i];
-        } else {
-          aAxis[k] = S_vx[i]; aAxis[k + 1] = S_vy[i]; aAxis[k + 2] = S_vz[i]; aAxis[k + 3] = S_str[i];
-        }
-        aCol[k] = r; aCol[k + 1] = g; aCol[k + 2] = b; aCol[k + 3] = al;
-        aStyle[k] = S_rot[i]; aStyle[k + 1] = p.shape; aStyle[k + 2] = p.mode; aStyle[k + 3] = bl;
-        aFx[k] = er; aFx[k + 1] = p.distort; aFx[k + 2] = p.edgeGlow; aFx[k + 3] = p.lit;
-        aMeta[k] = u; aMeta[k + 1] = S_seed[i]; aMeta[k + 2] = p.softRange; aMeta[k + 3] = p.coreBoost;
-      }
-      spMesh.geometry.instanceCount = n;
-      for (const k in GA) {
-        const a = GA[k];
-        a.clearUpdateRanges();
-        a.addUpdateRange(0, n * 4);
-        a.needsUpdate = true;
-      }
-    }
-  }
-
-  // 2. 3D Mesh Shards
-  if (mshMesh) {
-    const n = mshN;
-    mshMesh.visible = n > 0;
-    if (n > 0) {
-      const mPos = MG.mPos.array, mScale = MG.mScale.array, mQuat = MG.mQuat.array, mCol = MG.mCol.array;
-      for (let i = 0; i < n; i++) {
-        const k = i * 4, p = M_prof[i], u = M_age[i] / M_life[i];
-        const sMul = sampleLUT(p.sizeLUT, u);
-        const al = M_al[i] * sampleLUT(p.alphaLUT, u);
-        const em = sampleLUT(p.emissiveLUT, u);
-        mPos[k] = M_px[i]; mPos[k + 1] = M_py[i]; mPos[k + 2] = M_pz[i]; mPos[k + 3] = M_sx[i] * sMul;
-        mScale[k] = M_sy[i] * sMul; mScale[k + 1] = M_sz[i] * sMul; mScale[k + 2] = em; mScale[k + 3] = p.metallic;
-        mQuat[k] = M_qx[i]; mQuat[k + 1] = M_qy[i]; mQuat[k + 2] = M_qz[i]; mQuat[k + 3] = M_qw[i];
-        mCol[k] = sampleLUT(p.colR, u) * M_tr[i]; mCol[k + 1] = sampleLUT(p.colG, u) * M_tg[i]; mCol[k + 2] = sampleLUT(p.colB, u) * M_tb[i]; mCol[k + 3] = al;
-      }
-      mshMesh.geometry.instanceCount = n;
-      for (const k in MG) {
-        const a = MG[k];
-        a.clearUpdateRanges();
-        a.addUpdateRange(0, n * 4);
-        a.needsUpdate = true;
-      }
-    }
-  }
-}
-
-/* ---------------- per-frame update ---------------- */
-export function update(dt) {
-  if (!ready) return;
-  const stepDt = Math.min(dt, 0.05);
-  for (let i = effects.length - 1; i >= 0; i--) {
-    const fx = effects[i];
-    if (!fx.alive) { effects.splice(i, 1); continue; }
-    // Sync anchored transform if bound to a body, object, or callback
-    if (fx.anchor) {
-      if (typeof fx.anchor === "function") fx.anchor(fx);
-      else if (fx.anchor.x != null) { fx.x = fx.anchor.x; fx.y = fx.anchor.y; fx.z = fx.anchor.z; }
-    }
-    const dx = fx.x - fx.px, dy = fx.y - fx.py, dz = fx.z - fx.pz;
-    const dist = Math.hypot(dx, dy, dz);
-    if (stepDt > 1e-5) { fx.vx = dx / stepDt; fx.vy = dy / stepDt; fx.vz = dz / stepDt; }
-    // Distance cull continuous emitters far from camera
-    const camD = Math.hypot(fx.x - S.cam.x, fx.z - S.cam.z);
-    const keep = camD < 140 ? stepEffect(fx, stepDt, dist) : (fx.loop && !fx.stopping);
-    fx.px = fx.x; fx.py = fx.y; fx.pz = fx.z;
-    fx.age += stepDt;
-    if (!keep) { fx.alive = false; effects.splice(i, 1); }
-  }
-  stepParticles(stepDt, S.time, true);
-  upload();
-}
+export function update(dt) { if (!ready) return; room(); if (!live.length && !n && !m) { if (sp.visible || sh.visible) sp.visible = sh.visible = false; return; } dt = Math.min(dt, 0.05); for (let i = live.length - 1; i >= 0; i--) if (!step(live[i], dt)) live.splice(i, 1); walk(dt, S.time); send(); }
