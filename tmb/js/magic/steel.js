@@ -37,3 +37,19 @@ export function meet(a, b, hard, perfect) {
 }
 /** What is left between two that are neither alike nor opposite. */
 export const third = (x, y) => { const q = Math.min(x.q, y.q); return { s: substance(blend(x.mix, x.q, y.mix, y.q)), mix: blend(x.mix, x.q, y.mix, y.q), q: q * 0.7 }; };
+/**
+ * What a guard costs whoever put it up, and a blow that was met costs whoever struck it. meet() says who had their way; this says what it did to the two of them, and it is the same sum both ways round.
+ *  how, perfect: from meet(). hard: how much stronger the blow was than what met it (1 is even). T: its edge(). M: the edge it met. mass: of whoever is behind it, in kilograms, or carry: the momentum, for what was thrown
+ *  body: the mass it is spent on. guard: 0..1, how much armour there is to share it out. shield, planted: a board on the arm, and feet on the ground.
+ *
+ * A blow is moved by weight and gets through by edge. So the heavy one throws you and the keen one bites round the guard; being on time turns most of it aside before it is yours to carry. A tenfold mass is not ten times the
+ * shove, for no arm puts all of a dragon behind it: about double.
+ * Out: v, metres a second you are put back at. react: stood, slid, reeled, thrown. chip: the share of the blow that came round the edge. tempo: how fast the next blow is, 1 as ever. secs: how long that lasts.
+ */
+export function brunt(o) {
+  const w = clamp(Math.pow(Math.max(1, o.mass || 70) / 70, 0.35), 0.4, 4.6), hard = clamp(o.hard || 1, 0.2, 3.2), T = o.T, M = o.M || { sharp: 0, blunt: 0.35 }, turned = o.perfect ? 0.4 : 1, won = { hold: 1, cut: 0.25, knock: 0.35, back: 0.35, break: 1.15 }[o.how] || 1, way = won < 1 ? won + (1 - won) * clamp((w - 1.6) / 3, 0, 0.8) /* you may turn a titan's fist, and it is still a titan's fist */ : won;
+  const heft = Math.pow(Math.max(20, o.body || 75) / 75, 0.7) * (1 + clamp(o.guard || 0, 0, 1) * 0.5) * (o.shield ? 1.3 : 1) * (o.planted === false ? 0.8 : 1.25) * (o.poise || 1), v = Math.min(14, (o.carry != null ? o.carry / 75 : 3.1 * w * Math.pow(hard, 0.8) * (0.3 + T.blunt)) * turned * way / heft);
+  const react = v < 1.2 ? "stood" : v < 4 ? "slid" : v < 8.5 ? "reeled" : "thrown", chip = o.perfect || o.how !== "hold" ? 0 : clamp(T.sharp * 0.22 - M.blunt * 0.16 - (o.shield ? 0.3 : 0) - (o.guard || 0) * 0.12, 0, 0.15);
+  const quick = o.how === "break" ? 0 : (o.perfect ? 0.12 : 0) + clamp((1 / hard - 1) * 0.3, 0, 0.25) + (o.how === "cut" ? 0.05 : 0), slow = clamp((v - 1) * 0.045 * (0.7 + T.blunt * 0.5), 0, 0.45) + (o.how === "break" ? 0.15 : 0);
+  return { v, react, chip, tempo: clamp(1 + quick - slow, 0.5, 1.35), secs: 0.7 + v * 0.1 };
+}

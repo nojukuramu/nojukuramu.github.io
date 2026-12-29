@@ -65,6 +65,10 @@ A bow is held to draw and let go to shoot. Stand still at full draw and it stead
 
 The camera comes nearer and goes further with two fingers. A tap of the eye (V, or R3) looks at whoever is in front of you; held, it locks the view between you and everybody after you, far enough back for the largest of them, until it is tapped again ([`js/camera.js`](js/camera.js)). Anything enormous is measured, wings and all, and the lens stands far enough back for the two of you, with its head below its own health bar, whether you hold it or it has only come for you.
 
+**What flies about.** [`js/particles.js`](js/particles.js) walks it and [`js/vfx.js`](js/vfx.js) says what of, worked out from the substance ([`MAGIC.md`](MAGIC.md)) and not from a list. Settings, Spell particles says how many there may be, how much memory they may have, and how much of the screen they may cover; past that the big soft ones stop being born. Shapes with a body of their own, dragons and swords and what falls from the sky, are [`js/magic/forms.js`](js/magic/forms.js)'s.
+
+**Writing.** While you draw on the air, the point of whatever is in the hand goes where you draw; and to cast it, the hand writes it out ([`js/magic/pen.js`](js/magic/pen.js)). A script only opens. For either the lens comes in close and goes on looking at whoever is held; with a giant it opens wider, so that all of it is still there (`close`, in [`js/camera.js`](js/camera.js)).
+
 **Who a blow is for.** Whoever you hold, always. With nobody held it goes to whoever comes first of those in reach: the nearest, whoever has least health, or the smallest share of it (Settings, Fighting; [`js/target.js`](js/target.js)). A switch beside it makes a blow take hold of whoever it was for. The sword and the eye both ask there; add an order to `ORDER` and a line to `best`.
 
 In a full screen the browser gives up its shortcuts, Ctrl+W among them, and a notice asks for one until it is had: large, then small at the edge (F11, the pause page, or a press; Settings, Comfort stops it). In a window the page refuses what it may, and leaving with Ctrl down is asked about ([`js/full.js`](js/full.js)).
@@ -236,6 +240,8 @@ node tools/hands.mjs              # two hands, wands and staffs, the wheel, equi
 node tools/holster.mjs            # hands put away and taken out: script, steel, shield, bow and tether, in a fight and after one
 node tools/cloak.mjs              # does a cloak go through whoever wears it, what they have on, or what hangs on them? --all for every garment and weapon, --only "sprint|lean"
 node tools/grips.mjs              # is a weapon held as somebody would: clear of the head, both hands on it, the edge leading? --all prints every answer
+node tools/particles.mjs          # what flies about: how many, how many bytes, how long; every substance let go; and what a guard does to you. --part cost,look,brunt --shots folder
+node tools/pen.mjs                # does the hand write what is written, with every kind of thing in it?
 node tools/great.mjs              # are you and a giant both in the picture, do its feet stay put, and does a blow go to who it is for? --part see,feet,aim --only dragon --shots folder
 node tools/gallery.mjs out film-dragon   # a giant's every movement, eight pictures to a row
 node tools/giants.mjs             # is a giant somewhere you can go, and does what carries you (a titan, a train) carry you smoothly? --part train,shape,ride

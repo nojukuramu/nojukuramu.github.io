@@ -164,6 +164,11 @@ A circle is a function. It is read **from the centre outwards**, like everything
 | Door | **Release** (inside to outside), **Absorb** (outside to inside) |
 | When | *(when you cast it)*, **Strike** (when the weapon hits), **Swing**, **Hurt** (when you are hit), **Touch** (when something comes near), **Brink** (when nearly dead), **Pulse** (again and again) |
 
+### How it is written
+
+A page drawn on the air is written before it goes off (`js/magic/pen.js`): the sigil, the signs, and the ring that closes it, with whatever is in the hand. A sword writes further out than a finger, for its point is further out. It
+takes about a second, and longer the more there is of it, and a blow that stops the hand stops the sentence. A script has been written already, by somebody with more time. Its circle only has to open.
+
 ### What it is drawn on
 
 | On | Holds | Notes |
@@ -261,6 +266,9 @@ stands solid are not poured into anything.
 - **Hot air goes up.** Over burning grass, lava, or a cloud or pillar of anything hot, whoever has a cloak open is carried with it. So a fire
   is also a way up a cliff.
 - **Metal is a road.** Charge goes further into whoever is in plate, up to half as much again: a knight, a Warden, or you.
+
+**What it looks like is what it is.** `js/vfx.js` has no list either. It asks of a substance what section 3 has already worked out, and shows as much of each as there is: heat by its colour, dull red to white; what is hard falls as stones do; what is cold
+sinks and what boils goes up; charge jumps; air is seen only by what it moves; what pulls draws in the dust. Rain gets at a fire, and under water there is only the steam of it.
 
 ## 9. The lie of the land
 
@@ -364,6 +372,11 @@ A blow is a mass with a speed, and there may be something shut in it. When two m
   and otherwise turned, and richer by what the blade gave it.
 - **Letting go.** The sixth blow of six, and one from above, let some of what is in the weapon out: what is hard breaks up out of the
   ground, and anything else goes on as an edge of itself. What a circle has just left on your hands goes into the next blow.
+- **What a guard costs.** To stop a thing is to be given what it was carrying. `brunt` in `js/magic/steel.js` is the sum, and it is the same for both of them. Weight throws you and an edge gets round you: a hammer sends
+  you back along the ground, a rapier leaves you standing and lets a little of itself through. Ten times the mass is about twice the shove, for no arm puts all of a dragon behind it. What holds you is your own weight, with your metal and any stone inside you,
+  your armour, your balance, a shield if there is one, and your feet, if they are on the ground.
+  Up to a point you stand; then you slide; then you reel; and past what feet can hold, you leave them. On time, two fifths of it reaches you.
+- **And it is still in the arm.** Whoever had the better of it strikes sooner the next time, and whoever had the worse strikes later: a third quicker at most, and half as slow. That goes for them as well.
 
 ## 14. On paper
 
