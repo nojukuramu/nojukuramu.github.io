@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Magic Blade | Official Site</title>
+<meta name="description" content="An open-world fantasy where magic is drawn, not chosen. Six swords, one Scar, and a circle in your own hand.">
+<link rel="canonical" href="https://nojukuramu.github.io/themagicblade/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The Magic Blade">
+<meta property="og:description" content="An open-world fantasy where magic is drawn, not chosen.">
+<meta property="og:url" content="https://nojukuramu.github.io/themagicblade/">
+<meta property="og:image" content="https://nojukuramu.github.io/themagicblade/assets/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a0914">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="assets/img/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/img/icon-192.png">
+<link rel="preload" href="assets/fonts/cinzel-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/img/hero.webp" as="image" type="image/webp">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#story">Skip to the story</a>
+
+<header class="top" id="top">
+  <a class="mark" href="#home" aria-label="The Magic Blade, back to the top"><img src="assets/img/emblem-small.webp" alt="" width="44" height="54"><span>The Magic Blade</span></a>
+  <button class="burger" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu"><i></i><i></i></button>
+  <nav id="menu" aria-label="Main">
+    <a href="#story">Story</a><a href="#magic">Magic</a><a href="#book">The Book</a><a href="#blades">Blades</a><a href="#travellers">Travellers</a><a href="#world">World</a><a href="#media">Media</a>
+    <button class="btn small" type="button" data-teaser>Watch teaser</button>
+  </nav>
+</header>
+
+<main>
+<section class="hero" id="home" aria-label="The Magic Blade">
+  <div class="sky" data-drift="0.18"><img src="assets/img/hero.webp" alt="A red-roofed walled city at sunset, and a tree the size of a mountain behind it" width="2560" height="1440" fetchpriority="high"></div>
+  <div class="haze"></div>
+  <img class="cast him" data-drift="-0.05" src="assets/img/him.webp" alt="A young swordsman in a plain tunic and a red cloak" width="1081" height="2282">
+  <img class="cast her" data-drift="-0.09" src="assets/img/her.webp" alt="A silver-haired swordswoman in a dark coat" width="864" height="2251">
+  <canvas class="embers" aria-hidden="true"></canvas>
+  <div class="ground"></div>
+  <div class="heroText">
+    <h1 class="logo" aria-label="The Magic Blade"><img class="l-ring" src="assets/img/logo-ring.webp" alt="" width="1600" height="1265"><img class="l-sword" src="assets/img/logo-sword.webp" alt="" width="1600" height="1265"><img class="l-words" src="assets/img/logo-words.webp" alt="" width="1600" height="1265"><i class="l-flash"></i></h1>
+    <p class="tag">Magic is drawn, not chosen.</p>
+    <div class="acts"><button class="btn" type="button" data-teaser><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.500-6.500z" fill="currentColor"/></svg>Watch the teaser</button><a class="btn ghost" href="#book">Open the Book</a></div>
+    <p class="state">In development</p>
+  </div>
+</section>
+
+<section class="story" id="story">
+  <div class="plate" data-drift="0.12"><img src="assets/img/story.webp" alt="Six swords driven into the ground round a burning circle, in the rain" width="1920" height="1080" loading="lazy"></div>
+  <div class="wrap">
+    <p class="line rise">Then the sky came open.</p>
+    <p class="line rise">A smith called Orsolay made <b>six swords</b>,<br>and they drove them into the ground, to hold it <b>shut</b>.</p>
+    <p class="line small rise">Six swords, one Scar, three hundred years of quiet.<br>Last night, something came looking.</p>
+  </div>
+</section>
+
+<section class="magic" id="magic">
+  <div class="wrap two">
+    <div class="copy">
+      <h2 class="rise">A circle is a sentence</h2>
+      <p class="lead rise">There is no list of spells. You draw a circle, and the world does what it says.</p>
+      <ol class="reads">
+        <li data-read="sig"><b>The sigil</b> says what.</li>
+        <li data-read="sign"><b>The signs</b> say how.</li>
+        <li data-read="ring"><b>The ring</b> closes the sentence.</li>
+      </ol>
+    </div>
+    <div class="bigCircle" aria-hidden="true"><svg viewBox="-62 -62 124 124" id="live"></svg></div>
+  </div>
+  <figure class="film rise">
+    <video src="assets/video/dragon.mp4" poster="assets/img/dragon-cast.webp" muted loop playsinline preload="none" width="1920" height="1080" aria-label="She draws a circle on the air, and a dragon of fire comes out of it"></video>
+    <figcaption>Drawn on the air at Vantry. It costs exactly what it looks like it costs.</figcaption>
+  </figure>
+  <ul class="six wrap" id="six" aria-label="The six elements"></ul>
+</section>
+
+<section class="bookPart" id="book">
+  <div class="wrap">
+    <p class="eyebrow rise">Teaser</p>
+    <h2 class="rise">The Book of Beginner's Magic</h2>
+    <p class="lead rise">Six pages everybody learns first. Every circle in it is a real one.</p>
+    <div class="desk rise">
+      <div class="book shut" id="tome" tabindex="0" role="group" aria-roledescription="book" aria-label="The Book of Beginner's Magic">
+        <button class="cover" type="button" aria-label="Open the book"><span class="tool"></span><img src="assets/img/emblem.webp" alt="" width="700" height="860" loading="lazy"><b>Beginner's<br>Magic</b><em>Open</em></button>
+        <div class="spread" aria-live="polite"><div class="page left"></div><div class="page right"></div></div>
+      </div>
+      <div class="turns" hidden><button type="button" class="btn ghost small" data-turn="-1">Back</button><span id="folio"></span><button type="button" class="btn ghost small" data-turn="1">Turn the page</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="blades" id="blades">
+  <div class="wrap">
+    <div class="forge">
+      <div class="pick"><h2>What holds the sky shut</h2><div class="gems" role="tablist" aria-label="The Blades"></div></div>
+      <div class="stage"><svg class="halo" viewBox="-62 -62 124 124" aria-hidden="true"></svg><img id="blade" alt="" width="620" height="1500"></div>
+      <div class="about" id="bladeText" role="tabpanel" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
+<section class="travellers" id="travellers">
+  <div class="wrap">
+    <h2 class="rise">No classes.<br>No chosen one.</h2>
+  </div>
+  <div class="pair">
+    <article class="who m"><i class="disc"></i><img src="assets/img/him.webp" alt="The newcomer: brown hair, tan tunic, red cloak, a plain sword" width="1081" height="2282" loading="lazy"><div><h3>The Newcomer</h3><p>A borrowed sword, one good cloak, and a circle that goes off when it feels like it.</p></div></article>
+    <article class="who f"><i class="disc"></i><img src="assets/img/her.webp" alt="The adept: long silver hair, dark coat, tall boots, a bright sword" width="864" height="2251" loading="lazy"><div><h3>The Adept</h3><p>She writes with the point of a sword. It reaches further than a finger.</p></div></article>
+  </div>
+  <ul class="facts wrap"><li class="rise"><b>15</b> kinds of weapon, each with a way of its own</li><li class="rise"><b>76</b> dials to make somebody nobody else is</li><li class="rise"><b>2</b> players, one shared code</li></ul>
+</section>
+
+<section class="world" id="world" aria-label="The world">
+  <div class="views"></div>
+  <div class="wrap">
+    <p class="eyebrow rise">The world of Aurel</p>
+    <h2 class="rise">Twelve kilometres, and a story on every hill</h2>
+    <div class="place" aria-live="polite"><h3></h3><p class="sub"></p><p class="say"></p></div>
+    <div class="towns" role="tablist" aria-label="The cities"></div>
+  </div>
+</section>
+
+<section class="beasts" id="beasts">
+  <div class="wrap"><h2 class="rise">Some of it is enormous</h2></div>
+  <div class="herd" tabindex="0" aria-label="Creatures"></div>
+</section>
+
+<section class="media" id="media">
+  <div class="wrap">
+    <h2 class="rise">Seen in the game</h2>
+    <button class="poster rise" type="button" data-teaser><img src="assets/img/teaser.webp" alt="" width="1920" height="1080" loading="lazy"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/></svg>Teaser</span></button>
+    <div class="shots"></div>
+  </div>
+</section>
+
+<section class="last">
+  <div class="plate"><img src="assets/img/last.webp" alt="" width="1920" height="1080" loading="lazy"></div>
+  <div class="wrap"><img class="rise" src="assets/img/logo.webp" alt="The Magic Blade" width="1400" height="1480" loading="lazy"><p class="tag rise">The road is still there, if you want it.</p><div class="acts rise"><button class="btn" type="button" data-teaser>Watch the teaser</button></div></div>
+</section>
+</main>
+
+<footer>
+  <p>The Magic Blade, a game by <a href="https://nojukuramu.github.io/">nojukuramu</a>. Every picture and film here was made in the game's own engine.</p>
+  <p class="thanks">Figures from the VRoid Project's CC0 models. Music played on VSCO 2 CE by Versilian Studios, CC0. Cinzel and Alegreya under the SIL Open Font License.</p>
+</footer>
+
+<dialog id="show" aria-label="Viewer"><button class="shut" type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button><button class="step prev" type="button" aria-label="Previous picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="what"></div><button class="step next" type="button" aria-label="Next picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></dialog>
+<script src="js/pages.js" defer></script>
+<script src="js/site.js" defer></script>
+</body>
+</html>
