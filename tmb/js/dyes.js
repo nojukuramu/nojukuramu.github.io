@@ -17,7 +17,7 @@ import { laid, roundOf } from "./magic/hand.js"; import { SIGILS } from "./magic
 export const PIGMENT = { berry: "Red", root: "Yellow", flax: "Blue", shell: "White", wood: "Black" }, FIX = "salt", LIGHT = { glowmoss: 2, amber: 1 };
 export const GLOW = 0.85, MAX = { strokes: 140, points: 2600 };
 /** What can be coloured, and how much there is of it. Rings and charms are too small to hold still. */
-export const BULK = { chest: 6, cloak: 6, weapon: 4, second: 4, head: 3, hands: 3, feet: 3 };
+export const BULK = { chest: 6, cloak: 6, mantle: 3, sash: 3, weapon: 4, second: 4, head: 3, hands: 3, feet: 3 };
 export const takes = (i, B) => !!(i && B[i.k] && BULK[B[i.k].slot] && !i.el);
 /** The parts of a thing that can be done by themselves: [key, name]. */
 export function partsOf(k, base) {
@@ -56,7 +56,7 @@ export function lay(l, coat) { const P = coat.p || {}; for (const k in DEEP) { c
    --------------------------------------------------------------- */
 /* Ink goes into a thing and dye lies on it, so a page inscribed on a coat shows through whatever colour the coat has been given, alight, in the colour of what it is made of. [side, x, y, how far across], on the
    same square as the brush's; a blade has it on both faces, small, three times along. */
-const SPOT = { chest: [[0, 0, -0.6, 0.13]], cloak: [[1, 0, 0.42, 0.19]], head: [[1, 0, -0.1, 0.3]], hands: [[0, 0, -0.5, 0.17], [1, 0, -0.5, 0.17]], feet: [[0, 0, -0.35, 0.18], [1, 0, -0.35, 0.18]], second: [[0, 0, 0, 0.42]], weapon: [0, 1].flatMap((s) => [-0.05, 0.2, 0.45].map((x) => [s, s ? -x : x, 0, 0.055])) }, shown = new WeakMap();
+const SPOT = { chest: [[0, 0, -0.6, 0.13]], cloak: [[1, 0, 0.42, 0.19]], mantle: [[1, 0, 0, 0.16]], sash: [[1, 0, 0.2, 0.16]], head: [[1, 0, -0.1, 0.3]], hands: [[0, 0, -0.5, 0.17], [1, 0, -0.5, 0.17]], feet: [[0, 0, -0.35, 0.18], [1, 0, -0.35, 0.18]], second: [[0, 0, 0, 0.42]], weapon: [0, 1].flatMap((s) => [-0.05, 0.2, 0.45].map((x) => [s, s ? -x : x, 0, 0.055])) }, shown = new WeakMap();
 export function inscribed(page, slot) {
   if (!page || !Array.isArray(page.marks) || !SPOT[slot]) return []; let m = shown.get(page); if (!m) shown.set(page, (m = {})); if (m[slot]) return m[slot]; const o = []; let left = 700;
   try {

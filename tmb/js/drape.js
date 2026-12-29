@@ -140,7 +140,7 @@ function legs(P, O, at, k, K) {
   if (!X && !Y && !Z) return; const f = n / free; for (const i of A) { if (i < C) continue; const e = i * 3; P[e] += X * f; P[e + 1] += Y * f; P[e + 2] += Z * f; O[e] += X * f * 0.85; O[e + 1] += Y * f * 0.85; O[e + 2] += Z * f * 0.85; }
 }
 /* Sleeves and hoods. The end of a wide sleeve is a hoop, and an arm goes through it: it can hang to one side of the arm, or trail, as far as it is wide and no further. */
-const at = M(), off = V(), axis = V(), UPTO = { 6: [0, 1, 2, 5, 6], 9: [0, 1, 2, 8, 9], 4: [0, 1, 2, 3, 4] };
+const at = M(), off = V(), axis = V(), UPTO = { 6: [0, 1, 2, 5, 6], 9: [0, 1, 2, 8, 9], 4: [0, 1, 2, 3, 4], 2: [0, 1, 2] /* the ends of a scarf hang from between the shoulders */ };
 function ends(K, F, st, dt, G, W, calm) {
   const k = F.scale || 1; K.tips.forEach((e, i) => {
     const o = K.bones[K.N ? K.N - C + i : i]; at.identity(); for (const q of UPTO[e.e.bone]) { F.bones[q].updateMatrix(); at.multiply(F.bones[q].matrix); } v1.copy(e.at).sub(v2.setFromMatrixPosition(mB.copy(F.inv[e.e.bone]).invert())).applyMatrix4(at); axis.copy(v1).sub(v2.setFromMatrixPosition(at)).normalize(); v1.applyMatrix4(mR); axis.transformDirection(mR); at.multiply(F.inv[e.e.bone]);
