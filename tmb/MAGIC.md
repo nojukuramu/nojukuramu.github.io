@@ -166,8 +166,8 @@ A circle is a function. It is read **from the centre outwards**, like everything
 
 ### How it is written
 
-It is written before it goes off, every time, by whoever casts it (`js/magic/pen.js`): the sigil, the signs, and the ring that closes it, with whatever is in the hand. A sword writes further out than a finger, for its point is further out. A page drawn on the
-air takes about a second to write, and longer the more there is of it. A blow that stops the hand stops the sentence.
+A page drawn on the air is written before it goes off (`js/magic/pen.js`): the sigil, the signs, and the ring that closes it, with whatever is in the hand. A sword writes further out than a finger, for its point is further out. It
+takes about a second, and longer the more there is of it, and a blow that stops the hand stops the sentence. A script has been written already, by somebody with more time. Its circle only has to open.
 
 ### What it is drawn on
 
