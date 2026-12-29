@@ -63,7 +63,9 @@ A tap of the launch button (or C) parries; only held for some two fifths of a se
 
 A bow is held to draw and let go to shoot. Stand still at full draw and it steadies: further, flatter and harder. A circle said with the string back rides the arrow and goes off where it lands. Tapped, it has a string of its own, and other shots out of a dash, a slide, a sprint, a crouch, a wall and the air ([`js/archery.js`](js/archery.js)).
 
-The camera comes nearer and goes further with two fingers. A tap of the eye (V, or R3) looks at whoever is in front of you; held, it locks the view between you and everybody after you, far enough back for the largest of them, until it is tapped again ([`js/camera.js`](js/camera.js)).
+The camera comes nearer and goes further with two fingers. A tap of the eye (V, or R3) looks at whoever is in front of you; held, it locks the view between you and everybody after you, far enough back for the largest of them, until it is tapped again ([`js/camera.js`](js/camera.js)). Anything enormous is measured, wings and all, and the lens stands far enough back for the two of you, with its head below its own health bar, whether you hold it or it has only come for you.
+
+**Who a blow is for.** Whoever you hold, always. With nobody held it goes to whoever comes first of those in reach: the nearest, whoever has least health, or the smallest share of it (Settings, Fighting; [`js/target.js`](js/target.js)). A switch beside it makes a blow take hold of whoever it was for. The sword and the eye both ask there; add an order to `ORDER` and a line to `best`.
 
 In a full screen the browser gives up its shortcuts, Ctrl+W among them, and a notice asks for one until it is had: large, then small at the edge (F11, the pause page, or a press; Settings, Comfort stops it). In a window the page refuses what it may, and leaving with Ctrl down is asked about ([`js/full.js`](js/full.js)).
 
@@ -108,6 +110,8 @@ of them parts of longer ones.
 
 **Stairs.** Every flight in the world is built one way ([`js/world/stairs.js`](js/world/stairs.js)), and is gone up and down tread by tread by whoever it is, a child or a giant ([`js/anim/stairs.js`](js/anim/stairs.js)): every step at a walk, two at a time at a run, three at a sprint, and that is what says how fast. `node tools/stairs.mjs` measures it and films it; `node tools/stair-check.mjs` walks every one there is.
 
+**How the great ones move.** [`js/heavy.js`](js/heavy.js): a dragon's feet are put down first, from the ground going by under it, and its legs bent to them, so it can crouch, lunge and rear over feet that stay; necks and tails get it joint by joint; a blow gathers, is thrown, and has to be picked up again. Two-legged giants have the same laid over people's movements. When a blow lands is still foes.js's: 0.4 of the way.
+
 **Fighting something enormous.** Anything about three metres tall is solid to you ([`js/giants.js`](js/giants.js)): climb its leg, stand on its back, hang off its side with a lunge held. After a while it shivers, and then throws you, unless you are holding on. The ground round every Blade, the Scar and every den of rank D or worse is made for it too ([`js/world/arena.js`](js/world/arena.js)): a perch with stairs for whoever casts, a cleft to kick up between, a wall to ride, a needle to climb, a hump to slide off, and low cover. What is up on a perch is out of reach but not out of a rock's way.
 
 ### Out in it
@@ -140,13 +144,20 @@ signs ([`js/marks.js`](js/marks.js)), so whoever has learned to draw a circle ca
 
 ## How it looks
 
-An anime background with drawn people in front of it, and never loud. The colours go through three hands: the film (`FILM` in [`js/paint.js`](js/paint.js)), the hour's and the land's
-grade ([`js/world/sky.js`](js/world/sky.js)), and the look over both (`LOOK`): shade tinted and not merely darkened, leaf green drawn from lime to sage, the loudest colours hushed and skin let be.
-Settings, Graphics, Colour grade has them: Fantasy is what everybody gets, Faded legend is quieter still, Vivid is for those who want it.
+An anime background with drawn people in front of it, under a real sky, and never loud. The colours go through three hands: the film (`FILM` in [`js/paint.js`](js/paint.js)), the hour's and the land's
+grade ([`js/world/sky.js`](js/world/sky.js)), and the look over both (`LOOK`): shade tinted and not merely darkened, the loudest colours hushed and skin let be.
+Settings, Graphics, Colour grade has them. Open sky is what everybody gets: a film of its own with deep darks and a long shoulder, so that cloud and plaster never burn out (`clearFilm`), lit grass olive and the same grass teal in shade, blue that is azure and shade that is slate (`clearLook`). Fantasy is the softer, more violet one it had before, Faded legend is quieter still, Vivid is for those who want it.
+The air takes blue first, as air does (`AIR`), so a hill some way off is blue before it is pale. `node tools/hues.mjs <folder>` photographs the same places at the same hours and measures their light and colour.
 Far things lose their own colour to the air before they are hidden by it, and a softening glass lies over the bright parts, as it has over anime since there was film.
 
 - **Surfaces** are painted, not photographed: stone, streets, walls, roofs, ground and bark by `tools/bake-painted.py`, leaves by `tools/bake-leaves.py`, steel and cloth by `tools/bake-crafted.py`. Each has its colour, relief, roughness, occlusion and whether it is metal, and is lit as a material (GGX), so rain makes a street shine. None of them shows its tile: turf, soil, rock and road jump to another part of the picture every few metres (`look` in [`js/surfaces.js`](js/surfaces.js)), and no picture has a patch in it lighter than the rest (`even` in `tools/bake-painted.py`).
-- **Stone is never smooth**: wherever land is steep it is broken into buttresses and gullies and has rock standing out of it, by one rule and not a list of places (`broken` and `crags` in [`js/world/geo.js`](js/world/geo.js)); what hangs in the air has a torn underside, the same shape from the next valley as from under it (`hang` in [`js/mesh.js`](js/mesh.js)). It is all worked out when a thing is built, so it costs nothing after. `node tools/cliff-check.mjs` sees that no road, rail, town or puzzle was moved; `node tools/stone.mjs <folder>` photographs it.
+- **Stone is never smooth**: wherever land is steep it is broken into buttresses, gullies and ledges and has rock standing out of it, by one rule and not a list of places (`broken` and `crags` in [`js/world/geo.js`](js/world/geo.js)); what hangs in the air has a torn underside, the same shape from the next valley as from under it (`hang` in [`js/mesh.js`](js/mesh.js)). It is all worked out when a thing is built, so it costs nothing after. `node tools/cliff-check.mjs` sees that no road, rail, town or puzzle was moved; `node tools/stone.mjs <folder>` photographs it.
+- **Boulders and crags** are cut, chipped along their edges and worn (`wear` in [`js/world/shapes.js`](js/world/shapes.js)), then painted where they stand: beds, rain stains, lichen, and turf in the very colour of the ground round them climbing over the top and up the foot (`STONE_GLSL` in [`js/paint.js`](js/paint.js)). In snow it is snow.
+- **Undergrowth** comes in drifts, one thing to a drift, and gathers round stones: spires of flowers in each land's own colours, long grass gone to seed, broad leaves (`undergrowth` in [`js/world/geo.js`](js/world/geo.js); the shapes are `small` in [`js/world/flora.js`](js/world/flora.js)). It is only to be looked at, and there is less of it on lower settings and on phones.
+- **Trees** carry their leaves in shelves, wide flat boughs with sky between, three of each kind (`tree` in [`js/world/flora.js`](js/world/flora.js)), and the leaves are small.
+- **Snow** has an edge: high up, each point of the ground is asked whether it is level enough to hold any (`LAND` in [`js/world/terrain.js`](js/world/terrain.js)), so it lies along the ledges and the rock between is bare.
+- **People** are finished by what they are made of and never by where on a body it is, so it is right on any body the sliders can make: hair shines in a ring and is broken by its locks, cloth goes to a deeper dye in the shade, and plain cloth has a band at the hem and the cuffs by where it is on the pattern (`TRIM` and `STUFF` in [`js/body.js`](js/body.js)). `node tools/gallery.mjs <folder> folk` stands every sort of body and dress in a row.
+- **Over the clothes** go two things of your own choosing, or nothing: one about the shoulders (half-cape, shoulder cape, long scarf) and one at the waist (side wrap, laced belt, travel rig). They are items like any other, in the slots `mantle` and `sash`: worn, taken off, bought, made at a needle, dyed and painted. You start in plain clothes with one of each in your bag. They are cut by asking the body how far out it is and let out with it (`over` in [`js/people.js`](js/people.js)), so they fit any proportions and lie over plate as over a shirt; a passer-by has whatever their colouring gives them, often none. `node tools/gallery.mjs <folder> over` shows every one, `folkrun` has everybody running.
 - **Grass** grows in tufts, with a finer layer under it close by, a sheen the wind drives, and the sun through its tips; each land has a flower of its own ([`js/world/flora.js`](js/world/flora.js)).
 - **You** are drawn finer than the country round you: a window of the picture, with you in it and everything in front of you, is taken again at up to two dots for each of the glass (`frameYou` in [`js/gfx.js`](js/gfx.js); Settings, Graphics, Your figure). Your eyes are worked out by the card and not painted (`EYE` in [`js/body.js`](js/body.js)).
 - **Weather**, fourteen kinds at any hour, some likelier in one land than another: `KINDS` and `ODDS` in [`js/world/sky.js`](js/world/sky.js). Snow settles. Lamps and windows go by how dark it is and not by the clock.
@@ -155,7 +166,7 @@ Far things lose their own colour to the air before they are hidden by it, and a 
 - **Music**: one player in each land who is heard nowhere else ([`js/voices.js`](js/voices.js)), and other hands for the tune by night.
 
 What was looked at: notes on miHoYo's talk about Genshin Impact's console pipeline ("fresh, bright, clean and anime-like"), Kuro Games on Wuthering Waves (grading strong enough to read as a filter,
-and care for gradients), Ghost of Tsushima's clumped grass and few plants to a place, how Genshin gives a region its own instruments and Breath of the Wild its silences, and 80.lv on painting stone.
+and care for gradients) and its open country, measured: slate-teal darks, olive in the sun, lights that stop well short of white; Ghost of Tsushima's clumped grass and few plants to a place, how Genshin gives a region its own instruments and Breath of the Wild its silences, and 80.lv on painting stone.
 
 ## Bodies
 
@@ -200,6 +211,7 @@ What was looked at: MDN's WebGL best practices (compile in parallel, and never a
 node tools/validate.js           # magic, movement, balance, the continent; --shell syncs the cache version and file list
 node tools/mana.mjs              # what follows what, the drawn shape and the sky (validate.js runs it too); --sky prints how each kind of day answers
 node tools/e2e.js                # the game in Chromium
+node tools/hues.mjs <folder>      # the country over your shoulder at every hour and in every land, and what its colours measure; --root for another copy, --grade, --preset
 node tools/gallery.mjs <folder>   # every model photographed on contact sheets: arms, armour, beasts, fauna, forms, boxes…; --one "wolf,bear" for one from four sides
 node tools/cuts.mjs              # every movement of a person cut short by every other: does a limb jump?
 node tools/bodies.mjs            # everybody killed and struck: joints, rest and ground; --shots <folder> to look at them
@@ -224,6 +236,8 @@ node tools/hands.mjs              # two hands, wands and staffs, the wheel, equi
 node tools/holster.mjs            # hands put away and taken out: script, steel, shield, bow and tether, in a fight and after one
 node tools/cloak.mjs              # does a cloak go through whoever wears it, what they have on, or what hangs on them? --all for every garment and weapon, --only "sprint|lean"
 node tools/grips.mjs              # is a weapon held as somebody would: clear of the head, both hands on it, the edge leading? --all prints every answer
+node tools/great.mjs              # are you and a giant both in the picture, do its feet stay put, and does a blow go to who it is for? --part see,feet,aim --only dragon --shots folder
+node tools/gallery.mjs out film-dragon   # a giant's every movement, eight pictures to a row
 node tools/giants.mjs             # is a giant somewhere you can go, and does what carries you (a titan, a train) carry you smoothly? --part train,shape,ride
 node tools/climb.mjs              # climb entry angles, wall jumps, corners and overhangs at several tick rates
 node tools/arenas.mjs             # every kind of standing stone, climbed, kicked and ridden; and all sixty-seven places that have them. --sums, --places 0/2

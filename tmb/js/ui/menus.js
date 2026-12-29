@@ -2,7 +2,7 @@
  *
  * One leaf is open at a time, drawn whole from the state each time something on it changes (draw()), so nothing on a page
  * can disagree with the world. Arrow keys go to the nearest button that way, Enter presses it, Escape closes the page. */
-import { S, on, emit } from "../state.js"; import { mirror } from "../face.js"; import { edge, MAKE } from "../magic/steel.js"; import * as H from "../hero.js"; import { room, loadOf, atOf, free as freeIn } from "../focus.js"; import * as I from "../items.js"; import * as T from "../trade.js"; import * as Dens from "../nests.js"; import { tally } from "../puzzles.js"; import { makerOf } from "../makers.js"; import * as Sch from "../scholars.js"; import { KINDS as GAME } from "../quarry.js"; import * as Qs from "../quests.js"; import { chatter } from "../story.js"; import { PRIMER } from "../magic/primer.js"; import { compile } from "../magic/compile.js"; import { drawPage } from "../magic/magicfx.js"; import { REALMS } from "../world/places.js"; import { toApp, appRect, canFill, filled, covered } from "../orient.js"; import * as Full from "../full.js"; import * as Inst from "../install.js"; import { places, placeById, siteById } from "../world/geo.js"; import { CHAINS } from "../world/lore.js"; import { save, saveSettings, readSlot, clearSlot, AUDIO_DEFAULTS } from "../save.js"; import * as gfx from "../gfx.js"; import { LAYOUTS, GROUPS, PADNAME, defaultPad, padOf, ACTIONS, codeName, validCode, defaultBinds } from "../controls.js"; import { device } from "../device.js"; import { choose } from "../touch.js"; import * as Looks from "./looks.js"; import * as Vat from "./dye.js"; import * as Dye from "../dyes.js"; import * as Ls from "../lessons.js"; import * as People from "../people.js"; import { sfx } from "../audio.js"; import { thumb, portrait, doll } from "./stage.js"; import { icon, itemIcon } from "./icons.js"; import * as C from "../craft.js"; import * as K from "../makings.js"; import * as Sc from "../scripts.js"; import * as Tales from "../tales.js"; import * as Br from "../briefs.js"; import { picture } from "../paper.js"; import { lightFire } from "../gather.js"; import { stuff, hueOf } from "./stuff.js"; import { iBtn, keys, infoOpen, closeInfo } from "./info.js"; import * as map from "./map.js"; import { FAC } from "../facilities.js"; import { wayTo } from "../world/seals.js"; import { $, h, esc, clamp } from "../util.js";
+import { S, on, emit } from "../state.js"; import * as target from "../target.js"; import { mirror } from "../face.js"; import { edge, MAKE } from "../magic/steel.js"; import * as H from "../hero.js"; import { room, loadOf, atOf, free as freeIn } from "../focus.js"; import * as I from "../items.js"; import * as T from "../trade.js"; import * as Dens from "../nests.js"; import { tally } from "../puzzles.js"; import { makerOf } from "../makers.js"; import * as Sch from "../scholars.js"; import { KINDS as GAME } from "../quarry.js"; import * as Qs from "../quests.js"; import { chatter } from "../story.js"; import { PRIMER } from "../magic/primer.js"; import { compile } from "../magic/compile.js"; import { drawPage } from "../magic/magicfx.js"; import { REALMS } from "../world/places.js"; import { toApp, appRect, canFill, filled, covered } from "../orient.js"; import * as Full from "../full.js"; import * as Inst from "../install.js"; import { places, placeById, siteById } from "../world/geo.js"; import { CHAINS } from "../world/lore.js"; import { save, saveSettings, readSlot, clearSlot, AUDIO_DEFAULTS } from "../save.js"; import * as gfx from "../gfx.js"; import { LAYOUTS, GROUPS, PADNAME, defaultPad, padOf, ACTIONS, codeName, validCode, defaultBinds } from "../controls.js"; import { device } from "../device.js"; import { choose } from "../touch.js"; import * as Looks from "./looks.js"; import * as Vat from "./dye.js"; import * as Dye from "../dyes.js"; import * as Ls from "../lessons.js"; import * as People from "../people.js"; import { sfx } from "../audio.js"; import { thumb, portrait, doll } from "./stage.js"; import { icon, itemIcon } from "./icons.js"; import * as C from "../craft.js"; import * as K from "../makings.js"; import * as Sc from "../scripts.js"; import * as Tales from "../tales.js"; import * as Br from "../briefs.js"; import { picture } from "../paper.js"; import { lightFire } from "../gather.js"; import { stuff, hueOf } from "./stuff.js"; import { iBtn, keys, infoOpen, closeInfo } from "./info.js"; import * as map from "./map.js"; import { FAC } from "../facilities.js"; import { wayTo } from "../world/seals.js"; import { $, h, esc, clamp } from "../util.js";
 const { defaultLook } = People; import { mannerOf, pick as pickPose, mine as POSES_OF, LAST } from "../manner.js"; let fresh = false, stood = null;
 let api = {}, root, name = "", arg = null, ui = {}, unload = null; const hero = () => H.hero; const css = (c) => "#" + c.toString(16).padStart(6, "0");
 export const isOpen = () => !!name; export const current = () => name;
@@ -191,6 +191,13 @@ const SCREENS = {
       sl("Camera distance", "dist", 0.55, 2, 0.05);
       sl("Camera shake", "shake", 0, 1.5, 0.1, pc);
     }
+    function fighting() {
+      group("Fighting", true);
+      const r = h("div", "set"), seg = h("div", "seg picks"); r.append(h("span", "", "Aim my blows at"));
+      for (const [k, n] of target.ORDER) { const q = h("button", target.order() === k ? "on" : "", n); q.setAttribute("aria-pressed", String(target.order() === k)); q.onclick = () => { s.target = k; keep(); draw(); }; seg.append(q); }
+      section.append(r, seg); r.insertAdjacentHTML("beforeend", iBtn("target"));
+      flag("Striking somebody holds them", "strikeLocks", "As Hold a target does");
+    }
     function touchLayout() {
       group("Touch presets", true);
       const seg = h("div", "seg picks");
@@ -214,6 +221,7 @@ const SCREENS = {
       group("Controls");
       sensitivity();
       flag("Always sprint", "autoSprint");
+      fighting();
       group("Camera");
       camera();
       group("Display");
@@ -255,6 +263,7 @@ const SCREENS = {
       flag("Invert up and down", "invertY");
       group("Movement");
       flag("Always sprint", "autoSprint");
+      fighting();
       section.append(btns(btn("Change the keys", () => { ui.tab = "k"; draw(); for (const e of rolls()) e.scrollTop = 0; }, "soft")));
     }
     else if (ui.tab === "k") {
@@ -293,7 +302,7 @@ const SCREENS = {
     const he = hero(), st = H.stats, b = leaf("Bag", { tabs: [["g", "Gear"], ["t", "Stats" + (he.free ? ` (${he.free})` : "")], ["p", "Pouch"]], info: ui.tab === "t" ? "tempers" : ui.tab === "p" ? "stuff" : "wings" });
     if (ui.tab === "g") {
       const [l, r] = cols(b, true), wear = h("div", "wear"), sides = [h("div", "side"), h("div", "side")], put = (w, i, ic, name) => { const t = tile(i, ui.sel === w, () => { ui.sel = ui.sel === w ? null : w; ui.msg = ""; draw(); }, ic); t.dataset.at = w; t.setAttribute("aria-label", name + ": " + (i ? I.nameOf(i) : "empty")); t.title = name + (i ? ": " + I.nameOf(i) : ""); return t; };
-      for (const [n, l2] of [[0, ["head", "chest", "hands", "feet"]], [1, ["cloak", "ring", "charm"]]]) for (const s of l2) sides[n].append(put("eq:" + s, he.eq[s], icon(s), I.SLOT_NAME[s]));
+      for (const [n, l2] of [[0, ["head", "mantle", "chest", "sash", "hands"]], [1, ["cloak", "feet", "ring", "charm"]]]) for (const s of l2) sides[n].append(put("eq:" + s, he.eq[s], icon(s), I.SLOT_NAME[s]));
       const zoom = h("div", "near"), lit = () => { for (const q of stood.canvas.parentNode ? stood.canvas.parentNode.querySelectorAll(".near button") : zoom.children) { const on_ = q.dataset.k === (ui.near || "whole"); q.classList.toggle("on", on_); q.setAttribute("aria-pressed", on_); } }; for (const [k, ic, t] of [["whole", "body", "All of you"], ["head", "head", "Your head"], ["torso", "chest", "Your chest"], ["feet", "feet", "Your feet"]]) { const q = h("button", "", icon(ic)); q.dataset.k = k; q.title = t; q.setAttribute("aria-label", t); q.onclick = () => { ui.near = k; stood.near(k); lit(); }; zoom.append(q); }
       const mid = h("div", "me"); mid.append(stand({ look: he.look, dress(F) { F.dress(H.outfit(he.eq)); H.armFigure(F, he.eq); }, hold: H.kindInHand, near: ui.near, onNear: (k) => { ui.near = k; lit(); }, act: () => ({ feel: mirror(H.me) }) }, 300, 420), zoom, h("p", "", `${icon("chest")} ${Math.round(st.armour)} <span>${icon("sword")} ${he.eq.weapon ? Math.round(I.damageOf(he.eq.weapon) * st.melee) : 3}</span>`)); lit(); wear.append(sides[0], mid, sides[1]); l.append(wear);
       /* the two hands, side by side as they are on the hud; and in a wand or a staff its places, the chosen one lit */

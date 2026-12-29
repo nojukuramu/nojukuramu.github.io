@@ -424,7 +424,7 @@ function tame(Z, st, F, dt) { const sp = st.speed || 0; if (!F || F === FEET.dri
 export function pose(F, st, dt) {
   const Z = F.anim || (F.anim = { ph: Math.random(), t: Math.random() * 9, cur: new Float64Array(N * 3), hp: [0, 0, 0], lean: 0, acc: 0, sp: 0, cape: [0.1, 0.1, 0.05], capeV: [0, 0, 0], sq: 0, sqV: 0, air: 0, vy: 0, two: 0, idle: Math.random() * 7, turn: 0, tired: 0, br: 0, sway: 0, swayV: 0, land: 0 });
   if (st.frozen) { Z.ice = true; return; }
-  Z.drop = st.ground ? 0 : smooth(9, 17, -(st.vy || 0)); Z.t += dt; const t = Z.t, man = mannerOf(F), FE = st.act && st.ground !== false && !st.slide && FEET[st.act.foot], sp = tame(Z, st, FE, dt), short = Math.min(1, F.scale || 1), v = sp / Math.max(1, F.scale || 1), mid = sp / Math.sqrt(Math.max(1, F.scale || 1)), walk = smooth(0.12, 1.0, v), run = smooth(2.4, 5.2, mid), fast = smooth(6.2, 8.2, mid), still = v < 2.4; T.fill(0); E.fill(0); Z.tired = damp(Z.tired, Math.max(st.tired || 0, fast * 0.9, run * 0.45), 0.25, dt); Z.br += dt * (1.6 + Z.tired * 3.4); const br = Math.sin(Z.br); HP[0] = HP[1] = HP[2] = 0; let k = 13, kl = 16; FT.fk = false; FT.tl = FT.tr = 0; REACH.length = 0;
+  Z.drop = st.ground ? 0 : smooth(9, 17, -(st.vy || 0)); Z.t += dt; const t = Z.t, man = mannerOf(F), FE = st.act && st.ground !== false && !st.slide && FEET[st.act.foot], sp = tame(Z, st, FE, dt), short = Math.min(1, F.scale || 1), v = sp / Math.max(1, F.scale || 1), mid = sp / Math.sqrt(Math.max(1, F.scale || 1)), great = smooth(1.4, 3.5, F.scale || 1) * (1 - 0.85 * (F.burden || 0)), walk = lerp(smooth(0.12, 1.0, v), smooth(0.04, 0.24, v), great) /* a giant at a stroll goes nowhere by its own measure, and still picks up its feet */, run = smooth(2.4, 5.2, mid), fast = smooth(6.2, 8.2, mid), still = v < 2.4; T.fill(0); E.fill(0); Z.tired = damp(Z.tired, Math.max(st.tired || 0, fast * 0.9, run * 0.45), 0.25, dt); Z.br += dt * (1.6 + Z.tired * 3.4); const br = Math.sin(Z.br); HP[0] = HP[1] = HP[2] = 0; let k = 13, kl = 16; FT.fk = false; FT.tl = FT.tr = 0; REACH.length = 0;
   Z.acc = damp(Z.acc, clamp((sp - Z.sp) / Math.max(dt, 0.004), -40, 40), 9, dt); Z.sp = sp; Z.turn = damp(Z.turn, clamp(st.turn || 0, -2, 2), 8, dt);
   // the gait: a stride's time, how long of it a foot is down, how far that carries it
   /* Somebody short goes as fast as anybody, and used to be animated as whoever goes that fast by their own measure: a child at a stroll had the legs of a sprint. So they take the steps of somebody of ordinary height, in
@@ -439,7 +439,7 @@ export function pose(F, st, dt) {
   const full = lerp(0.62, 0.35, run) - 0.05 * fast;
   const grade = smooth(0.12, 0.95, flesh.grade(F)) * walk;
   const reach = lerp(0.8, 1.02, run) * (1 - 0.18 * backpedal) * (1 - 0.35 * grade);
-  const length = (0.63 + 0.43 * pace) * (1 - 0.3 * grade)
+  const length = (0.63 + 0.43 * pace) * (1 + 0.35 * great) /* few steps, and long */ * (1 - 0.3 * grade)
     * (1 - (man ? 0.06 * man.f * (1 - fast) : 0) /* quicker steps, and shorter, until everybody is going as fast as they can */) * (1 - 0.14 * shuffle - (st.crouch ? 0.12 : 0) - 0.08 * backpedal);
   const cadence = Math.min(3, pace / length);
   const stride = v / Math.max(0.55, cadence), duty = short * Math.min(full, reach / Math.max(0.01, stride), 0.49 / Math.max(0.01, stride * lateral));
