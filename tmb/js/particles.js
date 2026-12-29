@@ -242,6 +242,8 @@ const live = []; class Effect {
 export function worth(x, y, z) { const dx = x - S.cam.x, dy = y - S.cam.y, dz = z - S.cam.z, d = Math.hypot(dx, dy, dz); if (d > 130) return 0; const e = camera.matrixWorld.elements, ahead = -(dx * e[8] + dy * e[9] + dz * e[10]); return Math.min(1, 24 / Math.max(d, 1)) * (ahead < -3 ? 0.25 : 1); }
 /** list: looks, each with a burst (all at once, after `at` seconds) or a rate (so many a second). o: where, which way (ax, ay, az), scale, n (how much of it), tint, loop. Gives back something that can be moved and stopped. */
 export function play(list, o) { if (!ready) init(); const e = new Effect(list, o || {}); if (!e.loop && !(worth(e.x, e.y, e.z) > 0.02)) return e; live.push(e); step(e, 0); return e; }
+/** Is there room for the small change? The last of it is kept for what matters: a burst, a blow. */
+export const roomy = () => ready && n < cap * 0.72;
 /** One, now. */
 export function one(d, o) { if (ready) birth(look(d), Object.assign(SUB, { ax: 0, ay: 1, az: 0, scale: 1, tint: null, floor: null, alpha: 1, vx: 0, vy: 0, vz: 0 }, o)); SUB.vx = SUB.vy = SUB.vz = 0; SUB.ax = SUB.az = 0; SUB.ay = 1; SUB.scale = 1; SUB.floor = null; }
 function step(e, dt) {
