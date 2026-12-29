@@ -93,23 +93,43 @@ def grass():
     m = 1 + washes(5, 60, 22, .1); return tint(m * (.45 + .55 * blur(v, .6)), blur(w, .8) + noise(40, None, 6) * .3), blur(on, 1.2) * 1.6, .5
 def soil():
     c, h = tint(1 + washes(10, 50, 20, .15), noise(30, None, 11) * .35), noise(18, None, 12) * .35; return *pebbles(c, h, 120, 13, 2.5, 8), .6
+def hewn(n, seed, sx=1., sy=1., steep=.5, warp=3.):
+    """A face of stone as frost leaves it: n flat planes, each tilted its own way, and at every point the one that stands out furthest. So the planes are really flat, they meet in
+    true ridges, and nothing has an outline. Height in pixels, and which plane it is."""
+    r = np.random.default_rng(seed); p = spread(n, seed, 2); a = r.random(n) * 6.283; k = steep * (.35 + .65 * r.random(n)); z = r.random(n) * S / np.sqrt(n) * .35; x, y = X + noise(14, None, seed + 1) * warp, Y + noise(14, None, seed + 2) * warp; H = np.full((S, S), -1e9); I = np.zeros((S, S), int)
+    for i, (px, py) in enumerate(p):
+        u, v = ((x - px + S / 2) % S - S / 2) * sx, ((y - py + S / 2) % S - S / 2) * sy; h = z[i] + (u * np.cos(a[i]) + v * np.sin(a[i])) * k[i] - np.maximum(np.hypot(u, v) - S / np.sqrt(n) * .62, 0) * 1.1; m = h > H; H[m] = h[m]; I[m] = i
+    return H - H.mean(), I
+def cracks(n, seed, down):
+    """Where it has split: long thin wandering lines, deep at one end and gone at the other."""
+    r = np.random.default_rng(seed); K = 2; im = Image.new("L", (S * K, S * K), 0); d = ImageDraw.Draw(im)
+    for _ in range(n):
+        x, y, a, w, L = r.random() * S, r.random() * S, (1.57 if r.random() < down else 0) + r.normal() * .35, 1.6 + r.random() * 1.6, 16 + int(r.random() * 22)
+        for s in range(L):
+            a += r.normal() * .22; q = (x + np.cos(a) * 7, y + np.sin(a) * 7)
+            for ox in (-S, 0, S):
+                for oy in (-S, 0, S): d.line([((x + ox) * K, (y + oy) * K), ((q[0] + ox) * K, (q[1] + oy) * K)], fill=int(255 * (1 - s / L * .5)), width=max(1, int(w * K * (1 - s / L))))
+            x, y = q
+    return np.asarray(im.resize((S, S), Image.BOX)).astype(float) / 255
+def painted(H, I, seed, crack, depth=1.):
+    """Stone out of its height: each plane lit by how it lies, from above and a little to the left; ridges worn pale; hollows cool and dark; a few loose strokes over it."""
+    h = blur(H, 1.0); gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2; lit = np.clip((gx * .55 + gy) * 1.0, -1, 1); ridge = np.clip(h - blur(h, 5), -4, 4) / 4; r = np.random.default_rng(seed); n = int(I.max()) + 1; val, wm = (r.random(n) - .5) * .16, (r.random(n) - .5) * 1.1
+    w = noise(16, 5, seed + 5) * .5 + noise(6, 3, seed + 6) * .5; m = 1 + val[I] + lit * .3 * depth + np.clip(ridge, 0, 1) * .3 - np.clip(-ridge, 0, 1) * .34 + (step(.2, .7, w) - .4) * .07; m = m * (1 - crack * .5)
+    return tint(m, wm[I] + lit * .9 + ridge * .5 - crack), h * .27 * depth - crack * 1.6, .62
 def rock():
-    
-    """One mass, cut by the weather into big planes that turn different ways, with smaller ones knocked off their corners; a crack or two, and no outline round anything."""
-    w = (noise(9, None, 21) * 2, noise(9, None, 22) * 2); i, e, u, v = cells(spread(9, 20, 2), 1, 1.15, w); j, e2, u2, v2 = cells(spread(26, 24, 1), 1.1, .9, w); r = np.random.default_rng(23); q, q2, t, t2 = r.random((9, 2)) - .5, r.random((26, 2)) - .5, r.random(9) - .5, r.random(26) - .5; some = (r.random(26) < .45)[j]
-    f = t[i] * .34 + (u * q[i][..., 0] + v * q[i][..., 1]) / 260 + some * (t2[j] * .3 + (u2 * q2[j][..., 0] + v2 * q2[j][..., 1]) / 260); brow = (1 - step(0, 5, e)) * step(0, 40, -v); a = noise(38, None, 25); crack = (1 - step(.02, .05, np.abs(a))) * step(.2, .9, noise(50, None, 26)); m = 1 + blur(f, .7) + brow * .16 - crack * .3 + washes(27, 40, 15, .08); return tint(m, f * 3 + brow * .5 - crack), f * 7 - crack * 1.5, .6
+    """One mass, cut by the weather into big planes that turn different ways, with smaller ones knocked off them and smaller off those. No plane has a line round it: drawn with one, a boulder
+    looked paved."""
+    a, I = hewn(9, 20, .8, 1.15, .6, 5); b, J = hewn(26, 24, 1.2, .7, .6, 4); c, _ = hewn(90, 27, .7, 1.2, .6, 3); return painted(a * .9 + b * .6 + c * .22, I, 23, cracks(5, 29, .6))
 def planes(i, e, u, v, seed, tilt, cut, vary=.1):
     """Living rock: planes that each catch the light their own way, the edges between them picked out where they face up and lost where they do not."""
     r = np.random.default_rng(seed); n = i.max() + 1; q, t = r.random((n, 2)) - .5, r.random(n) - .5; f = (u * q[i][..., 0] + v * q[i][..., 1]) / 60 * tilt; edge = 1 - step(0, cut, e); up = step(-10, 26, -v); m = 1 + t[i] * 2 * vary + f + washes(seed + 1, 40, 15, .1) + edge * (up * .3 - .13)
     return tint(m, f * 2 + edge * up * .6 - (1 - up) * edge * .6), f * 9 + step(0, cut * 2, e) * 1.6, .6
 def cliff():
-    """Beds of stone, thick and thin, broken across into blocks: a lit shelf on top of each and cool dark beneath it."""
-    rows = np.array([0, 70, 108, 190, 236, 330, 366, 446, 512]); w = noise(60, 26, 30) * 11 + noise(16, 9, 31) * 2.5; yy = (Y + w) % S; k = np.searchsorted(rows, yy.ravel(), "right").reshape(S, S) - 1; k = np.clip(k, 0, 7); top, hgt = rows[k], (rows[k + 1] - rows[k]); d = yy - top; r = np.random.default_rng(32)
-    val, warm = np.ones((S, S)), np.zeros((S, S)); side = np.zeros((S, S)); H = np.zeros((S, S))
-    for b in range(8):
-        n = 3 + r.integers(3); cut = np.sort((np.arange(n) + r.random(n) * .7) / n * S); x = (X + noise(9, 40, 33 + b) * 7) ; g = np.searchsorted(cut, (x % S).ravel(), "right").reshape(S, S) % n; dist = np.min([np.abs((x - c + S / 2) % S - S / 2) for c in cut], 0); t, q, z = r.random(n) - .5, r.random(n) - .5, r.random(n); m = k == b; off = (x - cut[g - 1]) % S
-        val[m] = (1 + t[g] * .24 + (off / 130 - .5) * q[g] * .3)[m]; warm[m] = (t[g] * 1.4)[m]; side[m] = (1 - step(1.5, 6, dist))[m]; H[m] = (z[g] * 2 + step(0, 8, dist))[m]
-    shelf, under = 1 - step(3, 13, d), 1 - step(0, 20, hgt - d); m = val + washes(40, 44, 16, .1) + shelf * .24 - under * .24 - side * .3; return tint(m, warm + shelf * .8 - under * .9 - side * .6), H + step(0, 16, hgt - d) * 2.4 - shelf * .5, .7
+    """The same stone where there is a whole hillside of it: beds, broken off at every length and no two as thick, and it has split downward more than across. Never courses with
+    upright joints: that is a wall."""
+    a, I = hewn(16, 30, .55, 1.5, .5, 7); b, J = hewn(60, 34, .6, 1.5, .6, 5); c, _ = hewn(210, 37, .8, 1.2, .6, 2); y = Y + noise(26, None, 38) * 9 + noise(70, None, 39) * 10; bed = np.zeros((S, S))
+    for at, k in ((40, 5), (118, 9), (171, 4), (262, 10), (335, 6), (394, 4), (468, 8)): d = (y - at) % S; bed += k * (1 - step(0, 26, d)) * step(-.6, .5, noise(50, 30, 40 + at)) ; bed -= k * .8 * (1 - step(0, 5, S - d)) * step(-.6, .5, noise(50, 30, 40 + at))
+    return painted(a * .7 + b * .75 + c * .5 + bed, J, 33, cracks(9, 36, .85))
 def sand():
     r = np.sin((Y + noise(44, 30, 50) * 17 + noise(12, 8, 51) * 2.5) / S * 2 * np.pi * 11); m = 1 + washes(52, 60, 26, .07) + np.clip(r, -.3, 1) * .055; c, h = pebbles(tint(m, r * .4), r * .5, 34, 53, 1.6, 4, .8); return c, h, .5
 def road():
