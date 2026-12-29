@@ -32,6 +32,7 @@ export function clear() { for (const p of parcels) if (p.brushes) for (const b o
  *        out, in (how far the caster's own nature carries it), slot (the vessel it is drawn on), echo }
  */
 export function run(N, c) {
+  if (N.reach && !c.reached) { c = Object.assign({}, c, { reached: true }); emit("reaches", c, N); } if (N.also && N.also.length) { const l = N.also; N = Object.assign({}, N, { also: null }); for (const k of l) run(k, c); }
   // a page's own Gather is done in the hand, before it is let go; a joined ring gathers where it opens
   const still = N.depth ? N.gather || 0 : 0; if ((N.wait || still) && !c.waited) { const w = { id: nextId++, state: "wait", t: N.wait + still, N, c: Object.assign({}, c, { waited: true }) }; parcels.push(w); if (still) emit("gathers", w, still); return; }
   if (c.waited) c = Object.assign({}, c, { waited: false }); // that was this ring's wait, and not the next one's
@@ -47,15 +48,27 @@ export function run(N, c) {
       // it was drawn without knowing what would come out: the same push, on whatever that weighs, in whatever room it needs
       if (!N.vessel) N = fitted(N, mix, q, s); }
   }
+  if (N.cross && (N.vessel || N.absorb && drinks(N)) && carry(N, c, s, (M, d) => run(M, Object.assign({}, d, { waited: true })))) return;
   if (N.absorb && drinks(N)) { const v = drink(N, c); if (!v) emit("fizzle", c.by, "There is nothing here to take in."); else keepFor(v, N, c); for (const k of N.kids) if (atOnce(k)) run(k, c); return; }
   // Take was billed at two fifths. The first ring is asked beforehand whether there is anything; one that opens over there finds out when it gets there
-  if (N.take) { if (N.depth && !canTake(N, c)) q *= 0.4; else takeFrom(s, c); }
+  if (N.take) { if (N.depth && !canTake(N, c)) q *= 0.4; else takeFrom(s, N.reach && N.where === "aim" ? Object.assign({}, c, { x: c.tx, y: c.ty, z: c.tz }) : c); }
   if (N.vessel) { keepFor(shut(N, mix, q, s, c, fresh), N, c); for (const k of N.kids) if (atOnce(k)) run(k, c); return; }
 
+  const send = (N, c) => sends(N, s, mix, q, left, c); if (!carry(N, c, s, send)) send(N, c);
+}
+/* It is made, and it is where it is to be: now however many of it there are. */
+function sends(N, s, mix, q, left, c) {
   const n = N.n, copies = N.around && n < 6 && N.form !== "dome" && N.form !== "mist" ? Math.max(6, n) : n, share = q * n / copies;
   /* One after another (Each): what there is was settled above, and only the going waits. The first goes now. */
   if (N.each && copies > 1) { for (let i = 1; i < copies; i++) parcels.push({ id: nextId++, state: "wait", t: i * N.each, N, c, by: c.by, go: () => { if (c.by && c.by.dead && !c.fixed) return; loose(N, s, mix, left, share, copies, i, turned(c)); } }); loose(N, s, mix, left, share, copies, 0, c); return; }
   for (let i = 0; i < copies; i++) loose(N, s, mix, left, share, copies, i, c);
+}
+/* Law 9. What was made here and is wanted there has to go there, by the way there is, at the pace a thing goes; and what is in the way is in the way. Nobody carries anything who reached there first: that is what reaching is for. */
+const CARRY = 34;
+function carry(N, c, s, then) {
+  if (!N.cross || N.vessel && !c.target) return false; const a = [c.x, c.y, c.z], b = N.where === "aim" ? [c.tx, c.ty + N.height, c.tz] : [c.x, c.y + N.height, c.z], l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); if (l < 1.5) return false; let e = b, M = Object.assign({}, N, { cross: false }), d = c;
+  if (!N.vessel) { W.trace(...a, ...b, 0.1, 0.1, 0.1, TR); if (Math.hypot(TR.x - b[0], TR.y - b[1], TR.z - b[2]) > 1.2) { const k = 0.3 / l; e = [TR.x - (b[0] - a[0]) * k, TR.y - (b[1] - a[1]) * k, TR.z - (b[2] - a[2]) * k]; M = Object.assign(M, { height: 0 }); d = Object.assign({}, c, { tx: e[0], ty: e[1], tz: e[2] }, N.where === "aim" ? null : { x: e[0], y: e[1], z: e[2] }); } }
+  const t = Math.max(0.1, Math.hypot(e[0] - a[0], e[1] - a[1], e[2] - a[2]) / CARRY), p = { id: nextId++, state: "wait", t, secs: t, way: [a, e], s, r: Math.min(0.6, 0.16 + 0.05 * Math.cbrt(N.Q)), N, c, by: c.by, go: () => then(M, d) }; parcels.push(p); emit("carried", p); return true;
 }
 /* Where whoever is still sending is looking by now, and where their hand is. Your own aim is known; a friend's is only which way they face, as it is for a breath (shapes.js). What opened over there is where it is. */
 function turned(c) {
@@ -195,7 +208,8 @@ function takeFrom(s, c) {
   }
 }
 /** Is there enough of this nearby to take? The page's Take sign needs it. */
-export function canTake(N, b) {
+export function canTake(N, b, at) {
+  if (N.reach && N.where === "aim") b = at || { x: b.tx == null ? b.x : b.tx, z: b.tz == null ? b.z : b.tz }; // what you have reached, you may take from
   const s = subOf(N); if (s.charge > 0.4 && aloft.charged()) return true; // it is lying about overhead
   if (s.liquid > 0.4 || s.frozen) return fields.waterNear(b.x, b.z, 9) || (S.weather && S.weather.rain > 0.3) || nature.clime(b.x, b.z) < -2; // a lake, a puddle, the rain, the snow
   if (s.heat > 0.3 && !s.molten) return fields.hotNear(b.x, b.z, 9) || S.things.some((t) => !t.dead && (t.st.burn > 0 || t.fire) && Math.hypot(t.x - b.x, t.z - b.z) < 9);
@@ -266,6 +280,7 @@ function follow(c) { if (c.by && !c.fixed) { c.x = c.by.x; c.y = c.by.y + (c.by.
 
 /** Lay a page that waits for something to come near. */
 export function lay(N, c, keep) {
+  if (N.reach && !c.reached) { c = Object.assign({}, c, { reached: true }); emit("reaches", c, N); } if (carry(N, c, subOf(N), (M, d) => lay(M, d, keep))) return null;
   const x = N.where === "aim" ? c.tx : c.x + c.dx * 1.2, z = N.where === "aim" ? c.tz : c.z + c.dz * 1.2, y = N.where === "aim" ? c.ty : W.height(x, z);
   const mine = parcels.filter((p) => p.state === "trap" && p.by === c.by);
   if (mine.length >= 4) mine[0].state = "gone";

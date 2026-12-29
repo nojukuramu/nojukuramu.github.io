@@ -5,10 +5,12 @@
  *
  * onto: what it is meant to be laid on, when that is not the air.
  *
+ * Whatever happens over there is reached for first (law 9, MAGIC.md): these are laid down here with their Afar and Above beside the rest, as they were always read, and `reaching` puts those in a ring of their own.
+ *
  * Pure. */
-import { write } from "./compile.js"; import { inHandOf } from "./hand.js"; import { HAND } from "./scribes.js";
+import { write as written, reaching } from "./compile.js"; import { inHandOf } from "./hand.js"; import { HAND } from "./scribes.js";
 
-const mirror = (id, deg, s) => [[id, deg, s], [id, 360 - deg, s]];
+const write = (name, spec) => written(name, reaching(spec)), mirror = (id, deg, s) => [[id, deg, s], [id, 360 - deg, s]];
 const wavy = []; for (let i = 0; i <= 18; i++) wavy.push([Math.sin(i / 18 * Math.PI * 3) * 0.32, 0.8 - i / 18 * 1.6]);
 /* The dragons go nearly straight: something that sways as wide as a river does will go politely round whoever it is sent at. */
 const prowl = wavy.map(([x, y]) => [x * 0.22, y]);
@@ -58,7 +60,7 @@ export const PRIMER = {
   thorns:    { tier: 2, page: write("Thorn Ward", { r: 0.45, sig: "f", signs: [["hurt", 180, 1], ["around", 0, 1], ...mirror("many", 90, 0.7), ["burst", 180, 0.7, 0.45]] }), lore: "Worn by tax collectors." },
   cloak:     { tier: 1, page: write("Shadow Cloak", { r: 0.5, sig: "d", signs: [["vessel", 0, 1], ["bind", 180, 0.7]] }), lore: "The dark is not evil. It is only very polite." },
   seeker:    { tier: 2, page: write("Seeker", { r: 0.42, sig: "l", signs: [["throw", 0, 0.6], ["seek", 180, 1], ...mirror("many", 90, 0.6)] }), lore: "They look for the hollow the way moths look for lamps." },
-  mine:      { tier: 2, page: write("Sleeping Ember", { r: 0.5, sig: "f", signs: [["touch", 0, 1], ["afar", 90, 0.8], ["burst", 180, 1.2], ["draw", 270, 0.8], ["hold", 180, 0.6, 0.45]] }), lore: "Please remember where you put them." },
+  mine:      { tier: 2, page: write("Sleeping Ember", { r: 0.5, sig: "f", signs: [["touch", 0, 1], ["afar", 90, 0.8], ["burst", 180, 1.2], ["draw", 180, 0.8, 0.6], ["hold", 180, 0.6, 0.45]] }), lore: "Please remember where you put them." },
   feather:   { tier: 1, page: write("Feather", { r: 0.45, sig: "e", signs: [["vessel", 0, 1], ["invert", 180, 1], ["bind", 90, 0.8], ["bind", 270, 0.8]] }), lore: "Earth, asked politely to look the other way." },
   lifeline:  { tier: 2, page: write("Last Breath", { r: 0.7, sig: "l", signs: [["brink", 180, 1], ["vessel", 0, 1], ...mirror("draw", 90, 0.8)] }), lore: "Sewn into the collars of the Lantern Guard." },
   ember:     { tier: 2, onto: "weapon", page: write("Stored Fire", { r: 0.45, sig: [], signs: [["release", 180, 1], ["throw", 0, 1.4], ...mirror("edge", 90, 0.8)] }), lore: "What was put into the sword may be asked to leave it." },
@@ -122,8 +124,8 @@ export const PRIMER = {
   secondstep:{ tier: 2, onto: "feet", page: write("The Second Step", { y: -0.14, r: 0.55, sig: "a", signs: [["vessel", 0, 1], ...mirror("bind", 90, 0.55)], kids: [[180, { at: [0, 0.6], r: 0.27, sig: [], signs: [["swing", 180, 1], ["throw", 0, 1.4]] }]] }), lore: "There is no stair there. It has been looked for." },
   onefire:   { tier: 3, page: write("One Fire", { x: -0.2, y: -0.22, r: 0.56, sig: "f", signs: [["vessel", 0, 1], ["draw", 270, 1]], kids: [[180, { at: [-0.2, 0.56], r: 0.28, sig: [], signs: [["vessel", 0, 1]], kids: [[90, { at: [0.33, 0.56], r: 0.26, sig: [], signs: [["vessel", 0, 1]] }]] }]] }), lore: "Arms, then feet, then steel. Nobody has ever got it as far as the hat." },
   cellar:    { tier: 3, page: write("Storm Cellar", { x: -0.24, r: 0.52, sig: "fa", signs: [["vessel", 0, 1], ["bind", 180, 1]], kids: [[90, { at: [0.52, 0], r: 0.27, sig: [], signs: [["vessel", 0, 1], ["strike", 180, 1]] }]] }), lore: "Keep a little in the house, and what comes down the chimney will be among friends." },
-  keepoff:   { tier: 2, page: write("Kindly Leave the Barrel", { y: -0.14, r: 0.52, sig: "f", signs: [["vessel", 0, 1], ["afar", 90, 1], ["bind", 270, 1]], kids: [[180, { at: [0, 0.58], r: 0.27, sig: [], signs: [["touch", 90, 1], ["burst", 270, 1]] }]] }), lore: "It looks just like the other barrels. That is the whole of the art." },
-  parting:   { tier: 4, onto: "weapon", page: write("A Parting Gift", { y: -0.14, r: 0.52, sig: "f", signs: [["strike", 270, 1], ["vessel", 0, 1], ["afar", 90, 1]], kids: [[180, { at: [0, 0.58], r: 0.27, sig: [], signs: [["brink", 90, 1], ["burst", 270, 1.2]] }]] }), lore: "They will feel stronger at first. Let them enjoy it." },
+  keepoff:   { tier: 2, page: write("Kindly Leave the Barrel", { y: -0.14, r: 0.52, sig: "f", signs: [["vessel", 0, 1], ["afar", 90, 1], ["bind", 180, 1, 0.5]], kids: [[180, { at: [0, 0.58], r: 0.27, sig: [], signs: [["touch", 90, 1], ["burst", 270, 1]] }]] }), lore: "It looks just like the other barrels. That is the whole of the art." },
+  parting:   { tier: 4, onto: "weapon", page: write("A Parting Gift", { y: -0.14, r: 0.52, sig: "f", signs: [["strike", 180, 1, 0.5], ["vessel", 0, 1], ["afar", 90, 1]], kids: [[180, { at: [0, 0.58], r: 0.27, sig: [], signs: [["brink", 90, 1], ["burst", 270, 1.2]] }]] }), lore: "They will feel stronger at first. Let them enjoy it." },
   secondwind:{ tier: 2, page: within(write("Second Wind", { r: 0.6, sig: "e", signs: [["vessel", 0, 1], ["bind", 180, 1]] }), 0.31, 0.06, 0.2, "l", [["vessel", 180, 1]]), lore: "Put your heart where you will not find it until you need it." },
   // one after another, and larger than they ought to be: the two halves of the one after them
   volley:    { tier: 1, page: write("And Another", { r: 0.5, sig: [["w", 1.2], ["f", 0.75]], signs: [["throw", 0, 1.4], ["lance", 180, 1], ["invert", 285, 0.8, 0.5], ["many", 90, 1.6], ["each", 235, 1]] }), lore: "He thought that was all of them. So did the next one." },

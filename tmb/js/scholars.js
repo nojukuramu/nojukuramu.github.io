@@ -5,7 +5,7 @@
  * become is whatever nature.js says two such clouds become. The buildings are world/academies.js; the books and the people's
  * words are world/academia.js, fetched when the game starts and hung on S.academia for whoever asks. */
 import * as THREE from "three"; import { S, on, emit } from "./state.js"; import { hero, me, giveScript, owns, giveXp, refresh, keep } from "./hero.js"; import { scene, Q } from "./gfx.js"; import { paint } from "./paint.js"; import { Geo } from "./mesh.js"; import { L } from "./surfaces.js"; import { places, placeById } from "./world/geo.js"; import { up } from "./world/towns.js";
-import { compile, write } from "./magic/compile.js"; import { PRIMER } from "./magic/primer.js"; import * as par from "./magic/parcels.js"; import { freshState } from "./magic/react.js"; import { TAU } from "./util.js";
+import { compile, write, reaching } from "./magic/compile.js"; import { PRIMER } from "./magic/primer.js"; import * as par from "./magic/parcels.js"; import { freshState } from "./magic/react.js"; import { TAU } from "./util.js";
 
 const schools = places.filter((p) => p.t === "academy"); let A = null, near = null, props = null, t = 0, next = 3, turn = 0, mat = null;
 /** Everything there is to know about the three of them; empty until the words have come. */
@@ -66,7 +66,7 @@ function build(p) {
 function unbuild() { if (!props) return; scene.remove(props.root); for (const [m] of props.m) m.geometry.dispose(); props = null; }
 
 /* ---------------- lessons ---------------- */
-const page = (sig, signs, r) => compile(write("lesson", { r: r || 0.4, sig, signs: [...signs, ["mercy", 200, 0.7]] })).root, HANG = [["afar", 0, 1], ["mist", 180, 1], ["bind", 90, 0.5]], made = {}, node = (k, f) => made[k] || (made[k] = f());
+const page = (sig, signs, r) => compile(write("lesson", reaching({ r: r || 0.4, sig, signs: [...signs, ["mercy", 200, 0.7]] }))).root, HANG = [["afar", 0, 1], ["mist", 180, 1], ["bind", 90, 0.5]], made = {}, node = (k, f) => made[k] || (made[k] = f());
 const PAIRS = ["fa", "wl", "fw", "ld", "fe", "wa", "le", "we", "df", "dw"], tutor = { kind: "folk", team: 1, name: "a lesson", h: 1.8, r: 0.4, x: 0, y: 0, z: 0, st: freshState(), virt: [], maxHp: 1, hurt() { return 0; }, heal() {} };
 function lesson(p, a) {
   const c = Math.cos(a), s = Math.sin(a), at = (u, v) => [p.x + u * c + v * s, p.z - u * s + v * c], put = (n, u, v, y, du, dv, dy) => { const [x, z] = at(u, v), dx = (du || 0) * c + (dv || 0) * s, dz = -(du || 0) * s + (dv || 0) * c, l = Math.hypot(dx, dy || 0, dz) || 1; tutor.x = x; tutor.y = p.y; tutor.z = z; par.run(n, { by: tutor, x, y: p.y + y, z, dx: dx / l, dy: (dy || 0) / l, dz: dz / l || (l === 1 && !dx ? -1 : 0), tx: x, ty: p.y + y, tz: z, out: 0.6, in: 0.6, slot: "air", cosmetic: true }); };

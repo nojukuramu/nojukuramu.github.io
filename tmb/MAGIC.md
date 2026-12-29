@@ -119,6 +119,8 @@ lava from fifty-fifty, and the names in the page's margin are only labels on the
    goes on, and the remains (steam, null) go into the world.
 8. **What is left over is where the next begins.** Nothing that ends is gone. Its matter, its heat and its motion go to the ring that takes them up, less a tenth at
    the door; if none does, the ground has them (section 8); and what the ground does not have, the air does (section 17).
+9. **Nobody does anything over there without first doing something here.** Magic has somebody at the near end of it. To begin a thing far off
+   you reach for the place first, and the reach is yours, in front of you, for anybody to see. What was made in your hand instead has to *go* there, by the way there is.
 
 A strong magic is a large ring. A great one is a short sentence. Power is bought with mana, and grammar with cloth, and only the second says anything that has not been said.
 
@@ -139,6 +141,12 @@ A circle is a function. It is read **from the centre outwards**, like everything
   through does **all** of what it says, and wakes an eighth sooner. A good hand loses hardly anything; a middling one a fifth; a poor one half;
   and below a certain point it is not a sentence any more, and breaks.
 - **Balance.** Signs have weight. A page heavy on one side throws to that side and spills.
+- **The ring that reaches.** A small ring with nothing in it but *where*, an Afar, an Above, or both, is the caster's own, and is read before anything else, whatever its size (law 9). It opens in front of whoever
+  says it; a line goes out from it; and the rings joined to it open where it got to. Two rings on it open together. Nothing is poured through it, so it is free, and it asks of the cloth only what the sign in it asks.
+  - **Afar or Above beside a sigil**, in one ring, is the older hand, and is still read. The stuff is made in the hand and sent: thirty-four metres in a second, in plain sight, and a wall in the way is in the way of it.
+  - **Having reached, you are there.** The rest of the sentence is said from that place, and an Afar further on is only a word.
+  - It is the same **into a friend or a barrel** (Afar, Vessel), for **what lies in wait** (Touch), and for **drinking** at a distance (Absorb). **Take** takes from about the place you have reached; if you only send, it takes from about your feet.
+  - Around, Breath, Fangs and Noose begin at you, and need no reaching.
 - **Joined circles.** A smaller ring touching the rim of another is *then what*. It runs where the
   first one ends, and it is a whole sentence of its own, with its own rings touching it.
   - **With no sigil in it**, it has nothing of its own to say what *of*, and goes on with what the last one left (law 8): all of it if that one's time ran out, two fifths if
@@ -166,7 +174,7 @@ A circle is a function. It is read **from the centre outwards**, like everything
 
 ### How it is written
 
-A page drawn on the air is written before it goes off (`js/magic/pen.js`): the sigil, the signs, and the ring that closes it, with whatever is in the hand. A sword writes further out than a finger, for its point is further out. It
+A page drawn on the air is written before it goes off (`js/magic/pen.js`): the ring that reaches, if there is one; then the sigil, the signs, and the ring that closes it, with whatever is in the hand. A sword writes further out than a finger, for its point is further out. It
 takes about a second, and longer the more there is of it, and a blow that stops the hand stops the sentence. A script has been written already, by somebody with more time. Its circle only has to open.
 
 ### What it is drawn on
@@ -465,7 +473,7 @@ the same stuff, and nobody is holding it.
 - **What it is on** can be asked for more than it holds, up to three fifths more, and the more it is asked for the likelier it goes. So can
   you: a script worn by a hand twelve levels steadier than yours begins to slip.
 - **What happens** is by how bad it was. It comes apart, weak and crooked. Or it gets away, in pieces, every way at once. Or it bursts: in your
-  hand, or sometimes where it was going. What was meant to go inside you goes in crooked.
+  hand, or, if you had reached, sometimes where it was going. What was meant to go inside you goes in crooked.
 - What has got away is **nobody's**. It has no friends. The mana is spent all the same.
 
 There are pages like that about, copied out for years by people who ought to have known better. They are strong, and cheap, and they are not safe.
@@ -523,6 +531,7 @@ These three sections, and the end of section 10, were argued out before they wer
 - *Kept, from the weather:* a lid, a level where water gathers, the heat that gives back, and the cold downdraught that puts a storm out; seeding, which works on a cloud and not on a clear sky; burning fuel along a runway to lift fog, which was done.
 - *Given up, about what is inside:* magic that finds its own way from room to room. A path drawn through the body, with seven places under one fingertip. A fever, which was a law for fire alone. A toll for pouring too much at once, which nobody would have seen. Steel that cracks. Doors, and the ground, as things to put magic in.
 - *Kept, for the inside:* that to store and to spend at one rate loses nothing, and haste loses something (Brandon Sanderson's *Feruchemy*); that a condition is worth something (Yoshihiro Togashi's *nen*); that too much bursts the vessel, as every cultivator knows; and that a thing ought not to be either *always* or *when struck*, and never both.
+- *Given up, about far off:* things that simply began over there. Nobody could say whose they were. A toll on reaching, which would have been a tax on pages people already had.
 - *Never:* a sign called Rain. A bonus that multiplies at a door.
 
 Everything a player finds in this game that is not on this page, they invented.

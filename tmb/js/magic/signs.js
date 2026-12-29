@@ -30,8 +30,8 @@ export const SIGNS = {
   vast:    { q: "much", name: "Vast", strokes: [[[-0.9, 0.05], [-0.9, -0.9], [0.05, -0.9]], [[0.9, -0.05], [0.9, 0.9], [-0.05, 0.9]]], help: "The same mana in a larger form: it reaches more, and gives less to each. The bigger the sign, the larger." },
   take:    { q: "much", name: "Take", strokes: [[[-0.8, -0.95], [-0.8, 0.2], ...arc(0, 0.15, 0.8, Math.PI, 0, 10), [0.8, 0.2], [0.8, -0.95]]], help: "Uses what is lying near: a boulder, a lake, a fire. Costs less than half." },
   // where
-  afar:    { q: "where", name: "Afar", strokes: [[[-0.85, -0.85], [0.85, 0.85]], [[0.85, -0.85], [-0.85, 0.85]]], help: "Begins where you aim instead of in your hand." },
-  above:   { q: "where", name: "Above", strokes: [[[-0.95, 0.6], [0, -0.6], [0.95, 0.6]]], help: "Begins higher up. The bigger the sign, the higher." },
+  afar:    { q: "where", name: "Afar", strokes: [[[-0.85, -0.85], [0.85, 0.85]], [[0.85, -0.85], [-0.85, 0.85]]], help: "Where you aim. Alone in a ring joined to the rest, you reach there first. Beside a sigil, it is made in your hand and has to travel." },
+  above:   { q: "where", name: "Above", strokes: [[[-0.95, 0.6], [0, -0.6], [0.95, 0.6]]], help: "Higher up, and the bigger the higher. Alone in a ring joined to the rest, it opens up there." },
   around:  { q: "where", name: "Around", strokes: [[[-0.8, -0.8], [0.8, -0.8], [0.8, 0.8], [-0.8, 0.8], [-0.8, -0.8]]], help: "Goes out on every side at once." },
   vessel:  { q: "where", name: "Vessel", strokes: [[[-0.85, -0.95], [0, 0.05], [0, 0.95]], [[0.85, -0.95], [0, 0.05]]], help: "Turns the magic inward: into you, or into the thing the circle is drawn on." },
   // form
