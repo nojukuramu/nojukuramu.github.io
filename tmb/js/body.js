@@ -103,6 +103,21 @@ export function crowdShape(list, body, fit, g, spec) {
 }
 
 /* ---------------- paint ---------------- */
+/* Plain cloth is finished: a dark band at the hem and the cuffs with a line of thread over it, out of the cloth's own dye. By where it is on the sheet, which is where it was sewn: so it sits at the hem of
+   a frock and the cuff of a shirt on a child, a smith or somebody seven feet tall, and nothing here knows how long an arm is. */
+const TRIM = `
+      if ((di == 6 || di == 8 || di == 9) && k < 0.5) { vec2 at = vMapUv * 2048.0; float to = 1e4; /* how far it is to where the cloth ends, on the sheet */
+        if (at.x < 768.0 && at.y > 410.0 && at.y < 735.0) to = 730.0 - at.y; else if (at.x < 768.0 && at.y > 200.0 && at.y < 400.0 && (at.x < 198.0 || at.x > 570.0)) to = (396.0 - at.y) * 1.4; else if (at.x < 512.0 && at.y > 768.0 && at.y < 992.0 && (at.x < 158.0 || at.x > 354.0)) to = (988.0 - at.y) * 1.5; else if (at.x < 512.0 && at.y > 1150.0 && at.y < 1258.0) to = 1256.0 - at.y;
+        float fw = max(fwidth(at.y), 0.75), dark = dot(uDye[di], vec3(0.3, 0.6, 0.1)); vec3 band = dark < 0.07 ? uDye[di] * 2.4 + 0.05 : uDye[di] * uDye[di] * vec3(0.55, 0.45, 0.6) + uDye[di] * 0.12; float sh = dot(diffuseColor.rgb, vec3(0.33)) / max(dot(uDye[di], vec3(0.33)), 0.01);
+        diffuseColor.rgb = mix(diffuseColor.rgb, band * sh, smoothstep(44.0 + fw, 44.0 - fw, to)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.45, 0.22) * sh, smoothstep(4.0 + fw, 4.0, abs(to - 55.0)) * 0.85); }
+      if (di == 2) diffuseColor.rgb *= 0.86 + 0.26 * vn(vec2(vMapUv.x * 210.0, vMapUv.y * 5.0));`;
+/* What light does on each, laid over the steps everything here is painted in. Hair is strands: it shines in a ring round the head, square to the way it is combed, broken from lock to lock, with a second and
+   warmer one under it, and is darker beneath. In cloth the shade is a deeper dye and never a greyer one. All of it by which way the surface faces and not by where on a body it is. */
+const STUFF = `{ int dj = int(vDye + 0.5); vec3 up3 = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); float sunny = clamp(dot(reflectedLight.directDiffuse, vec3(0.33)) / max(dot(diffuseColor.rgb, vec3(0.33)), 0.01), 0.0, 1.0);
+        if (dj == 2) { vec3 T = up3 - Nn * dot(up3, Nn); T /= max(length(T), 0.05); float lock = vn(vec2(vMapUv.x * 95.0, 3.0)) - 0.5, fine = vn(vec2(vMapUv.x * 420.0, 7.0)) - 0.5, th = dot(T, normalize(L * 0.55 + V + up3 * 0.35)); float a = th + lock * 0.2 + fine * 0.07, face = smoothstep(0.1, 0.5, dot(Nn, V));
+          float ring = smoothstep(0.115, 0.07, abs(a - 0.02)), under = smoothstep(0.2, 0.06, abs(a + 0.24)); vec3 hue = diffuseColor.rgb / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), 0.04);
+          outgoingLight *= mix(vec3(0.74, 0.72, 0.82), vec3(1.0), smoothstep(-0.55, 0.35, dot(Nn, up3))); outgoingLight += (ring * (hue * 0.34 + diffuseColor.rgb * 0.9 + 0.05) + under * (diffuseColor.rgb * 0.5 + hue * 0.03)) * face * (0.3 + 0.7 * sunny) * (1.0 - uNight * 0.7); }
+        else if (dj > 5) { vec3 hue = diffuseColor.rgb / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), 0.04); outgoingLight *= mix(vec3(1.0), mix(vec3(1.0), hue, 0.5) * 1.12, (1.0 - sunny) * 0.8); outgoingLight *= mix(vec3(0.84, 0.83, 0.9), vec3(1.0), smoothstep(-0.7, 0.2, dot(Nn, up3))); } }`;
 /** dyes: twelve colours, by slot: 0 none, 1 skin, 2 hair, 3 iris, 4 lash, 5 brow, 6 top, 7 legs, 8 sleeves, 9 frock and 10 boots (only where the cloth is grey), 11 gloves. */
 export function dyed(o, dyes, eye) {
   const m = paint(Object.assign({ local: true, map: atlas, double: true }, o)), was = m.onBeforeCompile, key = m.customProgramCacheKey;
@@ -112,7 +127,8 @@ export function dyed(o, dyes, eye) {
       { int di = int(vDye + 0.5); float k = 0.0;
         /* What lies on the skull under the locks was painted at half their light, and lashes nearly black: a parting in fair hair showed a grey patch, and no lash was ever the colour it was given. Both are brought up to the light of the locks, most of the drawing in them kept. */
         if (di == 2 && vMapUv.x > 0.5 && vMapUv.x < 0.625 && vMapUv.y > 0.75 && vMapUv.y < 0.875) diffuseColor.rgb = mix(vec3(0.62), diffuseColor.rgb * 2.2, 0.35); else if (di == 4) diffuseColor.rgb = min(diffuseColor.rgb * 3.6 + 0.16, vec3(1.0));
-        if (di == 9 || di == 10) { vec3 q = diffuseColor.rgb; float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b)); k = smoothstep(0.07, 0.16, (hi - lo) / (hi + 1e-4)); } diffuseColor.rgb *= mix(uDye[di], vec3(1.0), k); }`);
+        if (di == 9 || di == 10) { vec3 q = diffuseColor.rgb; float hi = max(q.r, max(q.g, q.b)), lo = min(q.r, min(q.g, q.b)); k = smoothstep(0.07, 0.16, (hi - lo) / (hi + 1e-4)); } if (di > 5 && di < 10) diffuseColor.rgb *= mix(vec3(1.0), diffuseColor.rgb, 0.75 * (1.0 - k)); /* the folds the sculptor drew were for a paler light than ours */ diffuseColor.rgb *= mix(uDye[di], vec3(1.0), k); ${TRIM} }`);
+    sh.fragmentShader = sh.fragmentShader.replace("outgoingLight = mix(outgoingLight, uTint.rgb, uTint.a);", STUFF + "\n      outgoingLight = mix(outgoingLight, uTint.rgb, uTint.a);");
     if (eye) {
       sh.fragmentShader = "#define TMB_PORTRAIT\n" + sh.fragmentShader;
       Object.assign(sh.uniforms, eye); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + EYE_PARS).replace("#include <map_fragment>", `#include <map_fragment>\n${EYE}`).replace("#include <alphatest_fragment>", ""); }
@@ -162,8 +178,8 @@ const EYE = `{ int ei = int(vDye + 0.5); vec2 at = vMapUv * 2048.0; float fw = m
       if (uEyeK[1].w > 0.01) { vec2 g = q / 8.5, i = floor(g), j = vec2(eh(i), eh(i + 7.0)) * 0.6 + 0.2; float fz = exp(-pow((abs(q.x) - 58.0) / 46.0, 2.0) - pow((q.y + 56.0) / 22.0, 2.0)), on = step(1.0 - fz * uEyeK[1].w, eh(i + 3.0)); diffuseColor.rgb *= 1.0 - vec3(0.2, 0.42, 0.5) * on * smoothstep(0.24, 0.1, length(fract(g) - j)); } } } }`;
 /** The ink round a dyed figure, in a dark of its own colour: brown round skin, near-black round dark hair. */
 export function dyedInk(dyes) {
-  const m = ink(0.0034), was = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => {
-    was(sh, r); sh.uniforms.uDye = dyes; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float dye; varying float vDye;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvDye = dye;");
+  const m = ink(0.003), was = m.onBeforeCompile; /* half that round hair: every lock has its own, and drawn as thick as an arm's they were a scribble */ m.onBeforeCompile = (sh, r) => {
+    was(sh, r); sh.uniforms.uDye = dyes; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float dye; varying float vDye;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvDye = dye;").replace("* uWide *", "* uWide * (abs(dye - 2.0) < 0.5 ? 0.5 : 1.0) *");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uDye[12]; varying float vDye;").replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= uDye[int(vDye + 0.5)] * 0.9 + 0.03;");
   }; m.customProgramCacheKey = () => "ink_dye"; return m;
 }

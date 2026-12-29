@@ -48,12 +48,15 @@ function tree(kind, lod, seed) {
     g.glow = 0.4; for (let k = 0; k < 2; k++) g.card(0, 9.95, 0, 0.7, [k, 0.1, 1 - k], [0, 1, 0], cell, hi, lit); g.glow = 0;
   } else {
     const dead = kind === "dead", tall = kind === "birch" ? 6.2 : kind === "willow" ? 4.4 : kind === "dark" ? 6 : dead ? 5 : 4.3, wide = kind === "birch" ? 1.55 : kind === "oak" || kind === "gold" ? 2.9 : 2.4;
-    trunk(tall, kind === "birch" ? 0.2 : 0.42, 0.12, 0.28); const mid = [0, tall + 0.2, 0], n = lod ? 2 : dead ? 5 : half ? 5 : 7;
+    trunk(tall, kind === "birch" ? 0.2 : 0.42, 0.12, 0.28); const mid = [0, tall + 0.2, 0], pads = /^(oak|round|gold|dark)$/.test(kind), n = lod ? 2 : dead ? 5 : pads ? 9 : half ? 5 : 7;
     for (let i = 0; i < n; i++) {
-      const a = i / n * 6.283 * 1.6 + seed, up = n > 1 ? i / (n - 1) : 0, d = wide * (0.8 - up * 0.62), x = Math.cos(a) * d, z = Math.sin(a) * d, y = tall - 0.4 + up * wide * (kind === "birch" ? 1.8 : 0.95), r = wide * (0.62 - up * 0.1) * (0.9 + rnd() * 0.25);
+      /* Broad trees carry their leaves in shelves: wide flat boughs, each its own size, on its own side and at its own height, with sky between them, and one that has outgrown the rest. A ring of balls is a cauliflower.
+         By a number of their own and not the dice, so that the tree with half the cards has every bough where the whole one has it. */
+      const odd = (k) => { const q = Math.sin((i + 1) * 12.9898 + seed * 78.233 + k * 37.719) * 43758.5453; return q - Math.floor(q); }, tier = pads ? i % 3 : 0;
+      const a = pads ? i * 2.39996 + seed * 1.7 + odd(1) * 0.7 : i / n * 6.283 * 1.6 + seed, up = pads ? Math.min(1, tier * 0.36 + odd(2) * 0.3) : n > 1 ? i / (n - 1) : 0, d = pads ? wide * (1.02 - up * 0.78) * (0.72 + odd(3) * 0.5) : wide * (0.8 - up * 0.62), x = Math.cos(a) * d, z = Math.sin(a) * d, y = tall - 0.4 + up * wide * (kind === "birch" ? 1.8 : pads ? 1.32 : 0.95), r = pads ? wide * (0.4 + odd(4) * 0.24) : wide * (0.62 - up * 0.1) * (0.9 + rnd() * 0.25);
       if (!lod && !half) limb([[0, tall * (0.5 + up * 0.35), 0], [x * 0.45, tall * 0.72 + (y - tall * 0.72) * 0.5, z * 0.45], [x * 0.9, y, z * 0.9]], 0.13, 0.03);
       if (kind === "willow") { const m = lod ? 5 : half ? 6 : 10; for (let k = 0; k < m; k++) { const b = k / m * 6.283 + i, q = r * 1.05, px = x + Math.cos(b) * q, pz = z + Math.sin(b) * q; g.glow = 0.7; g.card(px, y - 0.9 - rnd() * 0.5, pz, lod || half ? 1.7 : 1.25, [Math.cos(b), 0.12, Math.sin(b)], [0, 1, 0], cell, mixc(lo, hi, 0.35 + rnd() * 0.5), (u, v, w) => { const l = Math.hypot(u, 2.2, w); return [u / l, 2.2 / l, w / l]; }); } if (!lod && !half) crown(g, x, y + 0.2, z, r * 0.9, 0.6, hi, lo, 9, 0.9, 1, mid, rnd, 0.5); }
-      else crown(g, x, y, z, r * (lod ? 1.35 : 1), 0.78, hi, lo, lod ? 7 : dead ? 7 : half ? 9 : kind === "birch" ? 17 : 21, (kind === "birch" ? 0.72 : dead ? 0.75 : 0.98) * (lod ? 1.9 : half ? 1.5 : 1), cell, mid, rnd, 0.55);
+      else crown(g, x, y, z, r * (lod ? 1.35 : pads ? 1.12 : 1), pads ? 0.52 : 0.78, hi, lo, lod ? 7 : dead ? 7 : half ? (pads ? 7 : 9) : pads ? 19 : 17, (kind === "birch" ? 0.72 : dead ? 0.75 : pads ? 0.86 : 0.98) * (lod ? 1.9 : half ? 1.5 : 1), cell, mid, rnd, 0.55);
     }
   }
   return g.build();
@@ -101,7 +104,7 @@ export function init() {
   matTree = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true }); matFar = paint({ far: true, rim: 0.2, leaf: true, double: true, pick: true }); matSmall = paint({ sway: 0.2, double: true, rim: 0.2, leaf: true });
   // a card's shadow is its leaves, not its square
   shadowMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); shadowMat.onBeforeCompile = (sh) => { sh.uniforms.leafTex = TEXU.leafTex; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 luv; attribute vec3 aux; varying vec3 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvL = vec3(luv, aux.z);"); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vL; uniform highp sampler2D leafTex;").replace("#include <map_fragment>", "if (vL.z < -0.5 && texture2D(leafTex, vL.xy).a < 0.42) discard;"); };
-  for (const k in BARK) { NEAR[k] = [tree(k, 0, 1), tree(k, 0, 2)].map(bakeTree); HALF[k] = [tree(k, 0.5, 1), tree(k, 0.5, 2)].map(bakeTree); }
+  for (const k in BARK) { NEAR[k] = [1, 2, 3].map((s) => bakeTree(tree(k, 0, s))); HALF[k] = [1, 2, 3].map((s) => bakeTree(tree(k, 0.5, s))); }
   FAR.crown = plain(false); FAR.pine = plain(true);
   matFarForm = paint({ leaf: true, double: true, rim: 0.2 }); rooted(matFarForm); matHard = paint({ local: false, stone: true }); matSoft = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true });
   for (const k of ["fern", "flower", "reed", "tall", "broad", ...SPIRE.map((_, i) => "spire" + i)]) { NEAR[k] = [small(k)]; if (!/^(flower|reed)/.test(k)) HALF[k] = [small(k, true)]; }
@@ -124,7 +127,7 @@ function formLook(m, d) { const q = d <= (Q.detail > 3 ? 1 : 0) && Q.detail > 2 
 function plant(c) {
   c.plants = []; c.solids = []; const shapes = c.flora.filter((f) => isShape(f[0])), soft = shapes.filter((f) => leafy(f[0])), hard = shapes.filter((f) => !leafy(f[0])); if (hard.length) c.plants.push(formMesh(hard, matHard)); if (soft.length) c.plants.push(formMesh(soft, matSoft));
   for (const f of c.flora) solidsOf(f, c.solids);
-  const by = {}; for (const f of c.flora) { if (f[0] === "spire") f[0] += (SPIRES[f[7]] || SPIRES.hearth)[Math.floor((noise(f[1] / 31, f[2] / 31, 119) * 0.5 + 0.5) * 2.99)]; if (!NEAR[f[0]]) continue; const k = f[0] + (NEAR[f[0]].length > 1 && f[5] > 0.5 ? 1 : 0); (by[k] = by[k] || []).push(f); }
+  const by = {}; for (const f of c.flora) { if (f[0] === "spire") f[0] += (SPIRES[f[7]] || SPIRES.hearth)[Math.floor((noise(f[1] / 31, f[2] / 31, 119) * 0.5 + 0.5) * 2.99)]; if (!NEAR[f[0]]) continue; const k = f[0] + (NEAR[f[0]].length > 1 ? Math.min(2, Math.floor(f[5] * 3)) : 0); (by[k] = by[k] || []).push(f); }
   for (const k in by) { const kind = by[k][0][0], v = +k.slice(-1), /* which of the two there are; asked by length it was always the second, and a fern has only one, so none was ever seen */ solid = BARK[kind]; const m = stand(by[k], NEAR[kind][v], solid ? matTree : matSmall, solid); m.userData.kind = kind; m.userData.v = v; c.plants.push(m); }
   look(c, away(c));
   for (const f of c.flora) if (BARK[f[0]]) { const r = (f[0] === "birch" ? 0.2 : 0.34) * f[3]; c.solids.push(box(f[1] - r, f[6] - 1, f[2] - r, f[1] + r, f[6] + 5 * f[3], f[2] + r, { kind: "wood", tree: f })); }

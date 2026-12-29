@@ -437,8 +437,10 @@ function maybe(x, z) { const u = x / NET, v = z / NET, i = Math.floor(u), j = Ma
 const crease = (n) => 1 - Math.min(1, Math.abs(n) * 2.4);
 /** The land, and where it is steep the land with its face broken. */
 function broken(x, z) {
-  const h = naturalSurface(x, z), may = h < -7 ? 0 : maybe(x, z); if (may <= 0) return h; const a = noise(x / 17, z / 17, 401), b = noise(x / 17, z / 17, 402), u = a * 4.6 - crease(noise(x / 26, z / 26, 403)) * 4.2 + 1.6 + noise(x / 52, z / 52, 405) * 9, v = b * 4.6 - crease(noise(x / 26, z / 26, 404)) * 4.2 + 1.6 + noise(x / 52, z / 52, 406) * 9, l = Math.hypot(u, v); if (l < 0.05) return h;
-  const q = naturalSurface(x + u, z + v), k = smooth(0.42, 1.0, Math.abs(q - h) / l); if (k <= 0) return h; const w = wildAt(x, z); return w > 0 ? h + clamp(q - h, -18, 18) * k * w * may : h;
+  const h = naturalSurface(x, z), may = h < -7 ? 0 : maybe(x, z); if (may <= 0) return h; const a = noise(x / 17, z / 17, 401), b = noise(x / 17, z / 17, 402), u = a * 5.0 - crease(noise(x / 26, z / 26, 403)) * 5.4 + 2.0 + noise(x / 52, z / 52, 405) * 12, v = b * 5.0 - crease(noise(x / 26, z / 26, 404)) * 5.4 + 2.0 + noise(x / 52, z / 52, 406) * 12, l = Math.hypot(u, v); if (l < 0.05) return h;
+  const q = naturalSurface(x + u, z + v), k = smooth(0.42, 1.0, Math.abs(q - h) / l); if (k <= 0) return h; const w = wildAt(x, z); if (w <= 0) return h; const y = h + clamp(q - h, -24, 24) * k * w * may;
+  /* And in beds: a sheer riser, a ledge, a riser. Pushed in and out alone, a mountainside was still one long slope with a straight edge against the sky. Beds are eleven metres or so, dip across the country, and are thick here and thin there. */
+  const t = y / 11 + noise(x / 90, z / 90, 407) * 1.5 + noise(x / 21, z / 21, 408) * 0.3, f = t - Math.floor(t); return y + (smooth(0.3, 0.7, f) - f) * 11 * (0.5 + 0.35 * noise(x / 45, z / 45, 409)) * k * w * may;
 }
 /** The same with the World Tree's hollow roofed over: what is seen of it from outside. `far`: for the sheet the whole continent is on, whose points are too far apart to show a broken face. */
 export function surface(x, z, far) {
