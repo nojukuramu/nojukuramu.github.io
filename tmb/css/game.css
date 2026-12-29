@@ -99,3 +99,6 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; text-align: ce
 @container app (orientation: portrait) and (max-width: 720px) { #vit { bottom: auto; top: calc(56px + var(--st)); left: 12px; width: 46vw; } #task { top: calc(150px + var(--st)); left: 12px; width: 60vw; } #task ul, #purse, #clock { display: none; } #compassBox { left: 8px; transform: none; width: 46%; } #toasts { top: calc(56px + var(--st)); width: 46vw; font-size: 14px; } #magic { gap: 8px; bottom: calc(8px + var(--sb)); } #pip { bottom: auto; top: calc(230px + var(--st)); width: 90vw; } .look .leaf { height: 56%; align-self: end; margin: 0 auto 6px; } }
 body.big { font-size: 18px; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01s !important; } }
+
+/* who your blows are for (ui/hud.js) */
+.held { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0.4; } .held.on { opacity: 0.95; } .held svg { position: absolute; width: 38px; height: 38px; margin: -19px; fill: #ffe2a0; stroke: #2a1a08c0; stroke-width: 1.4; } .held:not(.on) svg { width: 26px; height: 26px; margin: -13px; } .held[hidden] { display: none; }

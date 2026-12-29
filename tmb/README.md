@@ -63,7 +63,9 @@ A tap of the launch button (or C) parries; only held for some two fifths of a se
 
 A bow is held to draw and let go to shoot. Stand still at full draw and it steadies: further, flatter and harder. A circle said with the string back rides the arrow and goes off where it lands. Tapped, it has a string of its own, and other shots out of a dash, a slide, a sprint, a crouch, a wall and the air ([`js/archery.js`](js/archery.js)).
 
-The camera comes nearer and goes further with two fingers. A tap of the eye (V, or R3) looks at whoever is in front of you; held, it locks the view between you and everybody after you, far enough back for the largest of them, until it is tapped again ([`js/camera.js`](js/camera.js)).
+The camera comes nearer and goes further with two fingers. A tap of the eye (V, or R3) looks at whoever is in front of you; held, it locks the view between you and everybody after you, far enough back for the largest of them, until it is tapped again ([`js/camera.js`](js/camera.js)). Anything enormous is measured, wings and all, and the lens stands far enough back for the two of you, with its head below its own health bar, whether you hold it or it has only come for you.
+
+**Who a blow is for.** Whoever you hold, always. With nobody held it goes to whoever comes first of those in reach: the nearest, whoever has least health, or the smallest share of it (Settings, Fighting; [`js/target.js`](js/target.js)). A switch beside it makes a blow take hold of whoever it was for. The sword and the eye both ask there; add an order to `ORDER` and a line to `best`.
 
 In a full screen the browser gives up its shortcuts, Ctrl+W among them, and a notice asks for one until it is had: large, then small at the edge (F11, the pause page, or a press; Settings, Comfort stops it). In a window the page refuses what it may, and leaving with Ctrl down is asked about ([`js/full.js`](js/full.js)).
 
@@ -107,6 +109,8 @@ of them parts of longer ones.
 **Clothes.** What hangs is cloth: a cloak ([`js/cape.js`](js/cape.js)), and every shirt tail, frock, tabard, coat, robe, wide sleeve and hood ([`js/drape.js`](js/drape.js)). It goes the way the wind goes, when the gust in the grass gets to you, streams behind a runner, fills in a fall, winds round in a turn and lies over the knees. One net carries all the layers, so a lining stays under its coat. What is cut close to the body stays close. `node tools/drape.mjs` asks it to do all that.
 
 **Stairs.** Every flight in the world is built one way ([`js/world/stairs.js`](js/world/stairs.js)), and is gone up and down tread by tread by whoever it is, a child or a giant ([`js/anim/stairs.js`](js/anim/stairs.js)): every step at a walk, two at a time at a run, three at a sprint, and that is what says how fast. `node tools/stairs.mjs` measures it and films it; `node tools/stair-check.mjs` walks every one there is.
+
+**How the great ones move.** [`js/heavy.js`](js/heavy.js): a dragon's feet are put down first, from the ground going by under it, and its legs bent to them, so it can crouch, lunge and rear over feet that stay; necks and tails get it joint by joint; a blow gathers, is thrown, and has to be picked up again. Two-legged giants have the same laid over people's movements. When a blow lands is still foes.js's: 0.4 of the way.
 
 **Fighting something enormous.** Anything about three metres tall is solid to you ([`js/giants.js`](js/giants.js)): climb its leg, stand on its back, hang off its side with a lunge held. After a while it shivers, and then throws you, unless you are holding on. The ground round every Blade, the Scar and every den of rank D or worse is made for it too ([`js/world/arena.js`](js/world/arena.js)): a perch with stairs for whoever casts, a cleft to kick up between, a wall to ride, a needle to climb, a hump to slide off, and low cover. What is up on a perch is out of reach but not out of a rock's way.
 
@@ -232,6 +236,8 @@ node tools/hands.mjs              # two hands, wands and staffs, the wheel, equi
 node tools/holster.mjs            # hands put away and taken out: script, steel, shield, bow and tether, in a fight and after one
 node tools/cloak.mjs              # does a cloak go through whoever wears it, what they have on, or what hangs on them? --all for every garment and weapon, --only "sprint|lean"
 node tools/grips.mjs              # is a weapon held as somebody would: clear of the head, both hands on it, the edge leading? --all prints every answer
+node tools/great.mjs              # are you and a giant both in the picture, do its feet stay put, and does a blow go to who it is for? --part see,feet,aim --only dragon --shots folder
+node tools/gallery.mjs out film-dragon   # a giant's every movement, eight pictures to a row
 node tools/giants.mjs             # is a giant somewhere you can go, and does what carries you (a titan, a train) carry you smoothly? --part train,shape,ride
 node tools/climb.mjs              # climb entry angles, wall jumps, corners and overhangs at several tick rates
 node tools/arenas.mjs             # every kind of standing stone, climbed, kicked and ridden; and all sixty-seven places that have them. --sums, --places 0/2
