@@ -19,7 +19,7 @@ import { S, on } from "../state.js";
 import { groundTex, TEX, away, height } from "./terrain.js";
 import { box } from "./brush.js";
 import { L, TEXU } from "../surfaces.js";
-import { mulberry, hashStr, TAU } from "../util.js";
+import { mulberry, hashStr, noise, TAU } from "../util.js";
 import { isShape, leafy, merge, loom, solidsOf } from "./shapes.js";
 import { realmAt } from "./geo.js"; import { topOf } from "../cull.js";
 
@@ -29,7 +29,8 @@ const LEAF = { oak: [0x74ad50, 0x2f6e58], round: [0x98bf5c, 0x3d7f5c], birch: [0
 const CARD = { oak: 0, round: 1, birch: 2, willow: 3, pine: 4, gold: 5, dead: 6, dark: 6 };
 /** A cloud of leaves: cards through a ball, lit from the crown's middle, darker underneath and inside. */
 function crown(g, x, y, z, r, sq, hi, lo, n, size, cell, mid, rnd, sway) {
-  const lit = (px, py, pz) => { const dx = px - mid[0], dy = (py - mid[1]) * 1.15 + 0.35, dz = pz - mid[2], l = Math.hypot(dx, dy, dz) || 1; return [dx / l, dy / l, dz / l]; };
+  /* lit half as one crown and half as the bough it is on: all as one it was a ball with leaves printed on it, and all as boughs a heap of balls */
+  const lit = (px, py, pz) => { const dx = px - mid[0], dy = (py - mid[1]) * 1.15 + 0.35, dz = pz - mid[2], l = Math.hypot(dx, dy, dz) || 1, ex = px - x, ey = (py - y) * 1.2 + r * 0.12, ez = pz - z, e = Math.hypot(ex, ey, ez) || 1, u = dx / l * 0.42 + ex / e * 0.58, v = dy / l * 0.42 + ey / e * 0.58, w = dz / l * 0.42 + ez / e * 0.58, q = Math.hypot(u, v, w) || 1; return [u / q, v / q, w / q]; };
   for (let i = 0; i < n; i++) {
     const v = 1 - 2 * (i + 0.5) / n, a = i * 2.39996 + r, k = Math.sqrt(1 - v * v), d = 0.62 + 0.38 * rnd(), nx = Math.cos(a) * k, nz = Math.sin(a) * k, up = v * 0.5 + 0.5, c = mixc(lo, hi, Math.min(1, up * 0.85 + rnd() * 0.25));
     g.glow = sway * (0.6 + rnd() * 0.5); g.card(x + nx * r * d, y + v * r * sq * d, z + nz * r * d, size * (0.85 + rnd() * 0.35), [nx + rnd() * 0.7 - 0.35, v * 0.6 + rnd() * 0.5 - 0.1, nz + rnd() * 0.7 - 0.35], [rnd() - 0.5, 1, rnd() - 0.5], cell, c, lit);
@@ -47,12 +48,15 @@ function tree(kind, lod, seed) {
     g.glow = 0.4; for (let k = 0; k < 2; k++) g.card(0, 9.95, 0, 0.7, [k, 0.1, 1 - k], [0, 1, 0], cell, hi, lit); g.glow = 0;
   } else {
     const dead = kind === "dead", tall = kind === "birch" ? 6.2 : kind === "willow" ? 4.4 : kind === "dark" ? 6 : dead ? 5 : 4.3, wide = kind === "birch" ? 1.55 : kind === "oak" || kind === "gold" ? 2.9 : 2.4;
-    trunk(tall, kind === "birch" ? 0.2 : 0.42, 0.12, 0.28); const mid = [0, tall + 0.2, 0], n = lod ? 2 : dead ? 5 : half ? 5 : 7;
+    trunk(tall, kind === "birch" ? 0.2 : 0.42, 0.12, 0.28); const mid = [0, tall + 0.2, 0], pads = /^(oak|round|gold|dark)$/.test(kind), n = lod ? 2 : dead ? 5 : pads ? 9 : half ? 5 : 7;
     for (let i = 0; i < n; i++) {
-      const a = i / n * 6.283 * 1.6 + seed, up = n > 1 ? i / (n - 1) : 0, d = wide * (0.8 - up * 0.62), x = Math.cos(a) * d, z = Math.sin(a) * d, y = tall - 0.4 + up * wide * (kind === "birch" ? 1.8 : 0.95), r = wide * (0.62 - up * 0.1) * (0.9 + rnd() * 0.25);
+      /* Broad trees carry their leaves in shelves: wide flat boughs, each its own size, on its own side and at its own height, with sky between them, and one that has outgrown the rest. A ring of balls is a cauliflower.
+         By a number of their own and not the dice, so that the tree with half the cards has every bough where the whole one has it. */
+      const odd = (k) => { const q = Math.sin((i + 1) * 12.9898 + seed * 78.233 + k * 37.719) * 43758.5453; return q - Math.floor(q); }, tier = pads ? i % 3 : 0;
+      const a = pads ? i * 2.39996 + seed * 1.7 + odd(1) * 0.7 : i / n * 6.283 * 1.6 + seed, up = pads ? Math.min(1, tier * 0.36 + odd(2) * 0.3) : n > 1 ? i / (n - 1) : 0, d = pads ? wide * (1.02 - up * 0.78) * (0.72 + odd(3) * 0.5) : wide * (0.8 - up * 0.62), x = Math.cos(a) * d, z = Math.sin(a) * d, y = tall - 0.4 + up * wide * (kind === "birch" ? 1.8 : pads ? 1.32 : 0.95), r = pads ? wide * (0.4 + odd(4) * 0.24) : wide * (0.62 - up * 0.1) * (0.9 + rnd() * 0.25);
       if (!lod && !half) limb([[0, tall * (0.5 + up * 0.35), 0], [x * 0.45, tall * 0.72 + (y - tall * 0.72) * 0.5, z * 0.45], [x * 0.9, y, z * 0.9]], 0.13, 0.03);
       if (kind === "willow") { const m = lod ? 5 : half ? 6 : 10; for (let k = 0; k < m; k++) { const b = k / m * 6.283 + i, q = r * 1.05, px = x + Math.cos(b) * q, pz = z + Math.sin(b) * q; g.glow = 0.7; g.card(px, y - 0.9 - rnd() * 0.5, pz, lod || half ? 1.7 : 1.25, [Math.cos(b), 0.12, Math.sin(b)], [0, 1, 0], cell, mixc(lo, hi, 0.35 + rnd() * 0.5), (u, v, w) => { const l = Math.hypot(u, 2.2, w); return [u / l, 2.2 / l, w / l]; }); } if (!lod && !half) crown(g, x, y + 0.2, z, r * 0.9, 0.6, hi, lo, 9, 0.9, 1, mid, rnd, 0.5); }
-      else crown(g, x, y, z, r * (lod ? 1.35 : 1), 0.78, hi, lo, lod ? 7 : dead ? 7 : half ? 9 : kind === "birch" ? 17 : 21, (kind === "birch" ? 0.72 : dead ? 0.75 : 0.98) * (lod ? 1.9 : half ? 1.5 : 1), cell, mid, rnd, 0.55);
+      else crown(g, x, y, z, r * (lod ? 1.35 : pads ? 1.12 : 1), pads ? 0.52 : 0.78, hi, lo, lod ? 7 : dead ? 7 : half ? (pads ? 7 : 9) : pads ? 19 : 17, (kind === "birch" ? 0.72 : dead ? 0.75 : pads ? 0.86 : 0.98) * (lod ? 1.9 : half ? 1.5 : 1), cell, mid, rnd, 0.55);
     }
   }
   return g.build();
@@ -67,19 +71,30 @@ function plain(pine) {
   else for (let i = 0; i < 9; i++) { const v = 1 - 2 * (i + 0.5) / 9, a = i * 2.4, k = Math.sqrt(1 - v * v), b = 0.6 + (v * 0.5 + 0.5) * 0.4; g.card(Math.cos(a) * k * 1.6, 5 + v * 1.7, Math.sin(a) * k * 1.6, 1.75, [Math.cos(a) * k, v * 0.5 + 0.1, Math.sin(a) * k], [0.1, 1, 0.1], 0, [b, b, b], lit); }
   const all = g.i.length, o = g.build(); o.userData.far = [0, trunk]; o.userData.near = [light, all - light]; return o;
 }
-function small(kind) {
+/** plain: for the next square over, a quarter of the triangles. */
+function small(kind, plain) {
   const g = new Geo(), rnd = mulberry(hashStr(kind));
   const flat4 = (a, b, c, d, col, n) => { const up = (c[2] - a[2]) * (d[0] - b[0]) - (c[0] - a[0]) * (d[2] - b[2]); up > 0 ? g.quad(a, b, c, d, col, n) : g.quad(d, c, b, a, col, n); }; // whichever way round shows its face to the sky
   if (kind === "fern") for (let i = 0; i < 8; i++) { // a frond is its leaflets, longest a third of the way out
-    const a = i / 8 * TAU + (i % 2) * 0.12, C = Math.cos(a), S = Math.sin(a), l = 0.86 + (i % 3) * 0.12, P = (t) => [C * t * l, 0.03 + Math.sin(t * 2.45) * 0.62 * (1 - t * 0.18), S * t * l], n = 7; for (let k = 0; k < n; k++) for (const s of [-1, 1]) { const t = 0.1 + k / n * 0.86, p = P(t), q = P(t + 0.1), w = 0.26 * Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.78)) + 0.02, e = P(t + 0.12), c = mixc(0x2f7a3c, 0x86c858, t * 0.8 + (s > 0 ? 0.16 : 0)); flat4(p, [e[0] - S * s * w * 0.55, e[1] - 0.005, e[2] + C * s * w * 0.55], [e[0] - S * s * w + C * 0.03, e[1] - 0.05, e[2] + C * s * w + S * 0.03], q, c, [-S * s * 0.25 + C * 0.2, 0.92, C * s * 0.25 + S * 0.2]); }
+    const a = i / 8 * TAU + (i % 2) * 0.12, C = Math.cos(a), S = Math.sin(a), l = 0.86 + (i % 3) * 0.12, P = (t) => [C * t * l, 0.03 + Math.sin(t * 2.45) * 0.62 * (1 - t * 0.18), S * t * l], n = plain ? 3 : 7; for (let k = 0; k < n; k++) for (const s of [-1, 1]) { const t = 0.1 + k / n * 0.86, p = P(t), q = P(t + 0.1), w = (plain ? 0.36 : 0.26) * Math.sin(Math.PI * Math.min(1, 0.22 + t * 0.78)) + 0.02, e = P(t + 0.12), c = mixc(0x2f7a3c, 0x86c858, t * 0.8 + (s > 0 ? 0.16 : 0)); flat4(p, [e[0] - S * s * w * 0.55, e[1] - 0.005, e[2] + C * s * w * 0.55], [e[0] - S * s * w + C * 0.03, e[1] - 0.05, e[2] + C * s * w + S * 0.03], q, c, [-S * s * 0.25 + C * 0.2, 0.92, C * s * 0.25 + S * 0.2]); }
   }
   if (kind === "flower") for (let i = 0; i < 7; i++) { const a = i * 2.4, d = 0.18 + i * 0.07, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.34 + (i % 3) * 0.12, c = [0xff8fb0, 0xfff2b0, 0xb79bff, 0xffffff][i % 4], X = x * 1.1, Z = z * 1.1; g.tube([{ p: [x, 0, z], r: 0.012, c: 0x3f7f32 }, { p: [X, h, Z], r: 0.009, c: 0x6aa84a }], 3); for (const s of [0, 2.6]) { const b = a + s, C = Math.cos(b), S = Math.sin(b), y = h * (0.28 + s * 0.08); flat4([x, y, z], [x + C * 0.07 - S * 0.022, y + 0.07, z + S * 0.07 + C * 0.022], [x + C * 0.15, y + 0.06, z + S * 0.15], [x + C * 0.07 + S * 0.022, y + 0.07, z + S * 0.07 - C * 0.022], 0x5a9a44, [0, 1, 0]); }
     g.set(0.12); const n = i % 2 ? 5 : 6, R = 0.095; for (let k = 0; k < n; k++) { const b = k / n * TAU + i, V = (q, o, y) => [X + Math.cos(b + o) * q, h + y, Z + Math.sin(b + o) * q]; flat4(V(0.012, 0, 0.008), V(R * 0.7, -0.42, 0.022), V(R, 0, 0.034), V(R * 0.7, 0.42, 0.022), mixc(c, 0xffffff, (k % 2) * 0.14), [Math.cos(b) * 0.25, 0.95, Math.sin(b) * 0.25]); } g.set(0.2).ball(X, h + 0.014, Z, 0.024, 0.017, 0.024, i % 4 === 1 ? 0x8a5a2a : 0xf4c84a, 5).set(0); }
   if (kind === "reed") for (let i = 0; i < 10; i++) { const a = i * 2.4, d = 0.05 + i * 0.05, x = Math.cos(a) * d, z = Math.sin(a) * d, h = 1.1 + (i % 4) * 0.28, T = (t) => [x * (1 + 0.5 * t * t), -0.6 + (h + 0.6) * t, z * (1 + 0.5 * t * t)]; g.tube([{ p: T(0), r: 0.02, c: 0x4e6f34 }, { p: T(0.6), r: 0.015, c: 0x7a9448 }, { p: T(1), r: 0.006, c: 0xa8b860 }], 3); if (i % 3 === 0) g.on(L.fur).tube([[0.86, 0.008], [0.875, 0.034], [0.965, 0.032], [0.98, 0.007]].map(([t, r]) => ({ p: T(t), r, c: 0x7a5030 })), 6).on(0); else { const C = Math.cos(a), S = Math.sin(a), y = h * 0.95; flat4([x - S * 0.02, 0, z + C * 0.02], [x + S * 0.02, 0, z - C * 0.02], [x * 1.4 + C * 0.24, y * 0.8, z * 1.4 + S * 0.24], [x * 1.4 + C * 0.3, y * 0.72, z * 1.4 + S * 0.3], 0x7f9a48, [0, 1, 0]); } }
-  for (let i = 0; i < g.p.length / 3; i++) if (kind !== "flower") g.a[i * 3] = Math.max(0, g.p[i * 3 + 1]) * 0.5;
+  /* Undergrowth (geo.js, undergrowth). Each is a thing you can put a name to from ten metres off: a spire is a stem with its florets getting smaller towards the tip and the top ones still in
+     bud; tall grass is a fountain of blades with a few stalks gone to seed; and broad leaves lie in a ring, dark, so that what is light stands in front of them. */
+  const blade = (x, z, a, l, h, w, c0, c1, n) => { const C = Math.cos(a), S = Math.sin(a), P = (t) => [x + C * l * t * t, h * (1 - (1 - t) * (1 - t)) - h * 0.28 * t * t * t, z + S * l * t * t], W = (t) => w * (n > 2 ? Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.84)) : 1 - t * 0.92); for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, p = P(t0), q = P(t1), u = W(t0), v = W(t1), N = [-C * t1 * 0.35, 0.94, -S * t1 * 0.35]; flat4([p[0] - S * u, p[1], p[2] + C * u], [q[0] - S * v, q[1], q[2] + C * v], [q[0] + S * v, q[1], q[2] - C * v], [p[0] + S * u, p[1], p[2] - C * u], mixc(c0, c1, (t0 + t1) / 2), N); } };
+  if (/^spire/.test(kind)) { const [lo, hi] = SPIRE[kind[5]]; for (let i = 0; i < (plain ? 4 : 9); i++) blade(0, 0, i * 2.4, 0.22 + rnd() * 0.16, 0.24 + rnd() * 0.12, plain ? 0.07 : 0.045, 0x2f6a3a, 0x7fae4c, plain ? 1 : 3);
+    for (let i = 0; i < (plain ? 5 : 7); i++) { const a = i * 2.4, d = 0.04 + i * 0.045, H = 0.62 + rnd() * 0.42, x = Math.cos(a) * d, z = Math.sin(a) * d, X = (t) => x + Math.cos(a) * 0.1 * t * t, Z = (t) => z + Math.sin(a) * 0.1 * t * t; g.tube([{ p: [x, 0, z], r: 0.011, c: 0x3f7a3a }, { p: [X(1), H, Z(1)], r: 0.005, c: 0x86a85a }], 3);
+      const m = plain ? 4 : 11, big = plain ? 1.75 : 1; g.set(0.1); for (let k = 0; k < m; k++) { const t = 0.4 + 0.6 * k / (m - 1), r = 0.062 * Math.pow(1.04 - (t - 0.4) / 0.6, 0.7) * big + 0.008, y = H * t; for (let e = 0; e < (plain ? 2 : 3); e++) { const b = e * 2.094 + k * 1.9 + i, c = Math.cos(b), s = Math.sin(b), w = r * 0.72, col = mixc(lo, hi, Math.min(1, (t - 0.4) * 1.2 + rnd() * 0.35)); flat4([X(t) + c * 0.006, y + 0.022 * big * big, Z(t) + s * 0.006], [X(t) + c * r * 0.7 - s * w, y - 0.004, Z(t) + s * r * 0.7 + c * w], [X(t) + c * r * 1.25, y - 0.03 * big * big, Z(t) + s * r * 1.25], [X(t) + c * r * 0.7 + s * w, y - 0.004, Z(t) + s * r * 0.7 - c * w], col, [c * 0.62, 0.62, s * 0.62]); } } g.set(0); } }
+  if (kind === "tall") { const N = plain ? 11 : 26; for (let i = 0; i < N; i++) { const o = i / N; blade(Math.cos(i * 1.7) * 0.07, Math.sin(i * 1.7) * 0.07, i * 2.4, 0.2 + o * 0.5 + rnd() * 0.12, 0.95 - o * 0.42 + rnd() * 0.16, plain ? 0.034 : 0.017, 0x3f6e34, i % 4 ? 0xa9c25a : 0xcdbf74, plain ? 1 : 3); } for (let i = 0; i < 5; i++) { const a = i * 2.4 + 0.7, H = 1.05 + rnd() * 0.25, P = (t) => [Math.cos(a) * 0.3 * t * t, H * t, Math.sin(a) * 0.3 * t * t]; g.tube([{ p: P(0), r: 0.006, c: 0x7f9a4a }, { p: P(0.8), r: 0.005, c: 0xb8aa68 }, { p: P(0.86), r: 0.02, c: 0xd8c690 }, { p: P(0.97), r: 0.014, c: 0xe8dcb0 }, { p: P(1.03), r: 0.002, c: 0xf0e8c8 }], 3); } }
+  if (kind === "broad") for (let i = 0; i < 13; i++) { const o = i / 13; blade(0, 0, i * 2.4, 0.62 - o * 0.34, 0.42 + o * 0.42, 0.125 - o * 0.03, mixc(0x2a5c3a, 0x3a7a44, o), mixc(0x5f9c52, 0x9cc864, o), plain ? 2 : 4); }
+  for (let i = 0; i < g.p.length / 3; i++) if (!/^(flower|spire)/.test(kind)) g.a[i * 3] = Math.max(0, g.p[i * 3 + 1]) * 0.5;
   return g.build();
 }
 
+/* What colour the spires are, foot to tip, and which two grow in whose land. */
+const SPIRE = [[0x5a62c8, 0xaab4f0], [0xc4d4ea, 0xf6faff], [0xe06a86, 0xffc4c0], [0xe0a030, 0xffe48a], [0x2f9a94, 0x9ae8d4], [0x8a3a7a, 0xe08ac0]], SPIRES = { hearth: [0, 2, 1], tide: [1, 0, 1], gale: [1, 0, 0], stone: [3, 2, 3], lumen: [3, 1, 3], dusk: [4, 1, 4], scar: [5, 5, 5] };
 /* ---------------- standing them up ---------------- */
 const NEAR = {}, HALF = {}, FAR = {}, FAR_COL = {};
 export const leafShadow = () => shadowMat;
@@ -89,10 +104,10 @@ export function init() {
   matTree = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true }); matFar = paint({ far: true, rim: 0.2, leaf: true, double: true, pick: true }); matSmall = paint({ sway: 0.2, double: true, rim: 0.2, leaf: true });
   // a card's shadow is its leaves, not its square
   shadowMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); shadowMat.onBeforeCompile = (sh) => { sh.uniforms.leafTex = TEXU.leafTex; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 luv; attribute vec3 aux; varying vec3 vL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvL = vec3(luv, aux.z);"); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vL; uniform highp sampler2D leafTex;").replace("#include <map_fragment>", "if (vL.z < -0.5 && texture2D(leafTex, vL.xy).a < 0.42) discard;"); };
-  for (const k in BARK) { NEAR[k] = [tree(k, 0, 1), tree(k, 0, 2)].map(bakeTree); HALF[k] = [tree(k, 0.5, 1), tree(k, 0.5, 2)].map(bakeTree); }
+  for (const k in BARK) { NEAR[k] = [1, 2, 3].map((s) => bakeTree(tree(k, 0, s))); HALF[k] = [1, 2, 3].map((s) => bakeTree(tree(k, 0.5, s))); }
   FAR.crown = plain(false); FAR.pine = plain(true);
-  matFarForm = paint({ leaf: true, double: true, rim: 0.2 }); rooted(matFarForm); matHard = paint({ local: false }); matSoft = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true });
-  for (const k of ["fern", "flower", "reed"]) NEAR[k] = [small(k)];
+  matFarForm = paint({ leaf: true, double: true, rim: 0.2 }); rooted(matFarForm); matHard = paint({ local: false, stone: true }); matSoft = paint({ sway: 0.16, rim: 0.3, leaf: true, double: true });
+  for (const k of ["fern", "flower", "reed", "tall", "broad", ...SPIRE.map((_, i) => "spire" + i)]) { NEAR[k] = [small(k)]; if (!/^(flower|reed)/.test(k)) HALF[k] = [small(k, true)]; }
   on("chunk", plant); on("chunkGone", uproot); on("mid", plantFar); on("midGone", uproot); on("chunkLod", look); on("midLod", (c, d) => { for (const m of c.plants || []) if (m.userData.form) upTo(m.geometry, (d > 4 ? 4.5 : d > 2 ? 2.4 : d > 1 ? 1.3 : 0) + (Q.detail < 3 ? 1.4 : 0)); else { m.count = Math.ceil(m.userData.n * (d > 6 ? 0.45 : d > 3 ? 0.7 : 1)); m.geometry.setDrawRange(...m.geometry.userData[d > (PHONE ? 0 : Q.detail < 3 ? 1 : Q.detail < 4 ? 2 : 3) ? "far" : "near"]); } });
   makeGrass(); on("quality", makeGrass);
 }
@@ -112,14 +127,14 @@ function formLook(m, d) { const q = d <= (Q.detail > 3 ? 1 : 0) && Q.detail > 2 
 function plant(c) {
   c.plants = []; c.solids = []; const shapes = c.flora.filter((f) => isShape(f[0])), soft = shapes.filter((f) => leafy(f[0])), hard = shapes.filter((f) => !leafy(f[0])); if (hard.length) c.plants.push(formMesh(hard, matHard)); if (soft.length) c.plants.push(formMesh(soft, matSoft));
   for (const f of c.flora) solidsOf(f, c.solids);
-  const by = {}; for (const f of c.flora) if (NEAR[f[0]]) { const k = f[0] + (NEAR[f[0]].length > 1 && f[5] > 0.5 ? 1 : 0); (by[k] = by[k] || []).push(f); }
+  const by = {}; for (const f of c.flora) { if (f[0] === "spire") f[0] += (SPIRES[f[7]] || SPIRES.hearth)[Math.floor((noise(f[1] / 31, f[2] / 31, 119) * 0.5 + 0.5) * 2.99)]; if (!NEAR[f[0]]) continue; const k = f[0] + (NEAR[f[0]].length > 1 ? Math.min(2, Math.floor(f[5] * 3)) : 0); (by[k] = by[k] || []).push(f); }
   for (const k in by) { const kind = by[k][0][0], v = +k.slice(-1), /* which of the two there are; asked by length it was always the second, and a fern has only one, so none was ever seen */ solid = BARK[kind]; const m = stand(by[k], NEAR[kind][v], solid ? matTree : matSmall, solid); m.userData.kind = kind; m.userData.v = v; c.plants.push(m); }
   look(c, away(c));
   for (const f of c.flora) if (BARK[f[0]]) { const r = (f[0] === "birch" ? 0.2 : 0.34) * f[3]; c.solids.push(box(f[1] - r, f[6] - 1, f[2] - r, f[1] + r, f[6] + 5 * f[3], f[2] + r, { kind: "wood", tree: f })); }
   for (const b of c.solids) world.add(b);
 }
 /** How a chunk's plants are drawn from this many rings off: whole trees and every flower close by, half trees and no small stuff further out, and only near ones cast shadows. */
-function look(c, d) { const whole = Q.detail > 3 ? 1 : Q.detail > 2 ? 1 : 0, small = Q.detail > 3 ? 2 : 1, cast = Q.shadow > 2048 ? 2 : 1; for (const m of c.plants || []) { const k = m.userData.kind; if (m.userData.form) formLook(m, d); else if (BARK[k]) { m.geometry = (d <= whole ? NEAR : HALF)[k][m.userData.v]; m.castShadow = Q.shadow > 0 && d <= cast; } else m.visible = d <= small; } }
+function look(c, d) { const whole = Q.detail > 3 ? 1 : Q.detail > 2 ? 1 : 0, small = Q.detail > 3 ? 2 : 1, cast = Q.shadow > 2048 ? 2 : 1; for (const m of c.plants || []) { const k = m.userData.kind; if (m.userData.form) formLook(m, d); else if (BARK[k]) { m.geometry = (d <= whole ? NEAR : HALF)[k][m.userData.v]; m.castShadow = Q.shadow > 0 && d <= cast; } else { m.visible = d <= small; if (HALF[k]) { m.geometry = (d < 1 && Q.grass > 0.2 ? NEAR : HALF)[k][0]; m.count = Math.ceil(m.userData.n * (Q.detail > 3 ? 1 : Q.detail > 2 ? (PHONE ? 0.6 : d < 1 ? 1 : 0.8) : PHONE ? 0.3 : 0.45)); } } } }
 const UP = new THREE.Vector3(0, 1, 0);
 function plantFar(c) {
   c.plants = []; const shapes = c.flora.filter((f) => isShape(f[0])).sort((a, b) => loom(b) - loom(a)); if (shapes.length) { const m = new THREE.Mesh(melt(shapes, 2, true), matFarForm); m.matrixAutoUpdate = false; m.still = true; m.userData = { form: shapes, own: true }; scene.add(m); c.plants.push(m); }
@@ -215,9 +230,9 @@ void main() {`).replace("#include <common>", `#include <common>\nattribute vec4 
           vec3 tip = soil * mix(vec3(1.42, 1.45, 1.22), vec3(1.85, 1.6, 1.05), dry * 0.6) + vec3(0.015, 0.03, 0.01); ${flower ? "" : "tip *= mix(vec3(0.88, 0.96, 1.04), vec3(1.12, 1.05, 0.9), ck);"}
           if (uWindWave.w > 0.005) {
             float sheenK = 0.42 + smoothstep(10.0, 48.0, d) * 0.2;
-            vColor = mix(soil * ${under ? "0.9" : "0.84"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 - waveTrough * 0.22 * (0.35 + 0.65 * t)) * (1.0 + (gu * 0.22 + sheen * sheenK) * t) * mix(vec3(1.0), mix(vec3(1.12, 1.18, 0.9), vec3(1.05, 1.1, 1.2), uNight * 0.7), waveCrest * 0.55 * t);
+            vColor = mix(soil * ${under ? "0.8" : "0.7"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 - waveTrough * 0.22 * (0.35 + 0.65 * t)) * (1.0 + (gu * 0.22 + sheen * sheenK) * t) * mix(vec3(1.0), mix(vec3(1.12, 1.18, 0.9), vec3(1.05, 1.1, 1.2), uNight * 0.7), waveCrest * 0.55 * t);
           } else {
-            vColor = mix(soil * ${under ? "0.9" : "0.84"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + (gu * 0.3 + sheen * 0.26) * t);
+            vColor = mix(soil * ${under ? "0.8" : "0.7"}, tip, t * t * 0.4 + t * 0.6) * (0.94 + 0.12 * off.z) * (1.0 + (gu * 0.3 + sheen * 0.26) * t);
           }
           { vec3 v = normalize(vec3(w.x, g.r, w.y) - cameraPosition); float thru = max(dot(v, sunDir) * 0.6 + 0.4 * dot(normalize(v.xz + 1e-4), normalize(sunDir.xz + 1e-4)), 0.0); vColor += vColor * vec3(1.0, 0.95, 0.45) * glowCol * thru * thru * t * 0.6 * (1.0 - uNight); }
           vColor = mix(vColor, vec3(0.5, 0.43, 0.3), stalk * t * 0.62);

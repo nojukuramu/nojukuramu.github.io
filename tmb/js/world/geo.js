@@ -437,8 +437,10 @@ function maybe(x, z) { const u = x / NET, v = z / NET, i = Math.floor(u), j = Ma
 const crease = (n) => 1 - Math.min(1, Math.abs(n) * 2.4);
 /** The land, and where it is steep the land with its face broken. */
 function broken(x, z) {
-  const h = naturalSurface(x, z), may = h < -7 ? 0 : maybe(x, z); if (may <= 0) return h; const a = noise(x / 17, z / 17, 401), b = noise(x / 17, z / 17, 402), u = a * 4.6 - crease(noise(x / 26, z / 26, 403)) * 4.2 + 1.6 + noise(x / 52, z / 52, 405) * 9, v = b * 4.6 - crease(noise(x / 26, z / 26, 404)) * 4.2 + 1.6 + noise(x / 52, z / 52, 406) * 9, l = Math.hypot(u, v); if (l < 0.05) return h;
-  const q = naturalSurface(x + u, z + v), k = smooth(0.42, 1.0, Math.abs(q - h) / l); if (k <= 0) return h; const w = wildAt(x, z); return w > 0 ? h + clamp(q - h, -18, 18) * k * w * may : h;
+  const h = naturalSurface(x, z), may = h < -7 ? 0 : maybe(x, z); if (may <= 0) return h; const a = noise(x / 17, z / 17, 401), b = noise(x / 17, z / 17, 402), u = a * 5.0 - crease(noise(x / 26, z / 26, 403)) * 5.4 + 2.0 + noise(x / 52, z / 52, 405) * 12, v = b * 5.0 - crease(noise(x / 26, z / 26, 404)) * 5.4 + 2.0 + noise(x / 52, z / 52, 406) * 12, l = Math.hypot(u, v); if (l < 0.05) return h;
+  const q = naturalSurface(x + u, z + v), k = smooth(0.42, 1.0, Math.abs(q - h) / l); if (k <= 0) return h; const w = wildAt(x, z); if (w <= 0) return h; const y = h + clamp(q - h, -24, 24) * k * w * may;
+  /* And in beds: a sheer riser, a ledge, a riser. Pushed in and out alone, a mountainside was still one long slope with a straight edge against the sky. Beds are eleven metres or so, dip across the country, and are thick here and thin there. */
+  const t = y / 11 + noise(x / 90, z / 90, 407) * 1.5 + noise(x / 21, z / 21, 408) * 0.3, f = t - Math.floor(t); return y + (smooth(0.3, 0.7, f) - f) * 11 * (0.5 + 0.35 * noise(x / 45, z / 45, 409)) * k * w * may;
 }
 /** The same with the World Tree's hollow roofed over: what is seen of it from outside. `far`: for the sheet the whole continent is on, whose points are too far apart to show a broken face. */
 export function surface(x, z, far) {
@@ -549,6 +551,19 @@ export function crags(cx, cz, out) {
     out.push([crag ? "crag" : "ledge", x - dx * back, z - dz * back, size, Math.atan2(-dz, dx) + (rnd() - 0.5) * 0.5, rnd(), h]);
   }
   return out;
+}
+/* What comes up between the grass: spires of flowers, long grass gone to seed, broad leaves. It grows in drifts, one thing to a drift, thick in the middle of it, with open lawn between: a few plants to a
+   place and a great many of each is what a meadow looks like, and an even scatter of everything is what a carpet does. And it gathers round boulders and the feet of trees, where nothing has grazed it. Dealt from a pack of its own, near
+   by only and asked for only by whoever draws it (tiles.js): nothing here can be walked into, hidden behind or picked, so nothing else needs to know. */
+export function undergrowth(cx, cz, plants) {
+  const rnd = mulberry(Math.floor(hash2(cx, cz, SEED + 113) * 1e9)), n = 17, step = CHUNK / n, out = [];
+  const put = (x, z, near, a, b, s) => {
+    if (Math.floor(x / CHUNK) !== cx || Math.floor(z / CHUNK) !== cz) return; const h = height(x, z); if (h < 1.1) return; const ny = 1 / Math.hypot(height(x + 1, z) - h, 1, height(x, z + 1) - h); if (ny < 0.8) return; const g = ground(x, z, h, ny); if (g.under || g.grass < 0.62 || g.town > 0.05 || g.road > 0.05 || g.snow > 0.1 || streams.streamDist(x, z) < 2) return;
+    const what = noise(x / 60, z / 60, 117) + noise(x / 19, z / 19, 118) * 0.3, kind = near && a < 0.6 ? (a < 0.34 ? "tall" : "broad") : g.tree > 0.45 ? (a < 0.45 ? "broad" : a < 0.9 ? "fern" : "spire") : what > 0.08 ? "spire" : what > -0.22 ? "tall" : a < 0.5 ? "broad" : "spire"; out.push([kind, x, z, (kind === "spire" ? 0.75 : 0.7) + s * 0.55, b * 40, a, h, g.realm]);
+  };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = (cx + (i + rnd()) / n) * CHUNK, z = (cz + (j + rnd()) / n) * CHUNK, a = rnd(), b = rnd(), s = rnd(), drift = noise(x / 23, z / 23, 115) + 0.45 * noise(x / 8, z / 8, 116); if (drift > 0.0 && s < 0.3 + drift * 1.7) { put(x, z, false, a, b, s); for (let k = 1; k < 2 + drift * 3; k++) { const q = b * 40 + k * 2.4, d = 0.75 + k * 0.28; put(x + Math.cos(q) * d, z + Math.sin(q) * d, false, a, (b * 7 + k * 0.31) % 1, (s * 5 + k * 0.37) % 1); } } }
+  for (const f of plants) { const k = f[0] === "boulder" ? 1.45 : f[0] === "rock" ? 0.8 : f[0] === "log" ? 1.2 : f[0] === "snag" || f[0] === "slab" ? 2 : 0; if (!k) continue; const m = f[0] === "boulder" ? 7 : 3; for (let i = 0; i < m; i++) { const a = rnd() * 6.283, d = f[3] * k * (0.92 + rnd() * 0.45); put(f[1] + Math.cos(a) * d, f[2] + Math.sin(a) * d, true, rnd(), rnd(), rnd() * 0.8); } }
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; } if (out.length > 420) out.length = 420; return out; // shuffled, so that whoever has to draw fewer loses some of each and not one end of the field
 }
 /** How dangerous it is here: a level. Rises away from towns and from the Hearthlands. */
 export function danger(x, z) {

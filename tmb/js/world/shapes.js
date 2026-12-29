@@ -35,13 +35,34 @@ function lay(g, F, m, col, soft) {
   for (const [n, v] of F) { const k = v.map((p) => { let q = n; if (soft) { const s = unit(at.get(key(p))); q = unit([lerp(n[0], s[0], soft), lerp(n[1], s[1], soft), lerp(n[2], s[2], soft)]); } return g.v(p[0], p[1], p[2], q[0], q[1], q[2], rgb(typeof col === "function" ? col(p, n) : col)); }); for (let i = 1; i < k.length - 1; i++) g.i.push(k[0], k[i], k[i + 1]); }
   return g.at(null);
 }
+/** What was cut clean, a few thousand winters later. The faces are divided, evenly, whoever shares an edge dividing it alike; then edges are chipped back, faces are dished and
+ *  bedded, and it is lit again. Where an edge has worn it is paler, which is most of what says stone in a painting. Everything goes by where a point is, so a plainer cut of the same
+ *  rock wears the same way; and a face moves by a hand's breadth at most, however big the rock, because what is climbed is still the boxes in solidsOf. */
+function wear(g, m, size, step, seed) {
+  const P = g.p, key = (v) => Math.round(P[v * 3] * 400) + "," + Math.round(P[v * 3 + 1] * 400) + "," + Math.round(P[v * 3 + 2] * 400), far2 = step * step;
+  { const w = [], near = (size * 0.06) ** 2; for (let v = m[0]; v < P.length / 3; v++) { const p = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], q = w.find((q) => (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2 < near); if (q) for (let k = 0; k < 3; k++) P[v * 3 + k] = q[k]; else w.push(p); } // corners that all but touch are one corner, or a face has a point its neighbour has not, and they come apart
+    const I = g.i.splice(m[1]); for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [key(I[t]), key(I[t + 1]), key(I[t + 2])]; if (a !== b && b !== c && c !== a) g.i.push(I[t], I[t + 1], I[t + 2]); } }
+  for (let round = 0; round < 5; round++) {
+    const I = g.i.splice(m[1]), half = new Map(); let cut = 0; const mid = (a, b) => { let d = 0; for (let k = 0; k < 3; k++) d += (P[a * 3 + k] - P[b * 3 + k]) ** 2; if (d < far2) return -1; const k = a < b ? a + "_" + b : b + "_" + a; let v = half.get(k); if (v == null) { v = P.length / 3; half.set(k, v); cut++; for (const A of [g.p, g.n, g.c, g.a]) for (let j = 0; j < 3; j++) A.push((A[a * 3 + j] + A[b * 3 + j]) / 2); if (g.uv) g.uv.push(0, 0); } return v; };
+    for (let t = 0; t < I.length; t += 3) { let a = I[t], b = I[t + 1], c = I[t + 2], x = mid(a, b), y = mid(b, c), z = mid(c, a); const n = (x >= 0) + (y >= 0) + (z >= 0);
+      if (!n) g.i.push(a, b, c); else if (n === 3) g.i.push(a, x, z, x, b, y, z, y, c, x, y, z);
+      else { while (n === 1 ? x < 0 : z >= 0) { [a, b, c] = [b, c, a]; [x, y, z] = [y, z, x]; } if (n === 1) g.i.push(a, x, c, x, b, c); else g.i.push(x, b, y, a, x, y, a, y, c); } }
+    if (!cut) break;
+  }
+  const at = new Map(); for (let v = m[0]; v < P.length / 3; v++) { const n = [g.n[v * 3], g.n[v * 3 + 1], g.n[v * 3 + 2]], k = key(v); let l = at.get(k); if (!l) at.set(k, (l = [])); if (!l.some((q) => dot(q, n) > 0.985)) l.push(n); } // the faces as they were cut: asked of the small triangles, a sliver answered anything and stood out as a spike
+  const f = 1 / size, moved = []; for (let v = m[0]; v < P.length / 3; v++) { const l = at.get(key(v)) || [[0, 1, 0]], s = [0, 1, 2].map((k) => l.reduce((t, n) => t + n[k], 0) / l.length), edge = Math.min(1, (1 - Math.hypot(...s)) * 5.5), n = unit(s), [x, y, z] = [P[v * 3] * f, P[v * 3 + 1] * f, P[v * 3 + 2] * f];
+    const chip = smooth(-0.35, 0.5, n3(x * 2.3 + seed, y * 2.3, z * 2.3, 221)), bed = beds(y * 1.0 + n3(x * 0.5, y * 0.3, z * 0.5, 223) * 0.4 + seed, 3.1, 0.035) * (1 - Math.abs(n[1])), d = Math.min(size, 1.1) * (n3(x * 0.9, y * 0.9 + seed, z * 0.9, 222) * 0.15 + n3(x * 2.6 + seed, y * 2.6, z * 2.6, 224) * 0.045 - 0.035 - edge * (0.025 + 0.085 * chip) + bed); moved.push(n[0] * d, n[1] * d, n[2] * d);
+    const pale = 1 + edge * 0.34 * (0.35 + 0.65 * chip) - 0.12 * smooth(0, 0.5, -n3(x * 1.1, y * 1.1 + seed, z * 1.1, 222)); for (let k = 0; k < 3; k++) g.c[v * 3 + k] *= pale; }
+  for (let i = 0; i < moved.length; i++) P[m[0] * 3 + i] += moved[i]; return relight(g, m, 0.84);
+}
 const spot = (x, y, z, ry, rx, rz, s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0, "YXZ")), new THREE.Vector3(s || 1, s || 1, s || 1));
 const MOSS = [0.1, 0.17, 0.035];
 /** Stone: a block that has lost its corners. `n` cuts; the first are the deepest, so a plainer one is the same stone. */
 function rock(g, x, y, z, a, b, c, rnd, n, col, o) {
   o = o || {}; const planes = [], k = 0.555 + (o.round || 0) * 0.26; for (let i = 0; i < 14; i++) { const u = rnd() * TAU, v = i % 3 === 0 ? 0.55 + rnd() * 0.4 : rnd() * 1.1 - 0.45, w = Math.sqrt(Math.max(0, 1 - v * v)), q = [Math.cos(u) * w, v, Math.sin(u) * w], e = Math.abs(q[0]) * a + Math.abs(q[1]) * b + Math.abs(q[2]) * c; if (i < n) planes.push([q, e * (k + rnd() * 0.2)]); else rnd(); }
-  const turn = rnd() * TAU, moss = o.moss == null ? 0.5 : o.moss, base = rgb(col), t0 = rnd();
-  return lay(g, carve([a, b, c], planes), spot(x, y, z, o.ry == null ? turn : o.ry, o.rx || (rnd() - 0.5) * 0.2, o.rz || (rnd() - 0.5) * 0.2), (p, m) => { const f = 0.8 + 0.2 * smooth(-b, b * 0.5, p[1]) + ((Math.abs(m[0] * 7.3 + m[2] * 3.1 + t0) * 5) % 1) * 0.16 - (m[1] < -0.2 ? 0.25 : 0); return mixc([base[0] * f, base[1] * f, base[2] * f], MOSS, smooth(0.55, 0.95, m[1]) * moss); }, 0.38);
+  const turn = rnd() * TAU, moss = o.moss == null ? 0.5 : o.moss, base = rgb(col), t0 = rnd(), m = mark(g), size = Math.cbrt(a * b * c), old = size > 0.3 && n > 7;
+  let F = carve([a, b, c], planes); if (old) { const r2 = mulberry(Math.floor(t0 * 1e6)); /* its own numbers, or everything cut after it would change */ for (let i = 0; i < (n > 10 ? 22 : 8); i++) { const u = r2() * TAU, v = r2() * 1.5 - 0.5, w = Math.sqrt(Math.max(0, 1 - v * v)), q = [Math.cos(u) * w, v, Math.sin(u) * w]; let e = 0; for (const [, l] of F) for (const p of l) e = Math.max(e, dot(q, p)); planes.push([q, e * (0.76 + r2() * 0.17)]); F = carve([a, b, c], planes); } }
+  lay(g, F, spot(x, y, z, o.ry == null ? turn : o.ry, o.rx || (rnd() - 0.5) * 0.2, o.rz || (rnd() - 0.5) * 0.2), (p, m) => { const f = 0.8 + 0.2 * smooth(-b, b * 0.5, p[1]) + ((Math.abs(m[0] * 7.3 + m[2] * 3.1 + t0) * 5) % 1) * 0.16 - (m[1] < -0.2 ? 0.25 : 0); return mixc([base[0] * f, base[1] * f, base[2] * f], MOSS, smooth(0.55, 0.95, m[1]) * moss); }, old ? 0 : 0.38); return old ? wear(g, m, size, size * (n > 10 ? 0.42 : 0.85), t0 * 9) : g;
 }
 function dye(g, [v0], f) { for (let v = v0 * 3; v < g.p.length; v += 3) { const c = f(g.p[v], g.p[v + 1], g.p[v + 2], g.n[v], g.n[v + 1], g.n[v + 2], [g.c[v], g.c[v + 1], g.c[v + 2]]); g.c[v] = c[0]; g.c[v + 1] = c[1]; g.c[v + 2] = c[2]; } return g; }
 /** A surface of turning: rings [radius, height, colour, glow], `f(angle, ring)` stretches each point's radius, `y(…)` lifts it. */

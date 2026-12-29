@@ -60,11 +60,15 @@ const LAND = `
   #endif
   { vec4 q = vSplat; vec2 q2 = vSplat2; float dd = length(vWorld - cameraPosition), kk = 1.0 - smoothstep(60.0, 420.0, dd), big = vn(vWorld.xz * 0.045); vec3 upN = vec3(0.0, 1.0, 0.0), c = vec3(1.0);
   float patchy = vn(vWorld.xz * 0.011 + 3.0) * 0.6 + vn(vWorld.xz * 0.031) * 0.4;
-  vec2 face = vec2(dot(vWorld.xz, vec2(0.8, 0.6)) + 0.35 * dot(vWorld.xz, vec2(-0.6, 0.8)), vWorld.y * 1.5); float weathered = q.y > 0.2 ? 0.76 + 0.3 * vn(face * 0.034 + 17.0) + 0.18 * vn(face * 0.11 + 5.0) : 1.0; // washes as wide as a house over bare rock, which is what the tile is not allowed to have
-  if (dd > FARLOOK) { float rock = smoothstep(0.3, 0.6, q.y); c = rock > 0.5 ? lay(3.0, vWorld * 0.6, tdx * 0.6, tdy * 0.6, wn, 0.0) * weathered : layFar(q2.y > 0.5 ? 6.0 : q.w > 0.5 ? 5.0 : q.z > 0.5 ? 4.0 : 0.0, vWorld, tdx, tdy); }
+  vec2 face = vec2(dot(vWorld.xz, vec2(0.8, 0.6)) + 0.35 * dot(vWorld.xz, vec2(-0.6, 0.8)), vWorld.y * 1.5); float weathered = q.y > 0.2 ? (0.6 + 0.46 * vn(face * 0.034 + 17.0) + 0.28 * vn(face * 0.11 + 5.0)) * (1.0 - 0.3 * smoothstep(0.52, 0.82, vn(vec2(face.x * 0.13, face.y * 0.009 + 3.0)))) * (1.0 - 0.2 * smoothstep(0.55, 0.75, vn(vec2(vWorld.y * 0.06 + face.x * 0.004, 8.0)))) : 1.0; // washes as wide as a house over bare rock, which is what the tile is not allowed to have
+  if (dd > FARLOOK) { float rock = smoothstep(0.3, 0.6, q.y); c = rock > 0.5 ? mix(lay(3.0, vWorld * 0.6, tdx * 0.6, tdy * 0.6, wn, 0.0) * weathered, vec3(0.62, 0.95, 0.42), smoothstep(0.55, 0.78, wn.y) * 0.5 * (1.0 - smoothstep(104.0, 120.0, vWorld.y))) : layFar(q2.y > 0.5 ? 6.0 : q.w > 0.5 ? 5.0 : q.z > 0.5 ? 4.0 : 0.0, vWorld, tdx, tdy); }
   else {
     float fine = vn(vWorld.xz * 1.9), fray = (fine - 0.5) * 0.5 + (vn(vWorld.xz * 6.3) - 0.5) * 0.24; vec3 rp = vec3(vWorld.x * 0.8 - vWorld.z * 0.6, vWorld.y, vWorld.x * 0.6 + vWorld.z * 0.8) * 0.37, rx = vec3(tdx.x * 0.8 - tdx.z * 0.6, tdx.y, tdx.x * 0.6 + tdx.z * 0.8) * 0.37, ry = vec3(tdy.x * 0.8 - tdy.z * 0.6, tdy.y, tdy.x * 0.6 + tdy.z * 0.8) * 0.37;
     float rock = smoothstep(0.36, 0.58, q.y + fray), road = smoothstep(0.32, 0.6, q.w + fray * 1.3), sand = smoothstep(0.3, 0.7, q.z + fray), soil = smoothstep(0.35, 0.75, q.x + fray), town = smoothstep(0.4, 0.55, q2.x + fray * 0.8), snow = smoothstep(0.3, 0.7, q2.y + fray);
+    /* Snow has an edge. It lay by the corners of the ground, two metres apart, and faded into the rock like breath on glass; so high up it is asked here which it is, point by point: on whatever is level enough to
+       hold it, every ledge of a face included, and between them the bare rock, dark. */
+    float cold = smoothstep(116.0, 134.0, vWorld.y + (big - 0.5) * 16.0); if (max(cold, q2.y) > 0.01) { float off_ = smoothstep(50.0, 260.0, dd), fr = fray * (1.0 - off_) + (big - 0.5) * 0.3 * off_, sf = 0.05 + 0.09 * off_; /* from far off the fine of it is smaller than a dot, and only glitters */ float lies = max(smoothstep(0.5 - sf, 0.5 + sf, q2.y + fr * 1.2), cold * smoothstep(0.64 - sf, 0.64 + sf, wn.y + fr * 0.35)); lies = min(lies, smoothstep(0.42, 0.52, wn.y + fr * 0.2)); snow = mix(snow, lies, max(cold, step(0.3, q2.y)));
+      float bare = max(cold, smoothstep(0.02, 0.3, q2.y)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(min(diffuseColor.rgb, vec3(0.23, 0.21, 0.205)), vec3(0.82, 0.87, 0.95) * mix(vec3(0.9, 0.95, 1.03), vec3(1.03, 1.02, 1.0), fine), snow), bare); }
     vec2 A = vec2(1.0, 0.0), B = vec2(0.0, 1.0), sp = vWorld.xz; float flags = -1.0;
     if (uTown.w > 0.5 && max(road, q2.x) > 0.01) { vec2 o = vWorld.xz - uTown.xy; float d = length(o); if (d + fray * 4.0 < uTown.z) {
       town = smoothstep(0.4, 0.55, q2.x + fray * 0.3); flags = 0.0; B = uTownW[0].xy; bool round_ = d > uTownR.w && uTownR.w > 0.0; if (!round_) flags = step(0.0, uTownR.w);
@@ -73,7 +77,7 @@ const LAND = `
       else { A = vec2(B.y, -B.x); sp = vec2(dot(o, A), dot(o, B)); } } }
     vec3 sw = vec3(sp.x, vWorld.y, sp.y), sx = vec3(dot(tdx.xz, A), tdx.y, dot(tdx.xz, B)), sy = vec3(dot(tdy.xz, A), tdy.y, dot(tdy.xz, B));
     #define TURN(U, V) { vec2 e_ = bump.xz - b0.xz; bump.xz = b0.xz + U * e_.x + V * e_.y; }
-    rock *= 1.0 - smoothstep(0.62, 0.8, wn.y + fray * 0.3) * 0.85 * (1.0 - snow); // turf holds on where the slope lets it
+    rock *= 1.0 - snow * cold; rock *= 1.0 - smoothstep(0.62, 0.8, wn.y + fray * 0.3) * 0.85 * (1.0 - snow); // turf holds on where the slope lets it
     if (rock < 0.99) { float two = smoothstep(0.35, 0.65, big);
       #ifdef SIMPLE
       two = step(0.5, big);
@@ -88,7 +92,7 @@ const LAND = `
         c *= mix(vec3(1.0), vec3(0.8, 0.79, 0.84), lip * lip * 0.75); } // turf stands a finger higher than a path, and its shade falls along the edge
       if (town > 0.01) { float pv = flags < -0.5 ? smoothstep(0.56, 0.6, patchy + fray * 0.15) : flags; vec4 s0 = stuff; vec3 b0 = bump; vec3 t = pv < 0.99 ? lay(7.0, sw, sx, sy, upN, 1.0) : vec3(1.0); if (pv > 0.01) { vec4 s1 = stuff; vec3 b1 = bump; t = mix(t, lay(23.0, sw, sx, sy, upN, 1.0), pv); stuff = mix(s1, stuff, pv); bump = mix(b1, bump, pv); } TURN(A, B) stuff = mix(s0, stuff, town); bump = mix(b0, bump, town); float dirt = smoothstep(0.55, 0.85, fine * 0.35 + big * 0.7); float join = pv * (1.0 - pv) * 4.0; t *= 1.0 - join * 0.35; /* a kerb between two sorts of paving */ t *= 0.93 + 0.14 * smoothstep(0.35, 0.65, vn(vWorld.xz * 0.13 + 21.0)); c = mix(c, mix(t, t * vec3(0.86, 0.82, 0.76), dirt), town); }
       if (snow > 0.01) OVER(lay(6.0, vWorld, tdx, tdy, upN, 0.5), snow); }
-    if (rock > 0.01) { vec4 s0 = stuff; vec3 b0 = bump, cl = lay(3.0, vWorld, tdx, tdy, wn, 1.2) * mix(vec3(1.0), lay(2.0, vWorld * 0.31, tdx * 0.31, tdy * 0.31, wn, 0.8), 0.75); float band = vn(vec2(vWorld.y * 0.34 + big * 2.0, 3.0)) * 0.7 + vn(vec2(vWorld.y * 1.3, 9.0)) * 0.3; cl *= mix(vec3(0.8, 0.84, 0.95), vec3(1.2, 1.06, 0.9), band) * weathered; cl = mix(cl, vec3(0.5, 0.85, 0.3) * dot(cl, vec3(0.4)), smoothstep(0.45, 0.75, wn.y + fray * 0.5) * 0.55 * (1.0 - q2.y)); c = mix(c, cl, rock); stuff = mix(s0, stuff, rock); bump = mix(b0, bump, rock); }
+    if (rock > 0.01) { vec4 s0 = stuff; vec3 b0 = bump, cl = lay(3.0, vWorld, tdx, tdy, wn, 1.2) * mix(vec3(1.0), lay(2.0, vWorld * 0.31, tdx * 0.31, tdy * 0.31, wn, 0.8), 0.75); float band = vn(vec2(vWorld.y * 0.34 + big * 2.0, 3.0)) * 0.7 + vn(vec2(vWorld.y * 1.3, 9.0)) * 0.3; cl *= mix(vec3(0.8, 0.84, 0.95), vec3(1.2, 1.06, 0.9), band) * weathered; cl = mix(cl, vec3(0.5, 0.85, 0.3) * dot(cl, vec3(0.4)), smoothstep(0.45, 0.75, wn.y + fray * 0.5) * 0.55 * (1.0 - q2.y) * (1.0 - cold)); c = mix(c, cl, rock); stuff = mix(s0, stuff, rock); bump = mix(b0, bump, rock); }
   }
   diffuseColor.rgb *= mix(mix(vec3(1.0), c, 0.4), c, kk) * (0.9 + 0.2 * big); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.84, 0.97, 1.0), vec3(1.14, 1.05, 0.84), smoothstep(0.3, 0.7, patchy)), (1.0 - q.y) * (1.0 - q2.x) * (1.0 - q2.y));
   if (uWindWave.w > 0.005 && dd < 560.0) {

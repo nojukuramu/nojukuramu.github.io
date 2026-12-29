@@ -3,7 +3,7 @@
  * Asked for by terrain.js and answered in a worker (worker.js), so walking never waits for a hill to be
  * worked out; where workers are refused, terrain.js calls these itself, a piece at a time. Pure. */
 
-import { height, surface, ground, flora, CHUNK, HALF } from "./geo.js"; import { knotAt } from "../knots.js";
+import { height, surface, ground, flora, undergrowth, CHUNK, HALF } from "./geo.js"; import { knotAt } from "../knots.js";
 
 export const NEAR_N = 32, MID = 256, MID_N = 32;
 
@@ -38,11 +38,12 @@ function trunks(s, cx, cz) {
   const n = NEAR_N; for (let j = 2; j < m - 2; j++) for (let i = 2; i < m - 2; i++) { const a = Math.max(0.5, k[j * m + i]); if (a > 0.995) continue; const q = (j * m + i) * 3; s.col[q] *= a; s.col[q + 1] *= a; s.col[q + 2] *= a; if (i <= n && j <= n) { const w = ((j - 1) * n + i - 1) * 4 + 2, e = s.tex[w], b = Math.pow(a, 0.476); s.tex[w] = Math.floor(Math.floor(e / 4096) * b) * 4096 + Math.floor(Math.floor(e / 64) % 64 * b) * 64 + Math.floor(e % 64 * b); } }
   return l;
 }
+const grown = (l, cx, cz) => l.concat(undergrowth(cx, cz, l));
 /** One near chunk. `h` is its (n+1)² heights, which the game stands on. */
 export function nearTile(cx, cz) {
   const s = sheet(cx * CHUNK, cz * CHUNK, CHUNK, NEAR_N, 1.2, true), n = NEAR_N + 1, h = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = s.H[(j + 1) * s.m + i + 1];
-  return { pos: s.pos, nor: s.nor, col: s.col, spl: s.spl, spl2: s.spl2, tex: s.tex, fuel: s.fuel, h, flora: trunks(s, cx, cz) };
+  return { pos: s.pos, nor: s.nor, col: s.col, spl: s.spl, spl2: s.spl2, tex: s.tex, fuel: s.fuel, h, flora: grown(trunks(s, cx, cz), cx, cz) };
 }
 export function midTile(tx, tz) {
   const s = sheet(tx * MID, tz * MID, MID, MID_N, 9, false), k = MID / CHUNK, out = [];

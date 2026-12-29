@@ -24,7 +24,7 @@ export function dropTargets() { for (const t of targets.values()) t.rt.dispose()
 /* ---------------- things ---------------- */
 const kept = new Map(), queue = []; let dummy = null, busy = false; const T = 112;
 /* Where on a body each piece is: height looked at, how much of it, and from where. */
-const LOOK = { head: [1.6, 0.62, 0.5], chest: [1.16, 0.95, 0.45], hands: [0.88, 0.5, 0.9], feet: [0.24, 0.72, 0.7], cloak: [0.95, 1.75, 2.75] };
+const LOOK = { head: [1.6, 0.62, 0.5], chest: [1.16, 0.95, 0.45], hands: [0.88, 0.5, 0.9], feet: [0.24, 0.72, 0.7], cloak: [0.95, 1.75, 2.75], mantle: [1.32, 0.72, -0.5], sash: [0.88, 0.8, 0.6] };
 function take(item) {
   const c = h("canvas"); c.width = c.height = T; const l = lookOf(item), slot = BASE[item.k].slot;
   const F_ = fam(item.k); if (["weapon", "second", "ring", "charm"].includes(slot)) {

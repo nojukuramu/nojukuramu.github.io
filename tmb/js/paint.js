@@ -72,19 +72,27 @@ uniform vec3 uGust; float gustAt(vec2 w) { if (uGust.z < 0.01) return 0.0; float
 export const AIR = `${MIST_GLSL}
 uniform vec3 fogColor, sunDir, glowCol; uniform float fogFar;
 vec3 air(vec3 c, vec3 ray) {
-  float d = length(ray), n = d / fogFar, k = 1.0 - exp(-pow(n, 1.45) * 1.7); vec3 r = ray / max(d, 1e-3);
+  float d = length(ray), n = d / fogFar; vec3 k = 1.0 - exp(-pow(n, 1.18) * vec3(1.25, 1.5, 2.0)); /* blue first, as air does it: so what is some way off is blue before it is pale, and one hill stands clear of the next */ vec3 r = ray / max(d, 1e-3);
   /* Distance as a background painter lays it in: before a thing is hidden by the air it has already lost its own colour to it, and its darks first. */
   float l = dot(c, vec3(0.3, 0.6, 0.1)), a = 1.0 - exp(-n * 4.5); vec3 t = fogColor / max(dot(fogColor, vec3(0.3, 0.6, 0.1)), 0.04); c = mix(c, l * mix(vec3(1.0), t, 0.8), a * 0.42); c += fogColor * a * 0.1 * max(0.0, 1.0 - l * 2.5);
   float s = max(dot(r, sunDir), 0.0); k *= 1.0 - 0.35 * smoothstep(0.0, 0.5, r.y);
-  c = mix(c, mix(fogColor, glowCol, 0.55 * s * s * s), k); return mix(c, mix(uMistCol, glowCol, 0.45 * s * s * s), mistK(ray));
+  c = mix(c, mix(fogColor * mix(vec3(0.66, 0.84, 1.0), vec3(1.0), smoothstep(0.1, 0.9, k.g)), glowCol, 0.55 * s * s * s), k); return mix(c, mix(uMistCol, glowCol, 0.45 * s * s * s), mistK(ray));
 }`;
 /* The film, on every tier: a soft shoulder so white stone and fire keep their colour, then the base grade — shade
    leans to blue-violet and light to honey, the middle is lifted a little, and colour that is shy is brought out more
    than colour that is already loud (vibrance), so grass sings and skin does not burn. gfx.js lays the grade that
    changes with the hour and the realm over this one. */
 export const FILM = `
+/* Open sky's own film. The one below it lets the lights run straight up to white, and cloud, plaster and sand all went there together. This has a toe and a long
+   shoulder (Narkowicz's fit of ACES): darks that are really dark, and nothing but a lamp or the sun near the top. Put through it a channel at a time a colour drifts as
+   it brightens, a sky towards cyan and a fire towards lemon; so a good part is done on the brightest channel alone, which keeps the hue, and let pale only as it burns out. */
+vec3 toe(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+vec3 clearFilm(vec3 c) {
+  c *= 0.62; float m = max(c.r, max(c.g, c.b)) + 1e-5; vec3 one = c / m * toe(vec3(m)).r; one = mix(one, vec3(max(one.r, max(one.g, one.b))), smoothstep(1.2, 7.0, m) * 0.8);
+  vec3 x = mix(toe(c), one, 0.45); return x * (1.0 - 0.13 * smoothstep(0.35, 1.0, x)); /* white is a light grey: the glow has somewhere to go */
+}
 vec3 film(vec3 c) {
-  c = max(c * toneMappingExposure, 0.0); vec3 x = c * 0.86; x = clamp(x * (1.0 + x * 0.14) / (1.0 + x * 0.36) * 1.1, 0.0, 1.0);
+  c = max(c * toneMappingExposure, 0.0); if (uLookC.w > 1.5) return clearFilm(c); vec3 x = c * 0.86; x = clamp(x * (1.0 + x * 0.14) / (1.0 + x * 0.36) * 1.1, 0.0, 1.0);
   float l = dot(x, vec3(0.2126, 0.7152, 0.0722)); x *= mix(vec3(0.93, 0.97, 1.13), vec3(1.05, 1.0, 0.93), smoothstep(0.02, 0.55, l));
   float mx = max(x.r, max(x.g, x.b)), mn = min(x.r, min(x.g, x.b)), sat = (mx - mn) / (mx + 1e-4); x = mix(vec3(l), x, 1.0 + 0.32 * (1.0 - sat) - 0.06 * sat);
   x = mix(x, x * x * (3.0 - 2.0 * x), 0.2); x += vec3(0.012, 0.004, 0.02) * (1.0 - l) * (1.0 - l); return clamp(x * 0.985 + vec3(0.004, 0.004, 0.009), 0.0, 1.0);
@@ -96,9 +104,20 @@ vec3 film(vec3 c) {
              how far black is lifted off the floor, into the tint of the shade; 1 when there is a look at all.
    Shade goes to another colour and never merely darker: that, more than any line, is what reads as drawn. */
 export const LOOK = `
-uniform vec4 uLookA, uLookB, uLookC;
+/* Open sky: the hues are moved, and not only tinted, each to where it is found in the open under a real one. Lit grass is olive, nearly as red as it is green, and the same
+   grass in shade is teal; blue is azure and never violet; and shade is slate. Skin and timber are warm already, and are let be. */
+vec3 clearLook(vec3 k) {
+  vec3 s = sqrt(clamp(k, 0.0, 1.0)); float mx = max(s.r, max(s.g, s.b)), mn = min(s.r, min(s.g, s.b)), l = dot(s, vec3(0.3, 0.59, 0.11)), sat = (mx - mn) / (mx + 0.02), lit = smoothstep(0.2, 0.42, l);
+  float leaf = clamp((s.g - max(s.r, s.b)) / (mx + 0.02) * 9.0, 0.0, 1.0) * smoothstep(-0.05, 0.12, (s.r - s.b) / (mx + 0.02) + 0.1 + 0.45 * (1.0 - lit)) * uLookC.x; /* not what is already teal: water, and most of what is cast */
+  s = mix(s, mix(vec3(s.r * 0.75 + s.g * 0.1, s.g * 0.92, mix(s.b, s.g * 0.9, 0.72)), vec3(mix(s.r, s.g * 0.95, 0.46), s.g * 0.95, mix(s.b, s.g * 0.42, 0.5)), lit), leaf);
+  float blue = clamp((s.b - max(s.r, s.g)) / (mx + 0.02) * 4.0, 0.0, 1.0); s.g = mix(s.g, max(s.g, mix(s.r, s.b, 0.56)), blue * 0.85);
+  float plum = clamp((min(s.r, s.b) - s.g) / (mx + 0.02) * 4.0, 0.0, 1.0) * (1.0 - 0.75 * smoothstep(0.1, 0.6, sat)) * (1.0 - smoothstep(0.45, 0.7, l)); s = mix(s, vec3(mix(s.r, s.g, 0.75), s.g + 0.01, s.b), plum); /* violet that is only shade. The louder it is the more it was meant, and the more is left: by degrees, or a violet sky breaks into bands */
+  float warm = clamp((s.r - s.b) / (mx + 0.02) * 2.2 - 0.2, 0.0, 1.0) * step(s.g, s.r), dark = 1.0 - smoothstep(0.0, 0.58, l);
+  s *= mix(vec3(1.0), uLookA.rgb, uLookA.w * dark * (1.0 - 0.6 * warm)) * mix(vec3(1.0), uLookB.rgb, uLookB.w * smoothstep(0.45, 0.95, l));
+  l = dot(s, vec3(0.3, 0.59, 0.11)); s = mix(s, vec3(l), uLookC.y * smoothstep(0.5, 1.0, sat)); vec3 up = 1.0 - s; s = clamp(s + uLookC.z * uLookA.rgb * up * up * up, 0.0, 1.0); return s * s;
+}
 vec3 lookOf(vec3 k) {
-  if (uLookC.w < 0.5) return k; vec3 s = sqrt(clamp(k, 0.0, 1.0)); float mx = max(s.r, max(s.g, s.b)), mn = min(s.r, min(s.g, s.b));
+  if (uLookC.w < 0.5) return k; if (uLookC.w > 1.5) return clearLook(k); vec3 s = sqrt(clamp(k, 0.0, 1.0)); float mx = max(s.r, max(s.g, s.b)), mn = min(s.r, min(s.g, s.b));
   float leaf = clamp((s.g - max(s.r, s.b)) / (mx + 0.02) * 5.0, 0.0, 1.0) * uLookC.x * (1.0 - 0.4 * smoothstep(0.42, 0.75, s.g)); /* less of it in the sun: warm where it is lit and cool where it is not */ s = mix(s, vec3(s.r * 0.9 + s.g * 0.03, s.g * 0.93, mix(s.b, s.g * 0.6, 0.55)), leaf);
   mx = max(s.r, max(s.g, s.b)); mn = min(s.r, min(s.g, s.b)); float l = dot(s, vec3(0.3, 0.59, 0.11)); s = mix(s, vec3(l), uLookC.y * smoothstep(0.38, 0.95, (mx - mn) / (mx + 0.02)));
   float dark = 1.0 - smoothstep(0.0, 0.62, l); float warm = clamp((s.r - s.b) / (mx + 0.02) * 2.2 - 0.2, 0.0, 1.0) * step(s.g, s.r); /* skin and timber keep their blood in the shade */ s *= mix(vec3(1.0), uLookA.rgb, uLookA.w * dark * (1.0 - 0.65 * warm)) * mix(vec3(1.0), uLookB.rgb, uLookB.w * smoothstep(0.45, 1.0, l));
@@ -106,7 +125,7 @@ vec3 lookOf(vec3 k) {
 }`;
 
 const C = THREE.ShaderChunk;
-C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }", FILM + LOOK + "\nuniform vec4 uGradeA, uGradeB;\nvec3 CustomToneMapping( vec3 color ) { vec3 k = film(color); if (uGradeA.w > 0.001) { k = k * uGradeA.rgb + uGradeB.rgb * (1.0 - k) * (1.0 - k); float l = dot(k, vec3(0.2126, 0.7152, 0.0722)); k = clamp(mix(vec3(l), k, uGradeA.w), 0.0, 1.0); vec3 s = sqrt(k); s = mix(s, s * s * (3.0 - 2.0 * s), uGradeB.w); k = lookOf(s * s); } return k; }");
+C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }", "uniform vec4 uLookA, uLookB, uLookC;\n" + FILM + LOOK + "\nuniform vec4 uGradeA, uGradeB;\nvec3 CustomToneMapping( vec3 color ) { vec3 k = film(color); if (uGradeA.w > 0.001) { k = k * uGradeA.rgb + uGradeB.rgb * (1.0 - k) * (1.0 - k); float l = dot(k, vec3(0.2126, 0.7152, 0.0722)); k = clamp(mix(vec3(l), k, uGradeA.w), 0.0, 1.0); vec3 s = sqrt(k); s = mix(s, s * s * (3.0 - 2.0 * s), uGradeB.w); k = lookOf(s * s); } return k; }");
 C.lights_lambert_pars_fragment = C.lights_lambert_pars_fragment.replace("float dotNL = saturate( dot( geometryNormal, directLight.direction ) );",
   `float nl = dot( geometryNormal, directLight.direction );
   #ifdef TMB_PORTRAIT
@@ -167,9 +186,9 @@ const patch = (o) => (sh) => {
     .replace("#include <fog_pars_vertex>", "");
   if (cel) sh.fragmentShader = "#define CEL\n" + sh.fragmentShader; if (TUNE.simple) sh.fragmentShader = "#define SIMPLE\n" + sh.fragmentShader;
   sh.fragmentShader = sh.fragmentShader.replace("#include <fog_pars_fragment>", `${AIR}
-    uniform vec2 uCloudy; ${o.foot ? "uniform highp sampler2D groundTex;" : ""} ${o.lawn ? "uniform float uLawnA; varying float vShade; varying vec2 vWaveN;" : ""}
+    uniform vec2 uCloudy; ${o.foot || o.stone ? "uniform highp sampler2D groundTex;" : ""} ${o.lawn ? "uniform float uLawnA; varying float vShade; varying vec2 vWaveN;" : ""}
     varying vec3 vAux; ${o.leaf ? "varying vec2 vLuv;" : ""} ${o.pick ? "varying float vBark;" : ""} ${o.ground ? "varying vec4 vSplat; varying vec2 vSplat2; uniform vec4 uTown, uTownR, uTownW[6], uWindWave, uWindStyle;" : ""} varying vec3 vWorld; varying vec3 vObj; uniform float uTime, uNight, uDark, uRain, uWet, uWhite, uFade; uniform vec4 clip0, clip1, uTint; ${o.leaf && o.sway ? "uniform vec3 uMe;" : ""}
-    ${NOISE_TEX} ${CLOUD_GLSL} ${SURF_GLSL}`)
+    ${NOISE_TEX} ${CLOUD_GLSL} ${SURF_GLSL} ${o.stone ? STONE_GLSL : ""}`)
     .replace("#include <clipping_planes_fragment>", `${o.clip ? `if (vWorld.x > clip${o.clip - 1}.x && vWorld.z > clip${o.clip - 1}.y && vWorld.x < clip${o.clip - 1}.z && vWorld.z < clip${o.clip - 1}.w) discard;` : ""}
       ${o.fade ? "if (uFade < 0.999 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uFade) discard;" : "" /* only where something does fade: a phone's card cannot throw hidden work away early in a shader with a discard in it, used or not */}`)
     .replace("#include <color_fragment>", `#include <color_fragment>
@@ -177,7 +196,7 @@ const patch = (o) => (sh) => {
       ${o.pick ? "if (vBark > 0.5) diffuseColor.rgb = vec3(0.13, 0.075, 0.045);" : ""}
       ${o.leaf ? `if (vAux.z < -0.5) { vec4 lf = texture2D(leafTex, vLuv); { // a card seen from its edge is a streak and not a leaf, so it goes (unless it is lying on the ground); and small leaves far off keep the ground they cover, or the wood goes thin with distance
         vec3 gn = normalize(cross(tdx, tdy)); vec2 lw = fwidth(vLuv) * vec2(2048.0, 1024.0); lf.a *= max(smoothstep(0.06, 0.3, abs(dot(gn, normalize(cameraPosition - vWorld)))), smoothstep(0.85, 0.95, abs(gn.y))) * (1.0 + 0.28 * max(0.0, log2(max(lw.x, lw.y)))); if (lf.a < 0.42) discard; if (relief > 0.5 && max(lw.x, lw.y) < 5.0) { vec3 ln = texture2D(leafN, vLuv).rgb; float kn = smoothstep(5.0, 1.5, max(lw.x, lw.y)); tilt = (ln.xy * 2.0 - 1.0) * kn; stuff = vec4(1.0, ln.b, 0.0, kn); } } ${o.sway ? `{ // nobody plays with a face full of leaves: those against the lens thin out, and those between it and you
-        vec3 ca = vWorld - cameraPosition, to = uMe + vec3(0.0, 1.2, 0.0) - cameraPosition; float L = length(to), u = dot(ca, to) / max(L, 0.01), off = length(ca - to * (u / max(L, 0.01))), clear = min(smoothstep(0.9, 3.0, length(ca)), L > 14.0 || u > L - 0.2 ? 1.0 : smoothstep(0.45, 1.7, off + max(0.0, u - L + 1.2) * 1.2)); if (clear < 0.99 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > clear * 0.93 + 0.07) discard; }` : ""} diffuseColor.rgb *= mix(vec3(1.02), ratio(lf.rgb), 0.72); /* a crown is a mass of colour first and leaves second */ ${TUNE.simple ? "" : "diffuseColor.rgb *= mix(vec3(0.88, 0.97, 1.07), vec3(1.13, 1.03, 0.88), vn(vWorld.xz * 0.12 + 7.0));"} /* and no two standing together are quite one green */ } else` : ""} if (vAux.z > 0.5) ${o.leaf ? `{ vec3 bk = lay(floor(vAux.z - 0.5), tp, tdx, tdy, wn, 0.75); if (vAux.z > 19.5 && vAux.z < 20.5) { bk = mix(vec3(1.0), bk, 0.25); float mk = vn(vec2(atan(vObj.x, vObj.z) * 1.1 + 4.0, vObj.y * 7.0)), m2 = vn(vec2(atan(vObj.x, vObj.z) * 2.3 + 14.0, vObj.y * 23.0)); bk *= mix(vec3(1.0), vec3(0.3, 0.27, 0.33), max(smoothstep(0.76, 0.84, mk), smoothstep(0.84, 0.9, m2) * 0.6)); } /* birch: pale, with its marks drawn on it */ diffuseColor.rgb *= bk; }` : `{ ${o.foot ? `float laid = floor(fract(vAux.z) * 256.0 + 0.5) - 1.0; if (laid > -0.5 && laid < 112.5) { /* a floor laid along its street (cities.js, along): the scan is turned with it, and the relief turned back */ float an = laid * 0.0280499, ca = cos(an), sa = sin(an); mat2 T = mat2(ca, -sa, sa, ca); vec3 q = tp, qx = tdx, qy = tdy; q.xz = T * q.xz; qx.xz = T * qx.xz; qy.xz = T * qy.xz; diffuseColor.rgb *= lay(floor(vAux.z - 0.5), q, qx, qy, vec3(0.0, 1.0, 0.0), 0.9); bump.xz = bump.xz * T; } else` : ""} diffuseColor.rgb *= lay(floor(vAux.z - 0.5), tp, tdx, tdy, ${o.local ? "normalize(cross(tdx, tdy))" : "wn"}, ${o.local ? "0.35" : "0.75"}); }`}
+        vec3 ca = vWorld - cameraPosition, to = uMe + vec3(0.0, 1.2, 0.0) - cameraPosition; float L = length(to), u = dot(ca, to) / max(L, 0.01), off = length(ca - to * (u / max(L, 0.01))), clear = min(smoothstep(0.9, 3.0, length(ca)), L > 14.0 || u > L - 0.2 ? 1.0 : smoothstep(0.45, 1.7, off + max(0.0, u - L + 1.2) * 1.2)); if (clear < 0.99 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > clear * 0.93 + 0.07) discard; }` : ""} diffuseColor.rgb *= mix(vec3(1.02), ratio(lf.rgb), 0.72); /* a crown is a mass of colour first and leaves second */ ${TUNE.simple ? "" : "diffuseColor.rgb *= mix(vec3(0.88, 0.97, 1.07), vec3(1.13, 1.03, 0.88), vn(vWorld.xz * 0.12 + 7.0));"} /* and no two standing together are quite one green */ } else` : ""} if (vAux.z > 0.5) ${o.leaf ? `{ vec3 bk = lay(floor(vAux.z - 0.5), tp, tdx, tdy, wn, 0.75); if (vAux.z > 19.5 && vAux.z < 20.5) { bk = mix(vec3(1.0), bk, 0.25); float mk = vn(vec2(atan(vObj.x, vObj.z) * 1.1 + 4.0, vObj.y * 7.0)), m2 = vn(vec2(atan(vObj.x, vObj.z) * 2.3 + 14.0, vObj.y * 23.0)); bk *= mix(vec3(1.0), vec3(0.3, 0.27, 0.33), max(smoothstep(0.76, 0.84, mk), smoothstep(0.84, 0.9, m2) * 0.6)); } /* birch: pale, with its marks drawn on it */ diffuseColor.rgb *= bk; }` : `{ ${o.foot ? `float laid = floor(fract(vAux.z) * 256.0 + 0.5) - 1.0; if (laid > -0.5 && laid < 112.5) { /* a floor laid along its street (cities.js, along): the scan is turned with it, and the relief turned back */ float an = laid * 0.0280499, ca = cos(an), sa = sin(an); mat2 T = mat2(ca, -sa, sa, ca); vec3 q = tp, qx = tdx, qy = tdy; q.xz = T * q.xz; qx.xz = T * qx.xz; qy.xz = T * qy.xz; diffuseColor.rgb *= lay(floor(vAux.z - 0.5), q, qx, qy, vec3(0.0, 1.0, 0.0), 0.9); bump.xz = bump.xz * T; } else` : ""} ${o.stone ? "if (abs(vAux.z - 3.5) < 0.9) diffuseColor.rgb = stone(diffuseColor.rgb, tp, tdx, tdy, wn, step(3.5, vAux.z), vWorld); else" : ""} ${o.worn ? `if (abs(vAux.z - 17.0) < 0.5 || abs(vAux.z - 31.0) < 0.5) { /* cloth cut by the tailor: colour first and weave a long way second, or a robe across a street is all moire; and it falls in folds, round whoever is in it */ vec3 wv = lay(floor(vAux.z - 0.5), tp, tdx, tdy, normalize(cross(tdx, tdy)), 0.2); float an = atan(vObj.x, vObj.z), fo = sin(an * 15.0 + vn(vec2(an * 3.0, vObj.y * 1.7)) * 5.0); diffuseColor.rgb *= mix(vec3(1.0), wv, 0.35) * mix(vec3(1.0), mix(vec3(0.8, 0.79, 0.88), vec3(1.05), smoothstep(-0.75, -0.1, fo)), smoothstep(0.7, 0.3, abs(wn.y))); } else` : ""} diffuseColor.rgb *= lay(floor(vAux.z - 0.5), tp, tdx, tdy, ${o.local ? "normalize(cross(tdx, tdy))" : "wn"}, ${o.local ? "0.35" : "0.75"}); }`}
       ${o.foot ? `if (vAux.z > 0.5) { float la = vAux.z - 1.0; float wall = 1.0 - smoothstep(0.3, 0.6, abs(wn.y)); vec2 wu = vec2(vWorld.x * 0.8 + vWorld.z * 0.6, vWorld.z * 0.8 - vWorld.x * 0.6); float big = vn(wu * 0.21 + vWorld.y * 0.17), run = 0.5; diffuseColor.rgb *= 0.86 + 0.28 * big;
         #ifndef SIMPLE
         run = vn(vec2(dot(wu, vec2(1.0, 0.7)) * 1.9, vWorld.y * 0.22));
@@ -238,6 +257,22 @@ float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32);
 float vn(vec2 p) { vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return textureLod(uNoise, (i + f + 0.5) * 0.00390625, 0.0).r; }`;
 /* The shade of the clouds: great soft shapes sliding downwind, the same everywhere in the world. uCloudy: how much sky is
    covered, how dark it falls. */
+/* Bare rock standing in country (shapes.js). Over the painted stone (tools/bake-painted.py, rock and cliff) goes what no tile can have, worked out where it stands: beds that run on from one stone to its neighbour, stains where the rain comes down, warm and cool in washes, lichen; and then whatever grows round it grows up over it, in the very
+   colour the ground has there (terrain.js keeps it for the grass), on what faces up and round the foot. So it has come up through the turf, and in snow it has snow on. */
+export const STONE_GLSL = `
+vec4 turfAt(ivec2 c, out float h) { vec4 g = texelFetch(groundTex, c & 511, 0); h = g.r; return vec4(pow(vec3(floor(g.b / 4096.0), floor(mod(g.b, 4096.0) / 64.0), mod(g.b, 64.0)) / 63.0, vec3(2.1)), g.g); }
+vec3 stone(vec3 base, vec3 p, vec3 dx, vec3 dy, vec3 n, float cliff, vec3 w) {
+  float big = vn(p.xz * 0.31 + p.y * 0.23), side = 1.0 - smoothstep(0.35, 0.85, abs(n.y)); float z = mix(1.7, 1.0, cliff); vec3 c = lay(2.0 + cliff, p * z, dx * z, dy * z, n, 0.9) * mix(vec3(0.86, 0.95, 1.05), vec3(1.12, 1.03, 0.9), smoothstep(0.25, 0.75, big));
+  float t = dot(p, vec3(0.17, 1.0, 0.12)) + (big - 0.5) * 1.3, fine = vn(p.xz * 2.7 + p.y * 2.1);
+  #ifndef SIMPLE
+  float bed = vn(vec2(t * 1.7, 3.0)) * 0.6 + vn(vec2(t * 5.7, big * 3.0)) * 0.4, run = vn(vec2(dot(p.xz, vec2(1.0, 0.7)) * 1.9, p.y * 0.22));
+  c *= mix(1.0, mix(0.8, 1.14, smoothstep(0.25, 0.72, bed)), side * mix(0.8, 0.5, cliff)); c *= 1.0 - side * 0.3 * smoothstep(0.55, 0.85, run);
+  float li = vn(p.xz * 3.7 + p.y * 3.1 + 5.0) * 0.65 + big * 0.35; c = mix(c, vec3(1.32, 1.24, 0.94), smoothstep(0.66, 0.74, li) * 0.4);
+  #endif
+  c *= base;
+  if (w.x > clip0.x && w.z > clip0.y && w.x < clip0.z && w.z < clip0.w) { vec2 q = w.xz * 0.5, b = floor(q), f = q - b; ivec2 k = ivec2(b); float h0, h1, h2, h3; vec4 g = mix(mix(turfAt(k, h0), turfAt(k + ivec2(1, 0), h1), f.x), mix(turfAt(k + ivec2(0, 1), h2), turfAt(k + 1, h3), f.x), f.y); float up = w.y - mix(mix(h0, h1, f.x), mix(h2, h3, f.x), f.y), fray = (fine - 0.5) * 0.6 + (big - 0.5) * 0.5;
+    c *= mix(0.62, 1.0, smoothstep(-0.1, 0.9, up)); float lie = smoothstep(0.62, 0.78, n.y + fray * 0.6) * mix(0.9, 0.55, smoothstep(1.0, 6.0, up)), foot = smoothstep(0.42, 0.1, up + fray * 0.6) * 0.85; c = mix(c, g.rgb * (0.72 + 0.5 * fine), max(lie, foot) * max(smoothstep(0.1, 0.6, g.a), smoothstep(0.5, 0.7, min(g.r, g.g)))); }
+  return c; }`;
 export const CLOUD_GLSL = `
 float cloudShade(vec2 w) { if (uCloudy.y < 0.01) return 0.0; vec2 p = w * 0.0034 + uTime * vec2(0.0075, 0.0042); 
   #ifdef SIMPLE
@@ -258,7 +293,7 @@ export function paint(o) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: o.double ? THREE.DoubleSide : THREE.FrontSide, fog: false, map: o.map || null, alphaTest: o.map ? 0.5 : 0 });
   if (o.offset) { m.polygonOffset = true; m.polygonOffsetFactor = o.offset; m.polygonOffsetUnits = o.offset; }
   m.onBeforeCompile = patch(o);
-  m.customProgramCacheKey = () => "p" + [o.sway || 0, o.far ? 1 : 0, o.clip || 0, o.rim == null ? "" : o.rim, o.detail ? o.detail.length : 0, o.leaf ? 1 : 0, o.ground ? 1 : 0, o.local ? 1 : 0, o.map ? 1 : 0, o.cel == null ? "" : o.cel, o.foot ? 1 : 0, o.lawn ? 1 : 0, o.pick ? 1 : 0, o.fade ? 1 : 0, TUNE.simple ? "s" : ""].join("_");
+  m.customProgramCacheKey = () => "p" + [o.sway || 0, o.far ? 1 : 0, o.clip || 0, o.rim == null ? "" : o.rim, o.detail ? o.detail.length : 0, o.leaf ? 1 : 0, o.ground ? 1 : 0, o.local ? 1 : 0, o.map ? 1 : 0, o.cel == null ? "" : o.cel, o.foot ? 1 : 0, o.lawn ? 1 : 0, o.stone ? 1 : 0, o.worn ? 1 : 0, o.pick ? 1 : 0, o.fade ? 1 : 0, TUNE.simple ? "s" : ""].join("_");
   made.add(m); m.addEventListener("dispose", () => made.delete(m));
   return m;
 }

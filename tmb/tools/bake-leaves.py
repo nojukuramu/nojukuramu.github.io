@@ -81,8 +81,9 @@ def bough(seed):
     return im
 
 def main():
-    cells = [tufts("oak", 1, 26, 17, 52), tufts("round", 2, 28, 18, 43), tufts("birch", 3, 32, 14, 33, .36, .5), hang("willow", 4, 13, 74),
-             bough(5), tufts("maple", 6, 25, 13, 54), tufts("ivy", 7, 26, 14, 48), tufts("shrub", 8, 27, 18, 44)]
+    # small: a crown is read by its masses, and leaves a hand long told the eye how small the tree was
+    cells = [tufts("oak", 1, 44, 24, 32, .37), tufts("round", 2, 46, 25, 27, .37), tufts("birch", 3, 48, 17, 23, .38, .5), hang("willow", 4, 17, 52),
+             bough(5), tufts("maple", 6, 42, 19, 34, .37), tufts("ivy", 7, 38, 19, 33, .36), tufts("shrub", 8, 40, 25, 29, .36)]
     out, rel = Image.new("RGBA", (C * 4, C * 2)), Image.new("RGB", (C * 4, C * 2), (128, 128, 150))
     for i, (im, _, _) in enumerate(REL.values()): rel.paste(im.resize((C, C), Image.BOX), (i % 4 * C, i // 4 * C))
     for i, c in enumerate(cells):

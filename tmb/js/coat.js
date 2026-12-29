@@ -9,7 +9,7 @@
  * corner is told anything, for somebody with nothing painted on them. */
 import * as THREE from "three"; import { Q } from "./gfx.js"; import { unpack, GLOW } from "./dyes.js";
 
-export const ROWS = ["chest", "head", "hands", "feet", "cloak"], PAIR = { hands: 1, feet: 1 };
+export const ROWS = ["chest", "head", "hands", "feet", "cloak", "mantle", "sash"], PAIR = { hands: 1, feet: 1 };
 const small = () => Q.tex && Q.tex <= 256; // whoever has asked for small pictures gets small pictures
 const css = (c) => "#" + (c & 0xffffff).toString(16).padStart(6, "0");
 /** Strokes of one side on a canvas: the square is `w` across with its middle at (x, y). glow: draw how lit it is and not what colour. */
