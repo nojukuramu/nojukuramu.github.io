@@ -1771,6 +1771,9 @@
     return 5;                 // a big screen, read from the far sofa
   }
 
+  var internetBtnTimer = null;
+  var internetBtnReady = false;
+
   function renderConnection(detail) {
     var badge = $("#conn");
     if (!badge) return;
@@ -1804,6 +1807,29 @@
     badge.textContent = e[1];
     badge.title = detail ? "via " + detail : "";
     $("#retry-btn").hidden = app.role !== "guest" || app.connection === "connected";
+
+    var internetBtn = $("#internet-btn");
+    if (internetBtn) {
+      var waitingLocal = app.role === "guest" && !!app.net && app.net.stage === "local" &&
+        app.connection !== "connected" && app.connection !== "stopped";
+      if (!waitingLocal) {
+        clearTimeout(internetBtnTimer);
+        internetBtnTimer = null;
+        internetBtnReady = false;
+        internetBtn.hidden = true;
+      } else if (internetBtnReady) {
+        internetBtn.hidden = false;
+      } else {
+        internetBtn.hidden = true;
+        if (!internetBtnTimer) {
+          internetBtnTimer = setTimeout(function () {
+            internetBtnTimer = null;
+            internetBtnReady = true;
+            renderConnection();
+          }, 3000);
+        }
+      }
+    }
   }
 
   function render() {
@@ -3227,7 +3253,7 @@
 
   /* Also the ?v= on every asset in index.html and in sw.js SHELL_FILES.
    * tools/version-check.js fails the build if the three drift apart. */
-  var APP_VERSION = "2.7.1";
+  var APP_VERSION = "2.7.2";
   var UPDATE_CHECK_MS = 30 * 60 * 1000;
 
   var swReg = null;
@@ -3541,6 +3567,9 @@
     $("#leave-btn").addEventListener("click", function () {
       if (app.role === "host" && !confirm("Close the room? Guests will be disconnected.")) return;
       leave();
+    });
+    $("#internet-btn").addEventListener("click", function () {
+      if (app.net && app.net.useInternet) app.net.useInternet();
     });
     $("#retry-btn").addEventListener("click", function () { if (app.net) app.net.retryNow(); });
 

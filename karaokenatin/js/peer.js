@@ -44,26 +44,15 @@
 
   /* `window.KN_ICE` replaces the lot, for tests or for a relay of your own.
    *
-   * The relays are the ones the PeerJS library ships as its defaults, run by
-   * the people who run the first broker. The Open Relay login that used to be
-   * here was retired and its hostname pointed at a reserved address, which left
-   * phones on mobile data with no way in at all. TCP is listed beside UDP for
-   * networks that drop UDP. Candidate pooling is off: we gather the moment the
-   * connection exists, so a pool only doubled the load on a borrowed relay. */
+   * Both PeerJS's default TURN relays (`eu-0`/`us-0.turn.peerjs.com`) and the
+   * old Open Relay public login are defunct (NXDOMAIN / retired), so listing
+   * dead relays only stalls ICE gathering and spams errors. Public STUN still
+   * gets most direct internet paths through; strict symmetric NATs need a
+   * custom relay passed via `window.KN_ICE` or the same Wi-Fi. */
   var ICE = global.KN_ICE || {
     iceServers: [
-      { urls: ["stun:stun.l.google.com:19302"] },
-      { urls: ["stun:stun.cloudflare.com:3478"] },
-      {
-        urls: [
-          "turn:eu-0.turn.peerjs.com:3478",
-          "turn:us-0.turn.peerjs.com:3478",
-          "turn:eu-0.turn.peerjs.com:3478?transport=tcp",
-          "turn:us-0.turn.peerjs.com:3478?transport=tcp"
-        ],
-        username: "peerjs",
-        credential: "peerjsp"
-      }
+      { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+      { urls: ["stun:stun.cloudflare.com:3478"] }
     ]
   };
 
@@ -686,8 +675,12 @@
 
     function onSignal(broker, msg) {
       var p = msg.payload || {};
-      var cid = p.connectionId;
-      if (!cid) return;
+      var wireCid = p.connectionId;
+      if (!wireCid) return;
+      // Stage two appends `_i` on the wire because 0.peerjs.com drops a second
+      // OFFER with the same connectionId on an open socket; the guest identity
+      // stays the base id so replacement, bans, and names stay stable.
+      var cid = String(wireCid).replace(/_i$/, "");
 
       if (banned[cid]) return;   // kicked: their offers stop being interesting
 
@@ -719,14 +712,16 @@
 
         var link = Link({
           initiator: false,
-          local: !!p.local,      // the guest says which stage it is on
+          // 0.peerjs.com closes sockets (1008) on non-standard top-level OFFER
+          // keys, so the stage rides inside PeerJS's standard `metadata` field.
+          local: !!(p.metadata ? p.metadata.local : p.local),
           connectionId: cid,
           remote: msg.src,
           onCandidate: function (c) {
             // Before the answer goes, its SDP is still collecting these itself.
             if (!answered) return;
             routes.forEach(function (r) {
-              r.broker.send("CANDIDATE", r.dst, { candidate: c, connectionId: cid, type: "data" });
+              r.broker.send("CANDIDATE", r.dst, { candidate: c, connectionId: wireCid, type: "data" });
             });
           }
         });
@@ -736,10 +731,12 @@
         var routes = [];         // every broker this guest has asked through
         var answered = false;
         var reply = function (r) {
+          // 0.peerjs.com also rejects unknown top-level keys on ANSWER (1008),
+          // so echo the offer key in PeerJS's standard `browser` field.
           r.broker.send("ANSWER", r.dst, {
             sdp: link.description(),
-            offer: key,          // which offer this answers; the guest may have moved on
-            connectionId: cid,
+            browser: key ? "kn:" + key : "kn",
+            connectionId: wireCid,
             type: "data"
           });
         };
@@ -866,6 +863,7 @@
     var brokerIndex = 0;
     var lastGood = 0;
     var blocked = 0;         // attempts the host answered but no path carried
+    var preferInternet = false;
     var stopped = false;
     var outbox = [];
     var unwake = null;
@@ -916,7 +914,7 @@
         routes: [],          // one per broker asked so far
         via: null,           // the route that brought the answer
         link: null,
-        stage: "local",
+        stage: preferInternet ? "internet" : "local",
         offered: false,      // our description is ready to send
         connected: false,
         timer: null,
@@ -970,13 +968,17 @@
       r.broker.on("message", function (msg) {
         if (a.gen !== gen) return;
         var p = msg.payload || {};
-        if (p.connectionId && p.connectionId !== connectionId) return;
+        var cid = a.stage === "local" ? connectionId : connectionId + "_i";
+        if (p.connectionId && p.connectionId !== cid) return;
 
         if (msg.type === "ANSWER" && a.link) {
           // Asked through two brokers, answered through two. The first counts.
-          if (a.via) return;
+          if (a.via || !a.offered) return;
           // An answer to the local stage, arriving after we gave up on it.
-          if (p.offer && p.offer !== offerKey(a.link.description())) return;
+          var ansOffer = (typeof p.browser === "string" && p.browser.indexOf("kn:") === 0)
+            ? p.browser.slice(3)
+            : p.offer;
+          if (ansOffer && ansOffer !== offerKey(a.link.description())) return;
           var l = a.link;
           a.via = r;
           clearTimeout(a.spread);
@@ -1001,7 +1003,7 @@
       });
     }
 
-    /** Stage two. The host answered, so it is there; only the path is missing. */
+    /** Stage two. Switch this attempt from local-only ICE to internet ICE. */
     function goInternet(a) {
       if (a.gen !== gen || a.connected || a.stage !== "local") return;
       var old = a.link;
@@ -1009,7 +1011,13 @@
       a.link = null;           // first, so the old link's close is nobody's news
       a.via = null;
       a.offered = false;
-      a.routes.forEach(function (r) { r.asked = false; });
+      a.routes.forEach(function (r) {
+        r.asked = false;
+        r.reoffers = 0;
+        r.spent = false;
+        clearTimeout(r.soft);
+        r.soft = null;
+      });
       if (old) old.destroy("retry");
       setState(blocked >= BLOCKED_AFTER ? "blocked" : "connecting", "");
       armTimeout(a);
@@ -1017,6 +1025,7 @@
     }
 
     function buildLink(a) {
+      var wireCid = a.stage === "local" ? connectionId : connectionId + "_i";
       var l = Link({
         initiator: true,
         local: a.stage === "local",
@@ -1025,7 +1034,7 @@
         onCandidate: function (c) {
           a.routes.forEach(function (r) {
             // Anything gathered before the offer went out is already inside it.
-            if (r.asked) r.broker.send("CANDIDATE", target, { candidate: c, connectionId: connectionId, type: "data" });
+            if (r.asked) r.broker.send("CANDIDATE", target, { candidate: c, connectionId: wireCid, type: "data" });
           });
         }
       });
@@ -1080,10 +1089,11 @@
       if (!a.offered || !a.link || a.via) return;
       // Read afresh every time: a re-ask made seconds later should carry the
       // relay candidates that had not arrived when the first one left.
+      var wireCid = a.stage === "local" ? connectionId : connectionId + "_i";
       r.asked = r.broker.send("OFFER", target, {
         sdp: a.link.description(),
-        local: a.stage === "local",
-        connectionId: connectionId,
+        metadata: { local: a.stage === "local" },
+        connectionId: wireCid,
         type: "data",
         label: "kn",
         reliable: true,
@@ -1192,6 +1202,21 @@
       attempt = 0;
       brokerIndex = lastGood;
       startAttempt();
+    };
+
+    /** Skip the local stage now and keep future retries on internet ICE. */
+    self.useInternet = function () {
+      if (stopped) return;
+      preferInternet = true;
+      if (att && !att.connected && att.stage === "local") {
+        goInternet(att);
+        return;
+      }
+      if (!self.isOpen()) {
+        attempt = 0;
+        brokerIndex = lastGood;
+        startAttempt();
+      }
     };
 
     self.stop = function () {
